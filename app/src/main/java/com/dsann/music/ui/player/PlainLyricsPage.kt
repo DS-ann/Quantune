@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -136,6 +137,7 @@ private fun SyncedLyricsPageContent(
     accentColor: Color,
     lyricsColorStyle: String,
     lyricsFontFamily: String,
+    lyricsAlignment: String,
     onSeekTo: (Int) -> Unit
 ) {
     var preparedPageLyrics by remember(lyrics) {
@@ -369,9 +371,15 @@ private fun SyncedLyricsPageContent(
             val entry = prepared.entry
             val line = entry.line
             val active = index == activeIndex
+            val lineAlignment = when (lyricsAlignment) {
+                "Left" -> TextAlign.Start
+                "Center" -> TextAlign.Center
+                else -> if (line.isRightAligned) TextAlign.End else TextAlign.Start
+            }
             val lineTextStyle = DsmusicTheme.typography.bodyLarge.copy(
                 fontSize = 44.sp,
                 lineHeight = 58.sp,
+                textAlign = lineAlignment,
                 fontFamily = when (lyricsFontFamily) {
                     "Serif" -> FontFamily.Serif
                     "Mono" -> FontFamily.Monospace
@@ -487,6 +495,7 @@ internal fun PlainLyricsPage(
     accentColor: Color,
     lyricsColorStyle: String,
     lyricsFontFamily: String = "Sans",
+    lyricsAlignment: String = "Original",
     showTranslatedLyrics: Boolean,
     isTranslating: Boolean,
     translationMessage: String,
@@ -695,6 +704,7 @@ internal fun PlainLyricsPage(
                         accentColor = accentColor,
                         lyricsColorStyle = lyricsColorStyle,
                         lyricsFontFamily = lyricsFontFamily,
+                        lyricsAlignment = lyricsAlignment,
                         onSeekTo = onSeekTo
                     )
                 } else if (displayLines.isNotEmpty()) {
@@ -732,6 +742,11 @@ internal fun PlainLyricsPage(
                                     style = DsmusicTheme.typography.bodyLarge.copy(
                                         fontSize = 44.sp,
                                         lineHeight = 58.sp,
+                                        textAlign = when (lyricsAlignment) {
+                                            "Left" -> TextAlign.Start
+                                            "Center" -> TextAlign.Center
+                                            else -> TextAlign.Start
+                                        },
                                         fontFamily = when (lyricsFontFamily) {
                                             "Serif" -> FontFamily.Serif
                                             "Mono" -> FontFamily.Monospace
@@ -875,6 +890,7 @@ internal fun PlainLyricsSideView(
     accentColor: Color,
     lyricsColorStyle: String,
     lyricsFontFamily: String,
+    lyricsAlignment: String = "Original",
     currentPositionProvider: () -> Int,
     playbackSpeedProvider: () -> Float,
     isPlaying: Boolean,
@@ -983,6 +999,7 @@ internal fun PlainLyricsSideView(
                 accentColor = accentColor,
                 lyricsColorStyle = lyricsColorStyle,
                 lyricsFontFamily = lyricsFontFamily,
+                lyricsAlignment = lyricsAlignment,
                 onSeekTo = onSeekTo
             )
             displayLines.isNotEmpty() -> LazyColumn(
@@ -1003,6 +1020,11 @@ internal fun PlainLyricsSideView(
                             style = DsmusicTheme.typography.bodyLarge.copy(
                                 fontSize = 22.sp,
                                 lineHeight = 29.sp,
+                                textAlign = when (lyricsAlignment) {
+                                    "Left" -> TextAlign.Start
+                                    "Center" -> TextAlign.Center
+                                    else -> TextAlign.Start
+                                },
                                 fontFamily = when (lyricsFontFamily) {
                                     "Serif" -> FontFamily.Serif
                                     "Mono" -> FontFamily.Monospace

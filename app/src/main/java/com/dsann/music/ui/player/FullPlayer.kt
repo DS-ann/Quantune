@@ -146,6 +146,7 @@ private fun PortraitSyncedLyricPreview(
     isPlaying: Boolean,
     contentColor: Color,
     lyricsColorStyle: String,
+    lyricsAlignment: String,
     compact: Boolean,
     onLineBoundsChanged: (Rect?) -> Unit,
     onLineNeedsMoreSpace: () -> Unit
@@ -190,7 +191,7 @@ private fun PortraitSyncedLyricPreview(
         displayTimeline.lastOrNull()?.lastWordEndMs
     }
 
-    val activeLineText by produceState<String?>(
+    val activeLine by produceState<LineSyncedLyricTimeline.Entry?>(
         initialValue = null,
         songKey,
         displayLines,
@@ -230,9 +231,8 @@ private fun PortraitSyncedLyricPreview(
             }
             previousPositionMs = positionMs
 
-            val nextText = displayLines.getOrNull(targetIndex)?.content?.trim()
-                ?.takeIf { it.isNotEmpty() }
-            if (value != nextText) value = nextText
+            val nextLine = displayTimeline.getOrNull(targetIndex)
+            if (value != nextLine) value = nextLine
 
             // Poll the native playback clock without driving per-frame recomposition.
             delay(
@@ -251,6 +251,17 @@ private fun PortraitSyncedLyricPreview(
         if (activeLineText.isNullOrBlank()) onLineBoundsChanged(null)
     }
 
+    val activeLineText = activeLine?.line?.content?.trim()?.takeIf { it.isNotEmpty() }
+    val previewTextAlign = when (lyricsAlignment) {
+        "Left" -> androidx.compose.ui.text.style.TextAlign.Start
+        "Center" -> androidx.compose.ui.text.style.TextAlign.Center
+        else -> if (activeLine?.line?.isRightAligned == true) {
+            androidx.compose.ui.text.style.TextAlign.End
+        } else {
+            androidx.compose.ui.text.style.TextAlign.Start
+        }
+    }
+
     if (!activeLineText.isNullOrBlank()) {
         val baseFontSize = if (compact) 13f else 16f
         // Use one text metric configuration on every Android version. Explicit line
@@ -266,6 +277,7 @@ private fun PortraitSyncedLyricPreview(
             platformStyle = androidx.compose.ui.text.PlatformTextStyle(
                 includeFontPadding = false
             ),
+            textAlign = previewTextAlign,
             brush = if (lyricsColorStyle == "Home Studio Gradient") {
                 dsmusicHomeStudioGradientBrush()
             } else {
@@ -292,7 +304,8 @@ private fun PortraitSyncedLyricPreview(
                 availableWidthPx,
                 lyricsColorStyle,
                 contentColor,
-                compact
+                compact,
+                previewTextAlign
             ) {
                 textMeasurer.measure(
                     text = activeLineText.orEmpty(),
@@ -321,7 +334,8 @@ private fun PortraitSyncedLyricPreview(
                 availableHeightPx,
                 lyricsColorStyle,
                 contentColor,
-                compact
+                compact,
+                previewTextAlign
             ) {
                 var candidateSize = baseFontSize
                 fun measureAt(size: Float) = textMeasurer.measure(
@@ -367,7 +381,7 @@ private fun PortraitSyncedLyricPreview(
                 overflow = TextOverflow.Clip,
                 outlineWidth = 0.dp,
                 onTextLayout = { activeLyricsTextLayout.value = it },
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                textAlign = previewTextAlign,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
@@ -892,8 +906,7 @@ fun FullPlayer(
         // Stop hidden overlays and pause frame-driven recompositions during rotation.
         active = isPlayerVisible && uiState.isPlaying &&
             !showFullScreenVisualizer && !isLyricsModeEnabled && !showPlainLyricsPage &&
-            !orientationTransitionActive &&
-            windowOrientation != android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            !orientationTransitionActive
     )
     val artistOptions = remember(
         uiState.currentSong?.artistRefs,
@@ -1702,6 +1715,7 @@ fun FullPlayer(
                         isPlaying = uiState.isPlaying,
                         contentColor = lyricsTextColor,
                         lyricsColorStyle = lyricsColorStyle,
+                        lyricsAlignment = lyricsAlignment,
                         compact = compactPortraitLyrics,
                         onLineBoundsChanged = { bounds ->
                             if (portraitLyricLineBounds != bounds) {
@@ -1993,7 +2007,7 @@ fun FullPlayer(
                 scrubberThumbStyle = scrubberThumbStyle,
                 coverDerivedColor = Color(uiState.playerBackgroundColor),
                 backgroundSurfaceColor = playerProgressBackgroundColor,
-                reduceAnimationLoad = isPhysicalLandscapeWindow
+                reduceAnimationLoad = false
             )
 
             Spacer(modifier = Modifier.height(if (compactLandscape) 6.dp else 16.dp))
@@ -2158,6 +2172,7 @@ fun FullPlayer(
                     accentColor = lyricsAccentColor,
                     lyricsColorStyle = lyricsColorStyle,
                     lyricsFontFamily = lyricsFontFamily,
+                    lyricsAlignment = lyricsAlignment,
                     currentPositionProvider = currentPositionProvider,
                     playbackSpeedProvider = playbackSpeedProvider,
                     isPlaying = uiState.isPlaying,
@@ -2232,6 +2247,7 @@ fun FullPlayer(
                 accentColor = lyricsAccentColor,
                 lyricsColorStyle = lyricsColorStyle,
                 lyricsFontFamily = lyricsFontFamily,
+                lyricsAlignment = lyricsAlignment,
                 showTranslatedLyrics = showTranslatedLyrics,
                 isTranslating = translationBusy,
                 translationMessage = translationMessage,
