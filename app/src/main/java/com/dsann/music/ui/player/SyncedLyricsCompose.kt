@@ -763,7 +763,11 @@ private fun LyricLineItem(
                 Text(
                     text = line.content,
                     style = lowCostStyle,
-                    color = lowCostInactiveColor.copy(alpha = lowCostInactiveAlpha),
+                    color = if (isActive && !isKaraoke) {
+                        lowCostColor
+                    } else {
+                        lowCostInactiveColor.copy(alpha = lowCostInactiveAlpha)
+                    },
                     maxLines = Int.MAX_VALUE
                 )
             }
@@ -784,13 +788,17 @@ private fun LyricLineItem(
                     Text(
                         text = line.backgroundContent,
                         style = lowCostBackgroundStyle,
-                        color = lowCostInactiveColor.copy(
-                            alpha = if (lowCostIsLightTheme) {
-                                if (isActive) 0.24f else 0.12f
-                            } else {
-                                if (isActive) 0.24f else 0.08f
-                            }
-                        ),
+                        color = if (isActive && !isKaraoke) {
+                            lowCostColor.copy(alpha = 0.24f)
+                        } else {
+                            lowCostInactiveColor.copy(
+                                alpha = if (lowCostIsLightTheme) {
+                                    if (isActive) 0.24f else 0.12f
+                                } else {
+                                    if (isActive) 0.24f else 0.08f
+                                }
+                            )
+                        },
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         maxLines = 2
                     )
