@@ -54,6 +54,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -276,6 +277,36 @@ private fun ensureLyricsHighlightContrast(
         }
     }
     return target
+}
+
+
+/**
+ * The fixed Home Studio palette is tuned for general UI use. Lift its karaoke
+ * highlight stops slightly on dark surfaces so the sung sweep remains distinct
+ * from the dim, unsung text without changing the selected gradient hue sequence.
+ */
+private fun dsmusicKaraokeHighlightBrush(surfaceColor: Color): Brush {
+    val baseColors = listOf(
+        Color(0xFF53F6FF),
+        Color(0xFF699DFF),
+        Color(0xFFAE7EFF),
+        Color(0xFFFF70CD),
+        Color(0xFFFFCF7F)
+    )
+    val lift = if (surfaceColor.luminance() < 0.5f) 0.24f else 0f
+    val highlightColors = if (lift == 0f) {
+        baseColors
+    } else {
+        baseColors.map { color ->
+            Color(
+                red = color.red + (1f - color.red) * lift,
+                green = color.green + (1f - color.green) * lift,
+                blue = color.blue + (1f - color.blue) * lift,
+                alpha = 1f
+            )
+        }
+    }
+    return Brush.horizontalGradient(highlightColors)
 }
 
 // ════════════════════════════════════════════════════════════════════════════════
@@ -720,7 +751,7 @@ private fun LyricLineItem(
             alpha = if (lowCostIsLightTheme) 0.42f else 0.18f
         )
         val lowCostHighlightBrush = if (lyricsColorStyle == "Home Studio Gradient") {
-            dsmusicHomeStudioGradientBrush()
+            dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
         } else {
             SolidColor(lowCostHighlightColor)
         }
@@ -899,6 +930,9 @@ private fun LyricLineItem(
     val lyricsBrush = if (lyricsColorStyle == "Home Studio Gradient") {
         dsmusicHomeStudioGradientBrush()
     } else null
+    val karaokeHighlightBrush = if (lyricsBrush != null) {
+        dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
+    } else null
     val selectedLyricsColor = when (lyricsColorStyle) {
         "UI Matching" -> accentColor
         "White", "Home Studio Gradient" -> Color.White
@@ -1013,7 +1047,7 @@ private fun LyricLineItem(
                     positionState = currentPositionState,
                     style = mainTextStyle,
                     baseColor = dimColor,
-                    highlightBrush = lyricsBrush ?: SolidColor(litColor),
+                    highlightBrush = karaokeHighlightBrush ?: SolidColor(litColor),
                     outlineWidthPx = if (lyricsBrush != null) gradientOutlineWidthPx else 0f
                 )
             } else {
@@ -1042,7 +1076,7 @@ private fun LyricLineItem(
                         positionState = currentPositionState,
                         style = bracketTextStyle,
                         baseColor = dimColor,
-                        highlightBrush = lyricsBrush ?: SolidColor(litColor),
+                        highlightBrush = karaokeHighlightBrush ?: SolidColor(litColor),
                         maxLines = 1,
                         outlineWidthPx = if (lyricsBrush != null) gradientOutlineWidthPx else 0f
                     )
@@ -1082,7 +1116,7 @@ private fun LyricLineItem(
                         positionState = currentPositionState,
                         style = backgroundStyle,
                         baseColor = contentColor.copy(alpha = 0.18f),
-                        highlightBrush = SolidColor(litColor),
+                        highlightBrush = karaokeHighlightBrush ?: SolidColor(litColor),
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 2,
                         outlineWidthPx = if (lyricsBrush != null) gradientOutlineWidthPx else 0f
