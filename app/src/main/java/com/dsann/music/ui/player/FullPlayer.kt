@@ -714,6 +714,7 @@ fun FullPlayerScreen(
     val scrubberThickness by customizeViewModel.scrubberThickness.collectAsStateWithLifecycle()
     val scrubberThumbStyle by customizeViewModel.scrubberThumbStyle.collectAsStateWithLifecycle()
     val lyricsColorStyle by customizeViewModel.lyricsColorStyle.collectAsStateWithLifecycle()
+    val lyricsAlignment by customizeViewModel.lyricsAlignment.collectAsStateWithLifecycle()
     val lyricsFontFamily by customizeViewModel.lyricsFontFamily.collectAsStateWithLifecycle()
     val showSyncedLyricsInPlayer by customizeViewModel.showSyncedLyricsInPlayer.collectAsStateWithLifecycle()
 
