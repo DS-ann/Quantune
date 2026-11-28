@@ -247,10 +247,6 @@ private fun PortraitSyncedLyricPreview(
         }
     }
 
-    LaunchedEffect(activeLineText) {
-        if (activeLineText.isNullOrBlank()) onLineBoundsChanged(null)
-    }
-
     val activeLineText = activeLine?.line?.content?.trim()?.takeIf { it.isNotEmpty() }
     val previewTextAlign = when (lyricsAlignment) {
         "Left" -> androidx.compose.ui.text.style.TextAlign.Start
@@ -260,6 +256,10 @@ private fun PortraitSyncedLyricPreview(
         } else {
             androidx.compose.ui.text.style.TextAlign.Start
         }
+    }
+
+    LaunchedEffect(activeLineText) {
+        if (activeLineText.isNullOrBlank()) onLineBoundsChanged(null)
     }
 
     if (!activeLineText.isNullOrBlank()) {
