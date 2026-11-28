@@ -238,6 +238,46 @@ private object AppleMusicEasing {
     val scaleDown = CubicBezierEasing(0.4f, 0.0f, 1.0f, 1.0f)
 }
 
+/**
+ * Keep the selected lyric accent recognizable while ensuring that sung words
+ * remain readable against the active player surface (including Theme background).
+ * The adjustment only moves low-contrast colours toward the surface-opposite tone;
+ * colours that already have sufficient contrast are left unchanged.
+ */
+private fun ensureLyricsHighlightContrast(
+    highlightColor: Color,
+    surfaceColor: Color,
+    minimumContrast: Float = 4.5f
+): Color {
+    val opaqueSurface = surfaceColor.copy(alpha = 1f)
+    val surfaceLuminance = opaqueSurface.luminance()
+
+    fun contrastAgainstSurface(color: Color): Float {
+        val luminance = color.copy(alpha = 1f).luminance()
+        return (maxOf(luminance, surfaceLuminance) + 0.05f) /
+            (minOf(luminance, surfaceLuminance) + 0.05f)
+    }
+
+    val opaqueHighlight = highlightColor.copy(alpha = 1f)
+    if (contrastAgainstSurface(opaqueHighlight) >= minimumContrast) {
+        return opaqueHighlight
+    }
+
+    val target = if (surfaceLuminance < 0.5f) Color.White else Color.Black
+    for (step in 1..25) {
+        val fraction = step / 25f
+        val candidate = Color(
+            red = opaqueHighlight.red + (target.red - opaqueHighlight.red) * fraction,
+            green = opaqueHighlight.green + (target.green - opaqueHighlight.green) * fraction,
+            blue = opaqueHighlight.blue + (target.blue - opaqueHighlight.blue) * fraction
+        )
+        if (contrastAgainstSurface(candidate) >= minimumContrast) {
+            return candidate
+        }
+    }
+    return target
+}
+
 // ════════════════════════════════════════════════════════════════════════════════
 // ─ Main Synced Lyrics Composable
 // ════════════════════════════════════════════════════════════════════════════════
@@ -665,6 +705,10 @@ private fun LyricLineItem(
             "White", "Home Studio Gradient" -> Color.White
             else -> contentColor
         }
+        val lowCostHighlightColor = ensureLyricsHighlightContrast(
+            lowCostColor,
+            DsmusicTheme.colorScheme.background
+        )
         val lowCostIsLightTheme =
             DsmusicTheme.colorScheme.background.luminance() >= 0.5f
         val lowCostInactiveColor = if (lowCostIsLightTheme) {
@@ -678,7 +722,7 @@ private fun LyricLineItem(
         val lowCostHighlightBrush = if (lyricsColorStyle == "Home Studio Gradient") {
             dsmusicHomeStudioGradientBrush()
         } else {
-            SolidColor(lowCostColor)
+            SolidColor(lowCostHighlightColor)
         }
         // Match the dim text paint used by the full-cost renderer: only the
         // active line is fully lit; surrounding lines stay deliberately subdued.
@@ -764,7 +808,7 @@ private fun LyricLineItem(
                     text = line.content,
                     style = lowCostStyle,
                     color = if (isActive && !isKaraoke) {
-                        lowCostColor
+                        lowCostHighlightColor
                     } else {
                         lowCostInactiveColor.copy(alpha = lowCostInactiveAlpha)
                     },
@@ -855,11 +899,17 @@ private fun LyricLineItem(
     val lyricsBrush = if (lyricsColorStyle == "Home Studio Gradient") {
         dsmusicHomeStudioGradientBrush()
     } else null
-    val renderedColor = when (lyricsColorStyle) {
+    val selectedLyricsColor = when (lyricsColorStyle) {
         "UI Matching" -> accentColor
         "White", "Home Studio Gradient" -> Color.White
         else -> contentColor
     }
+    // Theme player backgrounds use this exact theme surface. Raise only a low-contrast
+    // active highlight while retaining the selected UI-matching hue.
+    val renderedColor = ensureLyricsHighlightContrast(
+        selectedLyricsColor,
+        DsmusicTheme.colorScheme.background
+    )
     // Use the theme's contrasting foreground for unsung glyphs on light surfaces;
     // the selected lyric colour/gradient remains reserved for the sung sweep.
     val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
