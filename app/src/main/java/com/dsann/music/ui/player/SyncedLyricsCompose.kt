@@ -669,8 +669,8 @@ private fun LyricLineItem(
         // active line is fully lit; surrounding lines stay deliberately subdued.
         val lowCostAlpha = when {
             isActive -> 1f
-            isPast -> 0.21f
-            else -> 0.13f
+            isPast -> 0.12f
+            else -> 0.08f
         }
         val lowCostFont = when (fontFamilyChoice) {
             "Sans" -> FontFamily.SansSerif
@@ -734,7 +734,7 @@ private fun LyricLineItem(
                     wordOffset = 0,
                     positionState = currentPositionState,
                     style = lowCostStyle,
-                    baseColor = lowCostColor.copy(alpha = 0.22f),
+                    baseColor = lowCostColor.copy(alpha = 0.18f),
                     highlightBrush = lowCostHighlightBrush,
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = Int.MAX_VALUE
@@ -755,7 +755,7 @@ private fun LyricLineItem(
                         wordOffset = 0,
                         positionState = currentPositionState,
                         style = lowCostBackgroundStyle,
-                        baseColor = lowCostColor.copy(alpha = 0.18f),
+                        baseColor = lowCostColor.copy(alpha = 0.14f),
                         highlightBrush = lowCostHighlightBrush,
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         maxLines = 2
@@ -764,7 +764,7 @@ private fun LyricLineItem(
                     Text(
                         text = line.backgroundContent,
                         style = lowCostBackgroundStyle,
-                        color = lowCostColor.copy(alpha = if (isActive) 0.32f else 0.16f),
+                        color = lowCostColor.copy(alpha = if (isActive) 0.24f else 0.08f),
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         maxLines = 2
                     )
@@ -779,8 +779,8 @@ private fun LyricLineItem(
     // graphics layer. Text alpha is cheaper and avoids an off-screen surface per row.
     val alpha = when {
         isActive -> 1f
-        isPast -> 0.60f
-        else -> 0.38f
+        isPast -> 0.50f
+        else -> 0.40f
     }
 
 
@@ -827,7 +827,7 @@ private fun LyricLineItem(
         else -> contentColor
     }
     // Match the previous layer opacity directly in the text paint.
-    val dimColor = renderedColor.copy(alpha = 0.35f * alpha)
+    val dimColor = renderedColor.copy(alpha = 0.20f * alpha)
     val litColor = renderedColor
 
     val commonModifier = Modifier
@@ -991,7 +991,7 @@ private fun LyricLineItem(
                         wordOffset = 0,
                         positionState = currentPositionState,
                         style = backgroundStyle,
-                        baseColor = contentColor.copy(alpha = 0.82f),
+                        baseColor = contentColor.copy(alpha = 0.18f),
                         highlightBrush = SolidColor(litColor),
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 2,
@@ -1001,7 +1001,7 @@ private fun LyricLineItem(
                     LyricsText(
                         text = backgroundText,
                         style = if (isKaraoke || !isActive) backgroundStyle.copy(brush = null) else backgroundStyle,
-                        color = if (isActive) contentColor.copy(alpha = 0.82f * alpha) else dimColor,
+                        color = if (isActive) contentColor.copy(alpha = 0.24f * alpha) else dimColor,
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 2,
                         outlineWidth = lineSyncedGradientBorderWidth,

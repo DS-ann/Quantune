@@ -393,7 +393,7 @@ private fun SyncedLyricsPageContent(
                         positionState = positionState,
                         preparedSpans = prepared.mainWordSpans,
                         style = lineTextStyle,
-                        baseColor = lyricBaseColor.copy(alpha = 0.22f),
+                        baseColor = lyricBaseColor.copy(alpha = 0.14f),
                         highlightBrush = highlightBrush,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -403,7 +403,7 @@ private fun SyncedLyricsPageContent(
                         color = when {
                             active && gradientEnabled -> Color.Unspecified
                             active -> lyricBaseColor
-                            else -> lyricBaseColor.copy(alpha = 0.22f)
+                            else -> lyricBaseColor.copy(alpha = 0.12f)
                         },
                         style = if (active && gradientEnabled) {
                             lineTextStyle.copy(brush = dsmusicHomeStudioGradientBrush())
@@ -428,7 +428,7 @@ private fun SyncedLyricsPageContent(
                             positionState = positionState,
                             preparedSpans = prepared.backgroundWordSpans,
                             style = backgroundStyle,
-                            baseColor = lyricBaseColor.copy(alpha = 0.18f),
+                            baseColor = lyricBaseColor.copy(alpha = 0.12f),
                             highlightBrush = highlightBrush,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -438,9 +438,9 @@ private fun SyncedLyricsPageContent(
                             color = if (active && gradientEnabled) {
                                 Color.Unspecified
                             } else if (active) {
-                                lyricBaseColor.copy(alpha = 0.82f)
+                                lyricBaseColor.copy(alpha = 0.24f)
                             } else {
-                                lyricBaseColor.copy(alpha = 0.18f)
+                                lyricBaseColor.copy(alpha = 0.10f)
                             },
                             style = if (active && gradientEnabled) {
                                 backgroundStyle.copy(brush = dsmusicHomeStudioGradientBrush())
@@ -712,7 +712,7 @@ internal fun PlainLyricsPage(
                                 Text(
                                     text = line,
                                     color = when (lyricsColorStyle) {
-                                    "Home Studio Gradient" -> Color.White.copy(alpha = 0.22f)
+                                    "Home Studio Gradient" -> Color.White.copy(alpha = 0.14f)
                                     "UI Matching" -> accentColor
                                     "White" -> Color.White
                                     else -> contentColor

@@ -369,7 +369,7 @@ internal fun PlayerLyricsContent(
                         textAlign = plainLyricsTextAlign
                     )
                     val plainLyricsColor = when (lyricsColorStyle) {
-                        "Home Studio Gradient" -> Color.White.copy(alpha = 0.22f)
+                        "Home Studio Gradient" -> Color.White.copy(alpha = 0.14f)
                         "UI Matching" -> dynamicAccentColor
                         "White" -> Color.White
                         else -> contentColor.copy(alpha = 0.9f)
