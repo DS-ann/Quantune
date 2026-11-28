@@ -8,6 +8,23 @@ import org.junit.Test
 class LyricsScrollTargetTest {
 
     @Test
+    fun karaokeLineActivatesAtItsFirstTimedWord() {
+        val karaokeLine = LyricLine(
+            startTimeMs = 1_000L,
+            content = "First word",
+            isWordByWord = true,
+            words = listOf(
+                LyricWord("First", 1_180L, 420L),
+                LyricWord(" word", 1_650L, 300L)
+            )
+        )
+        val ordinaryLine = LyricLine(startTimeMs = 2_000L, content = "Ordinary line")
+
+        assertEquals(1_180L, lyricsActivationTimeMs(karaokeLine))
+        assertEquals(2_000L, lyricsActivationTimeMs(ordinaryLine))
+    }
+
+    @Test
     fun binarySearchPreservesCompletionBoundariesAndSkipsInterludes() {
         val lines = listOf(
             LyricLine(

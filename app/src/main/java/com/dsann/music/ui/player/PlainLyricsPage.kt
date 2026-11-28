@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -335,6 +336,15 @@ private fun SyncedLyricsPageContent(
         "White", "Home Studio Gradient" -> Color.White
         else -> contentColor
     }
+    val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
+    val inactiveLyricColor = if (isLightLyricsSurface) {
+        DsmusicTheme.colorScheme.onSurface
+    } else {
+        lyricBaseColor
+    }
+    val karaokeBaseColor = inactiveLyricColor.copy(
+        alpha = if (isLightLyricsSurface) 0.42f else 0.14f
+    )
     val highlightBrush = if (gradientEnabled) {
         dsmusicHomeStudioGradientBrush()
     } else {
@@ -393,7 +403,7 @@ private fun SyncedLyricsPageContent(
                         positionState = positionState,
                         preparedSpans = prepared.mainWordSpans,
                         style = lineTextStyle,
-                        baseColor = lyricBaseColor.copy(alpha = 0.14f),
+                        baseColor = karaokeBaseColor,
                         highlightBrush = highlightBrush,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -403,7 +413,7 @@ private fun SyncedLyricsPageContent(
                         color = when {
                             active && gradientEnabled -> Color.Unspecified
                             active -> lyricBaseColor
-                            else -> lyricBaseColor.copy(alpha = 0.12f)
+                            else -> inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.16f else 0.12f)
                         },
                         style = if (active && gradientEnabled) {
                             lineTextStyle.copy(brush = dsmusicHomeStudioGradientBrush())
@@ -428,7 +438,7 @@ private fun SyncedLyricsPageContent(
                             positionState = positionState,
                             preparedSpans = prepared.backgroundWordSpans,
                             style = backgroundStyle,
-                            baseColor = lyricBaseColor.copy(alpha = 0.12f),
+                            baseColor = inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.24f else 0.12f),
                             highlightBrush = highlightBrush,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -440,7 +450,7 @@ private fun SyncedLyricsPageContent(
                             } else if (active) {
                                 lyricBaseColor.copy(alpha = 0.24f)
                             } else {
-                                lyricBaseColor.copy(alpha = 0.10f)
+                                inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.14f else 0.10f)
                             },
                             style = if (active && gradientEnabled) {
                                 backgroundStyle.copy(brush = dsmusicHomeStudioGradientBrush())
@@ -614,26 +624,26 @@ internal fun PlainLyricsPage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
+                        .padding(horizontal = 18.dp, vertical = 8.dp)
                         .background(
                             color = contentColor.copy(alpha = 0.055f),
-                            shape = RoundedCornerShape(20.dp)
+                            shape = RoundedCornerShape(18.dp)
                         )
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = currentSong?.title?.takeIf { it.isNotBlank() } ?: "Unknown track",
                         color = contentColor,
-                        style = DsmusicTheme.typography.titleLarge.copy(fontSize = 11.sp, lineHeight = 14.sp),
+                        style = DsmusicTheme.typography.titleLarge.copy(fontSize = 10.sp, lineHeight = 12.sp),
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 2,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = currentSong?.artist?.takeIf { it.isNotBlank() } ?: "Unknown artist",
                         color = secondaryColor,
-                        style = DsmusicTheme.typography.bodyMedium.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                        style = DsmusicTheme.typography.bodyMedium.copy(fontSize = 9.sp, lineHeight = 11.sp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -647,7 +657,7 @@ internal fun PlainLyricsPage(
                         )
                     }
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
@@ -661,12 +671,14 @@ internal fun PlainLyricsPage(
                         )
                         TextButton(
                             onClick = { showProviderPicker = true },
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp)
+                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
                                 text = "Change source",
                                 color = accentColor,
-                                style = DsmusicTheme.typography.labelMedium
+                                style = DsmusicTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -951,7 +963,13 @@ internal fun PlainLyricsSideView(
                 onClick = { showProviderPicker = true },
                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
             ) {
-                Text("Change source", color = accentColor, style = DsmusicTheme.typography.labelSmall.copy(fontSize = 10.sp))
+                Text(
+                    "Change source",
+                    color = accentColor,
+                    style = DsmusicTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
         when {

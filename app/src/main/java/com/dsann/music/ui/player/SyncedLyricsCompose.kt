@@ -83,6 +83,7 @@ import com.dsann.music.ui.theme.GoogleSansFlexNonRounded
 private data class LyricDisplayItem(
     val line: LyricLine,
     val originalIndex: Int,
+    val activeStartTimeMs: Long,
     val isActive: Boolean = false,
     val isPast: Boolean = false
 )
@@ -99,13 +100,24 @@ private data class PreparedSyncedLyrics(
     val linesWithBackground: Int
 )
 
+internal fun lyricsActivationTimeMs(line: LyricLine): Long =
+    if (line.isWordByWord && line.words.isNotEmpty()) {
+        line.words.minOfOrNull { it.absoluteStartTimeMs } ?: line.startTimeMs
+    } else {
+        line.startTimeMs
+    }
+
 private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
     val isKaraokeMode = lyrics.any { !it.isInterlude && it.isWordByWord && it.words.isNotEmpty() }
     val displayItems = lyrics.mapIndexedNotNull { index, line ->
         if (line.isInterlude) null
-        else LyricDisplayItem(line = line, originalIndex = index)
+        else LyricDisplayItem(
+            line = line,
+            originalIndex = index,
+            activeStartTimeMs = lyricsActivationTimeMs(line)
+        )
     }.sortedWith(
-        compareBy<LyricDisplayItem> { it.line.startTimeMs }
+        compareBy<LyricDisplayItem> { it.activeStartTimeMs }
             .thenBy { it.originalIndex }
     )
     val displayLines = displayItems.map { it.line }
@@ -174,7 +186,8 @@ internal fun buildLyricsScrollBoundaries(lines: List<LyricLine>): LyricsScrollBo
         // Word-timed lines begin scrolling as soon as their final word ends. Ordinary
         // line-synced sources have no explicit end; reserve the last third of the
         // inter-line interval (up to 500 ms) for a timed transition.
-        val interval = (nextStart - currentLine.startTimeMs).coerceAtLeast(0L)
+        val currentStart = lyricsActivationTimeMs(currentLine)
+        val interval = (nextStart - currentStart).coerceAtLeast(0L)
         val inferredLeadWindow = minOf(
             interval,
             (interval / 3L).coerceAtLeast(1L).coerceAtMost(500L)
@@ -182,7 +195,7 @@ internal fun buildLyricsScrollBoundaries(lines: List<LyricLine>): LyricsScrollBo
         val completionTime = if (finalWordEnd != null && finalWordEnd < nextStart) {
             finalWordEnd
         } else {
-            (nextStart - inferredLeadWindow).coerceAtLeast(currentLine.startTimeMs)
+            (nextStart - inferredLeadWindow).coerceAtLeast(currentStart)
         }
         greatestCompletionTime = maxOf(greatestCompletionTime, completionTime)
         completionTimes[index] = greatestCompletionTime
@@ -367,7 +380,7 @@ internal fun SyncedLyricsCompose(
                     val actualMs = timedPositionProvider().coerceAtLeast(0)
                     val framePosition = if (
                         actualMs < previousPosition - 750 &&
-                        actualMs <= (displayItems.firstOrNull()?.line?.startTimeMs ?: 0L) + 1200L
+                        actualMs <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L) + 1200L
                     ) {
                         // Re-anchor word timing when a track restarts from the beginning.
                         karaokePlaybackClock.reset(actualMs)
@@ -391,7 +404,7 @@ internal fun SyncedLyricsCompose(
                     // Keep paused seeks responsive without running an idle display-frame loop.
                     val actualMs = timedPositionProvider().coerceAtLeast(0)
                     val rewoundToStart = actualMs < previousPosition - 750 &&
-                        actualMs <= (displayItems.firstOrNull()?.line?.startTimeMs ?: 0L) + 1200L
+                        actualMs <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L) + 1200L
                     karaokePlaybackClock.reset(actualMs)
                     if (rewoundToStart) listState.scrollToItem(0)
                     if (lyricClock.intValue != actualMs) lyricClock.intValue = actualMs
@@ -403,7 +416,7 @@ internal fun SyncedLyricsCompose(
                     delay(interval)
                     val actualMs = timedPositionProvider().coerceAtLeast(0)
                     val rewoundToStart = actualMs < previousPosition - 750 &&
-                        actualMs <= (displayItems.firstOrNull()?.line?.startTimeMs ?: 0L) + 1200L
+                        actualMs <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L) + 1200L
                     if (rewoundToStart) {
                         // A replay/restart of the same song does not change currentSong.id.
                         // Reset the active clock and list offset together, rather than waiting
@@ -487,15 +500,10 @@ internal fun SyncedLyricsCompose(
             hasPositionedInitialLyrics.value = true
         } else if (scrollTargetIndex > 0) {
             val isInitialPosition = !hasPositionedInitialLyrics.value
-            val nextLine = displayItems[scrollTargetIndex].line
-            val nextFirstWordStartMs = if (nextLine.isWordByWord && nextLine.words.isNotEmpty()) {
-                nextLine.words.minOfOrNull { it.absoluteStartTimeMs } ?: nextLine.startTimeMs
-            } else {
-                nextLine.startTimeMs
-            }
+            val nextLineStartMs = displayItems[scrollTargetIndex].activeStartTimeMs
             val playbackPositionMs = lyricClock.intValue.toLong()
             val remainingUntilNextLineMs =
-                (nextFirstWordStartMs - playbackPositionMs).coerceAtLeast(0L)
+                (nextLineStartMs - playbackPositionMs).coerceAtLeast(0L)
             val playbackSpeed = playbackSpeedProvider()
                 .takeIf { it.isFinite() && it > 0f } ?: 1f
             // Finish 50 ms before the next line starts so that the newly highlighted
@@ -517,7 +525,7 @@ internal fun SyncedLyricsCompose(
                 immediateInitialPosition = isInitialPosition
             )
             hasPositionedInitialLyrics.value = true
-        } else if (lyricClock.intValue <= (displayItems.firstOrNull()?.line?.startTimeMs ?: 0L)) {
+        } else if (lyricClock.intValue <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L)) {
             listState.scrollToItem(0)
         }
     }
@@ -578,12 +586,9 @@ internal fun SyncedLyricsCompose(
                             isActive = isActive,
                             isPast = isPast,
                             currentPositionState = lyricClock,
-                            lineStartMs = line.startTimeMs,
-                            lineEndMs = if (item.originalIndex + 1 < lyrics.size) {
-                                lyrics[item.originalIndex + 1].startTimeMs
-                            } else {
-                                line.startTimeMs + 5000
-                            },
+                            lineStartMs = item.activeStartTimeMs,
+                            lineEndMs = displayItems.getOrNull(displayIndex + 1)?.activeStartTimeMs
+                                ?: (item.activeStartTimeMs + 5000),
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
                             lyricsColorStyle = lyricsColorStyle,
@@ -660,6 +665,16 @@ private fun LyricLineItem(
             "White", "Home Studio Gradient" -> Color.White
             else -> contentColor
         }
+        val lowCostIsLightTheme =
+            DsmusicTheme.colorScheme.background.luminance() >= 0.5f
+        val lowCostInactiveColor = if (lowCostIsLightTheme) {
+            DsmusicTheme.colorScheme.onSurface
+        } else {
+            lowCostColor
+        }
+        val lowCostKaraokeBaseColor = lowCostInactiveColor.copy(
+            alpha = if (lowCostIsLightTheme) 0.42f else 0.18f
+        )
         val lowCostHighlightBrush = if (lyricsColorStyle == "Home Studio Gradient") {
             dsmusicHomeStudioGradientBrush()
         } else {
@@ -671,6 +686,11 @@ private fun LyricLineItem(
             isActive -> 1f
             isPast -> 0.12f
             else -> 0.08f
+        }
+        val lowCostInactiveAlpha = if (lowCostIsLightTheme) {
+            if (isPast) 0.16f else 0.12f
+        } else {
+            lowCostAlpha
         }
         val lowCostFont = when (fontFamilyChoice) {
             "Sans" -> FontFamily.SansSerif
@@ -734,7 +754,7 @@ private fun LyricLineItem(
                     wordOffset = 0,
                     positionState = currentPositionState,
                     style = lowCostStyle,
-                    baseColor = lowCostColor.copy(alpha = 0.18f),
+                    baseColor = lowCostKaraokeBaseColor,
                     highlightBrush = lowCostHighlightBrush,
                     modifier = Modifier.fillMaxWidth(),
                     maxLines = Int.MAX_VALUE
@@ -743,7 +763,7 @@ private fun LyricLineItem(
                 Text(
                     text = line.content,
                     style = lowCostStyle,
-                    color = lowCostColor.copy(alpha = lowCostAlpha),
+                    color = lowCostInactiveColor.copy(alpha = lowCostInactiveAlpha),
                     maxLines = Int.MAX_VALUE
                 )
             }
@@ -755,7 +775,7 @@ private fun LyricLineItem(
                         wordOffset = 0,
                         positionState = currentPositionState,
                         style = lowCostBackgroundStyle,
-                        baseColor = lowCostColor.copy(alpha = 0.14f),
+                        baseColor = lowCostInactiveColor.copy(alpha = if (lowCostIsLightTheme) 0.24f else 0.14f),
                         highlightBrush = lowCostHighlightBrush,
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         maxLines = 2
@@ -764,7 +784,13 @@ private fun LyricLineItem(
                     Text(
                         text = line.backgroundContent,
                         style = lowCostBackgroundStyle,
-                        color = lowCostColor.copy(alpha = if (isActive) 0.24f else 0.08f),
+                        color = lowCostInactiveColor.copy(
+                            alpha = if (lowCostIsLightTheme) {
+                                if (isActive) 0.24f else 0.12f
+                            } else {
+                                if (isActive) 0.24f else 0.08f
+                            }
+                        ),
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         maxLines = 2
                     )
@@ -826,8 +852,14 @@ private fun LyricLineItem(
         "White", "Home Studio Gradient" -> Color.White
         else -> contentColor
     }
-    // Match the previous layer opacity directly in the text paint.
-    val dimColor = renderedColor.copy(alpha = 0.20f * alpha)
+    // Use the theme's contrasting foreground for unsung glyphs on light surfaces;
+    // the selected lyric colour/gradient remains reserved for the sung sweep.
+    val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
+    val dimColor = if (isLightLyricsSurface) {
+        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.42f * alpha)
+    } else {
+        renderedColor.copy(alpha = 0.20f * alpha)
+    }
     val litColor = renderedColor
 
     val commonModifier = Modifier
@@ -1122,7 +1154,7 @@ private fun binarySearchActiveIndex(
 
     while (lo <= hi) {
         val mid = (lo + hi) / 2
-        val itemStartTime = displayItems[mid].line.startTimeMs
+        val itemStartTime = displayItems[mid].activeStartTimeMs
 
         when {
             itemStartTime <= currentPosition -> {
