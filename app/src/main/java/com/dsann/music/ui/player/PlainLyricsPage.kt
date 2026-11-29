@@ -68,7 +68,6 @@ import com.dsann.music.model.SongItem
 import com.dsann.music.ui.theme.DsmusicTheme
 import com.dsann.music.ui.theme.dsmusicHomeStudioGradientBrush
 import com.dsann.music.ui.theme.Icon
-import com.dsann.music.ui.theme.IconButton
 import com.dsann.music.ui.theme.GoogleSansFlexNonRounded
 import com.dsann.music.ui.theme.LoadingIndicator
 import com.dsann.music.ui.theme.Text
@@ -666,12 +665,12 @@ internal fun PlainLyricsPage(
                         .padding(horizontal = 18.dp, vertical = 8.dp)
                         .clip(RoundedCornerShape(17.dp))
                         .background(contentColor.copy(alpha = 0.05f))
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 3.dp, height = 31.dp)
+                            .size(width = 3.dp, height = 28.dp)
                             .background(
                                 dsmusicHomeStudioGradientBrush(),
                                 RoundedCornerShape(2.dp)
