@@ -665,33 +665,7 @@ internal fun PlainLyricsPage(
                             modifier = Modifier.padding(top = 5.dp)
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = sourceLabel,
-                            color = accentColor,
-                            style = DsmusicTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            modifier = Modifier.weight(1f),
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        TextButton(
-                            onClick = { showProviderPicker = true },
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = "Change source",
-                                color = accentColor,
-                                style = DsmusicTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                    }
-                }
+main source controls                }
 
                 if (!syncedLyrics.isNullOrEmpty()) {
                     SyncedLyricsPageContent(
@@ -804,6 +778,14 @@ internal fun PlainLyricsPage(
                     }
                 }
             }
+            Text(
+                text = "Source: $sourceLabel",
+                color = secondaryColor,
+                style = DsmusicTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
+            )
         }
 
         if (showProviderPicker) {
@@ -963,32 +945,7 @@ internal fun PlainLyricsSideView(
                 )
             }
         }
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = sourceLabel,
-                color = accentColor,
-                style = DsmusicTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(
-                onClick = { showProviderPicker = true },
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-            ) {
-                Text(
-                    "Change source",
-                    color = accentColor,
-                    style = DsmusicTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
-        when {
+side source controls        when {
             !syncedLyrics.isNullOrEmpty() -> SyncedLyricsPageContent(
                 lyrics = syncedLyrics,
                 currentSong = currentSong,
@@ -1059,6 +1016,14 @@ internal fun PlainLyricsSideView(
                 }
             }
         }
+        Text(
+            text = "Source: $sourceLabel",
+            color = secondaryColor,
+            style = DsmusicTheme.typography.labelSmall.copy(fontSize = 9.sp),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
+        )
     }
 
     if (showProviderPicker) {
