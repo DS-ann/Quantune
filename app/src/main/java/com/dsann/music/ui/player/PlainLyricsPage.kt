@@ -207,7 +207,15 @@ private fun SyncedLyricsPageContent(
 
     val preparedLines = preparedPageLyrics?.lines.orEmpty()
     val timeline = remember(preparedLines) { preparedLines.map { it.entry } }
+    // Only main-line word timing determines whether line changes follow karaoke
+    // completion boundaries. Background-vocal word sweeps can animate independently
+    // without changing ordinary synced-line activation to an early karaoke boundary.
     val hasKaraoke = remember(preparedLines) {
+        preparedLines.any {
+            it.entry.line.isWordByWord && it.mainWordSpans.isNotEmpty()
+        }
+    }
+    val hasTimedWordSweep = remember(preparedLines) {
         preparedLines.any {
             it.mainWordSpans.isNotEmpty() || it.backgroundWordSpans.isNotEmpty()
         }
@@ -220,14 +228,14 @@ private fun SyncedLyricsPageContent(
     }
     val playbackClock = remember(trackKey) { KaraokePlaybackClock() }
     val frameTimeNanos = rememberAppAnimationFrameTimeNanos(
-        active = isPlaying && hasKaraoke
+        active = isPlaying && hasTimedWordSweep
     )
 
     LaunchedEffect(
         trackKey,
         timeline,
         isPlaying,
-        hasKaraoke,
+        hasTimedWordSweep,
         currentPositionProvider,
         playbackSpeedProvider
     ) {
@@ -236,7 +244,7 @@ private fun SyncedLyricsPageContent(
         playbackClock.reset(initialPosition)
         positionState.intValue = initialPosition
 
-        if (isPlaying && hasKaraoke) {
+        if (isPlaying && hasTimedWordSweep) {
             snapshotFlow { frameTimeNanos.value }
                 .filter { it > 0L }
                 .collect { frameNanos ->
