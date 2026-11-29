@@ -403,7 +403,8 @@ private fun SyncedLyricsPageContent(
         alpha = if (isLightLyricsSurface) 0.42f else 0.14f
     )
     val highlightBrush = if (gradientEnabled) {
-        dsmusicHomeStudioGradientBrush()
+        // Use the exact same contrast-adjusted palette as the fullscreen karaoke sweep.
+        dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
     } else {
         SolidColor(lyricBaseColor)
     }
@@ -688,6 +689,23 @@ internal fun PlainLyricsPage(
         ?: selectedProvider?.takeIf { it.isNotBlank() }
         ?: "Choose lyrics source"
 
+    // Plain provider lyrics must remain readable in both light and dark themes.
+    // The old 14%-white gradient-mode text disappeared almost completely on light
+    // surfaces; use the theme foreground there and a fully opaque white on dark.
+    val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
+    val plainLyricsTextColor = when (lyricsColorStyle) {
+        "Home Studio Gradient", "White" -> if (isLightLyricsSurface) {
+            DsmusicTheme.colorScheme.onSurface
+        } else {
+            Color.White
+        }
+        "UI Matching" -> ensureLyricsHighlightContrast(
+            accentColor,
+            DsmusicTheme.colorScheme.background
+        )
+        else -> contentColor
+    }
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -901,12 +919,7 @@ internal fun PlainLyricsPage(
                             } else {
                                 Text(
                                     text = line,
-                                    color = when (lyricsColorStyle) {
-                                    "Home Studio Gradient" -> Color.White.copy(alpha = 0.14f)
-                                    "UI Matching" -> accentColor
-                                    "White" -> Color.White
-                                    else -> contentColor
-                                },
+                                    color = plainLyricsTextColor,
                                     style = DsmusicTheme.typography.bodyLarge.copy(
                                         fontSize = 44.sp * plainStyleScale,
                                         lineHeight = 58.sp * plainStyleScale,
