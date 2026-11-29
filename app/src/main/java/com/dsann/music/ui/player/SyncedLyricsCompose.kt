@@ -344,20 +344,21 @@ private fun dsmusicKaraokeHighlightBrush(surfaceColor: Color): Brush {
         Color(0xFFFF70CD),
         Color(0xFFFFCF7F)
     )
-    // The original stops looked subdued during the sung sweep on AMOLED/dark
-    // theme backgrounds. A stronger white lift keeps every gradient hue visible.
-    val lift = if (surfaceColor.luminance() < 0.5f) 0.42f else 0f
-    val highlightColors = if (lift == 0f) {
-        baseColors
-    } else {
-        baseColors.map { color ->
-            Color(
-                red = color.red + (1f - color.red) * lift,
-                green = color.green + (1f - color.green) * lift,
-                blue = color.blue + (1f - color.blue) * lift,
-                alpha = 1f
-            )
-        }
+    // The palette is pastel by design, but its raw stops lose contrast when
+    // swept over light lyric surfaces. Strengthen the sung paint in both themes:
+    // lift toward white on dark surfaces and deepen toward black on light ones.
+    // This affects only the synced-karaoke overlay; inactive lyrics keep their
+    // existing dim treatment and the selected gradient hue order is unchanged.
+    val isDarkSurface = surfaceColor.luminance() < 0.5f
+    val adjustment = if (isDarkSurface) 0.42f else 0.34f
+    val target = if (isDarkSurface) Color.White else Color.Black
+    val highlightColors = baseColors.map { color ->
+        Color(
+            red = color.red + (target.red - color.red) * adjustment,
+            green = color.green + (target.green - color.green) * adjustment,
+            blue = color.blue + (target.blue - color.blue) * adjustment,
+            alpha = 1f
+        )
     }
     return Brush.horizontalGradient(highlightColors)
 }
