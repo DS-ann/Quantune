@@ -416,8 +416,10 @@ internal fun WavySliderWithLabels(
     coverDerivedColor: Color = dynamicAccentColor,
     backgroundSurfaceColor: Color = Color.Black,
     reduceAnimationLoad: Boolean = false,
+    sizeScale: Float = 1f,
     modifier: Modifier = Modifier
 ) {
+    val responsiveScale = sizeScale.coerceIn(0.65f, 1f)
     var isScrubbing by remember { mutableStateOf(false) }
     var sliderScrubPos by remember { mutableFloatStateOf(0f) }
 
@@ -514,7 +516,7 @@ internal fun WavySliderWithLabels(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
+            .padding(horizontal = 8.dp * responsiveScale)
     ) {
         val inactiveTrackColor = progressTrackContrastColor(backgroundSurfaceColor)
         val requestedActiveColor = when (scrubberColor) {
@@ -533,7 +535,7 @@ internal fun WavySliderWithLabels(
             "Hairline" -> 2.dp
             "Bold" -> 6.dp
             else -> 4.dp
-        } * scrubberThickness.coerceIn(0.6f, 2f)
+        } * scrubberThickness.coerceIn(0.6f, 2f) * responsiveScale
         val waveEnabled = !reduceAnimationLoad &&
             scrubberStyle == "Waveform" &&
             android.os.Build.VERSION.SDK_INT > android.os.Build.VERSION_CODES.M
@@ -557,10 +559,10 @@ internal fun WavySliderWithLabels(
                 "Dot", "Ring" -> 7.dp
                 "None" -> 2.dp
                 else -> if (scrubberStyle == "Medium") 7.dp else 3.dp
-            },
+            } * responsiveScale,
             thumbStyle = scrubberThumbStyle,
-            waveAmplitudeWhenPlaying = if (waveEnabled) 6.dp else 0.dp,
-            waveLength = 48.dp,
+            waveAmplitudeWhenPlaying = (if (waveEnabled) 6.dp else 0.dp) * responsiveScale,
+            waveLength = 48.dp * responsiveScale,
             isWaveEligible = waveEnabled && isPlayerVisible,
             frameTimeNanos = sliderFrameTimeNanos,
             liveProgressProvider = liveProgressProvider
@@ -570,14 +572,16 @@ internal fun WavySliderWithLabels(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 4.dp * responsiveScale),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
                     text = if (playerTimes == "Both" || playerTimes == "Elapsed") {
                         formatDuration(displayPos.toLong())
                     } else "",
-                    style = DsmusicTheme.typography.labelSmall,
+                    style = DsmusicTheme.typography.labelSmall.copy(
+                        fontSize = DsmusicTheme.typography.labelSmall.fontSize * responsiveScale
+                    ),
                     color = contentSecondary
                 )
                 Text(
@@ -586,7 +590,9 @@ internal fun WavySliderWithLabels(
                         "Time left" -> "-${formatDuration((duration - displayPos).coerceAtLeast(0).toLong())}"
                         else -> ""
                     },
-                    style = DsmusicTheme.typography.labelSmall,
+                    style = DsmusicTheme.typography.labelSmall.copy(
+                        fontSize = DsmusicTheme.typography.labelSmall.fontSize * responsiveScale
+                    ),
                     color = contentSecondary
                 )
             }
