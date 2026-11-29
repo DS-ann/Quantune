@@ -145,6 +145,9 @@ internal fun lyricsActivationTimeMs(line: LyricLine): Long {
     return listOfNotNull(leadStart, backingStart).minOrNull() ?: line.startTimeMs
 }
 
+internal fun shouldDisplayLyricLine(line: LyricLine, isKaraokeMode: Boolean): Boolean =
+    !line.isInterlude && (isKaraokeMode || !line.isBackground)
+
 private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
     // Standalone background-vocal rows are part of the karaoke presentation, not
     // ordinary line-synced lyrics. Determine the mode from lead-vocal word timing.
@@ -152,7 +155,7 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
         !it.isInterlude && !it.isBackground && it.isWordByWord && it.words.isNotEmpty()
     }
     val sortedItems = lyrics.mapIndexedNotNull { index, line ->
-        if (line.isInterlude || (!isKaraokeMode && line.isBackground)) null
+        if (!shouldDisplayLyricLine(line, isKaraokeMode)) null
         else LyricDisplayItem(
             line = line,
             originalIndex = index,
