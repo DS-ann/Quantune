@@ -99,6 +99,7 @@ internal fun buildKaraokeWordSpans(
             text.indexOf(token, fallbackCursor)
                 .takeIf { it >= 0 }
                 ?: text.indexOf(token, fallbackCursor, ignoreCase = true)
+                    .takeIf { it >= 0 }
                 ?: findNormalizedKaraokeTokenStart(text, token, fallbackCursor)
         }
         val start = if (hasUsableExplicitRange) explicitStart else fallbackStart
