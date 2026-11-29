@@ -131,6 +131,7 @@ import com.dsann.music.ui.theme.TextButton
 import com.dsann.music.ui.theme.PullToRefreshBox
 import com.dsann.music.ui.theme.rememberPullToRefreshState
 import com.dsann.music.ui.theme.rememberModalBottomSheetState
+import com.dsann.music.ui.theme.rememberLyricsInternetAvailable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -362,6 +363,11 @@ fun LibraryScreen(
         ?: remember { mutableStateOf(false) }
     val accountHistoryOfflineError by accountViewModel?.historyOfflineError?.collectAsStateWithLifecycle(false)
         ?: remember { mutableStateOf(false) }
+    // Some failed online requests return an empty result without a reliably
+    // classifiable exception. Pair request errors with live validated connectivity.
+    val hasValidatedInternet = rememberLyricsInternetAvailable()
+    val libraryOfflineError = accountOfflineError || !hasValidatedInternet
+    val historyOfflineError = accountHistoryOfflineError || !hasValidatedInternet
     val currentOnlineSong by exploreViewModel?.currentOnlineSong?.collectAsStateWithLifecycle(null) ?: remember { mutableStateOf(null) }
     val isLoadingStream by exploreViewModel?.isLoadingStream?.collectAsStateWithLifecycle(false) ?: remember { mutableStateOf(false) }
 
@@ -714,7 +720,7 @@ fun LibraryScreen(
                         nestedScrollConnection,
                         viewModel,
                         playlistsAsList,
-                        isOfflineError = accountOfflineError,
+                        isOfflineError = libraryOfflineError,
                         isPlayerBackActive = isPlayerBackActive,
                         onCachedSongLongClick = openCachedSongMenu,
                         onOpenDownloads = {
@@ -1308,7 +1314,7 @@ itemsIndexed(
                         currentOnlineSong = currentOnlineSong,
                         isLoadingStream = isLoadingStream,
                         isRefreshing = accountViewModel?.isLoading?.collectAsStateWithLifecycle()?.value == true,
-                        isOfflineError = accountHistoryOfflineError,
+                        isOfflineError = historyOfflineError,
                         onRefresh = { accountViewModel?.loadLibrary() },
                         onBack = { activeTab = "Playlists" },
                         onSongClick = { song, queue, index ->
