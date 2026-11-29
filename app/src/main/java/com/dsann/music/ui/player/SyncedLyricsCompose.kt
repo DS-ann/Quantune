@@ -116,6 +116,7 @@ private data class PreparedSyncedLyrics(
     val isKaraokeMode: Boolean,
     val displayItems: List<LyricDisplayItem>,
     val scrollBoundaries: LyricsScrollBoundaries,
+    val activeSwitchTimes: LongArray,
     val lastWordEndMs: Long?,
     val totalWordCount: Int,
     val maxWordsPerLine: Int,
@@ -152,6 +153,18 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
     // so the transition consumes only the real gap between those two timestamps.
     val displayItems = sortedItems
     val scrollBoundaries = buildLyricsScrollBoundariesForItems(displayItems)
+    // Background ownership changes halfway through the same interval used for the
+    // outgoing-line completion / incoming-line start transition. This is independent
+    // of word-sweep ownership, so the outgoing final word can finish after the
+    // background has visually moved to the incoming line.
+    val activeSwitchTimes = LongArray((displayItems.size - 1).coerceAtLeast(0)) { index ->
+        val completion = scrollBoundaries.completionTimes.getOrNull(index)
+            ?: displayItems[index + 1].activeStartTimeMs
+        val nextStart = displayItems[index + 1].activeStartTimeMs
+        ((completion.toDouble() + nextStart.toDouble()) / 2.0)
+            .coerceIn(0.0, Long.MAX_VALUE.toDouble())
+            .toLong()
+    }
     val lastLyric = displayItems.lastOrNull()
     val lastWordEndMs = lastLyric?.let { item ->
         finalKaraokeWordEndMs(item.line)?.let {
@@ -177,6 +190,7 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
         isKaraokeMode = isKaraokeMode,
         displayItems = displayItems,
         scrollBoundaries = scrollBoundaries,
+        activeSwitchTimes = activeSwitchTimes,
         lastWordEndMs = lastWordEndMs,
         totalWordCount = totalWordCount,
         maxWordsPerLine = maxWordsPerLine,
@@ -568,7 +582,11 @@ internal fun SyncedLyricsCompose(
             }
 
             if (!isLyricsPrepared || displayItems.isEmpty() || hasPassedFinalLyric) -1
-            else binarySearchActiveIndex(displayItems, currentPos)
+            else binarySearchActiveIndex(
+                displayItems = displayItems,
+                currentPosition = currentPos,
+                activeSwitchTimes = preparedSyncedLyrics?.activeSwitchTimes.orEmpty()
+            )
         }
     }
 
@@ -694,6 +712,21 @@ internal fun SyncedLyricsCompose(
                 val line = item.line
                 val isActive = displayIndex == activeIndex
                 val isPast = displayIndex < activeIndex
+                // Keep an outgoing karaoke row composited until its own final word
+                // has completed, even if the next row already owns the active
+                // background. This prevents the last glyph from being cut off by
+                // the single-row activeIndex handoff.
+                val karaokeSweepVisible = line.isWordByWord && line.words.isNotEmpty() &&
+                    lyricClock.intValue.toLong() >= (
+                        line.words.minOfOrNull { it.absoluteStartTimeMs }
+                            ?.let { addLyricTimeOffset(it, item.wordTimeOffsetMs) }
+                            ?: Long.MAX_VALUE
+                    ) &&
+                    lyricClock.intValue.toLong() <= (
+                        finalKaraokeWordEndMs(line)
+                            ?.let { addLyricTimeOffset(it, item.wordTimeOffsetMs) }
+                            ?: Long.MIN_VALUE
+                    )
 
                 Box(
                     modifier = Modifier
@@ -712,6 +745,7 @@ internal fun SyncedLyricsCompose(
                             line = line,
                             isActive = isActive,
                             isPast = isPast,
+                            isKaraokeVisible = karaokeSweepVisible,
                             currentPositionState = lyricClock,
                             lineStartMs = item.activeStartTimeMs,
                             lineEndMs = displayItems.getOrNull(displayIndex + 1)?.activeStartTimeMs
@@ -759,6 +793,7 @@ private fun LyricLineItem(
     line: LyricLine,
     isActive: Boolean,
     isPast: Boolean,
+    isKaraokeVisible: Boolean,
     currentPositionState: androidx.compose.runtime.State<Int>,
     lineStartMs: Long,
     lineEndMs: Long,
@@ -775,6 +810,7 @@ private fun LyricLineItem(
     lowCostRendering: Boolean = false
 ) {
     val isKaraoke = line.isWordByWord && line.words.isNotEmpty()
+    val showKaraokeSweep = isKaraoke && isKaraokeVisible
     val timedWords = remember(line.words, wordTimeOffsetMs) {
         shiftLyricsWordTimes(line.words, wordTimeOffsetMs)
     }
@@ -891,7 +927,7 @@ private fun LyricLineItem(
                     bottom = 12.dp
                 )
         ) {
-            if (isKaraoke && isActive) {
+            if (showKaraokeSweep) {
                 KaraokeSweepText(
                     text = line.content,
                     words = timedWords,
@@ -918,7 +954,7 @@ private fun LyricLineItem(
                 )
             }
             if (!line.backgroundContent.isNullOrBlank()) {
-                if (isKaraoke && isActive && line.backgroundWords.isNotEmpty()) {
+                if (showKaraokeSweep && line.backgroundWords.isNotEmpty()) {
                     KaraokeSweepText(
                         text = line.backgroundContent,
                         words = timedBackgroundWords,
@@ -1319,28 +1355,27 @@ private fun interpolateColor(
  */
 private fun binarySearchActiveIndex(
     displayItems: List<LyricDisplayItem>,
-    currentPosition: Int
+    currentPosition: Int,
+    activeSwitchTimes: LongArray
 ): Int {
     if (displayItems.isEmpty()) return -1
+    if (currentPosition.toLong() < displayItems.first().activeStartTimeMs) return -1
+    if (displayItems.size == 1 || activeSwitchTimes.isEmpty()) return 0
 
-    var lo = 0
-    var hi = displayItems.size - 1
-    var result = -1
-
-    while (lo <= hi) {
-        val mid = (lo + hi) / 2
-        val itemStartTime = displayItems[mid].activeStartTimeMs
-
-        when {
-            itemStartTime <= currentPosition -> {
-                result = mid
-                lo = mid + 1
-            }
-            else -> hi = mid - 1
+    // Upper-bound search: at the exact midpoint the incoming line takes ownership.
+    var low = 0
+    var high = activeSwitchTimes.lastIndex
+    var result = 0
+    while (low <= high) {
+        val middle = (low + high) ushr 1
+        if (currentPosition.toLong() >= activeSwitchTimes[middle]) {
+            result = middle + 1
+            low = middle + 1
+        } else {
+            high = middle - 1
         }
     }
-
-    return result
+    return result.coerceIn(0, displayItems.lastIndex)
 }
 
 /**
