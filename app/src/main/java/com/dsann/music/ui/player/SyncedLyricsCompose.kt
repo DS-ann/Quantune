@@ -512,9 +512,12 @@ internal fun SyncedLyricsCompose(
     // Rendering quality is not reduced based on the device's RAM classification.
     // Only an explicit caller request may select the optional low-cost presentation.
     val useLowCostLyricsRendering = forceLowCostRendering
-    // Follow the selected app/device frame rate without a RAM-based FPS ceiling.
+    // Lyrics are playback-critical rather than decorative. Sample every presented
+    // display frame even when the global animation preference is capped at 20/30 FPS;
+    // otherwise rapid rap syllables can jump several timed words per rendered update.
     val karaokeFrameTimeNanos = rememberAppAnimationFrameTimeNanos(
-        active = isPlaying && isKaraokeMode
+        active = isPlaying && isLyricsPrepared,
+        forceDisplayRefresh = true
     )
 
     // The prepared row list and all word-time boundaries were built off-main.
@@ -546,8 +549,9 @@ internal fun SyncedLyricsCompose(
         karaokePlaybackClock.reset(initialPosition)
         lyricClock.intValue = initialPosition
 
-        if (isPlaying && isKaraokeMode) {
-            // Collect one continuous stream from the shared display-VSYNC clock.
+        if (isPlaying) {
+            // Collect one continuous stream from the shared display-VSYNC clock for
+            // both word-timed karaoke and ordinary line-synced lyrics.
             // No timer or second frame loop competes with the renderer.
             snapshotFlow { karaokeFrameTimeNanos.value }
                 .filter { it > 0L }
