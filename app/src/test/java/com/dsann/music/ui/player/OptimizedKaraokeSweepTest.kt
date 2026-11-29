@@ -38,12 +38,13 @@ class OptimizedKaraokeSweepTest {
     }
 
     @Test
-    fun includesAttachedPunctuationInTheFinalWordSweep() {
+    fun completesAnUnderReportedFinalWordAndItsPunctuation() {
         val spans = buildKaraokeWordSpans(
             text = "Hello world!",
             words = listOf(
                 LyricWord("Hello", 1_000L, 500L, 0..4),
-                LyricWord("world", 1_600L, 500L, 6..10)
+                // Simulate a provider whose final range stops one glyph early.
+                LyricWord("worl", 1_600L, 500L, 6..9)
             )
         )
 
