@@ -283,6 +283,23 @@ private fun SyncedLyricsPageContent(
                 (finalWordEndMs != null && position > finalWordEndMs + 1_000L)
             ) {
                 -1
+            } else if (!hasKaraoke) {
+                // Ordinary synced lyrics activate exactly at the provider's line
+                // timestamp. The scroll animates independently; it must not make a
+                // future line highlighted before its own timestamp.
+                var low = 0
+                var high = timeline.lastIndex
+                var active = -1
+                while (low <= high) {
+                    val middle = (low + high) ushr 1
+                    if (position >= timeline[middle].startTimeMs) {
+                        active = middle
+                        low = middle + 1
+                    } else {
+                        high = middle - 1
+                    }
+                }
+                active
             } else {
                 var low = 0
                 var high = scrollBoundaries.lastIndex
@@ -308,18 +325,26 @@ private fun SyncedLyricsPageContent(
         if (activeIndex !in timeline.indices) return@LaunchedEffect
         val previousIndex = lastCenteredIndex.intValue
         val isInitialOrSeek = previousIndex < 0 || abs(activeIndex - previousIndex) > 1
-        val nextStartMs = timeline.getOrNull(activeIndex)?.startTimeMs ?: Long.MAX_VALUE
+        val nextStartMs = if (hasKaraoke) {
+            // Preserve the existing karaoke transition timing.
+            timeline.getOrNull(activeIndex)?.startTimeMs ?: Long.MAX_VALUE
+        } else {
+            // For ordinary synced lyrics, the active row is selected at its own
+            // timestamp. Scroll toward it across the interval before the next line.
+            timeline.getOrNull(activeIndex + 1)?.startTimeMs ?: Long.MAX_VALUE
+        }
         val remainingPlaybackMs = (nextStartMs - positionState.intValue.toLong()).coerceAtLeast(0L)
         val speed = playbackSpeedProvider().takeIf { it.isFinite() && it > 0f } ?: 1f
-        // Leave a small 50 ms safety margin so the target line is already centred
-        // immediately before its first word/line timestamp.
-        val finishLeadMs = if (remainingPlaybackMs > 80L) 50L else 0L
         val scrollDurationMs = if (isInitialOrSeek || nextStartMs == Long.MAX_VALUE) {
             0
-        } else {
+        } else if (hasKaraoke) {
+            // Keep the existing karaoke scroll timing unchanged.
+            val finishLeadMs = if (remainingPlaybackMs > 80L) 50L else 0L
             ((remainingPlaybackMs - finishLeadMs).coerceAtLeast(16L) / speed)
                 .roundToInt()
-.coerceAtLeast(16)
+                .coerceAtLeast(16)
+        } else {
+            (remainingPlaybackMs / speed).roundToInt().coerceAtLeast(1)
         }
         scrollLyricLineToCenter(
             listState = listState,
