@@ -945,7 +945,7 @@ internal fun PlainLyricsSideView(
                 )
             }
         }
-side source controls        when {
+        when {
             !syncedLyrics.isNullOrEmpty() -> SyncedLyricsPageContent(
                 lyrics = syncedLyrics,
                 currentSong = currentSong,
