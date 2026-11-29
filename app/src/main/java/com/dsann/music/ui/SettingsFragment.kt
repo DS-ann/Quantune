@@ -1011,6 +1011,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         setScrubberThickness(look.optDouble("scrubber_thickness", _scrubberThickness.value.toDouble()).toFloat())
         setScrubberThumbStyle(look.optString("scrubber_thumb_style", _scrubberThumbStyle.value))
         setLyricsTextSize(look.optString("lyrics_text_size", _lyricsTextSize.value))
+        setLyricsCadenceEnabled(
+            look.optBoolean("lyrics_cadence_enabled", _lyricsCadenceEnabled.value)
+        )
         setShowSyncedLyricsInPlayer(
             look.optBoolean("show_synced_lyrics_in_player", _showSyncedLyricsInPlayer.value)
         )
