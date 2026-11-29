@@ -2035,10 +2035,10 @@ fun PlayerBottomSheetCompose(
                             }
                             .zIndex(
                                 if (isQueuePresentationActive) {
-                                    // The queue is confined to the left dock in wide
-                                    // landscape mode; keep the shifted artwork above the
-                                    // player content so it is not hidden by the full-screen layer.
-                                    if (isLandscapeWindow && useWidePlayer) 6f else 1f
+                                    // The queue occupies the right landscape pane on both
+                                    // phones and tablets. Keep the fixed left-pane artwork
+                                    // above the player surface while the queue is open.
+                                    if (isLandscapeWindow) 6f else 1f
                                 } else if (isLyricsModeEnabled || lyricsArtworkProgress > 0f) {
                                     6f
                                 } else {
