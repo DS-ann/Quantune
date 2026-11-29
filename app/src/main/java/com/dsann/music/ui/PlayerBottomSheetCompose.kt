@@ -1806,23 +1806,6 @@ fun PlayerBottomSheetCompose(
                     }
                     val albumArtSizeDp = albumArtSlotSizeDp * artworkScaleFactor
                     val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
-                    // Keep the shared cover aligned with the player pane while the
-                    // landscape queue animates into its dedicated 42% side panel.
-                    // Keep the artwork's queue transition synchronized with the actual
-                    // drawer width. Phone-sized landscape uses a 70% queue panel; tablets
-                    // retain the 42% panel. Using one fixed 42% inset on phones made the
-                    // cover drift underneath the drawer instead of staying centered in the
-                    // player area that remains visible.
-                    val landscapeQueuePanelFraction =
-                        if (containerWidthDp < 840.dp) 0.70f else 0.42f
-                    val sharedArtworkQueueInset = androidx.compose.animation.core.animateDpAsState(
-                        targetValue = if (
-                            isLandscapeWindow && useWidePlayer && isQueuePresentationActive
-                        ) containerWidthDp * landscapeQueuePanelFraction else 0.dp,
-                        animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f),
-                        label = "SharedArtworkQueueInset"
-                    )
-
                     if (!isLegacyCompactArtwork && !isFullscreenVisualizerOpen) {
                     Box(
                         modifier = Modifier
@@ -1887,23 +1870,21 @@ fun PlayerBottomSheetCompose(
                                             0f
                                         }
                                 }
-                                val xEndPx = if (useWidePlayer) {
+                                val xEndPx = if (isLandscapeWindow) {
+                                    // FullPlayer reserves exactly one half of the landscape
+                                    // window for controls. Keep the shared artwork centered on
+                                    // that same 50% pane, regardless of the queue's visibility.
+                                    (with(density) { (containerWidthDp * 0.5f).toPx() } - fullSizePx) / 2f
+                                } else if (useWidePlayer) {
                                     with(density) {
-                                        val queueInset = sharedArtworkQueueInset.value.coerceAtLeast(0.dp)
-                                        val remainingPlayerWidth = (containerWidthDp - queueInset - 60.dp)
+                                        val remainingPlayerWidth = (containerWidthDp - 60.dp)
                                             .coerceAtLeast(0.dp)
                                         (
-                                            20.dp + queueInset +
+                                            20.dp +
                                                 remainingPlayerWidth * 0.54f / 2f -
                                                 albumArtSizeDp / 2f
-                                            ).toPx()
+                                        ).toPx()
                                     }
-                                } else if (isLandscapeWindow) {
-                                    // Compact landscape uses a left-side player pane and a
-                                    // right-side lyrics pane. Center the shared cover in the
-                                    // left half rather than the full display, which otherwise
-                                    // makes it appear shifted toward the lyrics pane.
-                                    (with(density) { (containerWidthDp * 0.5f).toPx() } - fullSizePx) / 2f
                                 } else {
                                     (with(density) { containerWidthDp.toPx() } - fullSizePx) / 2f
                                 }
