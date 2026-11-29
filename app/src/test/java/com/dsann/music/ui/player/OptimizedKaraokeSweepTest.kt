@@ -140,6 +140,22 @@ class OptimizedKaraokeSweepTest {
     }
 
     @Test
+    fun resolvesFinalWordWhenProviderPunctuationDiffersFromDisplayedText() {
+        val spans = buildKaraokeWordSpans(
+            text = "we don't stop!",
+            words = listOf(
+                LyricWord("we", 1_000L, 200L),
+                LyricWord("dont", 1_250L, 400L)
+            )
+        )
+
+        assertEquals(2, spans.size)
+        assertEquals(3, spans[1].startOffset)
+        assertEquals(13, spans[1].endOffsetExclusive)
+        assertEquals(13f, calculateSungTextOffset(spans, 1_650L), 0.001f)
+    }
+
+    @Test
     fun supportsCaseDifferencesWhenResolvingMissingRanges() {
         val spans = buildKaraokeWordSpans(
             text = "HELLO WORLD",
