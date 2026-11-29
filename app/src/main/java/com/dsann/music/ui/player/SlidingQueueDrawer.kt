@@ -69,9 +69,10 @@ fun SlidingQueueDrawer(
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val screenHeight = configuration.screenHeightDp.dp
     val screenWidth = configuration.screenWidthDp.dp
-    // A narrow 42% drawer leaves phone-landscape queue titles and controls
-    // compressed. Use a wider panel only on phone-sized landscape windows.
-    val landscapePanelWidthFraction = if (screenWidth < 840.dp) 0.70f else 0.42f
+    // Keep the landscape queue in the right pane. A 50% phone panel uses the
+    // existing two-pane split without covering the left-side artwork/player.
+    val landscapePanelWidthFraction = if (screenWidth < 840.dp) 0.50f else 0.42f
+    val landscapeRightInset = screenWidth * (1f - landscapePanelWidthFraction)
 
     val slidingOffset by animateDpAsState(
         targetValue = if (isQueueExpanded) 0.dp else screenHeight + 100.dp,
@@ -79,7 +80,7 @@ fun SlidingQueueDrawer(
         label = "QueueSlidingOffset"
     )
     val landscapeSlidingOffset by animateDpAsState(
-        targetValue = if (isQueueExpanded) 0.dp else -(screenWidth * landscapePanelWidthFraction + 100.dp),
+        targetValue = if (isQueueExpanded) 0.dp else screenWidth * landscapePanelWidthFraction + 100.dp,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f),
         label = "QueueSlidingOffsetX"
     )
@@ -156,7 +157,12 @@ fun SlidingQueueDrawer(
                 Modifier
                     .fillMaxWidth(landscapePanelWidthFraction)
                     .fillMaxHeight()
-                    .offset { androidx.compose.ui.unit.IntOffset(landscapeSlidingOffset.roundToPx(), 0) }
+                    .offset {
+                        androidx.compose.ui.unit.IntOffset(
+                            (landscapeRightInset + landscapeSlidingOffset).roundToPx(),
+                            0
+                        )
+                    }
             } else {
                 Modifier
                     .fillMaxWidth()
@@ -165,7 +171,7 @@ fun SlidingQueueDrawer(
             }
         ),
         shape = if (isLandscape) {
-            RoundedCornerShape(topEnd = safeCornerRadius, bottomEnd = safeCornerRadius)
+            RoundedCornerShape(topStart = safeCornerRadius, bottomStart = safeCornerRadius)
         } else {
             RoundedCornerShape(topStart = safeCornerRadius, topEnd = safeCornerRadius)
         },
