@@ -70,8 +70,10 @@ class LyricsScrollTargetTest {
         )
         val boundaries = buildLyricsScrollBoundaries(lines)
 
-        assertEquals(0, findLyricsScrollTargetIndex(boundaries, 2_500L))
-        assertEquals(2, findLyricsScrollTargetIndex(boundaries, 3_000L))
+        // The outgoing word ends at 3,000 ms and the incoming line starts at 2,000 ms.
+        // Scrolling begins at their midpoint (2,500 ms), not after the final highlight.
+        assertEquals(0, findLyricsScrollTargetIndex(boundaries, 2_499L))
+        assertEquals(2, findLyricsScrollTargetIndex(boundaries, 2_500L))
     }
 
 
@@ -91,9 +93,10 @@ class LyricsScrollTargetTest {
         )
         val boundaries = buildLyricsScrollBoundaries(listOf(firstLine, nextLine))
 
-        // Scrolling begins exactly when the first line's final word completes.
-        assertEquals(0, findLyricsScrollTargetIndex(boundaries, 1_999L))
-        assertEquals(1, findLyricsScrollTargetIndex(boundaries, 2_000L))
+        // Scrolling begins halfway between the outgoing word end (2,000 ms)
+        // and the incoming first word (2,600 ms).
+        assertEquals(0, findLyricsScrollTargetIndex(boundaries, 2_299L))
+        assertEquals(1, findLyricsScrollTargetIndex(boundaries, 2_300L))
 
         // The next line does not become active until its first word begins.
         assertEquals(2_600L, lyricsActivationTimeMs(nextLine))
@@ -137,8 +140,8 @@ class LyricsScrollTargetTest {
         val boundaries = buildLyricsScrollBoundaries(listOf(outgoing, incoming))
 
         // Lead ends at 1,700 ms, but the backing vocal continues to 2,600 ms.
-        assertEquals(0, findLyricsScrollTargetIndex(boundaries, 2_599L))
-        assertEquals(1, findLyricsScrollTargetIndex(boundaries, 2_600L))
+        assertEquals(0, findLyricsScrollTargetIndex(boundaries, 2_899L))
+        assertEquals(1, findLyricsScrollTargetIndex(boundaries, 2_900L))
         assertEquals(2_900L, calculateLyricsActiveSwitchTimeMs(2_600L, 3_200L))
     }
 
