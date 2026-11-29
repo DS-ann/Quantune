@@ -3,6 +3,7 @@ package com.dsann.music.ui.player
 import com.dsann.music.CrashDiagnostics
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -11,8 +12,11 @@ import kotlinx.coroutines.withContext
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -20,6 +24,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -304,6 +310,34 @@ private class SweptRows {
 }
 
 /**
+ * Observe the cadence switch without putting preference I/O in the frame callback.
+ * The listener also makes the setting live when changed while a player surface exists.
+ */
+@Composable
+private fun rememberLyricsCadenceEnabled(): Boolean {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.applicationContext.getSharedPreferences(
+            "AppSettings",
+            android.content.Context.MODE_PRIVATE
+        )
+    }
+    var enabled by remember(preferences) {
+        mutableStateOf(preferences.getBoolean("lyrics_cadence_enabled", false))
+    }
+    DisposableEffect(preferences) {
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
+            if (key == "lyrics_cadence_enabled") {
+                enabled = prefs.getBoolean(key, false)
+            }
+        }
+        preferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return enabled
+}
+
+/**
  * One Compose text node owns layout and semantics. Its draw pass paints the dim line
  * once, then draws the sung portion directly from that same cached layout. No duplicate
  * Text composables, per-character Paths, DstOut masks, or offscreen graphics layers.
@@ -348,6 +382,7 @@ internal fun KaraokeSweepText(
         }
     }
     val spans = spanState.value
+    val cadenceEnabled = rememberLyricsCadenceEnabled()
     val sweptRows = remember { SweptRows() }
     val layoutStyle = remember(style) {
         style.copy(brush = null, shadow = null)
@@ -393,23 +428,30 @@ internal fun KaraokeSweepText(
                     if (sungClip.isEmpty) return@onDrawWithContent
 
                     // The word sweep uses one cached layout and direct Canvas draws.
-                    // Avoid blurred shadow filters here: they trigger extra GPU work
-                    // on every frame even though the text geometry is unchanged.
+                    // Cadence gently lifts the sung prefix in sync with its progress;
+                    // disabled mode keeps the original zero-offset rendering path.
+                    val cadenceProgress = if (cadenceEnabled) {
+                        (sungOffset / layout.layoutInput.text.length.coerceAtLeast(1))
+                            .coerceIn(0f, 1f)
+                    } else 0f
+                    val cadenceRisePx = 3.5.dp.toPx() * cadenceProgress
                     clipPath(sungClip) {
-                        if (outlineWidthPx > 0f) {
+                        translate(top = -cadenceRisePx) {
+                            if (outlineWidthPx > 0f) {
+                                drawText(
+                                    textLayoutResult = layout,
+                                    brush = SolidColor(Color.Black),
+                                    topLeft = Offset.Zero,
+                                    drawStyle = Stroke(width = outlineWidthPx)
+                                )
+                            }
                             drawText(
                                 textLayoutResult = layout,
-                                brush = SolidColor(Color.Black),
+                                brush = highlightBrush,
                                 topLeft = Offset.Zero,
-                                drawStyle = Stroke(width = outlineWidthPx)
+                                alpha = 1f
                             )
                         }
-                        drawText(
-                            textLayoutResult = layout,
-                            brush = highlightBrush,
-                            topLeft = Offset.Zero,
-                            alpha = 1f
-                        )
                     }
                 } finally {
                     CrashDiagnostics.recordLyricsDraw(System.nanoTime() - drawStartedAt)
