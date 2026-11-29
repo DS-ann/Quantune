@@ -376,7 +376,7 @@ private fun ensureLyricsHighlightContrast(
  * highlight stops slightly on dark surfaces so the sung sweep remains distinct
  * from the dim, unsung text without changing the selected gradient hue sequence.
  */
-private fun dsmusicKaraokeHighlightBrush(surfaceColor: Color): Brush {
+internal fun dsmusicKaraokeHighlightBrush(surfaceColor: Color): Brush {
     val baseColors = listOf(
         Color(0xFF53F6FF),
         Color(0xFF699DFF),
@@ -431,9 +431,12 @@ internal fun SyncedLyricsCompose(
 ) {
     val listState = rememberLazyListState()
     val configuredLyricsScale = when (lyricsTextSize) {
-        "Small" -> 0.85f
-        "Large" -> 1.18f
-        else -> 1f
+        "Smaller" -> 0.72f
+        "Small" -> 0.84f
+        "Medium" -> 0.92f
+        "Large" -> 1f
+        "Larger", "Standard" -> 1.16f
+        else -> 1.16f
     }
     val isLandscape = LocalConfiguration.current.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -987,8 +990,12 @@ private fun LyricLineItem(
             } else {
                 Text(
                     text = line.content,
-                    style = lowCostStyle,
-                    color = if (isActive && !isKaraoke) {
+                    style = if (isActive && !isKaraoke && lyricsColorStyle == "Home Studio Gradient") {
+                        lowCostStyle.copy(brush = lowCostHighlightBrush)
+                    } else lowCostStyle,
+                    color = if (isActive && !isKaraoke && lyricsColorStyle == "Home Studio Gradient") {
+                        Color.Unspecified
+                    } else if (isActive && !isKaraoke) {
                         lowCostHighlightColor
                     } else if (!isKaraoke) {
                         lowCostSyncedInactiveColor.copy(alpha = lowCostInactiveAlpha)
@@ -1083,8 +1090,10 @@ private fun LyricLineItem(
         "Mono" -> FontFamily.Monospace
         else -> GoogleSansFlexNonRounded
     }
+    // Ordinary synced active lines use the same contrast-adjusted gradient
+    // palette as karaoke's sung sweep. Inactive lines remain neutral and dim.
     val lyricsBrush = if (lyricsColorStyle == "Home Studio Gradient") {
-        dsmusicHomeStudioGradientBrush()
+        karaokeHighlightBrush
     } else null
     val karaokeHighlightBrush = if (lyricsBrush != null) {
         dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
