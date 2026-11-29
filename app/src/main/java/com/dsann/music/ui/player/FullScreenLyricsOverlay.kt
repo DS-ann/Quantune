@@ -83,6 +83,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.platform.LocalContext
 import com.dsann.music.util.NetworkFailureClassifier
+import com.dsann.music.ui.theme.rememberLyricsInternetAvailable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
@@ -282,6 +283,7 @@ internal fun PlayerLyricsContent(
         }
     }
     val context = LocalContext.current
+    val hasValidatedInternet = rememberLyricsInternetAvailable()
     var isNoInternetFailure by remember(lyricsError, context) {
         mutableStateOf(false)
     }
@@ -466,7 +468,8 @@ internal fun PlayerLyricsContent(
                     }
                 }
             }
-            isNoInternetFailure -> {
+            (isNoInternetFailure || !hasValidatedInternet) &&
+                syncedLyrics.isNullOrEmpty() && plainLyrics.isNullOrBlank() -> {
                 com.dsann.music.ui.theme.NoInternetState(
                     modifier = Modifier.fillMaxSize(),
                     onRetry = onRetryLyrics
