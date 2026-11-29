@@ -665,7 +665,7 @@ internal fun PlainLyricsPage(
                             modifier = Modifier.padding(top = 5.dp)
                         )
                     }
-main source controls                }
+                }
 
                 if (!syncedLyrics.isNullOrEmpty()) {
                     SyncedLyricsPageContent(
