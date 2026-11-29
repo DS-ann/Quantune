@@ -137,6 +137,8 @@ private fun SyncedLyricsPageContent(
     lyricsColorStyle: String,
     lyricsFontFamily: String,
     lyricsAlignment: String,
+    sourceLabel: String,
+    secondaryColor: Color,
     onSeekTo: (Int) -> Unit
 ) {
     var preparedPageLyrics by remember(lyrics) {
@@ -470,6 +472,16 @@ private fun SyncedLyricsPageContent(
                 }
             }
         }
+        item(key = "synced-page-source-footer") {
+            Text(
+                text = "Source: $sourceLabel",
+                color = secondaryColor,
+                style = DsmusicTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
+            )
+        }
     }
 }
 
@@ -614,7 +626,13 @@ internal fun PlainLyricsPage(
                             )
                         }
                         Text(
-                            text = "PLAIN TEXT",
+                            text = when {
+                                !syncedLyrics.isNullOrEmpty() && syncedLyrics.any { line ->
+                                    line.isWordByWord && (line.words.isNotEmpty() || line.backgroundWords.isNotEmpty())
+                                } -> "KARAOKE"
+                                !syncedLyrics.isNullOrEmpty() -> "SYNCED LYRICS"
+                                else -> "PLAIN TEXT"
+                            },
                             color = secondaryColor,
                             style = DsmusicTheme.typography.labelSmall.copy(fontSize = 9.sp),
                             letterSpacing = 1.15.sp
@@ -725,6 +743,8 @@ internal fun PlainLyricsPage(
                         lyricsColorStyle = lyricsColorStyle,
                         lyricsFontFamily = lyricsFontFamily,
                         lyricsAlignment = lyricsAlignment,
+                        sourceLabel = sourceLabel,
+                        secondaryColor = secondaryColor,
                         onSeekTo = onSeekTo
                     )
                 } else if (displayLines.isNotEmpty()) {
@@ -782,6 +802,16 @@ internal fun PlainLyricsPage(
                                 )
                             }
                         }
+                        item(key = "plain-page-source-footer") {
+                            Text(
+                                text = "Source: $sourceLabel",
+                                color = secondaryColor,
+                                style = DsmusicTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
+                            )
+                        }
                     }
                 } else if (isLoading || !hasPreparedContent) {
                     Box(
@@ -824,14 +854,6 @@ internal fun PlainLyricsPage(
                     }
                 }
             }
-            Text(
-                text = "Source: $sourceLabel",
-                color = secondaryColor,
-                style = DsmusicTheme.typography.labelSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
-            )
         }
 
         if (showProviderPicker) {
@@ -1032,6 +1054,8 @@ internal fun PlainLyricsSideView(
                 lyricsColorStyle = lyricsColorStyle,
                 lyricsFontFamily = lyricsFontFamily,
                 lyricsAlignment = lyricsAlignment,
+                sourceLabel = sourceLabel,
+                secondaryColor = secondaryColor,
                 onSeekTo = onSeekTo
             )
             displayLines.isNotEmpty() -> LazyColumn(
@@ -1074,6 +1098,16 @@ internal fun PlainLyricsSideView(
                         Spacer(Modifier.height(4.dp))
                     }
                 }
+                item(key = "landscape-plain-source-footer") {
+                    Text(
+                        text = "Source: $sourceLabel",
+                        color = secondaryColor,
+                        style = DsmusicTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp)
+                    )
+                }
             }
             isLoading || !prepared -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LoadingIndicator(color = accentColor)
@@ -1091,14 +1125,6 @@ internal fun PlainLyricsSideView(
                 }
             }
         }
-        Text(
-            text = "Source: $sourceLabel",
-            color = secondaryColor,
-            style = DsmusicTheme.typography.labelSmall.copy(fontSize = 9.sp),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(top = 6.dp)
-        )
     }
 
     if (showProviderPicker) {
