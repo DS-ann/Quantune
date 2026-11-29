@@ -135,20 +135,13 @@ private data class PreparedSyncedLyrics(
     val linesWithBackground: Int
 )
 
-internal fun lyricsActivationTimeMs(
-    line: LyricLine,
-    includeBackgroundWords: Boolean = true
-): Long {
+internal fun lyricsActivationTimeMs(line: LyricLine): Long {
     val leadStart = if (line.isWordByWord) {
         line.words.minOfOrNull { it.absoluteStartTimeMs }
     } else {
         null
     }
-    val backingStart = if (includeBackgroundWords) {
-        line.backgroundWords.minOfOrNull { it.absoluteStartTimeMs }
-    } else {
-        null
-    }
+    val backingStart = line.backgroundWords.minOfOrNull { it.absoluteStartTimeMs }
     return listOfNotNull(leadStart, backingStart).minOrNull() ?: line.startTimeMs
 }
 
@@ -166,35 +159,19 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
         else LyricDisplayItem(
             line = line,
             originalIndex = index,
-            activeStartTimeMs = lyricsActivationTimeMs(
-                line,
-                includeBackgroundWords = isKaraokeMode
-            )
+            activeStartTimeMs = lyricsActivationTimeMs(line)
         )
     }.sortedWith(
         compareBy<LyricDisplayItem> { it.activeStartTimeMs }
             .thenBy { it.originalIndex }
     )
-    // Strip backing-vocal metadata completely from ordinary synced lyrics. It must
-    // neither render nor shift the active-line/scroll timing in line-sync mode.
-    val displayItems = if (isKaraokeMode) {
-        sortedItems
-    } else {
-        sortedItems.map { item ->
-            item.copy(
-                line = item.line.copy(
-                    backgroundContent = null,
-                    backgroundWords = emptyList()
-                )
-            )
-        }
-    }
 
     // Keep each incoming karaoke line anchored to its own first-word timestamp.
     // Do not postpone activation or shift its word clock to wait for the previous
     // line: active highlighting must begin exactly when this line's first word starts.
     // Scroll boundaries are computed separately from the outgoing final-word end,
     // so the transition consumes only the real gap between those two timestamps.
+    val displayItems = sortedItems
     val scrollBoundaries = buildLyricsScrollBoundariesForItems(displayItems)
     // Background ownership changes halfway through the same interval used for the
     // outgoing-line completion / incoming-line start transition. This is independent

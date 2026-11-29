@@ -307,7 +307,30 @@ private fun SyncedLyricsPageContent(
     }
     val songDurationMs = currentSong?.duration?.takeIf { it > 0L }
     val finalWordEndMs = timeline.lastOrNull()?.lastWordEndMs
-    val activeIndex by remember(timeline, scrollBoundaries, positionState, songDurationMs, finalWordEndMs) {
+    // The visual active-line handoff uses the timeline's midpoint completion
+    // boundary. Prefix maxima preserve sequential progression when provider timings
+    // overlap, while keeping this frame-driven lookup logarithmic.
+    val activeSwitchTimes = remember(timeline) {
+        LineSyncedLyricTimeline.buildActiveSwitchTimes(timeline)
+    }
+    val activeIndex by remember(
+        timeline, activeSwitchTimes, positionState, songDurationMs, finalWordEndMs
+    ) {
+        derivedStateOf {
+            LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
+                timeline = timeline,
+                activeSwitchTimes = activeSwitchTimes,
+                positionMs = positionState.intValue.toLong(),
+                durationMs = songDurationMs ?: 0L
+            )
+        }
+    }
+
+    // Scrolling remains independent: it starts at the outgoing line's completion
+    // boundary and uses the remaining gap to finish at the next line's first word.
+    val scrollTargetIndex by remember(
+        timeline, scrollBoundaries, positionState, songDurationMs, finalWordEndMs
+    ) {
         derivedStateOf {
             val position = positionState.intValue.toLong()
             if (
@@ -318,23 +341,23 @@ private fun SyncedLyricsPageContent(
             ) {
                 -1
             } else if (!hasKaraoke) {
-                // Ordinary synced lyrics activate exactly at the provider's line
-                // timestamp. The scroll animates independently; it must not make a
-                // future line highlighted before its own timestamp.
+                // Keep standard synced scrolling anchored to line timestamps.
                 var low = 0
                 var high = timeline.lastIndex
-                var active = -1
+                var target = -1
                 while (low <= high) {
                     val middle = (low + high) ushr 1
                     if (position >= timeline[middle].startTimeMs) {
-                        active = middle
+                        target = middle
                         low = middle + 1
                     } else {
                         high = middle - 1
                     }
                 }
-                active
+                target
             } else {
+                // Karaoke scrolling begins at the outgoing line's completion, not
+                // at the later visual-background midpoint.
                 var low = 0
                 var high = scrollBoundaries.lastIndex
                 var lastCompleted = -1
@@ -355,17 +378,17 @@ private fun SyncedLyricsPageContent(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val lastCenteredIndex = remember(trackKey) { mutableIntStateOf(-1) }
-    LaunchedEffect(activeIndex, timeline, density) {
-        if (activeIndex !in timeline.indices) return@LaunchedEffect
+    LaunchedEffect(scrollTargetIndex, timeline, density) {
+        if (scrollTargetIndex !in timeline.indices) return@LaunchedEffect
         val previousIndex = lastCenteredIndex.intValue
-        val isInitialOrSeek = previousIndex < 0 || abs(activeIndex - previousIndex) > 1
+        val isInitialOrSeek = previousIndex < 0 || abs(scrollTargetIndex - previousIndex) > 1
         val nextStartMs = if (hasKaraoke) {
-            // Preserve the existing karaoke transition timing.
-            timeline.getOrNull(activeIndex)?.startTimeMs ?: Long.MAX_VALUE
+            // Start karaoke scrolling at the outgoing line's completion boundary.
+            timeline.getOrNull(scrollTargetIndex)?.startTimeMs ?: Long.MAX_VALUE
         } else {
-            // For ordinary synced lyrics, the active row is selected at its own
-            // timestamp. Scroll toward it across the interval before the next line.
-            timeline.getOrNull(activeIndex + 1)?.startTimeMs ?: Long.MAX_VALUE
+            // For ordinary synced lyrics, scroll toward the next line across the
+            // interval before its authoritative provider timestamp.
+            timeline.getOrNull(scrollTargetIndex + 1)?.startTimeMs ?: Long.MAX_VALUE
         }
         val remainingPlaybackMs = (nextStartMs - positionState.intValue.toLong()).coerceAtLeast(0L)
         val speed = playbackSpeedProvider().takeIf { it.isFinite() && it > 0f } ?: 1f
@@ -382,12 +405,12 @@ private fun SyncedLyricsPageContent(
         }
         scrollLyricLineToCenter(
             listState = listState,
-            index = activeIndex,
+            index = scrollTargetIndex,
             estimatedItemHalfHeightPx = with(density) { 36.dp.roundToPx() },
             durationMs = scrollDurationMs,
             immediate = isInitialOrSeek
         )
-        lastCenteredIndex.intValue = activeIndex
+        lastCenteredIndex.intValue = scrollTargetIndex
     }
 
     val gradientEnabled = lyricsColorStyle == "Home Studio Gradient"
@@ -461,10 +484,22 @@ private fun SyncedLyricsPageContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(
-                        if (active) Modifier
-                            .background(contentColor.copy(alpha = 0.055f), RoundedCornerShape(16.dp))
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                        else Modifier
+                        if (active) {
+                            Modifier
+                                .then(
+                                    if (hasKaraoke) {
+                                        Modifier.background(
+                                            contentColor.copy(alpha = 0.055f),
+                                            RoundedCornerShape(16.dp)
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                        } else {
+                            Modifier
+                        }
                     )
                     .clickable {
                         onSeekTo(

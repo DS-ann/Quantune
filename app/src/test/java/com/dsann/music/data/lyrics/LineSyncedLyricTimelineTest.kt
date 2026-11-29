@@ -59,5 +59,62 @@ class LineSyncedLyricTimelineTest {
         assertEquals(2_450L, timeline[0].completionTimeMs)
         assertEquals(0, LineSyncedLyricTimeline.activeIndexAt(timeline, 2_449L))
         assertEquals(1, LineSyncedLyricTimeline.activeIndexAt(timeline, 2_450L))
+
+        val activeSwitchTimes = LineSyncedLyricTimeline.buildActiveSwitchTimes(timeline)
+        assertEquals(2_450L, activeSwitchTimes[0])
+        assertEquals(
+            0,
+            LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
+                timeline, activeSwitchTimes, 2_449L
+            )
+        )
+        assertEquals(
+            1,
+            LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
+                timeline, activeSwitchTimes, 2_450L
+            )
+        )
+    }
+
+    @Test
+    fun overlappingKaraokeCompletionsKeepTheHandoffSequential() {
+        val lines = listOf(
+            LyricLine(
+                startTimeMs = 1_000L,
+                content = "First",
+                isWordByWord = true,
+                words = listOf(LyricWord("First", 1_200L, 3_000L))
+            ),
+            LyricLine(
+                startTimeMs = 2_000L,
+                content = "Second",
+                isWordByWord = true,
+                words = listOf(LyricWord("Second", 2_100L, 200L))
+            ),
+            LyricLine(
+                startTimeMs = 4_000L,
+                content = "Third",
+                isWordByWord = true,
+                words = listOf(LyricWord("Third", 4_100L, 200L))
+            )
+        )
+
+        val timeline = LineSyncedLyricTimeline.build(lines)
+        val activeSwitchTimes = LineSyncedLyricTimeline.buildActiveSwitchTimes(timeline)
+
+        assertEquals(4_200L, activeSwitchTimes[0])
+        assertEquals(4_200L, activeSwitchTimes[1])
+        assertEquals(
+            0,
+            LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
+                timeline, activeSwitchTimes, 4_199L
+            )
+        )
+        assertEquals(
+            2,
+            LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
+                timeline, activeSwitchTimes, 4_200L
+            )
+        )
     }
 }

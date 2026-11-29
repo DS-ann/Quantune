@@ -52,19 +52,58 @@ object LineSyncedLyricTimeline {
         }
     }
 
+    /**
+     * Precompute monotonically increasing handoff boundaries for frame-driven UI.
+     * Prefix maxima retain the same sequential semantics as activeIndexAt when
+     * provider word timestamps overlap or arrive out of order.
+     */
+    fun buildActiveSwitchTimes(timeline: List<Entry>): LongArray {
+        val switchTimes = LongArray((timeline.size - 1).coerceAtLeast(0))
+        var latestCompletion = Long.MIN_VALUE
+        for (index in switchTimes.indices) {
+            latestCompletion = maxOf(latestCompletion, timeline[index].completionTimeMs)
+            switchTimes[index] = latestCompletion
+        }
+        return switchTimes
+    }
+
     fun activeIndexAt(
         timeline: List<Entry>,
+        positionMs: Long,
+        durationMs: Long = 0L
+    ): Int = activeIndexAtSwitchTimes(
+        timeline = timeline,
+        activeSwitchTimes = buildActiveSwitchTimes(timeline),
+        positionMs = positionMs,
+        durationMs = durationMs
+    )
+
+    /** O(log n) lookup using precomputed midpoint handoff times. */
+    fun activeIndexAtSwitchTimes(
+        timeline: List<Entry>,
+        activeSwitchTimes: LongArray,
         positionMs: Long,
         durationMs: Long = 0L
     ): Int {
         if (timeline.isEmpty() || positionMs < timeline.first().startTimeMs) return -1
         if (durationMs > 0L && positionMs >= durationMs) return -1
-        var index = 0
-        while (index < timeline.lastIndex &&
-            positionMs >= timeline[index].completionTimeMs
-        ) index++
+
+        var low = 0
+        var high = minOf(activeSwitchTimes.lastIndex, timeline.lastIndex - 1)
+        var lastCompleted = -1
+        while (low <= high) {
+            val middle = (low + high) ushr 1
+            if (positionMs >= activeSwitchTimes[middle]) {
+                lastCompleted = middle
+                low = middle + 1
+            } else {
+                high = middle - 1
+            }
+        }
+        val index = (lastCompleted + 1).coerceIn(0, timeline.lastIndex)
         val finalWordEnd = timeline.last().lastWordEndMs
-        if (index == timeline.lastIndex &&
+        if (
+            index == timeline.lastIndex &&
             finalWordEnd != null &&
             positionMs > finalWordEnd + 1_000L
         ) return -1
