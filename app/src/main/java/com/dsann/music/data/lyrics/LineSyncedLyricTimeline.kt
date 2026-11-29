@@ -76,6 +76,34 @@ object LineSyncedLyricTimeline {
     }
 
     /**
+     * Select ordinary synced lyrics by the authoritative timestamp on each line.
+     * This is intentionally separate from karaoke completion/midpoint handoffs:
+     * normal LRC highlighting must not depend on scroll-transition timing.
+     */
+    fun activeLineIndexAtStart(
+        timeline: List<Entry>,
+        positionMs: Long,
+        durationMs: Long = 0L
+    ): Int {
+        if (timeline.isEmpty() || positionMs < timeline.first().startTimeMs) return -1
+        if (durationMs > 0L && positionMs >= durationMs) return -1
+
+        var low = 0
+        var high = timeline.lastIndex
+        var activeIndex = -1
+        while (low <= high) {
+            val middle = (low + high) ushr 1
+            if (positionMs >= timeline[middle].startTimeMs) {
+                activeIndex = middle
+                low = middle + 1
+            } else {
+                high = middle - 1
+            }
+        }
+        return activeIndex
+    }
+
+    /**
      * Precompute monotonically increasing handoff boundaries for frame-driven UI.
      * Prefix maxima retain the same sequential semantics as activeIndexAt when
      * provider word timestamps overlap or arrive out of order.
