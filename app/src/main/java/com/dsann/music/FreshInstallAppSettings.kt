@@ -42,7 +42,6 @@ internal object FreshInstallAppSettings {
         "mini_player_control_shape" to "Rounded",
         "lyrics_color_style" to "Dynamic (Gradient)",
         "lyrics_cadence_enabled" to false,
-        "lyrics_visual_style" to "Minimal",
         "ui_corner_style" to "Soft",
         "player_title_scroll" to true,
         "lyrics_font_family" to "Mono",
