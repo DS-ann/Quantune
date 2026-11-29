@@ -440,10 +440,10 @@ private fun SyncedLyricsPageContent(
             }
             val lyricsSizeScale = when (lyricsTextSize) {
                 "Smaller" -> 0.72f
-                "Small" -> 0.84f
-                "Medium" -> 0.92f
-                "Large" -> 1f
-                else -> 1.16f
+                "Small" -> 0.82f
+                "Medium" -> 0.90f
+                "Large" -> 0.96f
+                else -> 1f
             }
             val lineTextStyle = DsmusicTheme.typography.bodyLarge.copy(
                 fontSize = 44.sp * lyricsSizeScale,
