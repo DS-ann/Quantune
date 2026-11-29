@@ -304,12 +304,21 @@ private fun SyncedLyricsPageContent(
         timeline, activeSwitchTimes, positionState, songDurationMs, finalWordEndMs
     ) {
         derivedStateOf {
-            LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
-                timeline = timeline,
-                activeSwitchTimes = activeSwitchTimes,
-                positionMs = positionState.intValue.toLong(),
-                durationMs = songDurationMs ?: 0L
-            )
+            val positionMs = positionState.intValue.toLong()
+            if (hasKaraoke) {
+                LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
+                    timeline = timeline,
+                    activeSwitchTimes = activeSwitchTimes,
+                    positionMs = positionMs,
+                    durationMs = songDurationMs ?: 0L
+                )
+            } else {
+                LineSyncedLyricTimeline.activeLineIndexAtStart(
+                    timeline = timeline,
+                    positionMs = positionMs,
+                    durationMs = songDurationMs ?: 0L
+                )
+            }
         }
     }
 
