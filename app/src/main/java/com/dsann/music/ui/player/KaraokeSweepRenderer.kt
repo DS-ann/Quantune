@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -34,8 +35,10 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import com.dsann.music.data.lyrics.LyricWord
 import com.dsann.music.ui.theme.Text
+import kotlin.math.PI
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.sin
 
 /**
  * A word's visible range inside the displayed lyric string. The range is half-open so
@@ -224,6 +227,80 @@ internal fun calculateSungTextOffset(
     }
 
     return completedOffset
+}
+
+/**
+ * A short, playback-clock-driven bounce for each letter as the karaoke sweep reaches it.
+ * Only the currently moving letters are returned; completed letters settle back into
+ * the normal highlighted baseline instead of leaving the whole sung prefix displaced.
+ */
+private data class CadenceGlyph(
+    val characterOffset: Int,
+    val verticalOffsetFraction: Float
+)
+
+private fun calculateCadenceGlyphs(
+    text: String,
+    spans: List<KaraokeWordSpan>,
+    positionMs: Long,
+    animationDurationMs: Long = 190L
+): List<CadenceGlyph> {
+    if (text.isEmpty() || spans.isEmpty()) return emptyList()
+    val animated = ArrayList<CadenceGlyph>(6)
+    val duration = animationDurationMs.coerceAtLeast(1L)
+
+    for (span in spans) {
+        val wordDuration = span.durationMs.coerceAtLeast(1L)
+        val wordLength = (span.endOffsetExclusive - span.startOffset).coerceAtLeast(0)
+        if (wordLength == 0 || positionMs < span.startTimeMs) continue
+
+        // Build the visual letter sequence by Unicode code point. Combining marks
+        // stay attached to their base glyph and whitespace/punctuation do not bounce.
+        val letterOffsets = ArrayList<Int>(wordLength)
+        var index = span.startOffset.coerceIn(0, text.length)
+        val end = span.endOffsetExclusive.coerceIn(index, text.length)
+        while (index < end) {
+            val codePoint = text.codePointAt(index)
+            val type = Character.getType(codePoint)
+            val isCombiningMark = type == Character.NON_SPACING_MARK.toInt() ||
+                type == Character.COMBINING_SPACING_MARK.toInt() ||
+                type == Character.ENCLOSING_MARK.toInt()
+            if (Character.isLetterOrDigit(codePoint) && !isCombiningMark &&
+                !Character.isLowSurrogate(text[index])
+            ) {
+                letterOffsets += index
+            }
+            index += Character.charCount(codePoint)
+        }
+        if (letterOffsets.isEmpty()) continue
+
+        for (letterIndex in letterOffsets.indices) {
+            if (animated.size >= 6) return animated
+            val triggerOffset = (
+                wordDuration.toDouble() * letterIndex.toDouble() /
+                    letterOffsets.size.toDouble()
+                ).toLong()
+            val triggerTime = if (span.startTimeMs > Long.MAX_VALUE - triggerOffset) {
+                Long.MAX_VALUE
+            } else {
+                span.startTimeMs + triggerOffset
+            }
+            val elapsed = positionMs - triggerTime
+            if (elapsed < 0L || elapsed > duration) continue
+
+            val phase = (elapsed.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+            // One smooth up-and-down pulse per letter; the next letter starts as the
+            // karaoke frontier advances, creating a continuous travelling cadence.
+            val pulse = sin(PI.toFloat() * phase)
+            if (pulse > 0f) {
+                animated += CadenceGlyph(
+                    characterOffset = letterOffsets[letterIndex],
+                    verticalOffsetFraction = -pulse
+                )
+            }
+        }
+    }
+    return animated
 }
 
 private data class SweptRow(
@@ -428,30 +505,76 @@ internal fun KaraokeSweepText(
                     )
                     if (sungClip.isEmpty) return@onDrawWithContent
 
-                    // The word sweep uses one cached layout and direct Canvas draws.
-                    // Cadence gently lifts the sung prefix in sync with its progress;
-                    // disabled mode keeps the original zero-offset rendering path.
-                    val cadenceProgress = if (cadenceEnabled) {
-                        (sungOffset / layout.layoutInput.text.length.coerceAtLeast(1))
-                            .coerceIn(0f, 1f)
-                    } else 0f
-                    val cadenceRisePx = 3.5.dp.toPx() * cadenceProgress
+                    // Paint the normal karaoke sweep first. Cadence then lifts only
+                    // the letters currently passing the sung frontier, one after another.
                     clipPath(sungClip) {
-                        translate(top = -cadenceRisePx) {
-                            if (outlineWidthPx > 0f) {
-                                drawText(
-                                    textLayoutResult = layout,
-                                    brush = SolidColor(Color.Black),
-                                    topLeft = Offset.Zero,
-                                    drawStyle = Stroke(width = outlineWidthPx)
-                                )
-                            }
+                        if (outlineWidthPx > 0f) {
                             drawText(
                                 textLayoutResult = layout,
-                                brush = highlightBrush,
+                                brush = SolidColor(Color.Black),
                                 topLeft = Offset.Zero,
-                                alpha = 1f
+                                drawStyle = Stroke(width = outlineWidthPx)
                             )
+                        }
+                        drawText(
+                            textLayoutResult = layout,
+                            brush = highlightBrush,
+                            topLeft = Offset.Zero,
+                            alpha = 1f
+                        )
+
+                        if (cadenceEnabled) {
+                            val cadenceGlyphs = calculateCadenceGlyphs(
+                                text = text,
+                                spans = readySpans,
+                                positionMs = positionState.value.toLong()
+                            )
+                            val cadenceAmplitudePx = 5.dp.toPx()
+                            for (glyph in cadenceGlyphs) {
+                                val bounds = layout.getBoundingBox(glyph.characterOffset)
+                                if (bounds.width <= 0f || bounds.height <= 0f) continue
+                                val verticalOffset = cadenceAmplitudePx *
+                                    glyph.verticalOffsetFraction
+
+                                // Erase this glyph at its baseline, then redraw just its
+                                // clipped glyph region at the animated vertical position.
+                                // The layout itself remains cached and shaping is preserved.
+                                clipRect(
+                                    left = (bounds.left - 0.7f).coerceAtLeast(0f),
+                                    top = bounds.top,
+                                    right = bounds.right + 0.7f,
+                                    bottom = bounds.bottom
+                                ) {
+                                    drawText(
+                                        textLayoutResult = layout,
+                                        color = baseColor,
+                                        topLeft = Offset.Zero
+                                    )
+                                }
+                                clipRect(
+                                    left = (bounds.left - 0.7f).coerceAtLeast(0f),
+                                    top = bounds.top + verticalOffset,
+                                    right = bounds.right + 0.7f,
+                                    bottom = bounds.bottom + verticalOffset
+                                ) {
+                                    translate(top = verticalOffset) {
+                                        if (outlineWidthPx > 0f) {
+                                            drawText(
+                                                textLayoutResult = layout,
+                                                brush = SolidColor(Color.Black),
+                                                topLeft = Offset.Zero,
+                                                drawStyle = Stroke(width = outlineWidthPx)
+                                            )
+                                        }
+                                        drawText(
+                                            textLayoutResult = layout,
+                                            brush = highlightBrush,
+                                            topLeft = Offset.Zero,
+                                            alpha = 1f
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 } finally {
