@@ -1758,8 +1758,6 @@ private fun UnifiedLibraryContent(
 
     val onlinePlaylists by accountViewModel?.playlists?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
     val onlineAlbums by accountViewModel?.albums?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
-    val isOfflineError by accountViewModel?.offlineError?.collectAsStateWithLifecycle(false)
-        ?: remember { mutableStateOf(false) }
     val onlineArtists by accountViewModel?.artists?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
     val isOfflineError by accountViewModel?.offlineError?.collectAsStateWithLifecycle(false)
         ?: remember { mutableStateOf(false) }
