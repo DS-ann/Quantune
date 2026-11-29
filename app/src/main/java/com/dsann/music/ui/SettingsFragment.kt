@@ -178,6 +178,13 @@ import kotlin.math.pow
 private const val KEY_SAVED_APPEARANCE_LOOKS = "saved_appearance_looks"
 private const val MAX_BACKUP_HISTORY_EVENTS = 200
 
+private fun normalizeLyricsTextSize(value: String?): String = when (value) {
+    "Smaller", "Small", "Medium", "Large", "Larger" -> value
+    // Preserve the previous default size for users upgrading from Standard.
+    "Standard", null, "" -> "Larger"
+    else -> "Larger"
+}
+
 private val SmoothSpring = spring<Float>(
     dampingRatio = Spring.DampingRatioNoBouncy,
     stiffness = Spring.StiffnessMediumLow
@@ -781,11 +788,11 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     private val _lyricsTextSize = MutableStateFlow(
-        prefs.getString("lyrics_text_size", "Standard") ?: "Standard"
+        normalizeLyricsTextSize(prefs.getString("lyrics_text_size", "Larger"))
     )
     val lyricsTextSize: StateFlow<String> = _lyricsTextSize.asStateFlow()
     fun setLyricsTextSize(value: String) {
-        val safe = value.takeIf { it in listOf("Small", "Standard", "Large") } ?: "Standard"
+        val safe = normalizeLyricsTextSize(value)
         _lyricsTextSize.value = safe
         prefs.edit { putString("lyrics_text_size", safe) }
     }
@@ -1408,7 +1415,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
         _scrubberThickness.value = 1.5f
         _scrubberThumbStyle.value = prefs.getString("scrubber_thumb_style", "Auto") ?: "Auto"
-        _lyricsTextSize.value = prefs.getString("lyrics_text_size", "Standard") ?: "Standard"
+        _lyricsTextSize.value = normalizeLyricsTextSize(prefs.getString("lyrics_text_size", "Larger"))
         _showSyncedLyricsInPlayer.value = prefs.getBoolean("show_synced_lyrics_in_player", true)
         _lyricsAlignment.value = prefs.getString("lyrics_alignment", "Original") ?: "Original"
         _lyricsColorStyle.value = when (prefs.getString("lyrics_color_style", "Home Studio Gradient")) {
@@ -3931,7 +3938,7 @@ SettingsGroupCard(listOf(
                         title = "Lyrics text size",
                         description = "Change how large the lyrics appear.",
                         selected = lyricsTextSize,
-                        options = listOf("Small", "Standard", "Large"),
+                        options = listOf("Smaller", "Small", "Medium", "Large", "Larger"),
                         onSelected = onLyricsTextSizeChange
                     )
                 },
