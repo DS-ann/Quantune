@@ -38,6 +38,20 @@ class OptimizedKaraokeSweepTest {
     }
 
     @Test
+    fun includesAttachedPunctuationInTheFinalWordSweep() {
+        val spans = buildKaraokeWordSpans(
+            text = "Hello world!",
+            words = listOf(
+                LyricWord("Hello", 1_000L, 500L, 0..4),
+                LyricWord("world", 1_600L, 500L, 6..10)
+            )
+        )
+
+        assertEquals(12, spans.last().endOffsetExclusive)
+        assertEquals(12f, calculateSungTextOffset(spans, 2_100L), 0.001f)
+    }
+
+    @Test
     fun resolvesMissingProviderRangesByRememberingWordOffsets() {
         val spans = buildKaraokeWordSpans(
             text = "Hello world",
