@@ -3727,7 +3727,8 @@ private fun SongsTabContent(
 @Composable
 private fun AlbumsTabContent(
     nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection,
-    showAsList: Boolean = false
+    showAsList: Boolean = false,
+    isOfflineError: Boolean = false
 ) {
     val context = LocalContext.current
     val activity = remember { getActivityFromContext(context) as? androidx.fragment.app.FragmentActivity }
@@ -3891,7 +3892,8 @@ private fun OnlineAlbumCard(
 @Composable
 private fun ArtistsTabContent(
     nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection,
-    showAsList: Boolean = false
+    showAsList: Boolean = false,
+    isOfflineError: Boolean = false
 ) {
     val context = LocalContext.current
     val activity = remember { getActivityFromContext(context) as? androidx.fragment.app.FragmentActivity }
