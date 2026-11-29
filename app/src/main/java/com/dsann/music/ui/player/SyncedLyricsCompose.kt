@@ -293,7 +293,9 @@ private fun dsmusicKaraokeHighlightBrush(surfaceColor: Color): Brush {
         Color(0xFFFF70CD),
         Color(0xFFFFCF7F)
     )
-    val lift = if (surfaceColor.luminance() < 0.5f) 0.24f else 0f
+    // The original stops looked subdued during the sung sweep on AMOLED/dark
+    // theme backgrounds. A stronger white lift keeps every gradient hue visible.
+    val lift = if (surfaceColor.luminance() < 0.5f) 0.42f else 0f
     val highlightColors = if (lift == 0f) {
         baseColors
     } else {
@@ -1013,7 +1015,7 @@ private fun LyricLineItem(
         brush = lyricsBrush,
         fontFamily = lyricFontFamily,
         fontSize = 38.sp * textScale,
-        fontWeight = if (isActive && !isKaraoke) FontWeight.ExtraBold else FontWeight.Bold,
+        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
         lineHeight = 50.sp * textScale,
         textAlign = lineAlignment,
         shadow = null,
