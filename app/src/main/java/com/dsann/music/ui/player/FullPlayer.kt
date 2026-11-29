@@ -25,6 +25,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.Slider
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Favorite
@@ -2614,6 +2615,44 @@ fun FullPlayer(
                                         style = DsmusicTheme.typography.bodySmall,
                                         color = DsmusicTheme.colorScheme.onSurface)
                                 }
+                            }
+                            var playbackSpeed by remember(audioService, song.id) {
+                                mutableStateOf(
+                                    (audioService?.getPlaybackSpeedForLyrics() ?: 1f)
+                                        .coerceIn(0.5f, 1.5f)
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Playback speed",
+                                style = DsmusicTheme.typography.labelLarge,
+                                color = DsmusicTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                String.format(java.util.Locale.US, "%.2f×", playbackSpeed),
+                                style = DsmusicTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = DsmusicTheme.colorScheme.primary
+                            )
+                            Slider(
+                                value = playbackSpeed,
+                                onValueChange = { selectedSpeed ->
+                                    val normalizedSpeed = (selectedSpeed * 20f).toInt() / 20f
+                                    playbackSpeed = normalizedSpeed.coerceIn(0.5f, 1.5f)
+                                    audioService?.setPlaybackSpeed(playbackSpeed)
+                                },
+                                valueRange = 0.5f..1.5f,
+                                steps = 19,
+                                enabled = audioService != null
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("0.5×", style = DsmusicTheme.typography.labelSmall,
+                                    color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                                Text("1.5×", style = DsmusicTheme.typography.labelSmall,
+                                    color = DsmusicTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     },
