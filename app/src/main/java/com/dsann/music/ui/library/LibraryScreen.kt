@@ -1762,11 +1762,7 @@ private fun UnifiedLibraryContent(
     val isOfflineError by accountViewModel?.offlineError?.collectAsStateWithLifecycle(false)
         ?: remember { mutableStateOf(false) }
     val onlinePodcasts by accountViewModel?.podcasts?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
-    val isOfflineError by accountViewModel?.offlineError?.collectAsStateWithLifecycle(false)
-        ?: remember { mutableStateOf(false) }
     val onlineSongs by accountViewModel?.songs?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
-    val isOfflineError by accountViewModel?.offlineError?.collectAsStateWithLifecycle(false)
-        ?: remember { mutableStateOf(false) }
     // Keep category callbacks current without rebuilding all library tiles on parent recomposition.
     val navigateToTab = rememberUpdatedState(onNavigateToTab)
 
