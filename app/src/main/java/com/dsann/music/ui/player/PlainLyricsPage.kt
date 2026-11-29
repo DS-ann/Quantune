@@ -431,16 +431,10 @@ private fun SyncedLyricsPageContent(
     } else {
         SolidColor(lyricBaseColor)
     }
-    // The line-level synced highlight needs more contrast than the raw Home Studio
-    // palette on light surfaces. This brush is intentionally not used by karaoke.
+    // Resolve the surface once. Each active row creates its own gradient shader;
+    // sharing one Brush instance between LazyColumn rows can leave recycled text
+    // nodes drawing with the shader bounds of the row that was active first.
     val lyricsSurfaceColor = DsmusicTheme.colorScheme.background
-    val syncedLineGradientBrush = remember(gradientEnabled, isLightLyricsSurface, lyricsSurfaceColor, lyricBaseColor) {
-        if (gradientEnabled) {
-            plainSyncedLineGradientBrush(lyricsSurfaceColor)
-        } else {
-            SolidColor(lyricBaseColor)
-        }
-    }
 
     LazyColumn(
         state = listState,
@@ -460,6 +454,13 @@ private fun SyncedLyricsPageContent(
             val entry = prepared.entry
             val line = entry.line
             val active = index == activeIndex
+            val activeLineGradientBrush = remember(active, gradientEnabled, lyricsSurfaceColor) {
+                if (active && gradientEnabled) {
+                    plainSyncedLineGradientBrush(lyricsSurfaceColor)
+                } else {
+                    null
+                }
+            }
             val lineAlignment = when (lyricsAlignment) {
                 "Left" -> TextAlign.Start
                 "Center" -> TextAlign.Center
@@ -521,20 +522,22 @@ private fun SyncedLyricsPageContent(
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
-                    Text(
-                        text = line.content,
-                        color = when {
-                            active && gradientEnabled -> Color.Unspecified
-                            active -> lyricBaseColor
-                            else -> inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.16f else 0.12f)
-                        },
-                        style = if (active && gradientEnabled) {
-                            lineTextStyle.copy(brush = syncedLineGradientBrush)
-                        } else {
-                            lineTextStyle.copy(brush = null)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    androidx.compose.runtime.key(active, gradientEnabled) {
+                        Text(
+                            text = line.content,
+                            color = when {
+                                active && activeLineGradientBrush != null -> Color.Unspecified
+                                active -> lyricBaseColor
+                                else -> inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.16f else 0.12f)
+                            },
+                            style = if (activeLineGradientBrush != null) {
+                                lineTextStyle.copy(brush = activeLineGradientBrush)
+                            } else {
+                                lineTextStyle.copy(brush = null)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
 
                 if (!line.backgroundContent.isNullOrBlank()) {
@@ -556,22 +559,24 @@ private fun SyncedLyricsPageContent(
                             modifier = Modifier.fillMaxWidth()
                         )
                     } else {
-                        Text(
-                            text = line.backgroundContent,
-                            color = if (active && gradientEnabled) {
-                                Color.Unspecified
-                            } else if (active) {
-                                lyricBaseColor.copy(alpha = 0.24f)
-                            } else {
-                                inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.14f else 0.10f)
-                            },
-                            style = if (active && gradientEnabled) {
-                                backgroundStyle.copy(brush = syncedLineGradientBrush)
-                            } else {
-                                backgroundStyle.copy(brush = null)
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        androidx.compose.runtime.key(active, gradientEnabled) {
+                            Text(
+                                text = line.backgroundContent,
+                                color = if (active && activeLineGradientBrush != null) {
+                                    Color.Unspecified
+                                } else if (active) {
+                                    lyricBaseColor.copy(alpha = 0.24f)
+                                } else {
+                                    inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.14f else 0.10f)
+                                },
+                                style = if (activeLineGradientBrush != null) {
+                                    backgroundStyle.copy(brush = activeLineGradientBrush)
+                                } else {
+                                    backgroundStyle.copy(brush = null)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
                     }
                 }
             }
