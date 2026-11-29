@@ -258,10 +258,10 @@ private fun buildLyricsScrollBoundariesForItems(
         val finalWordEnd = finalKaraokeWordEndMs(currentItem.line)
             ?.let { addLyricTimeOffset(it, currentItem.wordTimeOffsetMs) }
         val nextStart = nextItem.activeStartTimeMs
-        // Word-timed lines must never advance before their final word's actual end,
-        // even when provider timestamps overlap the next line. Ordinary line-synced
-        // sources have no explicit end, so reserve the last third of the interval
-        // (up to 500 ms) for their scroll transition.
+        // Word-timed lines use the actual end of their final lead or backing word.
+        // Ordinary line-synced sources have no explicit end, so infer a completion
+        // shortly before the next activation. The visible scroll starts halfway
+        // between this completion and the incoming line's first timed word.
         val currentStart = currentItem.activeStartTimeMs
         val interval = (nextStart - currentStart).coerceAtLeast(0L)
         val inferredLeadWindow = minOf(
@@ -700,9 +700,9 @@ internal fun SyncedLyricsCompose(
                 (scrollEndMs - playbackPositionMs).coerceAtLeast(0L)
             val playbackSpeed = playbackSpeedProvider()
                 .takeIf { it.isFinite() && it > 0f } ?: 1f
-            // Start at the previous line's actual completion boundary and use only
-            // the time remaining until the next line's first timed word. Do not add
-            // a lead, minimum animation window, or late-transition hold.
+            // The target has already switched at the midpoint boundary. Finish the
+            // scroll at whichever comes later: the incoming first word or the
+            // outgoing final lead/backing word. This preserves a real overlap window.
             val scrollDurationMs = calculateLyricsScrollDurationMs(
                 remainingUntilNextLineMs = remainingUntilNextLineMs,
                 playbackSpeed = playbackSpeed
