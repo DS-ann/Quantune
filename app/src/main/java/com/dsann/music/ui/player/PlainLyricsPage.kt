@@ -473,7 +473,11 @@ private fun SyncedLyricsPageContent(
                     },
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (active && line.isWordByWord && line.words.isNotEmpty()) {
+                // Use the karaoke renderer only when provider word ranges actually
+                // resolve to visible text. A provider can mark a line word-timed while
+                // supplying unusable ranges; drawing that line with the dim karaoke base
+                // would make an otherwise active synced line appear permanently faint.
+                if (active && prepared.mainWordSpans.isNotEmpty()) {
                     KaraokeSweepText(
                         text = line.content,
                         words = line.words,
@@ -508,7 +512,7 @@ private fun SyncedLyricsPageContent(
                         lineHeight = 42.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    if (active && line.backgroundWords.isNotEmpty()) {
+                    if (active && prepared.backgroundWordSpans.isNotEmpty()) {
                         KaraokeSweepText(
                             text = line.backgroundContent,
                             words = line.backgroundWords,
