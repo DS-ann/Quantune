@@ -215,8 +215,11 @@ private fun SyncedLyricsPageContent(
         mutableIntStateOf(currentPositionProvider().coerceAtLeast(0))
     }
     val playbackClock = remember(trackKey) { KaraokePlaybackClock() }
+    // Word timing is part of playback presentation, not a decorative animation.
+    // Do not inherit the global 20/30 FPS cap: fast syllables need display-vsync updates.
     val frameTimeNanos = rememberAppAnimationFrameTimeNanos(
-        active = isPlaying && hasTimedWordSweep
+        active = isPlaying && hasTimedWordSweep,
+        forceDisplayRefresh = true
     )
 
     LaunchedEffect(
