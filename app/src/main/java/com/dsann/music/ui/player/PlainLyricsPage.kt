@@ -1083,6 +1083,7 @@ internal fun PlainLyricsSideView(
     lyricsColorStyle: String,
     lyricsFontFamily: String,
     lyricsAlignment: String = "Original",
+    lyricsVisualStyle: String = "Minimal",
     currentPositionProvider: () -> Int,
     playbackSpeedProvider: () -> Float,
     isPlaying: Boolean,
@@ -1094,6 +1095,7 @@ internal fun PlainLyricsSideView(
     onRetryLyrics: () -> Unit,
     onFetchLyrics: () -> Unit
 ) {
+    val plainStyleScale = if (lyricsVisualStyle == "Kinetic") 1.04f else 1f
     var showProviderPicker by remember { mutableStateOf(false) }
     var displayLines by remember(currentSong?.id) { mutableStateOf<List<String>>(emptyList()) }
     var prepared by remember(currentSong?.id) { mutableStateOf(false) }
