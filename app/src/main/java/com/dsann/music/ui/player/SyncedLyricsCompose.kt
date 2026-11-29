@@ -177,12 +177,10 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
     // outgoing-line completion / incoming-line start transition. This is independent
     // of word-sweep ownership, so the outgoing final word can finish after the
     // background has visually moved to the incoming line.
-    val activeSwitchTimes = LongArray((displayItems.size - 1).coerceAtLeast(0)) { index ->
-        val completion = scrollBoundaries.completionTimes.getOrNull(index)
-            ?: displayItems[index + 1].activeStartTimeMs
-        val nextStart = displayItems[index + 1].activeStartTimeMs
-        calculateLyricsActiveSwitchTimeMs(completion, nextStart)
-    }
+    // The scroll boundary itself is the midpoint of outgoing completion and
+    // incoming activation. Reuse it for active-line ownership so the line switch
+    // and the start of movement happen together rather than drifting a second time.
+    val activeSwitchTimes = scrollBoundaries.completionTimes
     val lastLyric = displayItems.lastOrNull()
     val lastWordEndMs = lastLyric?.let { item ->
         finalKaraokeWordEndMs(item.line)?.let {
