@@ -297,8 +297,8 @@ internal fun PillChip(
     isSelected: Boolean = false,
     progress: Float? = null,
     style: String = "Pill",
-    sizeScale: Float = 1f,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sizeScale: Float = 1f
 ) {
     val backgroundColor = if (isSelected) {
         accentColor.copy(alpha = if (isDark) 0.25f else 0.18f)
@@ -380,7 +380,7 @@ internal fun PillChip(
                         painter = icon,
                         contentDescription = label,
                         tint = tintColor,
-                        modifier = Modifier.size(if (compactPill) 14.dp else 18.dp)
+                        modifier = Modifier.size((if (compactPill) 14.dp else 18.dp) * responsiveScale)
                     )
                 }
             }
@@ -416,8 +416,8 @@ internal fun WavySliderWithLabels(
     coverDerivedColor: Color = dynamicAccentColor,
     backgroundSurfaceColor: Color = Color.Black,
     reduceAnimationLoad: Boolean = false,
-    sizeScale: Float = 1f,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    sizeScale: Float = 1f
 ) {
     val responsiveScale = sizeScale.coerceIn(0.65f, 1f)
     var isScrubbing by remember { mutableStateOf(false) }
