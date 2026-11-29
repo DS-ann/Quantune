@@ -13,6 +13,29 @@ object LineSyncedLyricTimeline {
         val lastWordEndMs: Long?
     )
 
+    /**
+     * Time at which the list is allowed to begin moving away from [entry].
+     *
+     * For karaoke, the final word's end is authoritative even when its duration
+     * overlaps the next line's start. Never replace that end with an estimated
+     * pre-next-line lead window: doing so starts the transition while the final
+     * word is still being sung. Non-karaoke lines retain the inferred lead window.
+     */
+    fun scrollStartTimeMs(entry: Entry, nextEntry: Entry?): Long {
+        if (nextEntry == null) return Long.MAX_VALUE
+        entry.lastWordEndMs?.let { finalWordEnd ->
+            return finalWordEnd.coerceAtLeast(entry.startTimeMs)
+        }
+
+        val nextStart = nextEntry.startTimeMs
+        val interval = (nextStart - entry.startTimeMs).coerceAtLeast(0L)
+        val leadWindow = minOf(
+            interval,
+            (interval / 3L).coerceIn(120L, 500L)
+        )
+        return (nextStart - leadWindow).coerceAtLeast(entry.startTimeMs)
+    }
+
     fun build(lines: List<LyricLine>): List<Entry> {
         val sorted = lines.mapIndexedNotNull { index, line ->
             if (line.isInterlude || line.content.isBlank()) null

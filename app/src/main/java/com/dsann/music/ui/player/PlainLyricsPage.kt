@@ -286,20 +286,7 @@ private fun SyncedLyricsPageContent(
             var greatest = Long.MIN_VALUE
             timeline.forEachIndexed { index, entry ->
                 val next = timeline.getOrNull(index + 1)
-                val nextStart = next?.startTimeMs ?: Long.MAX_VALUE
-                val lineEnd = entry.lastWordEndMs
-                val boundary = when {
-                    next == null -> Long.MAX_VALUE
-                    lineEnd != null && lineEnd < nextStart -> lineEnd
-                    else -> {
-                        val interval = (nextStart - entry.startTimeMs).coerceAtLeast(0L)
-                        val leadWindow = minOf(
-                            interval,
-                            (interval / 3L).coerceIn(120L, 500L)
-                        )
-                        (nextStart - leadWindow).coerceAtLeast(entry.startTimeMs)
-                    }
-                }
+                val boundary = LineSyncedLyricTimeline.scrollStartTimeMs(entry, next)
                 greatest = maxOf(greatest, boundary)
                 boundaries[index] = greatest
             }

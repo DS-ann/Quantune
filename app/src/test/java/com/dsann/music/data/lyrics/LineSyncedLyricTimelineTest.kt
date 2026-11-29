@@ -27,6 +27,11 @@ class LineSyncedLyricTimelineTest {
 
         assertEquals(1_000L, timeline[0].startTimeMs)
         assertEquals(3_000L, timeline[0].completionTimeMs)
+        // Non-karaoke LRC keeps its existing inferred scroll lead window.
+        assertEquals(
+            2_500L,
+            LineSyncedLyricTimeline.scrollStartTimeMs(timeline[0], timeline[1])
+        )
         assertEquals(0, LineSyncedLyricTimeline.activeIndexAt(timeline, 1_000L))
         assertEquals(0, LineSyncedLyricTimeline.activeIndexAt(timeline, 2_999L))
         assertEquals(1, LineSyncedLyricTimeline.activeIndexAt(timeline, 3_000L))
@@ -55,10 +60,15 @@ class LineSyncedLyricTimelineTest {
         val timeline = LineSyncedLyricTimeline.build(lines)
 
         assertEquals(1_200L, timeline[0].startTimeMs)
-        // The first full line remains visible through the silent gap midpoint.
+        // The active background hands over at the gap midpoint, but scrolling
+        // must not begin until the outgoing final word has fully completed.
         assertEquals(2_450L, timeline[0].completionTimeMs)
         assertEquals(0, LineSyncedLyricTimeline.activeIndexAt(timeline, 2_449L))
         assertEquals(1, LineSyncedLyricTimeline.activeIndexAt(timeline, 2_450L))
+        assertEquals(
+            2_200L,
+            LineSyncedLyricTimeline.scrollStartTimeMs(timeline[0], timeline[1])
+        )
 
         val activeSwitchTimes = LineSyncedLyricTimeline.buildActiveSwitchTimes(timeline)
         assertEquals(2_450L, activeSwitchTimes[0])
@@ -104,6 +114,12 @@ class LineSyncedLyricTimelineTest {
 
         assertEquals(4_200L, activeSwitchTimes[0])
         assertEquals(4_200L, activeSwitchTimes[1])
+        // Even though the next line starts before the current final word ends,
+        // the outgoing row's scroll is not allowed to start on that final word.
+        assertEquals(
+            4_200L,
+            LineSyncedLyricTimeline.scrollStartTimeMs(timeline[0], timeline[1])
+        )
         assertEquals(
             0,
             LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
