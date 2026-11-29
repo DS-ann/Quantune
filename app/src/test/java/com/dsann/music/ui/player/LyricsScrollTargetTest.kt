@@ -44,10 +44,10 @@ class LyricsScrollTargetTest {
         )
         val boundaries = buildLyricsScrollBoundaries(lines)
 
-        assertEquals(0, findLyricsScrollTargetIndex(boundaries, 1_999L))
-        assertEquals(2, findLyricsScrollTargetIndex(boundaries, 2_000L))
-        assertEquals(2, findLyricsScrollTargetIndex(boundaries, 4_699L))
-        assertEquals(3, findLyricsScrollTargetIndex(boundaries, 4_700L))
+        assertEquals(0, findLyricsScrollTargetIndex(boundaries, 3_099L))
+        assertEquals(2, findLyricsScrollTargetIndex(boundaries, 3_100L))
+        assertEquals(2, findLyricsScrollTargetIndex(boundaries, 5_349L))
+        assertEquals(3, findLyricsScrollTargetIndex(boundaries, 5_350L))
         assertEquals(3, findLyricsScrollTargetIndex(boundaries, 9_000L))
     }
 
@@ -73,7 +73,9 @@ class LyricsScrollTargetTest {
         // The outgoing word ends at 3,000 ms and the incoming line starts at 2,000 ms.
         // Scrolling begins at their midpoint (2,500 ms), not after the final highlight.
         assertEquals(0, findLyricsScrollTargetIndex(boundaries, 2_499L))
-        assertEquals(2, findLyricsScrollTargetIndex(boundaries, 2_500L))
+        assertEquals(1, findLyricsScrollTargetIndex(boundaries, 2_500L))
+        assertEquals(1, findLyricsScrollTargetIndex(boundaries, 2_749L))
+        assertEquals(2, findLyricsScrollTargetIndex(boundaries, 2_750L))
     }
 
 
