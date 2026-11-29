@@ -1180,6 +1180,7 @@ fun ExploreScreen(
                                             onQueryChange = onSearchHeaderQueryChange,
                                             onSearch = onSearchHeaderSearch,
                                             isSearchActive = isSearchActive,
+                                            bottomContentPadding = bottomContentPadding,
                                             isSearchDestination = isSearchDestination,
                                             showSearchEntry = isSearchDestination,
                                             onLeaveSearchDestination = onLeaveSearchDestination,
@@ -2926,6 +2927,7 @@ private fun ExploreCustomizerDialog(
         onQueryChange: (String) -> Unit,
         onSearch: (String) -> Unit,
         isSearchActive: Boolean,
+        bottomContentPadding: Dp,
         isSearchDestination: Boolean,
         showSearchEntry: Boolean,
         onLeaveSearchDestination: () -> Unit,
@@ -3097,7 +3099,7 @@ private fun ExploreCustomizerDialog(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
-                    contentPadding = PaddingValues(bottom = 24.dp)
+                    contentPadding = PaddingValues(bottom = bottomContentPadding)
                 ) {
                     if (searchQuery.isBlank()) {
                         if (searchHistory.isNotEmpty()) {
