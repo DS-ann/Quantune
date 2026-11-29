@@ -438,10 +438,10 @@ internal fun SyncedLyricsCompose(
 ) {
     val listState = rememberLazyListState()
     val configuredLyricsScale = when (lyricsTextSize) {
-        "Smaller" -> 0.72f
-        "Small" -> 0.82f
-        "Medium" -> 0.90f
-        "Large" -> 0.96f
+        "Smaller" -> 0.40f
+        "Small" -> 0.55f
+        "Medium" -> 0.70f
+        "Large" -> 0.85f
         "Larger", "Standard" -> 1f
         else -> 1f
     }
