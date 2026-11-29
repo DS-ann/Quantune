@@ -141,22 +141,26 @@ internal fun calculateSungTextOffset(
 ): Float {
     var completedOffset = 0f
 
+    // Spans are in visual character order. Treat the sung region as a contiguous
+    // prefix: a later token cannot jump ahead of an unfinished earlier token even
+    // when provider timestamps overlap or arrive out of order. Conversely, once a
+    // token reaches its exact end timestamp, advance through its complete exclusive
+    // character range (including the final glyph) before considering the next token.
     for (span in spans) {
-        if (positionMs < span.startTimeMs) return completedOffset
+        if (positionMs < span.startTimeMs) break
 
         val elapsed = (positionMs - span.startTimeMs).coerceAtLeast(0L)
-        val rawProgress = (elapsed.toDouble() / span.durationMs.toDouble())
+        val duration = span.durationMs.coerceAtLeast(1L)
+        val rawProgress = (elapsed.toDouble() / duration.toDouble())
             .toFloat()
             .coerceIn(0f, 1f)
-        // Smoothstep gives each word a gentle start and finish without changing its
-        // timing window. At 0%/100% the frontier remains exact, so line completion
-        // and scroll scheduling stay synchronized.
-        val progress = rawProgress * rawProgress * (3f - 2f * rawProgress)
+        val progress = if (rawProgress >= 1f) 1f else
+            rawProgress * rawProgress * (3f - 2f * rawProgress)
         val wordOffset = span.startOffset +
             (span.endOffsetExclusive - span.startOffset) * progress
         completedOffset = max(completedOffset, wordOffset)
 
-        if (progress < 1f) return completedOffset
+        if (progress < 1f) break
     }
 
     return completedOffset
