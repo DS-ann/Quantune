@@ -5231,6 +5231,12 @@ class AudioPlaybackService : MediaSessionService() {
         return player.playbackParameters.speed.takeIf { it.isFinite() && it > 0f } ?: 1f
     }
 
+    /** Applies a user-selected playback rate to the active audio or video item. */
+    fun setPlaybackSpeed(speed: Float) {
+        if (!isPlayerInitialized || !speed.isFinite()) return
+        player.setPlaybackSpeed(speed.coerceIn(0.5f, 1.5f))
+    }
+
     fun getPlayerInstance(): ExoPlayer = player
 
     /** Starts playback-output FFT capture only for the full-screen visualizer. */
