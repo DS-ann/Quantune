@@ -301,11 +301,11 @@ internal fun PlayerLyricsContent(
     val lyricsFontFamilyChoice = lyricsAppearance.fontFamily
     val configuredLyricsScale = when (lyricsTextSize) {
         "Smaller" -> 0.72f
-        "Small" -> 0.84f
-        "Medium" -> 0.92f
-        "Large" -> 1f
-        "Larger", "Standard" -> 1.16f
-        else -> 1.16f
+        "Small" -> 0.82f
+        "Medium" -> 0.90f
+        "Large" -> 0.96f
+        "Larger", "Standard" -> 1f
+        else -> 1f
     }
     val plainLyricsFontFamily = when (lyricsFontFamilyChoice) {
         "Sans" -> FontFamily.SansSerif
