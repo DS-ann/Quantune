@@ -352,7 +352,11 @@ internal fun PlayerLyricsContent(
                     // Use the same viewport-relative scale and typography metrics as
                     // karaoke/synced lines: 38 sp text with a 50 sp line height.
                     val viewportScale = if (compactLandscapeLyrics && maxHeight != Dp.Infinity) {
-                        (maxHeight.value / 420f).coerceIn(0.58f, 0.86f)
+                        // Landscape lyrics use a half-screen pane. Include its width so
+                        // phone panes scale down relative to the wider tablet pane.
+                        val heightScale = (maxHeight.value / 420f).coerceIn(0.58f, 0.86f)
+                        val widthScale = (maxWidth.value / 460f).coerceIn(0.58f, 0.86f)
+                        minOf(heightScale, widthScale)
                     } else {
                         1f
                     }

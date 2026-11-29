@@ -668,7 +668,12 @@ internal fun SyncedLyricsCompose(
         // The two-pane landscape player has a much shorter lyrics viewport than portrait.
         // Scale against that real viewport instead of keeping the portrait 38sp lyric size.
         val viewportScale = if (isLandscape && maxHeight != Dp.Infinity) {
-            (maxHeight.value / 420f).coerceIn(0.58f, 0.86f)
+            // The lyrics pane occupies only half of the landscape player. On phones
+            // that half is much narrower than on tablets, so height-only scaling leaves
+            // the same 38sp type disproportionately large. Fit to both pane dimensions.
+            val heightScale = (maxHeight.value / 420f).coerceIn(0.58f, 0.86f)
+            val widthScale = (maxWidth.value / 460f).coerceIn(0.58f, 0.86f)
+            minOf(heightScale, widthScale)
         } else {
             1f
         }
