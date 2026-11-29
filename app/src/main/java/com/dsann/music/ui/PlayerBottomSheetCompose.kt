@@ -1891,6 +1891,12 @@ fun PlayerBottomSheetCompose(
                                                 albumArtSizeDp / 2f
                                             ).toPx()
                                     }
+                                } else if (isLandscapeWindow) {
+                                    // Compact landscape uses a left-side player pane and a
+                                    // right-side lyrics pane. Center the shared cover in the
+                                    // left half rather than the full display, which otherwise
+                                    // makes it appear shifted toward the lyrics pane.
+                                    (with(density) { (containerWidthDp * 0.5f).toPx() } - fullSizePx) / 2f
                                 } else {
                                     (with(density) { containerWidthDp.toPx() } - fullSizePx) / 2f
                                 }

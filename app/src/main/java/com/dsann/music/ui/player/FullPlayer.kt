@@ -2147,13 +2147,19 @@ fun FullPlayer(
         }
 
         if (isPhysicalLandscapeWindow) {
-            Row(modifier = Modifier.fillMaxSize()) {
+            // Apply system-bar insets to the complete two-pane layout. In
+            // landscape the navigation bar can sit on the right edge, so applying
+            // its inset only to the left controls pane lets the lyrics pane be clipped.
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .navigationBarsPadding()
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(0.5f)
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
                         .padding(horizontal = 20.dp)
                         .padding(
                             top = if (compactLandscape) 8.dp else 12.dp,
