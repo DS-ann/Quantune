@@ -1214,16 +1214,18 @@ private fun LyricLineItem(
                     outlineWidthPx = if (lyricsBrush != null) gradientOutlineWidthPx else 0f
                 )
             } else {
-                LyricsText(
-                    text = mainContent,
-                    style = if (isKaraoke || !isActive) mainTextStyle.copy(brush = null) else mainTextStyle,
-                    color = if (isKaraoke) dimColor else if (isActive && lyricsBrush != null) Color.Unspecified
-                        else if (isActive) renderedColor.copy(alpha = alpha) else syncedInactiveColor,
-                    maxLines = Int.MAX_VALUE,
-                    outlineWidth = lineSyncedGradientBorderWidth,
-                    textAlign = lineAlignment,
-                    fillTextWidth = centerLineLyrics
-                )
+                androidx.compose.runtime.key(isActive, lyricsBrush != null) {
+                    LyricsText(
+                        text = mainContent,
+                        style = if (isKaraoke || !isActive) mainTextStyle.copy(brush = null) else mainTextStyle,
+                        color = if (isKaraoke) dimColor else if (isActive && lyricsBrush != null) Color.Unspecified
+                            else if (isActive) renderedColor.copy(alpha = alpha) else syncedInactiveColor,
+                        maxLines = Int.MAX_VALUE,
+                        outlineWidth = lineSyncedGradientBorderWidth,
+                        textAlign = lineAlignment,
+                        fillTextWidth = centerLineLyrics
+                    )
+                }
             }
         }
 
@@ -1244,16 +1246,18 @@ private fun LyricLineItem(
                         outlineWidthPx = if (lyricsBrush != null) gradientOutlineWidthPx else 0f
                     )
                 } else {
-                    LyricsText(
-                        text = bracketContent,
-                        style = if (isKaraoke || !isActive) bracketTextStyle.copy(brush = null) else bracketTextStyle,
-                        color = if (isKaraoke) dimColor else if (isActive && lyricsBrush != null) Color.Unspecified
-                            else if (isActive) renderedColor else syncedInactiveColor,
-                        maxLines = 1,
-                        outlineWidth = lineSyncedGradientBorderWidth,
-                        textAlign = lineAlignment,
-                        fillTextWidth = centerLineLyrics
-                    )
+                    androidx.compose.runtime.key(isActive, lyricsBrush != null) {
+                        LyricsText(
+                            text = bracketContent,
+                            style = if (isKaraoke || !isActive) bracketTextStyle.copy(brush = null) else bracketTextStyle,
+                            color = if (isKaraoke) dimColor else if (isActive && lyricsBrush != null) Color.Unspecified
+                                else if (isActive) renderedColor else syncedInactiveColor,
+                            maxLines = 1,
+                            outlineWidth = lineSyncedGradientBorderWidth,
+                            textAlign = lineAlignment,
+                            fillTextWidth = centerLineLyrics
+                        )
+                    }
                 }
             }
         }
@@ -1285,17 +1289,19 @@ private fun LyricLineItem(
                         outlineWidthPx = if (lyricsBrush != null) gradientOutlineWidthPx else 0f
                     )
                 } else {
-                    LyricsText(
-                        text = backgroundText,
-                        style = if (isKaraoke || !isActive) backgroundStyle.copy(brush = null) else backgroundStyle,
-                        color = if (isActive) contentColor.copy(alpha = 0.24f * alpha)
-                            else if (isKaraoke) dimColor else syncedInactiveColor,
-                        modifier = Modifier.fillMaxWidth(),
-                        maxLines = 2,
-                        outlineWidth = lineSyncedGradientBorderWidth,
-                        textAlign = lineAlignment,
-                        fillTextWidth = centerLineLyrics
-                    )
+                    androidx.compose.runtime.key(isActive, lyricsBrush != null) {
+                        LyricsText(
+                            text = backgroundText,
+                            style = if (isKaraoke || !isActive) backgroundStyle.copy(brush = null) else backgroundStyle,
+                            color = if (isActive) contentColor.copy(alpha = 0.24f * alpha)
+                                else if (isKaraoke) dimColor else syncedInactiveColor,
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 2,
+                            outlineWidth = lineSyncedGradientBorderWidth,
+                            textAlign = lineAlignment,
+                            fillTextWidth = centerLineLyrics
+                        )
+                    }
                 }
             }
         }
