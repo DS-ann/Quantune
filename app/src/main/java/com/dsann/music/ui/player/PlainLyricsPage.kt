@@ -600,8 +600,9 @@ internal fun PlainLyricsPage(
     onFetchLyrics: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val lyricsPreferences = remember {
-        androidx.compose.ui.platform.LocalContext.current.applicationContext.getSharedPreferences(
+    val lyricsContext = androidx.compose.ui.platform.LocalContext.current
+    val lyricsPreferences = remember(lyricsContext) {
+        lyricsContext.applicationContext.getSharedPreferences(
             "AppSettings", android.content.Context.MODE_PRIVATE
         )
     }
