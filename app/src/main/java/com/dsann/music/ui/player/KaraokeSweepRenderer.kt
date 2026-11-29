@@ -126,9 +126,13 @@ internal fun calculateSungTextOffset(
         if (positionMs < span.startTimeMs) return completedOffset
 
         val elapsed = (positionMs - span.startTimeMs).coerceAtLeast(0L)
-        val progress = (elapsed.toDouble() / span.durationMs.toDouble())
+        val rawProgress = (elapsed.toDouble() / span.durationMs.toDouble())
             .toFloat()
             .coerceIn(0f, 1f)
+        // Smoothstep gives each word a gentle start and finish without changing its
+        // timing window. At 0%/100% the frontier remains exact, so line completion
+        // and scroll scheduling stay synchronized.
+        val progress = rawProgress * rawProgress * (3f - 2f * rawProgress)
         val wordOffset = span.startOffset +
             (span.endOffsetExclusive - span.startOffset) * progress
         completedOffset = max(completedOffset, wordOffset)

@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.dsann.music.R
 import com.dsann.music.data.lyrics.LyricLine
+import com.dsann.music.data.lyrics.LyricWord
 import com.dsann.music.data.lyrics.LyricsResult
 import com.dsann.music.model.SongItem
 import com.dsann.music.ui.theme.GoogleSansFlexNonRounded
@@ -85,9 +86,33 @@ private data class LyricDisplayItem(
     val line: LyricLine,
     val originalIndex: Int,
     val activeStartTimeMs: Long,
+    val wordTimeOffsetMs: Long = 0L,
     val isActive: Boolean = false,
     val isPast: Boolean = false
 )
+
+private const val KARAOKE_LINE_SETTLE_MS = 90L
+
+private fun addLyricTimeOffset(timeMs: Long, offsetMs: Long): Long {
+    if (offsetMs <= 0L) return timeMs
+    return if (timeMs > Long.MAX_VALUE - offsetMs) Long.MAX_VALUE else timeMs + offsetMs
+}
+
+private fun finalKaraokeWordEndMs(line: LyricLine): Long? {
+    if (!line.isWordByWord || line.words.isEmpty()) return null
+    return line.words.asSequence()
+        .filter { it.durationMs > 0L }
+        .map { addLyricTimeOffset(it.absoluteStartTimeMs, it.durationMs) }
+        .maxOrNull()
+        ?.takeIf { it > 0L }
+}
+
+private fun shiftLyricsWordTimes(words: List<LyricWord>, offsetMs: Long): List<LyricWord> {
+    if (offsetMs <= 0L || words.isEmpty()) return words
+    return words.map { word ->
+        word.copy(absoluteStartTimeMs = addLyricTimeOffset(word.absoluteStartTimeMs, offsetMs))
+    }
+}
 
 private data class PreparedSyncedLyrics(
     val isKaraokeMode: Boolean,
@@ -110,7 +135,7 @@ internal fun lyricsActivationTimeMs(line: LyricLine): Long =
 
 private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
     val isKaraokeMode = lyrics.any { !it.isInterlude && it.isWordByWord && it.words.isNotEmpty() }
-    val displayItems = lyrics.mapIndexedNotNull { index, line ->
+    val sortedItems = lyrics.mapIndexedNotNull { index, line ->
         if (line.isInterlude) null
         else LyricDisplayItem(
             line = line,
@@ -121,12 +146,36 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
         compareBy<LyricDisplayItem> { it.activeStartTimeMs }
             .thenBy { it.originalIndex }
     )
-    val displayLines = displayItems.map { it.line }
-    val scrollBoundaries = buildLyricsScrollBoundaries(displayLines)
-    val lastLyric = displayItems.lastOrNull()?.line
-    val lastWordEndMs = lastLyric?.words
-        ?.maxOfOrNull { it.absoluteStartTimeMs + it.durationMs }
-        ?.takeIf { it > 0L }
+
+    // Some providers let the next line begin before the previous line's final word
+    // duration ends. Keep the outgoing line active until its final word is completely
+    // sung, then shift the incoming line's word clock by the same amount. This prevents
+    // the active-line switch from truncating the final word or skipping the next line's
+    // first-word entrance.
+    var previousLineReadyAtMs: Long? = null
+    val displayItems = sortedItems.map { item ->
+        val effectiveStart = maxOf(
+            item.activeStartTimeMs,
+            previousLineReadyAtMs ?: item.activeStartTimeMs
+        )
+        val wordTimeOffsetMs = (effectiveStart - item.activeStartTimeMs).coerceAtLeast(0L)
+        val shiftedFinalWordEnd = finalKaraokeWordEndMs(item.line)
+            ?.let { addLyricTimeOffset(it, wordTimeOffsetMs) }
+        previousLineReadyAtMs = shiftedFinalWordEnd
+            ?.let { addLyricTimeOffset(maxOf(it, effectiveStart), KARAOKE_LINE_SETTLE_MS) }
+            ?: effectiveStart
+        item.copy(
+            activeStartTimeMs = effectiveStart,
+            wordTimeOffsetMs = wordTimeOffsetMs
+        )
+    }
+    val scrollBoundaries = buildLyricsScrollBoundariesForItems(displayItems)
+    val lastLyric = displayItems.lastOrNull()
+    val lastWordEndMs = lastLyric?.let { item ->
+        finalKaraokeWordEndMs(item.line)?.let {
+            addLyricTimeOffset(it, item.wordTimeOffsetMs)
+        }
+    }
 
     val totalWordCount = displayItems.sumOf { it.line.words.size + it.line.backgroundWords.size }
     val maxWordsPerLine = displayItems.maxOfOrNull {
@@ -162,7 +211,20 @@ internal data class LyricsScrollBoundaries(
 
 /** Precompute the existing line-completion sequence once per lyric payload. */
 internal fun buildLyricsScrollBoundaries(lines: List<LyricLine>): LyricsScrollBoundaries {
-    val lyricIndices = lines.indices.filter { !lines[it].isInterlude }.toIntArray()
+    val items = lines.mapIndexed { index, line ->
+        LyricDisplayItem(
+            line = line,
+            originalIndex = index,
+            activeStartTimeMs = lyricsActivationTimeMs(line)
+        )
+    }
+    return buildLyricsScrollBoundariesForItems(items)
+}
+
+private fun buildLyricsScrollBoundariesForItems(
+    items: List<LyricDisplayItem>
+): LyricsScrollBoundaries {
+    val lyricIndices = items.indices.filter { !items[it].line.isInterlude }.toIntArray()
     if (lyricIndices.size < 2) {
         return LyricsScrollBoundaries(lyricIndices, LongArray(0))
     }
@@ -170,34 +232,23 @@ internal fun buildLyricsScrollBoundaries(lines: List<LyricLine>): LyricsScrollBo
     val completionTimes = LongArray(lyricIndices.size - 1)
     var greatestCompletionTime = Long.MIN_VALUE
     for (index in completionTimes.indices) {
-        val currentLine = lines[lyricIndices[index]]
-        val nextLine = lines[lyricIndices[index + 1]]
-        val finalWordEnd = currentLine.takeIf { it.isWordByWord && it.words.isNotEmpty() }
-            ?.words
-            ?.asSequence()
-            ?.filter { it.durationMs > 0L }
-            ?.map { it.absoluteStartTimeMs + it.durationMs }
-            ?.maxOrNull()
-            ?.takeIf { it > 0L }
-        val nextStart = if (nextLine.isWordByWord && nextLine.words.isNotEmpty()) {
-            nextLine.words.minOfOrNull { it.absoluteStartTimeMs } ?: nextLine.startTimeMs
-        } else {
-            nextLine.startTimeMs
-        }
-        // Word-timed lines begin scrolling as soon as their final word ends. Ordinary
-        // line-synced sources have no explicit end; reserve the last third of the
-        // inter-line interval (up to 500 ms) for a timed transition.
-        val currentStart = lyricsActivationTimeMs(currentLine)
+        val currentItem = items[lyricIndices[index]]
+        val nextItem = items[lyricIndices[index + 1]]
+        val finalWordEnd = finalKaraokeWordEndMs(currentItem.line)
+            ?.let { addLyricTimeOffset(it, currentItem.wordTimeOffsetMs) }
+        val nextStart = nextItem.activeStartTimeMs
+        // Word-timed lines must never advance before their final word's actual end,
+        // even when provider timestamps overlap the next line. Ordinary line-synced
+        // sources have no explicit end, so reserve the last third of the interval
+        // (up to 500 ms) for their scroll transition.
+        val currentStart = currentItem.activeStartTimeMs
         val interval = (nextStart - currentStart).coerceAtLeast(0L)
         val inferredLeadWindow = minOf(
             interval,
             (interval / 3L).coerceAtLeast(1L).coerceAtMost(500L)
         )
-        val completionTime = if (finalWordEnd != null && finalWordEnd < nextStart) {
-            finalWordEnd
-        } else {
-            (nextStart - inferredLeadWindow).coerceAtLeast(currentStart)
-        }
+        val inferredCompletion = (nextStart - inferredLeadWindow).coerceAtLeast(currentStart)
+        val completionTime = finalWordEnd ?: inferredCompletion
         greatestCompletionTime = maxOf(greatestCompletionTime, completionTime)
         completionTimes[index] = greatestCompletionTime
     }
@@ -579,14 +630,15 @@ internal fun SyncedLyricsCompose(
                 (nextLineStartMs - playbackPositionMs).coerceAtLeast(0L)
             val playbackSpeed = playbackSpeedProvider()
                 .takeIf { it.isFinite() && it > 0f } ?: 1f
-            // Finish 50 ms before the next line starts so that the newly highlighted
-            // line is already at the centre anchor when its first word begins.
-            val finishLeadMs = if (remainingUntilNextLineMs > 80L) 50L else 0L
+            // Keep the usual pre-line finish when a full transition window exists.
+            // Tight karaoke gaps still get a visible, eased movement instead of the
+            // previous 16 ms snap that made the next line's entrance feel abrupt.
+            val finishLeadMs = if (remainingUntilNextLineMs > 180L) 60L else 0L
             val scrollDurationMs = if (remainingUntilNextLineMs > 0L) {
-                ((remainingUntilNextLineMs - finishLeadMs).coerceAtLeast(16L) /
-                    playbackSpeed).roundToInt().coerceAtLeast(16)
+                ((remainingUntilNextLineMs - finishLeadMs).coerceAtLeast(1L) /
+                    playbackSpeed).roundToInt().coerceAtLeast(72)
             } else {
-                16
+                160
             }
 
             performSmoothedScroll(
@@ -662,6 +714,7 @@ internal fun SyncedLyricsCompose(
                             lineStartMs = item.activeStartTimeMs,
                             lineEndMs = displayItems.getOrNull(displayIndex + 1)?.activeStartTimeMs
                                 ?: (item.activeStartTimeMs + 5000),
+                            wordTimeOffsetMs = item.wordTimeOffsetMs,
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
                             lyricsColorStyle = lyricsColorStyle,
@@ -707,6 +760,7 @@ private fun LyricLineItem(
     currentPositionState: androidx.compose.runtime.State<Int>,
     lineStartMs: Long,
     lineEndMs: Long,
+    wordTimeOffsetMs: Long = 0L,
     contentColor: Color,
     accentColor: Color,
     lyricsColorStyle: String,
@@ -719,6 +773,12 @@ private fun LyricLineItem(
     lowCostRendering: Boolean = false
 ) {
     val isKaraoke = line.isWordByWord && line.words.isNotEmpty()
+    val timedWords = remember(line.words, wordTimeOffsetMs) {
+        shiftLyricsWordTimes(line.words, wordTimeOffsetMs)
+    }
+    val timedBackgroundWords = remember(line.backgroundWords, wordTimeOffsetMs) {
+        shiftLyricsWordTimes(line.backgroundWords, wordTimeOffsetMs)
+    }
 
     if (lowCostRendering) {
         // Keep the compact renderer inexpensive, but do not remove time-synchronized
@@ -827,7 +887,7 @@ private fun LyricLineItem(
             if (isKaraoke && isActive) {
                 KaraokeSweepText(
                     text = line.content,
-                    words = line.words,
+                    words = timedWords,
                     wordOffset = 0,
                     positionState = currentPositionState,
                     style = lowCostStyle,
@@ -852,7 +912,7 @@ private fun LyricLineItem(
                 if (isKaraoke && isActive && line.backgroundWords.isNotEmpty()) {
                     KaraokeSweepText(
                         text = line.backgroundContent,
-                        words = line.backgroundWords,
+                        words = timedBackgroundWords,
                         wordOffset = 0,
                         positionState = currentPositionState,
                         style = lowCostBackgroundStyle,
@@ -1044,7 +1104,7 @@ private fun LyricLineItem(
             if (isKaraoke && isActive) {
                 KaraokeSweepText(
                     text = mainContent,
-                    words = line.words,
+                    words = timedWords,
                     wordOffset = 0,
                     positionState = currentPositionState,
                     style = mainTextStyle,
@@ -1073,7 +1133,7 @@ private fun LyricLineItem(
                 if (isKaraoke && isActive) {
                     KaraokeSweepText(
                         text = bracketContent,
-                        words = line.words,
+                        words = timedWords,
                         wordOffset = bracketStartIndex,
                         positionState = currentPositionState,
                         style = bracketTextStyle,
@@ -1113,7 +1173,7 @@ private fun LyricLineItem(
                 if (isKaraoke && isActive && line.backgroundWords.isNotEmpty()) {
                     KaraokeSweepText(
                         text = backgroundText,
-                        words = line.backgroundWords,
+                        words = timedBackgroundWords,
                         wordOffset = 0,
                         positionState = currentPositionState,
                         style = backgroundStyle,

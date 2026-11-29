@@ -8,6 +8,19 @@ import org.junit.Test
 class OptimizedKaraokeSweepTest {
 
     @Test
+    fun wordSweepStartsGentlyAndStillCompletesAtTheTimedEnd() {
+        val spans = buildKaraokeWordSpans(
+            text = "Hello",
+            words = listOf(LyricWord("Hello", 1_000L, 500L, 0..4))
+        )
+
+        val earlyProgress = calculateSungTextOffset(spans, 1_050L)
+        assertTrue("The sweep should begin moving after the word starts", earlyProgress > 0f)
+        assertTrue("The initial sweep should ease in more gently than linear progress", earlyProgress < 0.5f)
+        assertEquals(5f, calculateSungTextOffset(spans, 1_500L), 0.001f)
+    }
+
+    @Test
     fun calculatesFractionalCharacterFrontierAcrossWords() {
         val spans = buildKaraokeWordSpans(
             text = "Hello world",

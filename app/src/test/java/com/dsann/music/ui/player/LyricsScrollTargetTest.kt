@@ -52,7 +52,7 @@ class LyricsScrollTargetTest {
     }
 
     @Test
-    fun prefixMaximumPreservesSequentialStopForOverlappingTimestamps() {
+    fun overlappingKaraokeLineWaitsForTheActualFinalWordEndBeforeScrolling() {
         val lines = listOf(
             LyricLine(
                 startTimeMs = 1_000L,
