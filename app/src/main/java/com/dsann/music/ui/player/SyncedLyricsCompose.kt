@@ -99,10 +99,13 @@ private fun addLyricTimeOffset(timeMs: Long, offsetMs: Long): Long {
 private fun finalKaraokeWordEndMs(line: LyricLine): Long? {
     if (!line.isWordByWord || line.words.isEmpty()) return null
     return line.words.asSequence()
-        .filter { it.durationMs > 0L }
-        .map { addLyricTimeOffset(it.absoluteStartTimeMs, it.durationMs) }
+        .map { word ->
+            addLyricTimeOffset(
+                word.absoluteStartTimeMs.coerceAtLeast(0L),
+                word.durationMs.coerceAtLeast(1L)
+            )
+        }
         .maxOrNull()
-        ?.takeIf { it > 0L }
 }
 
 private fun shiftLyricsWordTimes(words: List<LyricWord>, offsetMs: Long): List<LyricWord> {
@@ -722,9 +725,14 @@ internal fun SyncedLyricsCompose(
                             ?.let { addLyricTimeOffset(it, item.wordTimeOffsetMs) }
                             ?: Long.MAX_VALUE
                     ) &&
+                    // Keep the completed sweep alive briefly beyond its exact
+                    // endpoint. Playback clocks update on display frames, so a frame
+                    // may land just after the end timestamp; removing the outgoing row
+                    // on that first late frame would hide the fully-highlighted glyph.
                     lyricClock.intValue.toLong() <= (
                         finalKaraokeWordEndMs(line)
                             ?.let { addLyricTimeOffset(it, item.wordTimeOffsetMs) }
+                            ?.let { addLyricTimeOffset(it, 120L) }
                             ?: Long.MIN_VALUE
                     )
 
