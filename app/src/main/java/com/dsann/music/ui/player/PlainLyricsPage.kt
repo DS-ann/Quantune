@@ -1120,6 +1120,19 @@ internal fun PlainLyricsSideView(
     val sourceLabel = activeResult?.providerName?.takeIf { it.isNotBlank() }
         ?: selectedProvider?.takeIf { it.isNotBlank() }
         ?: "Choose lyrics source"
+    val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
+    val sidePlainLyricsTextColor = when (lyricsColorStyle) {
+        "Home Studio Gradient", "White" -> if (isLightLyricsSurface) {
+            DsmusicTheme.colorScheme.onSurface
+        } else {
+            Color.White
+        }
+        "UI Matching" -> ensureLyricsHighlightContrast(
+            accentColor,
+            DsmusicTheme.colorScheme.background
+        )
+        else -> contentColor
+    }
 
     LaunchedEffect(plainLyrics, syncedLyrics) {
         val nextLines = withContext(Dispatchers.Default) {
@@ -1227,12 +1240,7 @@ internal fun PlainLyricsSideView(
                     if (line.isNotBlank()) {
                         Text(
                             text = line,
-                            color = when (lyricsColorStyle) {
-                                "Home Studio Gradient" -> Color.White.copy(alpha = 0.22f)
-                                "UI Matching" -> accentColor
-                                "White" -> Color.White
-                                else -> contentColor
-                            },
+                            color = sidePlainLyricsTextColor,
                             style = DsmusicTheme.typography.bodyLarge.copy(
                                 fontSize = 22.sp * plainStyleScale,
                                 lineHeight = 29.sp * plainStyleScale,
