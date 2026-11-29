@@ -588,7 +588,7 @@ internal fun SyncedLyricsCompose(
             else binarySearchActiveIndex(
                 displayItems = displayItems,
                 currentPosition = currentPos,
-                activeSwitchTimes = preparedSyncedLyrics?.activeSwitchTimes.orEmpty()
+                activeSwitchTimes = preparedSyncedLyrics?.activeSwitchTimes ?: LongArray(0)
             )
         }
     }
