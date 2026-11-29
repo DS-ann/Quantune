@@ -799,16 +799,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         prefs.edit { putString("lyrics_text_size", safe) }
     }
 
-    private val _lyricsVisualStyle = MutableStateFlow(
-        prefs.getString("lyrics_visual_style", "Minimal")
-            ?.takeIf { it in listOf("Minimal", "Aurora", "Glass", "Kinetic") } ?: "Minimal"
+    // Legacy visual-style values are intentionally no longer exposed or applied.
+    private val _lyricsCadenceEnabled = MutableStateFlow(
+        prefs.getBoolean("lyrics_cadence_enabled", false)
     )
-    val lyricsVisualStyle: StateFlow<String> = _lyricsVisualStyle.asStateFlow()
-    fun setLyricsVisualStyle(value: String) {
-        val safe = value.takeIf { it in listOf("Minimal", "Aurora", "Glass", "Kinetic") }
-            ?: "Minimal"
-        _lyricsVisualStyle.value = safe
-        prefs.edit { putString("lyrics_visual_style", safe) }
+    val lyricsCadenceEnabled: StateFlow<Boolean> = _lyricsCadenceEnabled.asStateFlow()
+    fun setLyricsCadenceEnabled(enabled: Boolean) {
+        _lyricsCadenceEnabled.value = enabled
+        prefs.edit { putBoolean("lyrics_cadence_enabled", enabled) }
     }
 
     // Show the currently active synced line in the portrait full-player's free control gap.
@@ -927,7 +925,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         "player_layout", "player_artwork_scale", "player_buttons_pill", "player_buttons", "session_buttons", "player_title_align", "player_title_size",
         "player_title_weight", "player_title_scroll", "player_times", "scrubber_style",
         "player_visualizer", "player_visualizer_color_style",
-        "lyrics_font_family", "lyrics_color_style", "lyrics_visual_style", "show_synced_lyrics_in_player",
+        "lyrics_font_family", "lyrics_color_style", "lyrics_cadence_enabled", "show_synced_lyrics_in_player",
         "ui_density", "ui_font_family", "ui_font_scale", "tapered_song_dividers",
         "ui_font_weight", "ui_letter_spacing", "nav_label_mode", "hide_nav_labels",
         "nav_bar_style", "nav_bar_size"
@@ -1013,7 +1011,6 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         setScrubberThickness(look.optDouble("scrubber_thickness", _scrubberThickness.value.toDouble()).toFloat())
         setScrubberThumbStyle(look.optString("scrubber_thumb_style", _scrubberThumbStyle.value))
         setLyricsTextSize(look.optString("lyrics_text_size", _lyricsTextSize.value))
-        setLyricsVisualStyle(look.optString("lyrics_visual_style", _lyricsVisualStyle.value))
         setShowSyncedLyricsInPlayer(
             look.optBoolean("show_synced_lyrics_in_player", _showSyncedLyricsInPlayer.value)
         )
@@ -1431,8 +1428,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _scrubberThickness.value = 1.5f
         _scrubberThumbStyle.value = prefs.getString("scrubber_thumb_style", "Auto") ?: "Auto"
         _lyricsTextSize.value = normalizeLyricsTextSize(prefs.getString("lyrics_text_size", "Larger"))
-        _lyricsVisualStyle.value = prefs.getString("lyrics_visual_style", "Minimal")
-            ?.takeIf { it in listOf("Minimal", "Aurora", "Glass", "Kinetic") } ?: "Minimal"
+        _lyricsCadenceEnabled.value = prefs.getBoolean("lyrics_cadence_enabled", false)
         _showSyncedLyricsInPlayer.value = prefs.getBoolean("show_synced_lyrics_in_player", true)
         _lyricsAlignment.value = prefs.getString("lyrics_alignment", "Original") ?: "Original"
         _lyricsColorStyle.value = when (prefs.getString("lyrics_color_style", "Home Studio Gradient")) {
@@ -1861,7 +1857,7 @@ fun SettingsScreenContent(
     val playerButtonStyle by viewModel.playerButtonStyle.collectAsStateWithLifecycle()
     val scrubberThumbStyle by viewModel.scrubberThumbStyle.collectAsStateWithLifecycle()
     val lyricsTextSize by viewModel.lyricsTextSize.collectAsStateWithLifecycle()
-    val lyricsVisualStyle by viewModel.lyricsVisualStyle.collectAsStateWithLifecycle()
+    val lyricsCadenceEnabled by viewModel.lyricsCadenceEnabled.collectAsStateWithLifecycle()
     val showSyncedLyricsInPlayer by viewModel.showSyncedLyricsInPlayer.collectAsStateWithLifecycle()
     val lyricsAlignment by viewModel.lyricsAlignment.collectAsStateWithLifecycle()
     val lyricsFontFamily by viewModel.lyricsFontFamily.collectAsStateWithLifecycle()
@@ -2202,8 +2198,8 @@ fun SettingsScreenContent(
                 onMiniPlayerProgressStyleChange = { viewModel.setMiniPlayerProgressStyle(it) },
                 lyricsTextSize = lyricsTextSize,
                 onLyricsTextSizeChange = { viewModel.setLyricsTextSize(it) },
-                lyricsVisualStyle = lyricsVisualStyle,
-                onLyricsVisualStyleChange = { viewModel.setLyricsVisualStyle(it) },
+                lyricsCadenceEnabled = lyricsCadenceEnabled,
+                onLyricsCadenceEnabledChange = { viewModel.setLyricsCadenceEnabled(it) },
                 showSyncedLyricsInPlayer = showSyncedLyricsInPlayer,
                 onShowSyncedLyricsInPlayerChange = { viewModel.setShowSyncedLyricsInPlayer(it) },
                 lyricsAlignment = lyricsAlignment,
@@ -3565,8 +3561,8 @@ private fun AppearanceScreen(
     onMiniPlayerProgressStyleChange: (String) -> Unit,
     lyricsTextSize: String,
     onLyricsTextSizeChange: (String) -> Unit,
-    lyricsVisualStyle: String,
-    onLyricsVisualStyleChange: (String) -> Unit,
+    lyricsCadenceEnabled: Boolean,
+    onLyricsCadenceEnabledChange: (Boolean) -> Unit,
     showSyncedLyricsInPlayer: Boolean,
     onShowSyncedLyricsInPlayerChange: (Boolean) -> Unit,
     lyricsAlignment: String,
@@ -3965,12 +3961,24 @@ SettingsGroupCard(listOf(
                     )
                 },
                 {
-                    SettingsChoiceRow(
-                        title = "Lyrics style",
-                        description = "Choose the visual treatment used across plain, synced and karaoke lyrics.",
-                        selected = lyricsVisualStyle,
-                        options = listOf("Minimal", "Aurora", "Glass", "Kinetic"),
-                        onSelected = onLyricsVisualStyleChange
+                    DsmusicListItem(
+                        headlineContent = {
+                            Text("Animated cadence", style = DsmusicTheme.typography.bodyLarge)
+                        },
+                        supportingContent = {
+                            Text(
+                                "Let sung letters rise gently as karaoke highlighting reaches them.",
+                                style = DsmusicTheme.typography.bodyMedium,
+                                color = DsmusicTheme.colorScheme.onSurfaceVariant
+                            )
+                        },
+                        trailingContent = {
+                            DsmusicSwitch(
+                                checked = lyricsCadenceEnabled,
+                                onCheckedChange = onLyricsCadenceEnabledChange
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
                     )
                 },
                 {
