@@ -230,8 +230,7 @@ private fun rememberLyricsAppearanceSettings(
                     ?.let { if (it == "Standard") "Larger" else it } ?: "Larger",
                 fontFamily = preferences.getString("lyrics_font_family", "Rounded")
                     ?: "Rounded",
-                visualStyle = preferences.getString("lyrics_visual_style", "Minimal")
-                    ?.takeIf { it in listOf("Minimal", "Aurora", "Glass", "Kinetic") } ?: "Minimal"
+                visualStyle = "Minimal"
             )
         }
     }
@@ -373,8 +372,8 @@ internal fun PlayerLyricsContent(
                         .coerceIn(0.48f, 1.18f)
                     val plainLyricsBrush: Brush? = null
                     val styleScale = when (lyricsVisualStyle) {
-                        "Kinetic" -> 1.045f
-                        "Aurora" -> 1.015f
+                        "__removed__" -> 1.045f
+                        "__removed__" -> 1.015f
                         else -> 1f
                     }
                     val plainLyricsStyle = DsmusicTheme.typography.headlineMedium.copy(
@@ -383,8 +382,8 @@ internal fun PlayerLyricsContent(
                         fontSize = 44.sp * plainLyricsScale * styleScale,
                         lineHeight = 58.sp * plainLyricsScale * styleScale,
                         fontWeight = if (lyricsVisualStyle == "Minimal") FontWeight.Bold else FontWeight.ExtraBold,
-                        letterSpacing = if (lyricsVisualStyle == "Kinetic") 0.25.sp else 0.sp,
-                        shadow = if (lyricsVisualStyle == "Aurora") {
+                        letterSpacing = if (lyricsVisualStyle == "__removed__") 0.25.sp else 0.sp,
+                        shadow = if (lyricsVisualStyle == "__removed__") {
                             androidx.compose.ui.graphics.Shadow(
                                 color = dynamicAccentColor.copy(alpha = 0.24f),
                                 offset = androidx.compose.ui.geometry.Offset.Zero,
@@ -434,7 +433,7 @@ internal fun PlayerLyricsContent(
                                 color = plainLyricsColor,
                                 modifier = Modifier.fillMaxWidth()
                                     .then(
-                                        if (lyricsVisualStyle == "Glass") {
+                                        if (lyricsVisualStyle == "__removed__") {
                                             Modifier
                                                 .background(
                                                     contentColor.copy(alpha = 0.045f),
