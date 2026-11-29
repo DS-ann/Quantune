@@ -105,6 +105,58 @@ class LyricsScrollTargetTest {
     }
 
     @Test
+    fun karaokeActivationUsesTheEarlierLeadOrBackingWordTimestamp() {
+        val line = LyricLine(
+            startTimeMs = 900L,
+            content = "Lead",
+            isWordByWord = true,
+            words = listOf(LyricWord("Lead", 1_200L, 500L)),
+            backgroundContent = "Echo",
+            backgroundWords = listOf(LyricWord("Echo", 1_000L, 900L))
+        )
+
+        assertEquals(1_000L, lyricsActivationTimeMs(line))
+    }
+
+    @Test
+    fun lineCompletionWaitsForBackingWordsAndHandoffUsesTransitionMidpoint() {
+        val outgoing = LyricLine(
+            startTimeMs = 1_000L,
+            content = "Lead",
+            isWordByWord = true,
+            words = listOf(LyricWord("Lead", 1_200L, 500L)),
+            backgroundContent = "Long echo",
+            backgroundWords = listOf(LyricWord("Long echo", 1_600L, 1_000L))
+        )
+        val incoming = LyricLine(
+            startTimeMs = 3_200L,
+            content = "Next",
+            isWordByWord = true,
+            words = listOf(LyricWord("Next", 3_200L, 500L))
+        )
+        val boundaries = buildLyricsScrollBoundaries(listOf(outgoing, incoming))
+
+        // Lead ends at 1,700 ms, but the backing vocal continues to 2,600 ms.
+        assertEquals(0, findLyricsScrollTargetIndex(boundaries, 2_599L))
+        assertEquals(1, findLyricsScrollTargetIndex(boundaries, 2_600L))
+        assertEquals(2_900L, calculateLyricsActiveSwitchTimeMs(2_600L, 3_200L))
+    }
+
+    @Test
+    fun standaloneBackgroundRowsAreHiddenOnlyInOrdinarySyncedMode() {
+        val backgroundLine = LyricLine(
+            startTimeMs = 1_000L,
+            content = "Backing voice",
+            isWordByWord = true,
+            words = listOf(LyricWord("Backing voice", 1_000L, 500L)),
+            isBackground = true
+        )
+
+        assertEquals(false, shouldDisplayLyricLine(backgroundLine, isKaraokeMode = false))
+        assertEquals(true, shouldDisplayLyricLine(backgroundLine, isKaraokeMode = true))
+    }
+
+    @Test
     fun emptyAndSingleLineListsHaveSafeTargets() {
         assertEquals(
             -1,
