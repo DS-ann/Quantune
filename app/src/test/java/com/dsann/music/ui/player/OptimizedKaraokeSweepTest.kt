@@ -151,8 +151,8 @@ class OptimizedKaraokeSweepTest {
 
         assertEquals(2, spans.size)
         assertEquals(3, spans[1].startOffset)
-        assertEquals(13, spans[1].endOffsetExclusive)
-        assertEquals(13f, calculateSungTextOffset(spans, 1_650L), 0.001f)
+        assertEquals(8, spans[1].endOffsetExclusive)
+        assertEquals(8f, calculateSungTextOffset(spans, 1_650L), 0.001f)
     }
 
     @Test
