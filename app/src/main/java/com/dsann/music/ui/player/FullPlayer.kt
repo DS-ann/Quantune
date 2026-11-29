@@ -1436,8 +1436,12 @@ fun FullPlayer(
         // Phone landscape has a short half-width control pane. Scale that pane's
         // measurements together, while leaving tablet landscape unchanged.
         val phoneLandscapeScale = if (isPhysicalLandscapeWindow && maxWidth < 840.dp) {
-            (screenHeight.value / 440f).coerceIn(0.72f, 0.92f)
+            minOf(
+                (screenHeight.value / 440f).coerceIn(0.72f, 0.92f),
+                (screenWidth.value / 360f).coerceIn(0.72f, 1f)
+            )
         } else 1f
+        val playerContentScale = if (isPhysicalLandscapeWindow) phoneLandscapeScale else 1f
         // Move the title group down and reduce the gap before the action chips while
         // keeping their shared vertical anchor unchanged. Preserve landscape spacing.
         val titleToActionsSpacerWeight =
@@ -1478,7 +1482,7 @@ fun FullPlayer(
             // PlayerBottomSheetCompose sizes the shared cover against the full
             // landscape window width; use that same slot cap to keep the title below it.
             minOf(screenHeight * landscapeArtHeightFactor, maxWidth * 0.30f) *
-                (albumArtScale / 0.9f) * phoneLandscapeScale
+                (albumArtScale / 0.9f)
         } else if (isLandscapeWindow) {
             minOf(screenHeight * landscapeArtHeightFactor, screenWidth * 0.30f) *
                 (albumArtScale / 0.9f)
@@ -1494,7 +1498,7 @@ fun FullPlayer(
         // Shared-artwork target: keep the portrait and landscape player content
         // slightly lower to avoid the top-heavy layout reported on compact phones.
         val minTopOffset = statusBarTopDp + when {
-            isPhysicalLandscapeWindow -> (if (maxWidth >= 600.dp) 84.dp else 60.dp) * phoneLandscapeScale
+            isPhysicalLandscapeWindow -> if (maxWidth >= 600.dp) 84.dp else 60.dp
             isLandscapeWindow && useWidePlayer -> 84.dp
             isLandscapeWindow -> 60.dp
             else -> 76.dp
@@ -1507,9 +1511,13 @@ fun FullPlayer(
             else -> 68.dp
         }
 
-        // Calculate top offset to perfectly match yEndPx in PlayerBottomSheetCompose
-        val topOffset = if (useWidePlayer) minTopOffset
+        // Use the same wide-landscape anchor as the shared ArtworkPager. The physical
+        // landscape player reserves a fixed left-side controls pane.
+        val useSharedWideArtworkAnchor = isPhysicalLandscapeWindow && maxWidth >= 600.dp
+        val topOffset = if (useWidePlayer || useSharedWideArtworkAnchor) minTopOffset
             else ((screenHeight - albumArtSlotSize) / 2f - 220.dp).coerceAtLeast(minTopOffset)
+        val playerColumnTopPadding = if (compactLandscape) 8.dp else 12.dp
+        val playerColumnBottomPadding = if (compactLandscape) 0.dp else 12.dp
 
         val playerControlsContent: @Composable ColumnScope.() -> Unit = {
             // Header Row (Nav controls + collapse) - Symmetric centering
@@ -1526,7 +1534,7 @@ fun FullPlayer(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
-                    modifier = Modifier.size(46.dp)
+                    modifier = Modifier.size(46.dp * playerContentScale)
                         .clip(CircleShape)
                         .background(contentColor.copy(alpha = 0.08f))
                         .clickable(onClick = onCollapse),
@@ -1536,7 +1544,7 @@ fun FullPlayer(
                         painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
                         contentDescription = "Collapse Player",
                         tint = contentColor.copy(alpha = 0.8f),
-                        modifier = Modifier.size(28.dp)
+                        modifier = Modifier.size(28.dp * playerContentScale)
                     )
                 }
 
@@ -1546,7 +1554,7 @@ fun FullPlayer(
                 ) {
                     Text(
                         text = "NOW PLAYING",
-                        style = DsmusicTheme.typography.labelLarge,
+                        style = DsmusicTheme.typography.labelLarge.copy(fontSize = 10.sp * playerContentScale),
                         fontWeight = FontWeight.Bold,
                         color = contentSecondary
                     )
@@ -1554,21 +1562,21 @@ fun FullPlayer(
                         text = uiState.currentSong?.playbackContextName?.takeIf { it.isNotBlank() }
                             ?: uiState.currentSong?.albumName?.takeIf { it.isNotBlank() }
                             ?: "Random",
-                        style = DsmusicTheme.typography.labelSmall,
+                        style = DsmusicTheme.typography.labelSmall.copy(fontSize = 9.sp * playerContentScale),
                         color = contentSecondary.copy(alpha = 0.78f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Spacer(modifier = Modifier.size(48.dp))
+                Spacer(modifier = Modifier.size(48.dp * playerContentScale))
             }
 
             // Parent adds status-bar inset and 12dp vertical padding before this column.
             // Align the placeholder with the shared artwork layer's root-space Y position.
             Spacer(
                 modifier = Modifier.height(
-                    (topOffset - (statusBarTopDp + 12.dp + headerHeight)).coerceAtLeast(0.dp)
+                    (topOffset - (statusBarTopDp + playerColumnTopPadding + headerHeight)).coerceAtLeast(0.dp)
                 )
             )
 
@@ -1646,7 +1654,7 @@ fun FullPlayer(
                                 }
                             )
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(4.dp * playerContentScale))
                     Text(
                         text = if (isVideoMode) {
                             videoPlaybackMetadata?.uploader?.takeIf { it.isNotBlank() }
@@ -1655,7 +1663,7 @@ fun FullPlayer(
                             uiState.currentSong?.artist ?: "Unknown Artist"
                         },
                         style = DsmusicTheme.typography.bodyMedium,
-                        fontSize = if (isPhysicalLandscapeWindow) 12.sp else DsmusicTheme.typography.bodyMedium.fontSize,
+                        fontSize = if (isPhysicalLandscapeWindow) 12.sp * playerContentScale else DsmusicTheme.typography.bodyMedium.fontSize,
                         color = contentSecondary,
                         maxLines = 1,
                         textAlign = titleTextAlignment,
@@ -1687,18 +1695,18 @@ fun FullPlayer(
                     onClick = { showSongInfoDialog = true },
                     modifier = Modifier
                         .align(Alignment.CenterEnd)
-                        .size(44.dp)
+                        .size(44.dp * playerContentScale)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Info,
                         contentDescription = "Song information",
                         tint = contentSecondary,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(24.dp * playerContentScale)
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(if (compactLandscape) 8.dp else 16.dp))
+            Spacer(modifier = Modifier.height((if (compactLandscape) 8.dp else 16.dp) * playerContentScale))
 
 
             // Keep the action row at its existing vertical anchor. In portrait mode,
@@ -1750,7 +1758,7 @@ fun FullPlayer(
                 )
             }
             // Keep a consistent clearance between the clipped lyric slot and controls.
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(8.dp * playerContentScale))
 
             // Reorderable action chips. The selected order is saved by Customize.
             Row(
@@ -1777,13 +1785,13 @@ fun FullPlayer(
                     // expanded and negatively offset the row, which could clip the last chip.
                     .horizontalScroll(rememberScrollState())
                     .padding(
-                        horizontal = if (playerButtonsPill) 8.dp else 0.dp,
-                        vertical = if (playerButtonsPill) 5.dp else 0.dp
+                        horizontal = if (playerButtonsPill) 8.dp * playerContentScale else 0.dp,
+                        vertical = if (playerButtonsPill) 5.dp * playerContentScale else 0.dp
                     ),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp * playerContentScale),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(12.dp * playerContentScale))
 
                 val songForActions = uiState.currentSong
                 val downloadedVideoIds by com.dsann.music.util.SongDownloader.downloadedVideoIds.collectAsStateWithLifecycle()
@@ -1828,7 +1836,9 @@ fun FullPlayer(
                             },
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
-                            isDark = isDark
+                            isDark = isDark,
+
+                            sizeScale = playerContentScale
                         )
                         "video" -> if (showVideoSwitch) {
                             PillChip(
@@ -1839,7 +1849,9 @@ fun FullPlayer(
                                 onClick = { audioService?.setVideoMode(!isVideoMode) },
                                 contentColor = contentColor,
                                 accentColor = dynamicAccentColor,
-                                isDark = isDark
+                                isDark = isDark,
+
+                                sizeScale = playerContentScale
                             )
                         }
                         "queue" -> PillChip(
@@ -1857,7 +1869,9 @@ fun FullPlayer(
                             },
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
-                            isDark = isDark
+                            isDark = isDark,
+
+                            sizeScale = playerContentScale
                         )
                         "share" -> PillChip(
                             style = if (isPhysicalLandscapeWindow) "CompactPill" else playerButtonStyle,
@@ -1873,7 +1887,9 @@ fun FullPlayer(
                             },
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
-                            isDark = isDark
+                            isDark = isDark,
+
+                            sizeScale = playerContentScale
                         )
                         "download" -> {
                             val downloadLabel = when {
@@ -1907,7 +1923,9 @@ fun FullPlayer(
                                 },
                                 contentColor = contentColor,
                                 accentColor = dynamicAccentColor,
-                                isDark = isDark
+                                isDark = isDark,
+
+                                sizeScale = playerContentScale
                             )
                         }
                         "like" -> PillChip(
@@ -1918,7 +1936,9 @@ fun FullPlayer(
                             onClick = onFavoriteClick,
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
-                            isDark = isDark
+                            isDark = isDark,
+
+                            sizeScale = playerContentScale
                         )
                         "dislike" -> PillChip(
                             style = if (isPhysicalLandscapeWindow) "CompactPill" else playerButtonStyle,
@@ -1928,7 +1948,9 @@ fun FullPlayer(
                             onClick = onDislikeClick,
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
-                            isDark = isDark
+                            isDark = isDark,
+
+                            sizeScale = playerContentScale
                         )
                         "sleep" -> PillChip(
                             style = if (isPhysicalLandscapeWindow) "CompactPill" else playerButtonStyle,
@@ -1938,7 +1960,9 @@ fun FullPlayer(
                             onClick = { showSleepTimerDialog = true },
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
-                            isDark = isDark
+                            isDark = isDark,
+
+                            sizeScale = playerContentScale
                         )
                         "shuffle" -> PillChip(
                             style = if (isPhysicalLandscapeWindow) "CompactPill" else playerButtonStyle,
@@ -1948,7 +1972,9 @@ fun FullPlayer(
                             onClick = { viewModel.toggleShuffle() },
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
-                            isDark = isDark
+                            isDark = isDark,
+
+                            sizeScale = playerContentScale
                         )
                         "listen_together" -> PillChip(
                             style = if (isPhysicalLandscapeWindow) "CompactPill" else playerButtonStyle,
@@ -1963,7 +1989,9 @@ fun FullPlayer(
                             },
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
-                            isDark = isDark
+                            isDark = isDark,
+
+                            sizeScale = playerContentScale
                         )
                         "visualizer" -> PillChip(
                             style = if (isPhysicalLandscapeWindow) "CompactPill" else playerButtonStyle,
@@ -1972,7 +2000,9 @@ fun FullPlayer(
                             onClick = { showFullScreenVisualizer = true },
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
-                            isDark = isDark
+                            isDark = isDark,
+
+                            sizeScale = playerContentScale
                         )
                         "repeat" -> PillChip(
                             style = if (isPhysicalLandscapeWindow) "CompactPill" else playerButtonStyle,
@@ -1992,7 +2022,9 @@ fun FullPlayer(
                             onClick = { viewModel.toggleLoopMode() },
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
-                            isDark = isDark
+                            isDark = isDark,
+
+                            sizeScale = playerContentScale
                         )
                     }
                 }
@@ -2000,7 +2032,7 @@ fun FullPlayer(
                 Spacer(modifier = Modifier.width(12.dp))
             }
 
-            Spacer(modifier = Modifier.height(if (compactLandscape) 8.dp else 24.dp))
+            Spacer(modifier = Modifier.height((if (compactLandscape) 8.dp else 24.dp) * playerContentScale))
 
             // Premium Wavy Seek Bar (Isolated)
             WavySliderWithLabels(
@@ -2022,14 +2054,15 @@ fun FullPlayer(
                 scrubberThumbStyle = scrubberThumbStyle,
                 coverDerivedColor = Color(uiState.playerBackgroundColor),
                 backgroundSurfaceColor = playerProgressBackgroundColor,
-                reduceAnimationLoad = false
+                reduceAnimationLoad = false,
+                sizeScale = playerContentScale
             )
 
-            Spacer(modifier = Modifier.height(if (compactLandscape) 6.dp else 16.dp))
+            Spacer(modifier = Modifier.height((if (compactLandscape) 6.dp else 16.dp) * playerContentScale))
 
             val noTransportBackground = playerButtonStyle == "None"
             val roundTransport = playerButtonStyle == "Round"
-            val transportSize = if (isPhysicalLandscapeWindow) 44.dp * phoneLandscapeScale else if (compactLandscape) 60.dp else 76.dp
+            val transportSize = if (isPhysicalLandscapeWindow) 44.dp * playerContentScale else if (compactLandscape) 60.dp else 76.dp
             val transportShape = when (playerButtonStyle) {
                 "Round", "Pill" -> CircleShape
                 "Square" -> RoundedCornerShape(5.dp)
@@ -2050,11 +2083,11 @@ fun FullPlayer(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp * playerContentScale),
                 horizontalArrangement = if (roundTransport) {
-                    Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)
+                    Arrangement.spacedBy(24.dp * playerContentScale, Alignment.CenterHorizontally)
                 } else {
-                    Arrangement.spacedBy(12.dp)
+                    Arrangement.spacedBy(12.dp * playerContentScale)
                 },
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2069,7 +2102,7 @@ fun FullPlayer(
                     Icon(
                         painter = painterResource(id = R.drawable.ic_skip_previous),
                         contentDescription = "Previous Song",
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(34.dp * playerContentScale),
                         tint = sideIconColor.copy(alpha = sideIconColor.alpha * if (canSkipTracks) 1f else 0.38f)
                     )
                 }
@@ -2084,7 +2117,7 @@ fun FullPlayer(
                 ) {
                     if (uiState.isLoading) {
                         com.dsann.music.ui.theme.LoadingIndicator(
-                            modifier = Modifier.size(30.dp),
+                            modifier = Modifier.size(30.dp * playerContentScale),
                             color = centerIconColor
                         )
                     } else {
@@ -2093,7 +2126,7 @@ fun FullPlayer(
                                 id = if (uiState.isPlaying) R.drawable.ic_pause else R.drawable.ic_play
                             ),
                             contentDescription = if (uiState.isPlaying) "Pause" else "Play",
-                            modifier = Modifier.size(40.dp),
+                            modifier = Modifier.size(40.dp * playerContentScale),
                             tint = centerIconColor
                         )
                     }
@@ -2120,7 +2153,7 @@ fun FullPlayer(
             // and the queue opener. The 3f spacer above the action row preserves the
             // original total weight above the opener, so its position does not move.
             Spacer(modifier = Modifier.weight(1f, fill = true))
-            Spacer(modifier = Modifier.height(if (compactLandscape) 4.dp else 8.dp))
+            Spacer(modifier = Modifier.height((if (compactLandscape) 4.dp else 8.dp) * playerContentScale))
 
             // Swipe Up / Click Chevron Up Indicator to expand Queue
             Box(
@@ -2168,10 +2201,10 @@ fun FullPlayer(
                     modifier = Modifier
                         .fillMaxHeight()
                         .fillMaxWidth(0.5f)
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = 20.dp * playerContentScale)
                         .padding(
-                            top = if (compactLandscape) 8.dp else 12.dp,
-                            bottom = if (compactLandscape) 0.dp else 12.dp
+                            top = playerColumnTopPadding,
+                            bottom = playerColumnBottomPadding
                         )
                         .clipToBounds(),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -2216,7 +2249,7 @@ fun FullPlayer(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
-                    .padding(top = if (compactLandscape) 8.dp else 12.dp, bottom = if (compactLandscape) 0.dp else 12.dp)
+                    .padding(top = playerColumnTopPadding, bottom = playerColumnBottomPadding)
                     .padding(start = queueDockInset),
                 horizontalArrangement = Arrangement.spacedBy(20.dp)
             ) {
