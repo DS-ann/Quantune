@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,30 +68,6 @@ fun SlidingQueueDrawer(
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-    val screenHeight = configuration.screenHeightDp.dp
-    val screenWidth = configuration.screenWidthDp.dp
-    // Keep the landscape queue in the right pane. A 50% phone panel uses the
-    // existing two-pane split without covering the left-side artwork/player.
-    val landscapePanelWidthFraction = if (screenWidth < 840.dp) 0.50f else 0.42f
-    val landscapeRightInset = screenWidth * (1f - landscapePanelWidthFraction)
-
-    val slidingOffset by animateDpAsState(
-        targetValue = if (isQueueExpanded) 0.dp else screenHeight + 100.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f),
-        label = "QueueSlidingOffset"
-    )
-    val landscapeSlidingOffset by animateDpAsState(
-        targetValue = if (isQueueExpanded) 0.dp else screenWidth * landscapePanelWidthFraction + 100.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f),
-        label = "QueueSlidingOffsetX"
-    )
-
-    val queueCornerRadius by animateDpAsState(
-        targetValue = if (isQueueExpanded) 0.dp else 32.dp,
-        animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f),
-        label = "QueueCornerRadius"
-    )
-    val safeCornerRadius = queueCornerRadius.coerceAtLeast(0.dp)
 
     val queueBgColor = deriveArtworkSurfaceColor(
         sourceColor = Color(playerBackgroundColor),
@@ -151,33 +128,66 @@ fun SlidingQueueDrawer(
         }
     }
 
-    DsmusicSurface(
-        modifier = modifier.then(
-            if (isLandscape) {
-                Modifier
-                    .fillMaxWidth(landscapePanelWidthFraction)
-                    .fillMaxHeight()
-                    .offset {
-                        androidx.compose.ui.unit.IntOffset(
-                            (landscapeRightInset + landscapeSlidingOffset).roundToPx(),
-                            0
-                        )
-                    }
+    // Measure the queue against the same inset-adjusted window width used by
+    // FullPlayer's landscape two-pane Row. The queue overlays only the player pane;
+    // the lyrics pane on the right remains visible and is never covered.
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        val leftSystemInset = with(density) {
+            WindowInsets.navigationBars.getLeft(this, layoutDirection).toDp()
+        }
+        val rightSystemInset = with(density) {
+            WindowInsets.navigationBars.getRight(this, layoutDirection).toDp()
+        }
+        val landscapeContentWidth = (maxWidth - leftSystemInset - rightSystemInset)
+            .coerceAtLeast(0.dp)
+        val landscapePanelWidth = landscapeContentWidth * 0.5f
+        val landscapePanelStart = leftSystemInset
+
+        val slidingOffset by animateDpAsState(
+            targetValue = if (isQueueExpanded) 0.dp else maxHeight + 100.dp,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f),
+            label = "QueueSlidingOffset"
+        )
+        val landscapeSlidingOffset by animateDpAsState(
+            targetValue = if (isQueueExpanded) 0.dp else landscapePanelWidth + 100.dp,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f),
+            label = "QueueSlidingOffsetX"
+        )
+        val queueCornerRadius by animateDpAsState(
+            targetValue = if (isQueueExpanded) 0.dp else 32.dp,
+            animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f),
+            label = "QueueCornerRadius"
+        )
+        val safeCornerRadius = queueCornerRadius.coerceAtLeast(0.dp)
+
+        DsmusicSurface(
+            modifier = Modifier.then(
+                if (isLandscape) {
+                    Modifier
+                        .width(landscapePanelWidth)
+                        .fillMaxHeight()
+                        .offset {
+                            androidx.compose.ui.unit.IntOffset(
+                                (landscapePanelStart - landscapeSlidingOffset).roundToPx(),
+                                0
+                            )
+                        }
+                } else {
+                    Modifier
+                        .fillMaxSize()
+                        .offset { androidx.compose.ui.unit.IntOffset(0, slidingOffset.roundToPx()) }
+                }
+            ),
+            shape = if (isLandscape) {
+                RoundedCornerShape(topEnd = safeCornerRadius, bottomEnd = safeCornerRadius)
             } else {
-                Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight()
-                    .offset { androidx.compose.ui.unit.IntOffset(0, slidingOffset.roundToPx()) }
-            }
-        ),
-        shape = if (isLandscape) {
-            RoundedCornerShape(topStart = safeCornerRadius, bottomStart = safeCornerRadius)
-        } else {
-            RoundedCornerShape(topStart = safeCornerRadius, topEnd = safeCornerRadius)
-        },
-        color = queueBgColor,
-        showBorder = false
-    ) {
+                RoundedCornerShape(topStart = safeCornerRadius, topEnd = safeCornerRadius)
+            },
+            color = queueBgColor,
+            showBorder = false
+        ) {
         Box(
             modifier = Modifier.fillMaxSize().clickable { onQueueExpandedChange(false) }
         ) {
@@ -539,5 +549,6 @@ fun SlidingQueueDrawer(
                 }
             }
         }
+    }
     }
 }

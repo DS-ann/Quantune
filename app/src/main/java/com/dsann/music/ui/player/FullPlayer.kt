@@ -1433,15 +1433,15 @@ fun FullPlayer(
         // Dense controls are used for landscape and short-height resized player windows.
         val compactLandscape = isPhysicalLandscapeWindow || isLandscapeWindow ||
             screenHeight < 760.dp || isCompactPortraitMultiWindow
-        // Phone landscape has a short half-width control pane. Scale that pane's
-        // measurements together, while leaving tablet landscape unchanged.
-        val phoneLandscapeScale = if (isPhysicalLandscapeWindow && maxWidth < 840.dp) {
+        // Scale the complete landscape control pane against its measured height and
+        // half-width on phones and tablets. Do not leave wide tablets at a fixed 1x
+        // scale when their available landscape height is constrained.
+        val playerContentScale = if (isPhysicalLandscapeWindow) {
             minOf(
-                (screenHeight.value / 440f).coerceIn(0.72f, 0.92f),
-                (screenWidth.value / 360f).coerceIn(0.72f, 1f)
+                (screenHeight.value / 560f).coerceIn(0.68f, 1f),
+                (screenWidth.value / 360f).coerceIn(0.68f, 1f)
             )
         } else 1f
-        val playerContentScale = if (isPhysicalLandscapeWindow) phoneLandscapeScale else 1f
         // Move the title group down and reduce the gap before the action chips while
         // keeping their shared vertical anchor unchanged. Preserve landscape spacing.
         val titleToActionsSpacerWeight =
@@ -1506,7 +1506,7 @@ fun FullPlayer(
         // Preserve the shared-artwork vertical anchor; only the transport spacing compacts
         // when a portrait window becomes short.
         val headerHeight = when {
-            isPhysicalLandscapeWindow -> 40.dp * phoneLandscapeScale
+            isPhysicalLandscapeWindow -> 40.dp * playerContentScale
             isLandscapeWindow -> 44.dp
             else -> 68.dp
         }
@@ -1516,8 +1516,8 @@ fun FullPlayer(
         val useSharedWideArtworkAnchor = isPhysicalLandscapeWindow && maxWidth >= 600.dp
         val topOffset = if (useWidePlayer || useSharedWideArtworkAnchor) minTopOffset
             else ((screenHeight - albumArtSlotSize) / 2f - 220.dp).coerceAtLeast(minTopOffset)
-        val playerColumnTopPadding = if (compactLandscape) 8.dp else 12.dp
-        val playerColumnBottomPadding = if (compactLandscape) 0.dp else 12.dp
+        val playerColumnTopPadding = (if (compactLandscape) 8.dp else 12.dp) * playerContentScale
+        val playerColumnBottomPadding = if (compactLandscape) 0.dp else 12.dp * playerContentScale
 
         val playerControlsContent: @Composable ColumnScope.() -> Unit = {
             // Header Row (Nav controls + collapse) - Symmetric centering
@@ -1587,7 +1587,7 @@ fun FullPlayer(
                 modifier = Modifier.size(albumArtSlotSize)
             )
 
-            Spacer(modifier = Modifier.height(if (compactLandscape) 6.dp else 12.dp))
+            Spacer(modifier = Modifier.height((if (compactLandscape) 6.dp else 12.dp) * playerContentScale))
             // Reallocate one quarter of the title/visualizer-to-action gap above the
             // title group. The total weighted space stays constant, so action buttons
             // retain their exact vertical position while the group moves down.
@@ -1621,7 +1621,7 @@ fun FullPlayer(
                     horizontalAlignment = if (titleIsLeftAligned) Alignment.Start else Alignment.CenterHorizontally
                 ) {
                     val titleSize = when {
-                        isPhysicalLandscapeWindow -> 18.sp * phoneLandscapeScale
+                        isPhysicalLandscapeWindow -> 18.sp * playerContentScale
                         playerTitleSize == "Small" -> 23.sp
                         playerTitleSize == "Large" -> 34.sp
                         else -> 29.sp
@@ -2159,7 +2159,7 @@ fun FullPlayer(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isPhysicalLandscapeWindow) 24.dp * phoneLandscapeScale else if (compactLandscape) 36.dp else 48.dp)
+                    .height(if (isPhysicalLandscapeWindow) 24.dp * playerContentScale else if (compactLandscape) 36.dp else 48.dp)
                     .pointerInput(Unit) {
                         detectVerticalDragGestures { _, dragAmount ->
                             if (dragAmount < -10f && !queueExpandedForUi && !isLyricsModeEnabled) {
@@ -2180,7 +2180,7 @@ fun FullPlayer(
                     contentDescription = "Open Queue",
                     tint = contentColor.copy(alpha = 0.5f),
                     modifier = Modifier
-                        .size(if (isPhysicalLandscapeWindow) 20.dp * phoneLandscapeScale else if (compactLandscape) 27.dp else 32.dp)
+                        .size(if (isPhysicalLandscapeWindow) 20.dp * playerContentScale else if (compactLandscape) 27.dp else 32.dp)
                         .graphicsLayer { rotationZ = 180f }
                 )
             }
