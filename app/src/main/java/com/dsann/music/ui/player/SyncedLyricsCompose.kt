@@ -830,6 +830,11 @@ private fun LyricLineItem(
         val lowCostKaraokeBaseColor = lowCostInactiveColor.copy(
             alpha = if (lowCostIsLightTheme) 0.42f else 0.18f
         )
+        val lowCostSyncedInactiveColor = if (lowCostIsLightTheme) {
+            DsmusicTheme.colorScheme.onSurface
+        } else {
+            contentColor
+        }
         val lowCostHighlightBrush = if (lyricsColorStyle == "Home Studio Gradient") {
             dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
         } else {
@@ -920,6 +925,8 @@ private fun LyricLineItem(
                     style = lowCostStyle,
                     color = if (isActive && !isKaraoke) {
                         lowCostHighlightColor
+                    } else if (!isKaraoke) {
+                        lowCostSyncedInactiveColor.copy(alpha = lowCostInactiveAlpha)
                     } else {
                         lowCostInactiveColor.copy(alpha = lowCostInactiveAlpha)
                     },
@@ -945,6 +952,10 @@ private fun LyricLineItem(
                         style = lowCostBackgroundStyle,
                         color = if (isActive && !isKaraoke) {
                             lowCostColor.copy(alpha = 0.24f)
+                        } else if (!isKaraoke && !isActive) {
+                            lowCostSyncedInactiveColor.copy(
+                                alpha = if (lowCostIsLightTheme) 0.12f else 0.08f
+                            )
                         } else {
                             lowCostInactiveColor.copy(
                                 alpha = if (lowCostIsLightTheme) {
@@ -1031,6 +1042,13 @@ private fun LyricLineItem(
         DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.42f * alpha)
     } else {
         renderedColor.copy(alpha = 0.20f * alpha)
+    }
+    // Ordinary synced lines must not inherit a faint version of the selected
+    // highlight hue. Keep their inactive paint neutral; karaoke keeps dimColor.
+    val syncedInactiveColor = if (isLightLyricsSurface) {
+        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.42f * alpha)
+    } else {
+        contentColor.copy(alpha = 0.20f * alpha)
     }
     val litColor = renderedColor
 
@@ -1135,7 +1153,7 @@ private fun LyricLineItem(
                     text = mainContent,
                     style = if (isKaraoke || !isActive) mainTextStyle.copy(brush = null) else mainTextStyle,
                     color = if (isKaraoke) dimColor else if (isActive && lyricsBrush != null) Color.Unspecified
-                        else if (isActive) renderedColor.copy(alpha = alpha) else dimColor,
+                        else if (isActive) renderedColor.copy(alpha = alpha) else syncedInactiveColor,
                     maxLines = Int.MAX_VALUE,
                     outlineWidth = lineSyncedGradientBorderWidth,
                     textAlign = lineAlignment,
@@ -1165,7 +1183,7 @@ private fun LyricLineItem(
                         text = bracketContent,
                         style = if (isKaraoke || !isActive) bracketTextStyle.copy(brush = null) else bracketTextStyle,
                         color = if (isKaraoke) dimColor else if (isActive && lyricsBrush != null) Color.Unspecified
-                            else if (isActive) renderedColor else dimColor,
+                            else if (isActive) renderedColor else syncedInactiveColor,
                         maxLines = 1,
                         outlineWidth = lineSyncedGradientBorderWidth,
                         textAlign = lineAlignment,
@@ -1205,7 +1223,8 @@ private fun LyricLineItem(
                     LyricsText(
                         text = backgroundText,
                         style = if (isKaraoke || !isActive) backgroundStyle.copy(brush = null) else backgroundStyle,
-                        color = if (isActive) contentColor.copy(alpha = 0.24f * alpha) else dimColor,
+                        color = if (isActive) contentColor.copy(alpha = 0.24f * alpha)
+                            else if (isKaraoke) dimColor else syncedInactiveColor,
                         modifier = Modifier.fillMaxWidth(),
                         maxLines = 2,
                         outlineWidth = lineSyncedGradientBorderWidth,
