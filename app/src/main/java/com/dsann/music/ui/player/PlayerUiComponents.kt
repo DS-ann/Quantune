@@ -615,8 +615,15 @@ internal fun LyricsMetadataFooter(
 ) {
     if (currentSong == null) return
 
-    // Resolve album from the active provider's matched result
-    val activeResult = selectedProvider?.let { providerResults[it] }
+    // Prefer the provider that actually supplied lyrics. Fall back to the selected
+    // provider only for metadata that is still available while results are being restored.
+    val activeProviderEntry = selectedProvider
+        ?.let { name -> providerResults[name]?.takeIf { it.hasLyrics() }?.let { name to it } }
+        ?: providerResults.entries.firstOrNull { it.value.hasLyrics() }
+    val activeResult = activeProviderEntry?.second
+        ?: selectedProvider?.let { providerResults[it] }
+    val providerName = activeProviderEntry?.first
+        ?: activeResult?.providerName?.takeIf { it.isNotBlank() }
     val albumName = activeResult?.matchedAlbum
     val uriHandler = LocalUriHandler.current
 
@@ -648,12 +655,16 @@ internal fun LyricsMetadataFooter(
         if (!albumName.isNullOrBlank()) {
             Text(text = albumName, style = metaStyle, maxLines = 1)
         }
-        // Lyrics provider
-        if (!selectedProvider.isNullOrBlank()) {
+        // Centered attribution for the source that supplied the displayed lyrics.
+        if (!providerName.isNullOrBlank()) {
             Text(
-                text = "Lyrics by $selectedProvider",
-                style = metaStyle,
-                maxLines = 1
+                text = "Lyrics provided by $providerName",
+                style = metaStyle.copy(
+                    fontWeight = FontWeight.Medium,
+                    color = contentColor.copy(alpha = 0.58f)
+                ),
+                maxLines = 1,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
         }
         // Unison requires visible links to both its lyric entry and the contributor.
