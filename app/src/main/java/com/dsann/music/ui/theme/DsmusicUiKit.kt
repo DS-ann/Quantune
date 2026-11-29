@@ -1,5 +1,13 @@
 package com.dsann.music.ui.theme
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import androidx.compose.runtime.DisposableEffect
+import com.dsann.music.util.NetworkFailureClassifier
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -72,6 +80,52 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/**
+ * Observes validated internet availability while a lyrics surface is visible.
+ * This also catches providers that return an empty result instead of propagating
+ * the underlying network failure.
+ */
+@Composable
+fun rememberLyricsInternetAvailable(): Boolean {
+    val context = LocalContext.current.applicationContext
+    var hasInternet by remember(context) {
+        mutableStateOf(NetworkFailureClassifier.hasValidatedInternet(context))
+    }
+
+    DisposableEffect(context) {
+        val connectivityManager = context.getSystemService(
+            Context.CONNECTIVITY_SERVICE
+        ) as? ConnectivityManager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private fun refresh() {
+                hasInternet = NetworkFailureClassifier.hasValidatedInternet(context)
+            }
+
+            override fun onAvailable(network: Network) = refresh()
+            override fun onLost(network: Network) = refresh()
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) = refresh()
+        }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+
+        runCatching {
+            connectivityManager?.registerNetworkCallback(request, callback)
+        }
+        hasInternet = NetworkFailureClassifier.hasValidatedInternet(context)
+
+        onDispose {
+            runCatching {
+                connectivityManager?.unregisterNetworkCallback(callback)
+            }
+        }
+    }
+    return hasInternet
+}
 
 /**
  * The fixed D.S Launcher Home Studio text gradient.
