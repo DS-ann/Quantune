@@ -224,8 +224,8 @@ private fun rememberLyricsAppearanceSettings(
             LyricsAppearanceSettings(
                 alignment = preferences.getString("lyrics_alignment", "Original")
                     ?: "Original",
-                textSize = preferences.getString("lyrics_text_size", "Standard")
-                    ?: "Standard",
+                textSize = preferences.getString("lyrics_text_size", "Larger")
+                    ?.let { if (it == "Standard") "Larger" else it } ?: "Larger",
                 fontFamily = preferences.getString("lyrics_font_family", "Rounded")
                     ?: "Rounded"
             )
@@ -300,9 +300,12 @@ internal fun PlayerLyricsContent(
     val lyricsTextSize = lyricsAppearance.textSize
     val lyricsFontFamilyChoice = lyricsAppearance.fontFamily
     val configuredLyricsScale = when (lyricsTextSize) {
-        "Small" -> 0.85f
-        "Large" -> 1.18f
-        else -> 1f
+        "Smaller" -> 0.72f
+        "Small" -> 0.84f
+        "Medium" -> 0.92f
+        "Large" -> 1f
+        "Larger", "Standard" -> 1.16f
+        else -> 1.16f
     }
     val plainLyricsFontFamily = when (lyricsFontFamilyChoice) {
         "Sans" -> FontFamily.SansSerif
