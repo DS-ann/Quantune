@@ -176,7 +176,8 @@ internal fun LyricsProviderPickerSheet(
 private data class LyricsAppearanceSettings(
     val alignment: String = "Original",
     val textSize: String = "Standard",
-    val fontFamily: String = "Rounded"
+    val fontFamily: String = "Rounded",
+    val visualStyle: String = "Minimal"
 )
 
 /**
@@ -206,7 +207,8 @@ private fun rememberLyricsAppearanceSettings(
                 key == null ||
                 key == "lyrics_alignment" ||
                 key == "lyrics_text_size" ||
-                key == "lyrics_font_family"
+                key == "lyrics_font_family" ||
+                key == "lyrics_visual_style"
             ) {
                 // Listener callbacks may arrive on a worker; schedule Compose state
                 // changes on the remembered main-thread composition scope.
@@ -227,7 +229,9 @@ private fun rememberLyricsAppearanceSettings(
                 textSize = preferences.getString("lyrics_text_size", "Larger")
                     ?.let { if (it == "Standard") "Larger" else it } ?: "Larger",
                 fontFamily = preferences.getString("lyrics_font_family", "Rounded")
-                    ?: "Rounded"
+                    ?: "Rounded",
+                visualStyle = preferences.getString("lyrics_visual_style", "Minimal")
+                    ?.takeIf { it in listOf("Minimal", "Aurora", "Glass", "Kinetic") } ?: "Minimal"
             )
         }
     }
@@ -299,6 +303,7 @@ internal fun PlayerLyricsContent(
     val lyricsAlignment = lyricsAppearance.alignment
     val lyricsTextSize = lyricsAppearance.textSize
     val lyricsFontFamilyChoice = lyricsAppearance.fontFamily
+    val lyricsVisualStyle = lyricsAppearance.visualStyle
     val configuredLyricsScale = when (lyricsTextSize) {
         "Smaller" -> 0.72f
         "Small" -> 0.82f
@@ -343,6 +348,7 @@ internal fun PlayerLyricsContent(
                 lyricsTextSize = lyricsTextSize,
                 lyricsAlignment = lyricsAlignment,
                 lyricsFontFamily = lyricsFontFamilyChoice,
+                lyricsVisualStyle = lyricsVisualStyle,
                 gradientFontBorderWidth = gradientFontBorderWidth,
                 centerLineLyrics = centerLineLyrics,
                 // Landscape also uses the cached direct-draw karaoke renderer;
@@ -366,12 +372,25 @@ internal fun PlayerLyricsContent(
                     val plainLyricsScale = (configuredLyricsScale * viewportScale)
                         .coerceIn(0.48f, 1.18f)
                     val plainLyricsBrush: Brush? = null
+                    val styleScale = when (lyricsVisualStyle) {
+                        "Kinetic" -> 1.045f
+                        "Aurora" -> 1.015f
+                        else -> 1f
+                    }
                     val plainLyricsStyle = DsmusicTheme.typography.headlineMedium.copy(
                         brush = plainLyricsBrush,
                         fontFamily = plainLyricsFontFamily,
-                        fontSize = 44.sp * plainLyricsScale,
-                        lineHeight = 58.sp * plainLyricsScale,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 44.sp * plainLyricsScale * styleScale,
+                        lineHeight = 58.sp * plainLyricsScale * styleScale,
+                        fontWeight = if (lyricsVisualStyle == "Minimal") FontWeight.Bold else FontWeight.ExtraBold,
+                        letterSpacing = if (lyricsVisualStyle == "Kinetic") 0.25.sp else 0.sp,
+                        shadow = if (lyricsVisualStyle == "Aurora") {
+                            androidx.compose.ui.graphics.Shadow(
+                                color = dynamicAccentColor.copy(alpha = 0.24f),
+                                offset = androidx.compose.ui.geometry.Offset.Zero,
+                                blurRadius = 14f
+                            )
+                        } else null,
                         platformStyle = PlatformTextStyle(includeFontPadding = true),
                         textAlign = plainLyricsTextAlign
                     )
@@ -413,7 +432,18 @@ internal fun PlayerLyricsContent(
                                 text = lyricLine.ifEmpty { " " },
                                 style = plainLyricsStyle,
                                 color = plainLyricsColor,
-                                modifier = Modifier.fillMaxWidth().drawWithContent {
+                                modifier = Modifier.fillMaxWidth()
+                                    .then(
+                                        if (lyricsVisualStyle == "Glass") {
+                                            Modifier
+                                                .background(
+                                                    contentColor.copy(alpha = 0.045f),
+                                                    RoundedCornerShape(18.dp)
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        } else Modifier
+                                    )
+                                    .drawWithContent {
                                     val drawStartedAt = System.nanoTime()
                                     try {
                                         drawContent()
