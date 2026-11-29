@@ -264,9 +264,19 @@ fun LibraryScreen(
     }
     var searchQuery by rememberSaveable { mutableStateOf("")}
     var sortOrder by rememberSaveable { mutableStateOf(SortOrder.A_Z) }
-    var playlistsAsList by rememberSaveable { mutableStateOf(false) }
-    var albumsAsList by rememberSaveable { mutableStateOf(false) }
-    var artistsAsList by rememberSaveable { mutableStateOf(false) }
+    // Keep collection presentation choices across Activity recreation and app restarts.
+    val libraryLayoutPreferences = remember(context) {
+        context.applicationContext.getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+    }
+    var playlistsAsList by remember(libraryLayoutPreferences) {
+        mutableStateOf(libraryLayoutPreferences.getBoolean("library_playlists_as_list", false))
+    }
+    var albumsAsList by remember(libraryLayoutPreferences) {
+        mutableStateOf(libraryLayoutPreferences.getBoolean("library_albums_as_list", false))
+    }
+    var artistsAsList by remember(libraryLayoutPreferences) {
+        mutableStateOf(libraryLayoutPreferences.getBoolean("library_artists_as_list", false))
+    }
     val currentCollectionAsList = when (activeTab) {
         "Playlists" -> playlistsAsList
         "Albums" -> albumsAsList
@@ -565,9 +575,9 @@ fun LibraryScreen(
                                     .background(DsmusicTheme.colorScheme.surfaceContainerLow)
                                     .clickable {
                                         when (activeTab) {
-                                            "Playlists" -> playlistsAsList = !playlistsAsList
-                                            "Albums" -> albumsAsList = !albumsAsList
-                                            "Artists" -> artistsAsList = !artistsAsList
+                                            "Playlists" -> { playlistsAsList = !playlistsAsList; libraryLayoutPreferences.edit().putBoolean("library_playlists_as_list", playlistsAsList).apply() }
+                                            "Albums" -> { albumsAsList = !albumsAsList; libraryLayoutPreferences.edit().putBoolean("library_albums_as_list", albumsAsList).apply() }
+                                            "Artists" -> { artistsAsList = !artistsAsList; libraryLayoutPreferences.edit().putBoolean("library_artists_as_list", artistsAsList).apply() }
                                         }
                                     },
                                 contentAlignment = Alignment.Center
@@ -704,6 +714,7 @@ fun LibraryScreen(
                         nestedScrollConnection,
                         viewModel,
                         playlistsAsList,
+                        isOfflineError = accountOfflineError,
                         isPlayerBackActive = isPlayerBackActive,
                         onCachedSongLongClick = openCachedSongMenu,
                         onOpenDownloads = {
@@ -1747,9 +1758,17 @@ private fun UnifiedLibraryContent(
 
     val onlinePlaylists by accountViewModel?.playlists?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
     val onlineAlbums by accountViewModel?.albums?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
+    val isOfflineError by accountViewModel?.offlineError?.collectAsStateWithLifecycle(false)
+        ?: remember { mutableStateOf(false) }
     val onlineArtists by accountViewModel?.artists?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
+    val isOfflineError by accountViewModel?.offlineError?.collectAsStateWithLifecycle(false)
+        ?: remember { mutableStateOf(false) }
     val onlinePodcasts by accountViewModel?.podcasts?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
+    val isOfflineError by accountViewModel?.offlineError?.collectAsStateWithLifecycle(false)
+        ?: remember { mutableStateOf(false) }
     val onlineSongs by accountViewModel?.songs?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
+    val isOfflineError by accountViewModel?.offlineError?.collectAsStateWithLifecycle(false)
+        ?: remember { mutableStateOf(false) }
     // Keep category callbacks current without rebuilding all library tiles on parent recomposition.
     val navigateToTab = rememberUpdatedState(onNavigateToTab)
 
@@ -2185,6 +2204,7 @@ private fun PlaylistsTabContent(
     nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection,
     viewModel: PlayerSharedViewModel,
     showAsList: Boolean = false,
+    isOfflineError: Boolean = false,
     isPlayerBackActive: Boolean = false,
     onCachedSongLongClick: (CachedSongEntry) -> Unit,
     onOpenDownloads: () -> Unit,
@@ -2466,6 +2486,18 @@ private fun PlaylistsTabContent(
                             navigateToExplore(activity)
                         },
                     )
+                }
+
+                if (isOfflineError && onlinePlaylists.isEmpty()) {
+                    item(
+                        key = "library-playlists-offline",
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) {
+                        LibraryOfflineEmptyState(
+                            onRetry = { accountViewModel?.refreshAll() },
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp)
+                        )
+                    }
                 }
             }
         }
@@ -3461,6 +3493,35 @@ private fun OnlinePlaylistCard(
     }
 }
 
+
+@Composable
+private fun LibraryOfflineEmptyState(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            "No connection",
+            style = DsmusicTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = DsmusicTheme.colorScheme.onSurface
+        )
+        Text(
+            "Check your internet connection and try again.",
+            style = DsmusicTheme.typography.bodyMedium,
+            color = DsmusicTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        DsmusicTextButton(onClick = onRetry) {
+            Text("Retry")
+        }
+    }
+}
+
 @Composable
 private fun PodcastsTabContent(nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection) {
     val context = LocalContext.current
@@ -3513,12 +3574,16 @@ private fun PodcastsTabContent(nestedScrollConnection: androidx.compose.ui.input
                         tint = DsmusicTheme.colorScheme.primary
                     )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text(
-                        "No podcasts found",
-                        style = DsmusicTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = DsmusicTheme.colorScheme.onSurface
-                    )
+                    if (isOfflineError) {
+                        LibraryOfflineEmptyState(onRetry = { accountViewModel?.refreshAll() })
+                    } else {
+                        Text(
+                            "No podcasts found",
+                            style = DsmusicTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = DsmusicTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         } else {
@@ -3581,7 +3646,11 @@ private fun SongsTabContent(nestedScrollConnection: androidx.compose.ui.input.ne
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No online songs found", color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                if (isOfflineError) {
+                    LibraryOfflineEmptyState(onRetry = { accountViewModel?.refreshAll() })
+                } else {
+                    Text("No online songs found", color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                }
             }
         } else {
             LazyColumn(
@@ -3696,7 +3765,11 @@ private fun AlbumsTabContent(
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No online albums found", color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                if (isOfflineError) {
+                    LibraryOfflineEmptyState(onRetry = { accountViewModel?.refreshAll() })
+                } else {
+                    Text("No online albums found", color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                }
             }
         } else {
             LazyVerticalGrid(
@@ -3856,7 +3929,11 @@ private fun ArtistsTabContent(
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Text("No online artists found", color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                if (isOfflineError) {
+                    LibraryOfflineEmptyState(onRetry = { accountViewModel?.refreshAll() })
+                } else {
+                    Text("No online artists found", color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                }
             }
         } else {
             LazyVerticalGrid(
