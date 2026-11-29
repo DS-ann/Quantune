@@ -406,9 +406,10 @@ private fun SyncedLyricsPageContent(
     }
     // The line-level synced highlight needs more contrast than the raw Home Studio
     // palette on light surfaces. This brush is intentionally not used by karaoke.
-    val syncedLineGradientBrush = remember(gradientEnabled, isLightLyricsSurface) {
+    val lyricsSurfaceColor = DsmusicTheme.colorScheme.background
+    val syncedLineGradientBrush = remember(gradientEnabled, isLightLyricsSurface, lyricsSurfaceColor, lyricBaseColor) {
         if (gradientEnabled) {
-            plainSyncedLineGradientBrush(DsmusicTheme.colorScheme.background)
+            plainSyncedLineGradientBrush(lyricsSurfaceColor)
         } else {
             SolidColor(lyricBaseColor)
         }
