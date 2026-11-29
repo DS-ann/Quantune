@@ -154,7 +154,7 @@ private fun SyncedLyricsPageContent(
         )
     }
     val lyricsTextSize by lyricsPreferences.observeKey("lyrics_text_size", "Larger")
-    val lyricsVisualStyle by lyricsPreferences.observeKey("lyrics_visual_style", "Minimal")
+    val lyricsVisualStyle = "Minimal"
     var preparedPageLyrics by remember(lyrics) {
         mutableStateOf<PreparedSyncedPageLyrics?>(null)
     }
@@ -447,8 +447,8 @@ private fun SyncedLyricsPageContent(
                 else -> 1f
             }
             val visualScale = when (lyricsVisualStyle) {
-                "Kinetic" -> 1.045f
-                "Aurora" -> 1.015f
+                "__removed__" -> 1.045f
+                "__removed__" -> 1.015f
                 else -> 1f
             }
             val lineTextStyle = DsmusicTheme.typography.bodyLarge.copy(
@@ -461,8 +461,8 @@ private fun SyncedLyricsPageContent(
                     else -> GoogleSansFlexNonRounded
                 },
                 fontWeight = FontWeight.ExtraBold,
-                letterSpacing = if (lyricsVisualStyle == "Kinetic") 0.25.sp else 0.sp,
-                shadow = if (lyricsVisualStyle == "Aurora") {
+                letterSpacing = if (lyricsVisualStyle == "__removed__") 0.25.sp else 0.sp,
+                shadow = if (lyricsVisualStyle == "__removed__") {
                     androidx.compose.ui.graphics.Shadow(
                         color = accentColor.copy(alpha = 0.22f),
                         offset = androidx.compose.ui.geometry.Offset.Zero,
@@ -480,7 +480,7 @@ private fun SyncedLyricsPageContent(
                                     if (hasKaraoke) {
                                         Modifier.background(
                                             contentColor.copy(
-                                                alpha = if (lyricsVisualStyle == "Glass") 0.085f else 0.025f
+                                                alpha = if (lyricsVisualStyle == "__removed__") 0.085f else 0.025f
                                             ),
                                             RoundedCornerShape(16.dp)
                                         )
@@ -552,7 +552,7 @@ private fun SyncedLyricsPageContent(
                             baseColor = inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.24f else 0.12f),
                             highlightBrush = highlightBrush,
                             modifier = Modifier.fillMaxWidth().then(
-                                if (lyricsVisualStyle == "Glass") {
+                                if (lyricsVisualStyle == "__removed__") {
                                     Modifier
                                         .background(
                                             contentColor.copy(alpha = 0.045f),
@@ -638,10 +638,10 @@ internal fun PlainLyricsPage(
             "AppSettings", android.content.Context.MODE_PRIVATE
         )
     }
-    val lyricsVisualStyle by pagePreferences.observeKey("lyrics_visual_style", "Minimal")
+    val lyricsVisualStyle = "Minimal"
     val plainStyleScale = when (lyricsVisualStyle) {
-        "Kinetic" -> 1.045f
-        "Aurora" -> 1.015f
+        "__removed__" -> 1.045f
+        "__removed__" -> 1.015f
         else -> 1f
     }
     // Keep the current track's text mounted while same-track provider updates arrive.
@@ -918,8 +918,8 @@ internal fun PlainLyricsPage(
                                             else -> GoogleSansFlexNonRounded
                                         },
                                         fontWeight = FontWeight.ExtraBold,
-                                        letterSpacing = if (lyricsVisualStyle == "Kinetic") 0.25.sp else 0.sp,
-                                        shadow = if (lyricsVisualStyle == "Aurora") {
+                                        letterSpacing = if (lyricsVisualStyle == "__removed__") 0.25.sp else 0.sp,
+                                        shadow = if (lyricsVisualStyle == "__removed__") {
                                             androidx.compose.ui.graphics.Shadow(
                                                 color = accentColor.copy(alpha = 0.22f),
                                                 offset = androidx.compose.ui.geometry.Offset.Zero,
@@ -932,7 +932,7 @@ internal fun PlainLyricsPage(
                                         )
                                     ),
                                     modifier = Modifier.fillMaxWidth().then(
-                                        if (lyricsVisualStyle == "Glass") {
+                                        if (lyricsVisualStyle == "__removed__") {
                                             Modifier
                                                 .background(
                                                     contentColor.copy(alpha = 0.045f),
@@ -1095,7 +1095,7 @@ internal fun PlainLyricsSideView(
     onRetryLyrics: () -> Unit,
     onFetchLyrics: () -> Unit
 ) {
-    val plainStyleScale = if (lyricsVisualStyle == "Kinetic") 1.04f else 1f
+    val plainStyleScale = if (lyricsVisualStyle == "__removed__") 1.04f else 1f
     var showProviderPicker by remember { mutableStateOf(false) }
     var displayLines by remember(currentSong?.id) { mutableStateOf<List<String>>(emptyList()) }
     var prepared by remember(currentSong?.id) { mutableStateOf(false) }
@@ -1231,8 +1231,8 @@ internal fun PlainLyricsSideView(
                                     else -> GoogleSansFlexNonRounded
                                 },
                                 fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = if (lyricsVisualStyle == "Kinetic") 0.15.sp else 0.sp,
-                                shadow = if (lyricsVisualStyle == "Aurora") {
+                                letterSpacing = if (lyricsVisualStyle == "__removed__") 0.15.sp else 0.sp,
+                                shadow = if (lyricsVisualStyle == "__removed__") {
                                     androidx.compose.ui.graphics.Shadow(
                                         color = accentColor.copy(alpha = 0.18f),
                                         offset = androidx.compose.ui.geometry.Offset.Zero,
