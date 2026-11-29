@@ -688,9 +688,16 @@ internal fun SyncedLyricsCompose(
         } else if (scrollTargetIndex > 0) {
             val isInitialPosition = !hasPositionedInitialLyrics.value
             val nextLineStartMs = displayItems[scrollTargetIndex].activeStartTimeMs
+            val outgoingLine = displayItems.getOrNull(scrollTargetIndex - 1)?.line
+            // With overlapping word clocks, the next line may already have started
+            // before the outgoing final word ends. Keep the scroll running through
+            // that overlap instead of collapsing it to a 1 ms jump.
+            val outgoingCompletionMs = outgoingLine?.let { finalKaraokeWordEndMs(it) }
+                ?: nextLineStartMs
+            val scrollEndMs = maxOf(nextLineStartMs, outgoingCompletionMs)
             val playbackPositionMs = lyricClock.intValue.toLong()
             val remainingUntilNextLineMs =
-                (nextLineStartMs - playbackPositionMs).coerceAtLeast(0L)
+                (scrollEndMs - playbackPositionMs).coerceAtLeast(0L)
             val playbackSpeed = playbackSpeedProvider()
                 .takeIf { it.isFinite() && it > 0f } ?: 1f
             // Start at the previous line's actual completion boundary and use only
