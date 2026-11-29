@@ -724,10 +724,10 @@ fun LibraryScreen(
                         onLibrarySubpageChanged = { isLibrarySubpageOpen = it },
                         bottomContentPadding = bottomContentPadding
                     )
-                    "Podcasts" -> PodcastsTabContent(nestedScrollConnection)
-                    "Songs" -> SongsTabContent(nestedScrollConnection, viewModel)
-                    "Albums" -> AlbumsTabContent(nestedScrollConnection, albumsAsList)
-                    "Artists" -> ArtistsTabContent(nestedScrollConnection, artistsAsList)
+                    "Podcasts" -> PodcastsTabContent(nestedScrollConnection, isOfflineError = accountOfflineError)
+                    "Songs" -> SongsTabContent(nestedScrollConnection, viewModel, isOfflineError = accountOfflineError)
+                    "Albums" -> AlbumsTabContent(nestedScrollConnection, albumsAsList, isOfflineError = accountOfflineError)
+                    "Artists" -> ArtistsTabContent(nestedScrollConnection, artistsAsList, isOfflineError = accountOfflineError)
                     "Recap" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         RecapTabContent(nestedScrollConnection, viewModel, onNavigateToExplore)
                     } else {
@@ -3517,7 +3517,10 @@ private fun LibraryOfflineEmptyState(
 }
 
 @Composable
-private fun PodcastsTabContent(nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection) {
+private fun PodcastsTabContent(
+    nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection,
+    isOfflineError: Boolean
+) {
     val context = LocalContext.current
     val activity = remember { getActivityFromContext(context) as? androidx.fragment.app.FragmentActivity }
 
@@ -3604,7 +3607,11 @@ private fun PodcastsTabContent(nestedScrollConnection: androidx.compose.ui.input
 }
 
 @Composable
-private fun SongsTabContent(nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection, viewModel: PlayerSharedViewModel) {
+private fun SongsTabContent(
+    nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection,
+    viewModel: PlayerSharedViewModel,
+    isOfflineError: Boolean
+) {
     val context = LocalContext.current
     val activity = remember { getActivityFromContext(context) as? androidx.fragment.app.FragmentActivity }
 
