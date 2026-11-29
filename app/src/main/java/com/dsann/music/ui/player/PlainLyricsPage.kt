@@ -143,11 +143,17 @@ private fun SyncedLyricsPageContent(
     lyricsColorStyle: String,
     lyricsFontFamily: String,
     lyricsAlignment: String,
-    lyricsTextSize: String = "Larger",
     sourceLabel: String,
     secondaryColor: Color,
     onSeekTo: (Int) -> Unit
 ) {
+    val lyricsContext = androidx.compose.ui.platform.LocalContext.current
+    val lyricsPreferences = remember(lyricsContext) {
+        lyricsContext.applicationContext.getSharedPreferences(
+            "AppSettings", android.content.Context.MODE_PRIVATE
+        )
+    }
+    val lyricsTextSize by lyricsPreferences.observeKey("lyrics_text_size", "Larger")
     var preparedPageLyrics by remember(lyrics) {
         mutableStateOf<PreparedSyncedPageLyrics?>(null)
     }
@@ -600,13 +606,6 @@ internal fun PlainLyricsPage(
     onFetchLyrics: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val lyricsContext = androidx.compose.ui.platform.LocalContext.current
-    val lyricsPreferences = remember(lyricsContext) {
-        lyricsContext.applicationContext.getSharedPreferences(
-            "AppSettings", android.content.Context.MODE_PRIVATE
-        )
-    }
-    val lyricsTextSize by lyricsPreferences.observeKey("lyrics_text_size", "Larger")
     var showProviderPicker by remember { mutableStateOf(false) }
     // Keep the current track's text mounted while same-track provider updates arrive.
     // The first frame still shows a loader, but subsequent payload changes do not
@@ -832,7 +831,6 @@ internal fun PlainLyricsPage(
                         lyricsColorStyle = lyricsColorStyle,
                         lyricsFontFamily = lyricsFontFamily,
                         lyricsAlignment = lyricsAlignment,
-                        lyricsTextSize = lyricsTextSize,
                         sourceLabel = sourceLabel,
                         secondaryColor = secondaryColor,
                         onSeekTo = onSeekTo
@@ -1144,7 +1142,6 @@ internal fun PlainLyricsSideView(
                 lyricsColorStyle = lyricsColorStyle,
                 lyricsFontFamily = lyricsFontFamily,
                 lyricsAlignment = lyricsAlignment,
-                lyricsTextSize = lyricsTextSize,
                 sourceLabel = sourceLabel,
                 secondaryColor = secondaryColor,
                 onSeekTo = onSeekTo
