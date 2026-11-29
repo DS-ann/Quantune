@@ -424,6 +424,7 @@ internal fun SyncedLyricsCompose(
     lyricsTextSize: String,
     lyricsAlignment: String,
     lyricsFontFamily: String,
+    lyricsVisualStyle: String = "Minimal",
     gradientFontBorderWidth: Dp = 1.dp,
     centerLineLyrics: Boolean = false,
     forceLowCostRendering: Boolean = false,
@@ -799,8 +800,13 @@ internal fun SyncedLyricsCompose(
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
                             lyricsColorStyle = lyricsColorStyle,
-                            textScale = lyricsScale,
+                            textScale = lyricsScale * when (lyricsVisualStyle) {
+                                "Kinetic" -> 1.045f
+                                "Aurora" -> 1.015f
+                                else -> 1f
+                            },
                             alignment = lyricsAlignment,
+                            visualStyle = lyricsVisualStyle,
                             gradientFontBorderWidth = gradientFontBorderWidth,
                             centerLineLyrics = centerLineLyrics,
                             fontFamilyChoice = lyricsFontFamily,
@@ -852,6 +858,7 @@ private fun LyricLineItem(
     gradientFontBorderWidth: Dp = 1.dp,
     centerLineLyrics: Boolean = false,
     fontFamilyChoice: String,
+    visualStyle: String = "Minimal",
     onClick: () -> Unit,
     lowCostRendering: Boolean = false
 ) {
@@ -1127,8 +1134,18 @@ private fun LyricLineItem(
     val commonModifier = Modifier
         .fillMaxWidth()
         .drawBehind {
-            // Keep only the slim leading indicator. The lyric row itself stays
-            // completely transparent so the player artwork/background remains visible.
+            // Glass is an optional karaoke-only surface treatment. Ordinary synced
+            // lines remain transparent in every style.
+            if (isActive && isKaraoke && visualStyle == "Glass") {
+                drawRoundRect(
+                    color = contentColor.copy(alpha = 0.075f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                        18.dp.toPx(),
+                        18.dp.toPx()
+                    )
+                )
+            }
+            // Keep only the slim leading indicator for ordinary synced lines.
             if (isActive && !isKaraoke) {
                 val railHeight = (size.height - 20.dp.toPx()).coerceAtLeast(0f)
                 drawRoundRect(
@@ -1186,7 +1203,13 @@ private fun LyricLineItem(
         fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
         lineHeight = 50.sp * textScale,
         textAlign = lineAlignment,
-        shadow = null,
+        shadow = if (visualStyle == "Aurora") {
+            androidx.compose.ui.graphics.Shadow(
+                color = accentColor.copy(alpha = 0.22f),
+                offset = androidx.compose.ui.geometry.Offset.Zero,
+                blurRadius = 12f
+            )
+        } else null,
         platformStyle = PlatformTextStyle(includeFontPadding = true)
     )
 
