@@ -378,7 +378,7 @@ fun QueueBottomSheetContent(
                                     fadeOutSpec = null,
                                     placementSpec = spring(
                                         dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMediumLow
+                                        stiffness = Spring.StiffnessMedium
                                     )
                                 )
                                 QueueDisplayRow(
@@ -1001,6 +1001,9 @@ class DragDropState(
     private var pointerY = 0f
     private var slotStepPx = 1f
     private var targetMovementRemainderPx = 0f
+    // Track the current movement direction so reversing the drag does not have
+    // to first undo the fractional remainder left by the previous slot crossing.
+    private var lastTargetMovementDirection = 0
     var recentlyDraggedItemKey: Any? by mutableStateOf(null)
         private set
     private var autoScrollDirection = 0f
@@ -1022,6 +1025,7 @@ class DragDropState(
         stopAutoScroll()
         draggedDistance = 0f
         targetMovementRemainderPx = 0f
+        lastTargetMovementDirection = 0
         val visibleItems = lazyListState.layoutInfo.visibleItemsInfo
         val next = visibleItems.firstOrNull { it.index == item.index + 1 }
         val previous = visibleItems.firstOrNull { it.index == item.index - 1 }
@@ -1091,11 +1095,14 @@ class DragDropState(
         currentIndexOfDraggedItem = null
         draggedDistance = 0f
         pointerY = 0f
+        targetMovementRemainderPx = 0f
+        lastTargetMovementDirection = 0
     }
 
     /**
      * Accumulated movement advances the placeholder after the dragged row crosses
-     * roughly half a slot. The floating card is independent of LazyColumn placement.
+     * roughly half a slot. Reset the fractional travel when direction reverses so
+     * the placeholder follows the finger symmetrically in both directions.
      */
     fun clearRecentlyDraggedItemKey(key: Any?) {
         if (recentlyDraggedItemKey == key) recentlyDraggedItemKey = null
@@ -1103,6 +1110,16 @@ class DragDropState(
 
     private fun advanceTargetBy(deltaPx: Float) {
         val anchor = initiallyDraggedElement ?: return
+        if (kotlin.math.abs(deltaPx) < 0.1f) return
+        val movementDirection = if (deltaPx > 0f) 1 else -1
+        if (lastTargetMovementDirection != 0 &&
+            movementDirection != lastTargetMovementDirection
+        ) {
+            // Without this reset, a +0.55-slot crossing leaves -0.45 slot
+            // of remainder, so reversing needs an extra full slot to undo it.
+            targetMovementRemainderPx = 0f
+        }
+        lastTargetMovementDirection = movementDirection
         targetMovementRemainderPx += deltaPx
         val threshold = slotStepPx * 0.55f
         val lastIndex = (lazyListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
