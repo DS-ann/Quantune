@@ -1125,6 +1125,7 @@ internal fun PlainLyricsSideView(
     onFetchLyrics: () -> Unit
 ) {
     val plainStyleScale = if (lyricsVisualStyle == "__removed__") 1.04f else 1f
+    val hasValidatedInternet = rememberLyricsInternetAvailable()
     var showProviderPicker by remember { mutableStateOf(false) }
     var displayLines by remember(currentSong?.id) { mutableStateOf<List<String>>(emptyList()) }
     var prepared by remember(currentSong?.id) { mutableStateOf(false) }
