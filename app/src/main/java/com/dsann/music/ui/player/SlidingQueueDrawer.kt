@@ -69,7 +69,9 @@ fun SlidingQueueDrawer(
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     val screenHeight = configuration.screenHeightDp.dp
     val screenWidth = configuration.screenWidthDp.dp
-    val landscapePanelWidthFraction = 0.42f
+    // A narrow 42% drawer leaves phone-landscape queue titles and controls
+    // compressed. Use a wider panel only on phone-sized landscape windows.
+    val landscapePanelWidthFraction = if (screenWidth < 840.dp) 0.70f else 0.42f
 
     val slidingOffset by animateDpAsState(
         targetValue = if (isQueueExpanded) 0.dp else screenHeight + 100.dp,
