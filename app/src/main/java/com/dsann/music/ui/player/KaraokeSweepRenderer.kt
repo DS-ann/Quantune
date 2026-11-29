@@ -246,13 +246,18 @@ private fun calculateCadenceGlyphs(
     animationDurationMs: Long = 190L
 ): List<CadenceGlyph> {
     if (text.isEmpty() || spans.isEmpty()) return emptyList()
-    val animated = ArrayList<CadenceGlyph>(6)
+    val animated = ArrayList<CadenceGlyph>(3)
     val duration = animationDurationMs.coerceAtLeast(1L)
 
     for (span in spans) {
         val wordDuration = span.durationMs.coerceAtLeast(1L)
+        // Old words have already settled. Skip them before walking their characters;
+        // otherwise every display frame rescans the entire sung history on fast tracks.
+        if (positionMs < span.startTimeMs ||
+            positionMs - span.startTimeMs > wordDuration + duration
+        ) continue
         val wordLength = (span.endOffsetExclusive - span.startOffset).coerceAtLeast(0)
-        if (wordLength == 0 || positionMs < span.startTimeMs) continue
+        if (wordLength == 0) continue
 
         // Build the visual letter sequence by Unicode code point. Combining marks
         // stay attached to their base glyph and whitespace/punctuation do not bounce.
@@ -275,7 +280,7 @@ private fun calculateCadenceGlyphs(
         if (letterOffsets.isEmpty()) continue
 
         for (letterIndex in letterOffsets.indices) {
-            if (animated.size >= 6) return animated
+            if (animated.size >= 3) return animated
             val triggerOffset = (
                 wordDuration.toDouble() * letterIndex.toDouble() /
                     letterOffsets.size.toDouble()
