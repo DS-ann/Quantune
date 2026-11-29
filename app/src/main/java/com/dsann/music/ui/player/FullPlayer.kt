@@ -350,14 +350,18 @@ private fun PortraitSyncedLyricPreview(
                     ),
                     softWrap = false,
                     maxLines = 1,
-                    overflow = TextOverflow.Clip
+                    overflow = TextOverflow.Ellipsis
                 )
                 var measured = measureAt(candidateSize)
-                while (measured.hasVisualOverflow && candidateSize > 7f) {
-                    candidateSize = (candidateSize - 0.5f).coerceAtLeast(7f)
+                // A long lyric may not fit in one line even at the smallest type size.
+                // On phones, the old Clip + hasVisualOverflow gate discarded that entire
+                // line, while the wider tablet could render it. Shrink only to a readable
+                // floor, then let the single-line ellipsis preserve a visible preview.
+                while (measured.hasVisualOverflow && candidateSize > 11f) {
+                    candidateSize = (candidateSize - 0.5f).coerceAtLeast(11f)
                     measured = measureAt(candidateSize)
                 }
-                candidateSize to !measured.hasVisualOverflow
+                candidateSize to (availableWidthPx > 0 && availableHeightPx > 0)
             }
             LaunchedEffect(activeLineText, fittedText.second) {
                 if (activeLineText.isNullOrBlank() || !fittedText.second) {
@@ -378,7 +382,7 @@ private fun PortraitSyncedLyricPreview(
                 color = if (lyricsColorStyle == "Home Studio Gradient") Color.Unspecified else contentColor,
                 maxLines = 1,
                 softWrap = false,
-                overflow = TextOverflow.Clip,
+                overflow = TextOverflow.Ellipsis,
                 outlineWidth = 0.dp,
                 onTextLayout = { activeLyricsTextLayout.value = it },
                 textAlign = previewTextAlign,
