@@ -179,9 +179,11 @@ private const val KEY_SAVED_APPEARANCE_LOOKS = "saved_appearance_looks"
 private const val MAX_BACKUP_HISTORY_EVENTS = 200
 
 private fun normalizeLyricsTextSize(value: String?): String = when (value) {
-    "Smaller", "Small", "Medium", "Large", "Larger" -> value
-    // Preserve the previous default size for users upgrading from Standard.
-    "Standard", null, "" -> "Larger"
+    "Smaller" -> "Smaller"
+    "Small" -> "Small"
+    "Medium" -> "Medium"
+    "Large" -> "Large"
+    "Larger", "Standard", null, "" -> "Larger"
     else -> "Larger"
 }
 
