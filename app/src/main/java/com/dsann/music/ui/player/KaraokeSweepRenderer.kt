@@ -108,7 +108,41 @@ internal fun buildKaraokeWordSpans(
         }
     }
 
-    return spans.sortedBy { it.startOffset }
+    val sortedSpans = spans.sortedBy { it.startOffset }.toMutableList()
+
+    // Providers sometimes keep punctuation outside the final timed token's charRange
+    // (for example, "word!" where the final span covers only "word"). Extend only
+    // attached Unicode punctuation/combining marks so the final visible word finishes
+    // as a complete glyph sequence without sweeping following whitespace or text.
+    val lastIndex = sortedSpans.lastIndex
+    if (lastIndex >= 0) {
+        val last = sortedSpans[lastIndex]
+        var extendedEnd = last.endOffsetExclusive
+        while (extendedEnd < text.length) {
+            val codePoint = text.codePointAt(extendedEnd)
+            val type = Character.getType(codePoint)
+            val isAttachedMarkOrPunctuation = when (type) {
+                Character.NON_SPACING_MARK.toInt(),
+                Character.COMBINING_SPACING_MARK.toInt(),
+                Character.ENCLOSING_MARK.toInt(),
+                Character.CONNECTOR_PUNCTUATION.toInt(),
+                Character.DASH_PUNCTUATION.toInt(),
+                Character.START_PUNCTUATION.toInt(),
+                Character.END_PUNCTUATION.toInt(),
+                Character.INITIAL_QUOTE_PUNCTUATION.toInt(),
+                Character.FINAL_QUOTE_PUNCTUATION.toInt(),
+                Character.OTHER_PUNCTUATION.toInt() -> true
+                else -> false
+            }
+            if (!isAttachedMarkOrPunctuation) break
+            extendedEnd += Character.charCount(codePoint)
+        }
+        if (extendedEnd > last.endOffsetExclusive) {
+            sortedSpans[lastIndex] = last.copy(endOffsetExclusive = extendedEnd)
+        }
+    }
+
+    return sortedSpans
 }
 
 /**
