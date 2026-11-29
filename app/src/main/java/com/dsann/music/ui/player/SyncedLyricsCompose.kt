@@ -91,8 +91,6 @@ private data class LyricDisplayItem(
     val isPast: Boolean = false
 )
 
-private const val KARAOKE_LINE_SETTLE_MS = 90L
-
 private fun addLyricTimeOffset(timeMs: Long, offsetMs: Long): Long {
     if (offsetMs <= 0L) return timeMs
     return if (timeMs > Long.MAX_VALUE - offsetMs) Long.MAX_VALUE else timeMs + offsetMs
@@ -148,10 +146,10 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
     )
 
     // Some providers let the next line begin before the previous line's final word
-    // duration ends. Keep the outgoing line active until its final word is completely
-    // sung, then shift the incoming line's word clock by the same amount. This prevents
-    // the active-line switch from truncating the final word or skipping the next line's
-    // first-word entrance.
+    // duration ends. Keep the outgoing line active until that final word is completely
+    // sung, then align the incoming line's word clock to that exact completion time.
+    // There is deliberately no extra settling delay: when a timing gap exists, scrolling
+    // runs from the outgoing final-word end to the incoming first-word start.
     var previousLineReadyAtMs: Long? = null
     val displayItems = sortedItems.map { item ->
         val effectiveStart = maxOf(
@@ -162,7 +160,7 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
         val shiftedFinalWordEnd = finalKaraokeWordEndMs(item.line)
             ?.let { addLyricTimeOffset(it, wordTimeOffsetMs) }
         previousLineReadyAtMs = shiftedFinalWordEnd
-            ?.let { addLyricTimeOffset(maxOf(it, effectiveStart), KARAOKE_LINE_SETTLE_MS) }
+            ?.let { maxOf(it, effectiveStart) }
             ?: effectiveStart
         item.copy(
             activeStartTimeMs = effectiveStart,
@@ -280,6 +278,23 @@ internal fun findLyricsScrollTargetIndex(
         }
     }
     return lyricIndices[(lastCompleted + 1).coerceIn(0, lyricIndices.lastIndex)]
+}
+
+/**
+ * The scroll must finish when the next line's first timed word begins. Its duration
+ * therefore comes only from that remaining playback interval, adjusted for speed.
+ * A zero-length gap has no transition window and is handled as an immediate 1 ms move.
+ */
+internal fun calculateLyricsScrollDurationMs(
+    remainingUntilNextLineMs: Long,
+    playbackSpeed: Float
+): Int {
+    val safeSpeed = playbackSpeed.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val duration = remainingUntilNextLineMs.coerceAtLeast(0L).toDouble() /
+        safeSpeed.toDouble()
+    return duration.coerceAtMost(Int.MAX_VALUE.toDouble())
+        .roundToInt()
+        .coerceAtLeast(1)
 }
 
 // Apple Music-inspired easing curves
@@ -631,16 +646,13 @@ internal fun SyncedLyricsCompose(
                 (nextLineStartMs - playbackPositionMs).coerceAtLeast(0L)
             val playbackSpeed = playbackSpeedProvider()
                 .takeIf { it.isFinite() && it > 0f } ?: 1f
-            // Keep the usual pre-line finish when a full transition window exists.
-            // Tight karaoke gaps still get a visible, eased movement instead of the
-            // previous 16 ms snap that made the next line's entrance feel abrupt.
-            val finishLeadMs = if (remainingUntilNextLineMs > 180L) 60L else 0L
-            val scrollDurationMs = if (remainingUntilNextLineMs > 0L) {
-                ((remainingUntilNextLineMs - finishLeadMs).coerceAtLeast(1L) /
-                    playbackSpeed).roundToInt().coerceAtLeast(72)
-            } else {
-                160
-            }
+            // Start at the previous line's actual completion boundary and use only
+            // the time remaining until the next line's first timed word. Do not add
+            // a lead, minimum animation window, or late-transition hold.
+            val scrollDurationMs = calculateLyricsScrollDurationMs(
+                remainingUntilNextLineMs = remainingUntilNextLineMs,
+                playbackSpeed = playbackSpeed
+            )
 
             performSmoothedScroll(
                 listState,
