@@ -574,96 +574,143 @@ internal fun PlainLyricsPage(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(58.dp)
-                        .padding(horizontal = 12.dp),
+                        .padding(horizontal = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(44.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(contentColor.copy(alpha = 0.06f))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ArrowBack,
                             contentDescription = "Close lyrics",
-                            tint = contentColor,
-                            modifier = Modifier.size(23.dp)
+                            tint = accentColor,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                     Column(
-                        modifier = Modifier.weight(1f).padding(start = 8.dp),
+                        modifier = Modifier.weight(1f).padding(start = 11.dp),
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Text(
-                            text = "LYRICS",
-                            color = contentColor,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.4.sp,
-                            style = DsmusicTheme.typography.titleMedium.copy(fontSize = 10.sp)
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(
+                                        dsmusicHomeStudioGradientBrush(),
+                                        RoundedCornerShape(3.dp)
+                                    )
+                            )
+                            Spacer(Modifier.size(6.dp))
+                            Text(
+                                text = "LYRICS",
+                                color = contentColor,
+                                fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = 1.5.sp,
+                                style = DsmusicTheme.typography.titleMedium.copy(fontSize = 10.sp)
+                            )
+                        }
                         Text(
                             text = "PLAIN TEXT",
                             color = secondaryColor,
-                            style = DsmusicTheme.typography.labelSmall,
-                            letterSpacing = 1.2.sp
+                            style = DsmusicTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            letterSpacing = 1.15.sp
                         )
                     }
-                    IconButton(
-                        onClick = { if (!isTranslating) onTranslateLyrics() },
-                        modifier = Modifier.size(44.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(
+                                if (showTranslatedLyrics) accentColor.copy(alpha = 0.15f)
+                                else contentColor.copy(alpha = 0.055f)
+                            )
+                            .clickable(
+                                enabled = !isTranslating,
+                                onClick = onTranslateLyrics
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Translate,
                             contentDescription = if (showTranslatedLyrics) "Show original lyrics" else "Translate lyrics",
                             tint = if (showTranslatedLyrics) accentColor else contentColor,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
-                    IconButton(
-                        onClick = { showProviderPicker = true },
-                        modifier = Modifier.size(44.dp)
+                    Spacer(Modifier.size(7.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(contentColor.copy(alpha = 0.055f))
+                            .clickable(onClick = { showProviderPicker = true }),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.MoreVert,
                             contentDescription = "Choose lyrics provider",
                             tint = contentColor,
-                            modifier = Modifier.size(23.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
 
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 18.dp, vertical = 8.dp)
-                        .background(
-                            color = contentColor.copy(alpha = 0.055f),
-                            shape = RoundedCornerShape(18.dp)
-                        )
-                        .padding(horizontal = 14.dp, vertical = 9.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                        .clip(RoundedCornerShape(17.dp))
+                        .background(contentColor.copy(alpha = 0.05f))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = currentSong?.title?.takeIf { it.isNotBlank() } ?: "Unknown track",
-                        color = contentColor,
-                        style = DsmusicTheme.typography.titleLarge.copy(fontSize = 10.sp, lineHeight = 12.sp),
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    Box(
+                        modifier = Modifier
+                            .size(width = 3.dp, height = 31.dp)
+                            .background(
+                                dsmusicHomeStudioGradientBrush(),
+                                RoundedCornerShape(2.dp)
+                            )
                     )
-                    Text(
-                        text = currentSong?.artist?.takeIf { it.isNotBlank() } ?: "Unknown artist",
-                        color = secondaryColor,
-                        style = DsmusicTheme.typography.bodyMedium.copy(fontSize = 9.sp, lineHeight = 11.sp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (translationMessage.isNotBlank()) {
+                    Spacer(Modifier.size(10.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
                         Text(
-                            text = translationMessage,
-                            color = secondaryColor,
-                            style = DsmusicTheme.typography.labelSmall,
-                            maxLines = 2,
-                            modifier = Modifier.padding(top = 5.dp)
+                            text = currentSong?.title?.takeIf { it.isNotBlank() } ?: "Unknown track",
+                            color = contentColor,
+                            style = DsmusicTheme.typography.titleSmall.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
+                        Text(
+                            text = currentSong?.artist?.takeIf { it.isNotBlank() } ?: "Unknown artist",
+                            color = secondaryColor,
+                            style = DsmusicTheme.typography.bodySmall.copy(
+                                fontSize = 10.sp,
+                                lineHeight = 12.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (translationMessage.isNotBlank()) {
+                            Text(
+                                text = translationMessage,
+                                color = secondaryColor,
+                                style = DsmusicTheme.typography.labelSmall,
+                                maxLines = 2
+                            )
+                        }
                     }
                 }
 
@@ -912,14 +959,28 @@ internal fun PlainLyricsSideView(
             modifier = Modifier.fillMaxWidth().height(48.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "LYRICS",
-                    color = contentColor,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.2.sp,
-                    style = DsmusicTheme.typography.titleSmall.copy(fontSize = 10.sp)
-                )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .background(
+                                dsmusicHomeStudioGradientBrush(),
+                                RoundedCornerShape(3.dp)
+                            )
+                    )
+                    Spacer(Modifier.size(6.dp))
+                    Text(
+                        text = "LYRICS",
+                        color = contentColor,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 1.2.sp,
+                        style = DsmusicTheme.typography.titleSmall.copy(fontSize = 10.sp)
+                    )
+                }
                 Text(
                     text = currentSong?.title ?: "Plain text",
                     color = secondaryColor,
@@ -928,20 +989,35 @@ internal fun PlainLyricsSideView(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(onClick = onZoom, modifier = Modifier.size(36.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(accentColor.copy(alpha = 0.14f))
+                    .clickable(onClick = onZoom),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.Fullscreen,
                     contentDescription = "Expand lyrics",
                     tint = accentColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
-            IconButton(onClick = { showProviderPicker = true }, modifier = Modifier.size(36.dp)) {
+            Spacer(Modifier.size(6.dp))
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(contentColor.copy(alpha = 0.055f))
+                    .clickable(onClick = { showProviderPicker = true }),
+                contentAlignment = Alignment.Center
+            ) {
                 Icon(
                     imageVector = Icons.Rounded.MoreVert,
                     contentDescription = "Choose lyrics provider",
                     tint = contentColor,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }
