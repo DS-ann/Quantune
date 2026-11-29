@@ -89,13 +89,23 @@ internal fun buildKaraokeWordSpans(
         // token cannot be found, omit its sweep span rather than highlighting unrelated
         // characters at the current cursor.
         val fallbackStart = if (hasUsableExplicitRange) -1 else {
-            text.indexOf(word.text, fallbackCursor)
+            val token = word.text.trim()
+            text.indexOf(token, fallbackCursor)
                 .takeIf { it >= 0 }
-                ?: text.indexOf(word.text, fallbackCursor, ignoreCase = true)
+                ?: text.indexOf(token, fallbackCursor, ignoreCase = true)
+                ?: findNormalizedKaraokeTokenStart(text, token, fallbackCursor)
         }
         val start = if (hasUsableExplicitRange) explicitStart else fallbackStart
         if (start < 0) continue
-        val end = start + expectedLength
+        // If a provider range/token omits trailing punctuation or a combining
+        // mark, include the complete visible token up to the next whitespace.
+        var end = start + if (hasUsableExplicitRange) expectedLength else word.text.trim().length
+        if (end > text.length) end = text.length
+        while (end < text.length) {
+            val cp = text.codePointAt(end)
+            if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) break
+            end += Character.charCount(cp)
+        }
 
         if (end > start && end <= text.length) {
             spans += KaraokeWordSpan(
@@ -131,6 +141,42 @@ internal fun buildKaraokeWordSpans(
 }
 
 /**
+ * Match a provider token when punctuation, apostrophe style, or Unicode
+ * normalization differs between the timed word and the displayed lyric.
+ * Only letters/digits are compared; the returned range still covers the exact
+ * source characters so the sweep never skips the final glyph.
+ */
+private fun findNormalizedKaraokeTokenStart(
+    text: String,
+    token: String,
+    fromIndex: Int
+): Int {
+    val wanted = token.filter { it.isLetterOrDigit() }
+    if (wanted.isEmpty()) return -1
+    var start = fromIndex.coerceIn(0, text.length)
+    while (start < text.length) {
+        val first = text[start]
+        if (!first.isLetterOrDigit()) {
+            start++
+            continue
+        }
+        var sourceIndex = start
+        var matched = 0
+        while (sourceIndex < text.length && matched < wanted.length) {
+            val ch = text[sourceIndex]
+            if (ch.isLetterOrDigit()) {
+                if (!ch.equals(wanted[matched], ignoreCase = true)) break
+                matched++
+            }
+            sourceIndex++
+        }
+        if (matched == wanted.length) return start
+        start++
+    }
+    return -1
+}
+
+/**
  * Return the exclusive character offset that has been sung at [positionMs]. This is
  * deliberately a small timeline calculation: all provider range resolution happens
  * once in [buildKaraokeWordSpans], not in the frame draw callback.
@@ -151,9 +197,16 @@ internal fun calculateSungTextOffset(
 
         val elapsed = (positionMs - span.startTimeMs).coerceAtLeast(0L)
         val duration = span.durationMs.coerceAtLeast(1L)
-        val rawProgress = (elapsed.toDouble() / duration.toDouble())
-            .toFloat()
-            .coerceIn(0f, 1f)
+        // Clamp using an overflow-safe end timestamp. A frame that lands exactly
+        // on the final word's end must paint its full exclusive character range.
+        val wordEnd = if (span.startTimeMs > Long.MAX_VALUE - duration) {
+            Long.MAX_VALUE
+        } else {
+            span.startTimeMs + duration
+        }
+        val rawProgress = if (positionMs >= wordEnd) 1f else {
+            (elapsed.toDouble() / duration.toDouble()).toFloat().coerceIn(0f, 1f)
+        }
         val progress = if (rawProgress >= 1f) 1f else
             rawProgress * rawProgress * (3f - 2f * rawProgress)
         val wordOffset = span.startOffset +
