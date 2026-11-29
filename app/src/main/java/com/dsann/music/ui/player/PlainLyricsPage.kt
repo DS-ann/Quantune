@@ -118,6 +118,32 @@ private data class PreparedSyncedPageLyrics(
 )
 
 /**
+ * Keep ordinary synced-line gradient highlights readable on both light and dark
+ * player surfaces. Karaoke retains its separate word-sweep brush and timing.
+ */
+private fun plainSyncedLineGradientBrush(surfaceColor: Color): Brush {
+    val baseColors = listOf(
+        Color(0xFF53F6FF),
+        Color(0xFF699DFF),
+        Color(0xFFAE7EFF),
+        Color(0xFFFF70CD),
+        Color(0xFFFFCF7F)
+    )
+    val isDarkSurface = surfaceColor.luminance() < 0.5f
+    val adjustment = if (isDarkSurface) 0.42f else 0.34f
+    val target = if (isDarkSurface) Color.White else Color.Black
+    val readableColors = baseColors.map { color ->
+        Color(
+            red = color.red + (target.red - color.red) * adjustment,
+            green = color.green + (target.green - color.green) * adjustment,
+            blue = color.blue + (target.blue - color.blue) * adjustment,
+            alpha = 1f
+        )
+    }
+    return Brush.horizontalGradient(readableColors)
+}
+
+/**
  * Lightweight playback-synced lyrics surface for the standalone page.
  *
  * Timeline construction happens off-main. Only the active karaoke line owns a
@@ -378,6 +404,15 @@ private fun SyncedLyricsPageContent(
     } else {
         SolidColor(lyricBaseColor)
     }
+    // The line-level synced highlight needs more contrast than the raw Home Studio
+    // palette on light surfaces. This brush is intentionally not used by karaoke.
+    val syncedLineGradientBrush = remember(gradientEnabled, isLightLyricsSurface) {
+        if (gradientEnabled) {
+            plainSyncedLineGradientBrush(DsmusicTheme.colorScheme.background)
+        } else {
+            SolidColor(lyricBaseColor)
+        }
+    }
 
     LazyColumn(
         state = listState,
@@ -450,7 +485,7 @@ private fun SyncedLyricsPageContent(
                             else -> inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.16f else 0.12f)
                         },
                         style = if (active && gradientEnabled) {
-                            lineTextStyle.copy(brush = dsmusicHomeStudioGradientBrush())
+                            lineTextStyle.copy(brush = syncedLineGradientBrush)
                         } else {
                             lineTextStyle.copy(brush = null)
                         },
@@ -487,7 +522,7 @@ private fun SyncedLyricsPageContent(
                                 inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.14f else 0.10f)
                             },
                             style = if (active && gradientEnabled) {
-                                backgroundStyle.copy(brush = dsmusicHomeStudioGradientBrush())
+                                backgroundStyle.copy(brush = syncedLineGradientBrush)
                             } else {
                                 backgroundStyle.copy(brush = null)
                             },
