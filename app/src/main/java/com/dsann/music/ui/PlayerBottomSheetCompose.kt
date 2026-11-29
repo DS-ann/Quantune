@@ -1808,10 +1808,17 @@ fun PlayerBottomSheetCompose(
                     val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
                     // Keep the shared cover aligned with the player pane while the
                     // landscape queue animates into its dedicated 42% side panel.
+                    // Keep the artwork's queue transition synchronized with the actual
+                    // drawer width. Phone-sized landscape uses a 70% queue panel; tablets
+                    // retain the 42% panel. Using one fixed 42% inset on phones made the
+                    // cover drift underneath the drawer instead of staying centered in the
+                    // player area that remains visible.
+                    val landscapeQueuePanelFraction =
+                        if (containerWidthDp < 840.dp) 0.70f else 0.42f
                     val sharedArtworkQueueInset = androidx.compose.animation.core.animateDpAsState(
                         targetValue = if (
                             isLandscapeWindow && useWidePlayer && isQueuePresentationActive
-                        ) containerWidthDp * 0.42f else 0.dp,
+                        ) containerWidthDp * landscapeQueuePanelFraction else 0.dp,
                         animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f),
                         label = "SharedArtworkQueueInset"
                     )
