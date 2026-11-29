@@ -71,6 +71,8 @@ import com.dsann.music.ui.theme.dsmusicHomeStudioGradientBrush
 import com.dsann.music.ui.theme.Icon
 import com.dsann.music.ui.theme.GoogleSansFlexNonRounded
 import com.dsann.music.ui.theme.LoadingIndicator
+import com.dsann.music.ui.theme.NoInternetState
+import com.dsann.music.ui.theme.rememberLyricsInternetAvailable
 import com.dsann.music.ui.theme.Text
 import com.dsann.music.ui.theme.TextButton
 import kotlinx.coroutines.Dispatchers
@@ -636,6 +638,7 @@ internal fun PlainLyricsPage(
     onDismiss: () -> Unit
 ) {
     var showProviderPicker by remember { mutableStateOf(false) }
+    val hasValidatedInternet = rememberLyricsInternetAvailable()
     val pageContext = androidx.compose.ui.platform.LocalContext.current
     val pagePreferences = remember(pageContext) {
         pageContext.applicationContext.getSharedPreferences(
@@ -978,6 +981,16 @@ internal fun PlainLyricsPage(
                     ) {
                         LoadingIndicator(color = accentColor)
                     }
+                } else if (!hasValidatedInternet) {
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        NoInternetState(
+                            modifier = Modifier.fillMaxSize(),
+                            onRetry = onRetryLyrics
+                        )
+                    }
                 } else {
                     Box(
                         modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 28.dp),
@@ -1288,6 +1301,11 @@ internal fun PlainLyricsSideView(
             isLoading || !prepared -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 LoadingIndicator(color = accentColor)
             }
+            !hasValidatedInternet -> NoInternetState(
+                modifier = Modifier.fillMaxSize(),
+                onRetry = onRetryLyrics,
+                compact = true
+            )
             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
