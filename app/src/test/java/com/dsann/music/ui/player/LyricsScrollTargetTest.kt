@@ -74,6 +74,36 @@ class LyricsScrollTargetTest {
         assertEquals(2, findLyricsScrollTargetIndex(boundaries, 3_000L))
     }
 
+
+    @Test
+    fun karaokeScrollRunsFromFinalWordEndUntilTheNextFirstWordStarts() {
+        val firstLine = LyricLine(
+            startTimeMs = 1_000L,
+            content = "First",
+            isWordByWord = true,
+            words = listOf(LyricWord("First", 1_400L, 600L))
+        )
+        val nextLine = LyricLine(
+            startTimeMs = 2_400L,
+            content = "Next",
+            isWordByWord = true,
+            words = listOf(LyricWord("Next", 2_600L, 400L))
+        )
+        val boundaries = buildLyricsScrollBoundaries(listOf(firstLine, nextLine))
+
+        // Scrolling begins exactly when the first line's final word completes.
+        assertEquals(0, findLyricsScrollTargetIndex(boundaries, 1_999L))
+        assertEquals(1, findLyricsScrollTargetIndex(boundaries, 2_000L))
+
+        // The next line does not become active until its first word begins.
+        assertEquals(2_600L, lyricsActivationTimeMs(nextLine))
+
+        // No fixed 72/90/160 ms padding is added to the transition.
+        assertEquals(600, calculateLyricsScrollDurationMs(600L, 1f))
+        assertEquals(300, calculateLyricsScrollDurationMs(600L, 2f))
+        assertEquals(1, calculateLyricsScrollDurationMs(0L, 1f))
+    }
+
     @Test
     fun emptyAndSingleLineListsHaveSafeTargets() {
         assertEquals(
