@@ -97,8 +97,15 @@ private fun addLyricTimeOffset(timeMs: Long, offsetMs: Long): Long {
 }
 
 private fun finalKaraokeWordEndMs(line: LyricLine): Long? {
-    if (!line.isWordByWord || line.words.isEmpty()) return null
-    return line.words.asSequence()
+    // Backing-vocal words are independent timed content on the same display row.
+    // The row must not hand off its background/active state until BOTH the lead
+    // words and the backing-vocal words have reached their actual end timestamps.
+    val timedWords = buildList {
+        if (line.isWordByWord) addAll(line.words)
+        addAll(line.backgroundWords)
+    }
+    if (timedWords.isEmpty()) return null
+    return timedWords.asSequence()
         .map { word ->
             addLyricTimeOffset(
                 word.absoluteStartTimeMs.coerceAtLeast(0L),
@@ -128,17 +135,24 @@ private data class PreparedSyncedLyrics(
     val linesWithBackground: Int
 )
 
-internal fun lyricsActivationTimeMs(line: LyricLine): Long =
-    if (line.isWordByWord && line.words.isNotEmpty()) {
-        line.words.minOfOrNull { it.absoluteStartTimeMs } ?: line.startTimeMs
+internal fun lyricsActivationTimeMs(line: LyricLine): Long {
+    val leadStart = if (line.isWordByWord) {
+        line.words.minOfOrNull { it.absoluteStartTimeMs }
     } else {
-        line.startTimeMs
+        null
     }
+    val backingStart = line.backgroundWords.minOfOrNull { it.absoluteStartTimeMs }
+    return listOfNotNull(leadStart, backingStart).minOrNull() ?: line.startTimeMs
+}
 
 private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
-    val isKaraokeMode = lyrics.any { !it.isInterlude && it.isWordByWord && it.words.isNotEmpty() }
+    // Standalone background-vocal rows are part of the karaoke presentation, not
+    // ordinary line-synced lyrics. Determine the mode from lead-vocal word timing.
+    val isKaraokeMode = lyrics.any {
+        !it.isInterlude && !it.isBackground && it.isWordByWord && it.words.isNotEmpty()
+    }
     val sortedItems = lyrics.mapIndexedNotNull { index, line ->
-        if (line.isInterlude) null
+        if (line.isInterlude || (!isKaraokeMode && line.isBackground)) null
         else LyricDisplayItem(
             line = line,
             originalIndex = index,
@@ -164,9 +178,7 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
         val completion = scrollBoundaries.completionTimes.getOrNull(index)
             ?: displayItems[index + 1].activeStartTimeMs
         val nextStart = displayItems[index + 1].activeStartTimeMs
-        ((completion.toDouble() + nextStart.toDouble()) / 2.0)
-            .coerceIn(0.0, Long.MAX_VALUE.toDouble())
-            .toLong()
+        calculateLyricsActiveSwitchTimeMs(completion, nextStart)
     }
     val lastLyric = displayItems.lastOrNull()
     val lastWordEndMs = lastLyric?.let { item ->
@@ -201,6 +213,15 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
         longestLineCharacters = longestLineCharacters,
         linesWithBackground = linesWithBackground
     )
+}
+
+internal fun calculateLyricsActiveSwitchTimeMs(
+    outgoingCompletionMs: Long,
+    incomingStartMs: Long
+): Long {
+    val earlier = minOf(outgoingCompletionMs, incomingStartMs).coerceAtLeast(0L)
+    val later = maxOf(outgoingCompletionMs, incomingStartMs).coerceAtLeast(0L)
+    return earlier + (later - earlier) / 2L
 }
 
 internal data class LyricsScrollBoundaries(
@@ -719,11 +740,12 @@ internal fun SyncedLyricsCompose(
                 // has completed, even if the next row already owns the active
                 // background. This prevents the last glyph from being cut off by
                 // the single-row activeIndex handoff.
-                val karaokeSweepVisible = line.isWordByWord && line.words.isNotEmpty() &&
+                val hasTimedKaraokeContent =
+                    (line.isWordByWord && line.words.isNotEmpty()) || line.backgroundWords.isNotEmpty()
+                val karaokeSweepVisible = hasTimedKaraokeContent &&
                     lyricClock.intValue.toLong() >= (
-                        line.words.minOfOrNull { it.absoluteStartTimeMs }
-                            ?.let { addLyricTimeOffset(it, item.wordTimeOffsetMs) }
-                            ?: Long.MAX_VALUE
+                        lyricsActivationTimeMs(line)
+                            .let { addLyricTimeOffset(it, item.wordTimeOffsetMs) }
                     ) &&
                     // Keep the completed sweep alive briefly beyond its exact
                     // endpoint. Playback clocks update on display frames, so a frame
@@ -754,6 +776,7 @@ internal fun SyncedLyricsCompose(
                             isActive = isActive,
                             isPast = isPast,
                             isKaraokeVisible = karaokeSweepVisible,
+                            showBackgroundVocals = isKaraokeMode,
                             currentPositionState = lyricClock,
                             lineStartMs = item.activeStartTimeMs,
                             lineEndMs = displayItems.getOrNull(displayIndex + 1)?.activeStartTimeMs
@@ -802,6 +825,7 @@ private fun LyricLineItem(
     isActive: Boolean,
     isPast: Boolean,
     isKaraokeVisible: Boolean,
+    showBackgroundVocals: Boolean,
     currentPositionState: androidx.compose.runtime.State<Int>,
     lineStartMs: Long,
     lineEndMs: Long,
@@ -819,6 +843,8 @@ private fun LyricLineItem(
 ) {
     val isKaraoke = line.isWordByWord && line.words.isNotEmpty()
     val showKaraokeSweep = isKaraoke && isKaraokeVisible
+    val showBackgroundSweep = showBackgroundVocals &&
+        line.backgroundWords.isNotEmpty() && isKaraokeVisible
     val timedWords = remember(line.words, wordTimeOffsetMs) {
         shiftLyricsWordTimes(line.words, wordTimeOffsetMs)
     }
@@ -961,8 +987,8 @@ private fun LyricLineItem(
                     maxLines = Int.MAX_VALUE
                 )
             }
-            if (!line.backgroundContent.isNullOrBlank()) {
-                if (showKaraokeSweep && line.backgroundWords.isNotEmpty()) {
+            if (showBackgroundVocals && !line.backgroundContent.isNullOrBlank()) {
+                if (showBackgroundSweep) {
                     KaraokeSweepText(
                         text = line.backgroundContent,
                         words = timedBackgroundWords,
@@ -1221,7 +1247,7 @@ private fun LyricLineItem(
             }
         }
 
-        if (!line.backgroundContent.isNullOrBlank()) {
+        if (showBackgroundVocals && !line.backgroundContent.isNullOrBlank()) {
             val backgroundText = line.backgroundContent + " "
             val backgroundStyle = bracketTextStyle.copy(
                 fontSize = 18.sp,
@@ -1234,7 +1260,7 @@ private fun LyricLineItem(
                     .padding(horizontal = 6.dp)
                     .padding(top = 4.dp)
             ) {
-                if (showKaraokeSweep && line.backgroundWords.isNotEmpty()) {
+                if (showBackgroundSweep) {
                     KaraokeSweepText(
                         text = backgroundText,
                         words = timedBackgroundWords,
