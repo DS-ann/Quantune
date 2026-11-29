@@ -608,12 +608,20 @@ internal fun SyncedLyricsCompose(
                 else -> false
             }
 
-            if (!isLyricsPrepared || displayItems.isEmpty() || hasPassedFinalLyric) -1
-            else binarySearchActiveIndex(
-                displayItems = displayItems,
-                currentPosition = currentPos,
-                activeSwitchTimes = preparedSyncedLyrics?.activeSwitchTimes ?: LongArray(0)
-            )
+            if (!isLyricsPrepared || displayItems.isEmpty() || hasPassedFinalLyric) {
+                -1
+            } else if (isKaraokeMode) {
+                binarySearchActiveIndex(
+                    displayItems = displayItems,
+                    currentPosition = currentPos,
+                    activeSwitchTimes = preparedSyncedLyrics?.activeSwitchTimes ?: LongArray(0)
+                )
+            } else {
+                binarySearchLineStartIndex(
+                    displayItems = displayItems,
+                    currentPosition = currentPos
+                )
+            }
         }
     }
 
@@ -1413,6 +1421,34 @@ private fun binarySearchActiveIndex(
         }
     }
     return result.coerceIn(0, displayItems.lastIndex)
+}
+
+/**
+ * Ordinary synced lyrics use the provider's line timestamps as the sole
+ * highlight authority. Scroll timing stays independent and cannot hold the
+ * active index on the opening row.
+ */
+private fun binarySearchLineStartIndex(
+    displayItems: List<LyricDisplayItem>,
+    currentPosition: Int
+): Int {
+    if (displayItems.isEmpty() || currentPosition.toLong() < displayItems.first().activeStartTimeMs) {
+        return -1
+    }
+
+    var low = 0
+    var high = displayItems.lastIndex
+    var activeIndex = -1
+    while (low <= high) {
+        val middle = (low + high) ushr 1
+        if (currentPosition.toLong() >= displayItems[middle].activeStartTimeMs) {
+            activeIndex = middle
+            low = middle + 1
+        } else {
+            high = middle - 1
+        }
+    }
+    return activeIndex
 }
 
 /**
