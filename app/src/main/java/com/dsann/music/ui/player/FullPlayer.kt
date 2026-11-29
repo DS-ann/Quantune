@@ -1433,6 +1433,11 @@ fun FullPlayer(
         // Dense controls are used for landscape and short-height resized player windows.
         val compactLandscape = isPhysicalLandscapeWindow || isLandscapeWindow ||
             screenHeight < 760.dp || isCompactPortraitMultiWindow
+        // Phone landscape has a short half-width control pane. Scale that pane's
+        // measurements together, while leaving tablet landscape unchanged.
+        val phoneLandscapeScale = if (isPhysicalLandscapeWindow && maxWidth < 840.dp) {
+            (screenHeight.value / 440f).coerceIn(0.72f, 0.92f)
+        } else 1f
         // Move the title group down and reduce the gap before the action chips while
         // keeping their shared vertical anchor unchanged. Preserve landscape spacing.
         val titleToActionsSpacerWeight =
@@ -1473,7 +1478,7 @@ fun FullPlayer(
             // PlayerBottomSheetCompose sizes the shared cover against the full
             // landscape window width; use that same slot cap to keep the title below it.
             minOf(screenHeight * landscapeArtHeightFactor, maxWidth * 0.30f) *
-                (albumArtScale / 0.9f)
+                (albumArtScale / 0.9f) * phoneLandscapeScale
         } else if (isLandscapeWindow) {
             minOf(screenHeight * landscapeArtHeightFactor, screenWidth * 0.30f) *
                 (albumArtScale / 0.9f)
@@ -1489,7 +1494,7 @@ fun FullPlayer(
         // Shared-artwork target: keep the portrait and landscape player content
         // slightly lower to avoid the top-heavy layout reported on compact phones.
         val minTopOffset = statusBarTopDp + when {
-            isPhysicalLandscapeWindow -> if (maxWidth >= 600.dp) 84.dp else 60.dp
+            isPhysicalLandscapeWindow -> (if (maxWidth >= 600.dp) 84.dp else 60.dp) * phoneLandscapeScale
             isLandscapeWindow && useWidePlayer -> 84.dp
             isLandscapeWindow -> 60.dp
             else -> 76.dp
@@ -1497,7 +1502,7 @@ fun FullPlayer(
         // Preserve the shared-artwork vertical anchor; only the transport spacing compacts
         // when a portrait window becomes short.
         val headerHeight = when {
-            isPhysicalLandscapeWindow -> 40.dp
+            isPhysicalLandscapeWindow -> 40.dp * phoneLandscapeScale
             isLandscapeWindow -> 44.dp
             else -> 68.dp
         }
@@ -1608,7 +1613,7 @@ fun FullPlayer(
                     horizontalAlignment = if (titleIsLeftAligned) Alignment.Start else Alignment.CenterHorizontally
                 ) {
                     val titleSize = when {
-                        isPhysicalLandscapeWindow -> 18.sp
+                        isPhysicalLandscapeWindow -> 18.sp * phoneLandscapeScale
                         playerTitleSize == "Small" -> 23.sp
                         playerTitleSize == "Large" -> 34.sp
                         else -> 29.sp
@@ -2024,7 +2029,7 @@ fun FullPlayer(
 
             val noTransportBackground = playerButtonStyle == "None"
             val roundTransport = playerButtonStyle == "Round"
-            val transportSize = if (isPhysicalLandscapeWindow) 44.dp else if (compactLandscape) 60.dp else 76.dp
+            val transportSize = if (isPhysicalLandscapeWindow) 44.dp * phoneLandscapeScale else if (compactLandscape) 60.dp else 76.dp
             val transportShape = when (playerButtonStyle) {
                 "Round", "Pill" -> CircleShape
                 "Square" -> RoundedCornerShape(5.dp)
@@ -2121,7 +2126,7 @@ fun FullPlayer(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(if (isPhysicalLandscapeWindow) 24.dp else if (compactLandscape) 36.dp else 48.dp)
+                    .height(if (isPhysicalLandscapeWindow) 24.dp * phoneLandscapeScale else if (compactLandscape) 36.dp else 48.dp)
                     .pointerInput(Unit) {
                         detectVerticalDragGestures { _, dragAmount ->
                             if (dragAmount < -10f && !queueExpandedForUi && !isLyricsModeEnabled) {
@@ -2142,7 +2147,7 @@ fun FullPlayer(
                     contentDescription = "Open Queue",
                     tint = contentColor.copy(alpha = 0.5f),
                     modifier = Modifier
-                        .size(if (isPhysicalLandscapeWindow) 20.dp else if (compactLandscape) 27.dp else 32.dp)
+                        .size(if (isPhysicalLandscapeWindow) 20.dp * phoneLandscapeScale else if (compactLandscape) 27.dp else 32.dp)
                         .graphicsLayer { rotationZ = 180f }
                 )
             }
