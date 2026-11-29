@@ -66,6 +66,7 @@ import com.dsann.music.data.lyrics.LineSyncedLyricTimeline
 import com.dsann.music.data.lyrics.LyricsResult
 import com.dsann.music.model.SongItem
 import com.dsann.music.ui.theme.DsmusicTheme
+import com.dsann.music.ui.theme.observeKey
 import com.dsann.music.ui.theme.dsmusicHomeStudioGradientBrush
 import com.dsann.music.ui.theme.Icon
 import com.dsann.music.ui.theme.GoogleSansFlexNonRounded
@@ -121,27 +122,6 @@ private data class PreparedSyncedPageLyrics(
  * Keep ordinary synced-line gradient highlights readable on both light and dark
  * player surfaces. Karaoke retains its separate word-sweep brush and timing.
  */
-private fun plainSyncedLineGradientBrush(surfaceColor: Color): Brush {
-    val baseColors = listOf(
-        Color(0xFF53F6FF),
-        Color(0xFF699DFF),
-        Color(0xFFAE7EFF),
-        Color(0xFFFF70CD),
-        Color(0xFFFFCF7F)
-    )
-    val isDarkSurface = surfaceColor.luminance() < 0.5f
-    val adjustment = if (isDarkSurface) 0.42f else 0.34f
-    val target = if (isDarkSurface) Color.White else Color.Black
-    val readableColors = baseColors.map { color ->
-        Color(
-            red = color.red + (target.red - color.red) * adjustment,
-            green = color.green + (target.green - color.green) * adjustment,
-            blue = color.blue + (target.blue - color.blue) * adjustment,
-            alpha = 1f
-        )
-    }
-    return Brush.horizontalGradient(readableColors)
-}
 
 /**
  * Lightweight playback-synced lyrics surface for the standalone page.
@@ -163,6 +143,7 @@ private fun SyncedLyricsPageContent(
     lyricsColorStyle: String,
     lyricsFontFamily: String,
     lyricsAlignment: String,
+    lyricsTextSize: String = "Larger",
     sourceLabel: String,
     secondaryColor: Color,
     onSeekTo: (Int) -> Unit
@@ -336,21 +317,6 @@ private fun SyncedLyricsPageContent(
                 (finalWordEndMs != null && position > finalWordEndMs + 1_000L)
             ) {
                 -1
-            } else if (!hasKaraoke) {
-                // Keep standard synced scrolling anchored to line timestamps.
-                var low = 0
-                var high = timeline.lastIndex
-                var target = -1
-                while (low <= high) {
-                    val middle = (low + high) ushr 1
-                    if (position >= timeline[middle].startTimeMs) {
-                        target = middle
-                        low = middle + 1
-                    } else {
-                        high = middle - 1
-                    }
-                }
-                target
             } else {
                 // Karaoke scrolling begins at the outgoing line's completion, not
                 // at the later visual-background midpoint.
@@ -456,7 +422,7 @@ private fun SyncedLyricsPageContent(
             val active = index == activeIndex
             val activeLineGradientBrush = remember(active, gradientEnabled, lyricsSurfaceColor) {
                 if (active && gradientEnabled) {
-                    plainSyncedLineGradientBrush(lyricsSurfaceColor)
+                    dsmusicKaraokeHighlightBrush(lyricsSurfaceColor)
                 } else {
                     null
                 }
@@ -466,9 +432,16 @@ private fun SyncedLyricsPageContent(
                 "Center" -> TextAlign.Center
                 else -> if (line.isRightAligned) TextAlign.End else TextAlign.Start
             }
+            val lyricsSizeScale = when (lyricsTextSize) {
+                "Smaller" -> 0.72f
+                "Small" -> 0.84f
+                "Medium" -> 0.92f
+                "Large" -> 1f
+                else -> 1.16f
+            }
             val lineTextStyle = DsmusicTheme.typography.bodyLarge.copy(
-                fontSize = 44.sp,
-                lineHeight = 58.sp,
+                fontSize = 44.sp * lyricsSizeScale,
+                lineHeight = 58.sp * lyricsSizeScale,
                 textAlign = lineAlignment,
                 fontFamily = when (lyricsFontFamily) {
                     "Serif" -> FontFamily.Serif
@@ -542,8 +515,8 @@ private fun SyncedLyricsPageContent(
 
                 if (!line.backgroundContent.isNullOrBlank()) {
                     val backgroundStyle = lineTextStyle.copy(
-                        fontSize = 32.sp,
-                        lineHeight = 42.sp,
+                        fontSize = 32.sp * lyricsSizeScale,
+                        lineHeight = 42.sp * lyricsSizeScale,
                         fontWeight = FontWeight.SemiBold
                     )
                     if (active && prepared.backgroundWordSpans.isNotEmpty()) {
@@ -627,6 +600,12 @@ internal fun PlainLyricsPage(
     onFetchLyrics: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val lyricsPreferences = remember {
+        androidx.compose.ui.platform.LocalContext.current.applicationContext.getSharedPreferences(
+            "AppSettings", android.content.Context.MODE_PRIVATE
+        )
+    }
+    val lyricsTextSize by lyricsPreferences.observeKey("lyrics_text_size", "Larger")
     var showProviderPicker by remember { mutableStateOf(false) }
     // Keep the current track's text mounted while same-track provider updates arrive.
     // The first frame still shows a loader, but subsequent payload changes do not
@@ -852,6 +831,7 @@ internal fun PlainLyricsPage(
                         lyricsColorStyle = lyricsColorStyle,
                         lyricsFontFamily = lyricsFontFamily,
                         lyricsAlignment = lyricsAlignment,
+                        lyricsTextSize = lyricsTextSize,
                         sourceLabel = sourceLabel,
                         secondaryColor = secondaryColor,
                         onSeekTo = onSeekTo
@@ -1163,6 +1143,7 @@ internal fun PlainLyricsSideView(
                 lyricsColorStyle = lyricsColorStyle,
                 lyricsFontFamily = lyricsFontFamily,
                 lyricsAlignment = lyricsAlignment,
+                lyricsTextSize = lyricsTextSize,
                 sourceLabel = sourceLabel,
                 secondaryColor = secondaryColor,
                 onSeekTo = onSeekTo
