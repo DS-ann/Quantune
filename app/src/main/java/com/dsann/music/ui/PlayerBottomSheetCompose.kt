@@ -923,6 +923,7 @@ fun PlayerBottomSheetCompose(
         val playerLayout by playerPreferences.observeKey("player_layout", "Standard")
         val playerArtworkScale by playerPreferences.observeKey("player_artwork_scale", 1f)
         val playerArtworkShapeName by playerPreferences.observeKey("player_artwork_shape", "Rounded")
+        val showSyncedLyricsInPlayer by playerPreferences.observeKey("show_synced_lyrics_in_player", true)
         val playerArtworkShape = remember(playerLayout, playerArtworkShapeName) {
             DsmCoverShapes.forPlayerLayout(playerLayout, playerArtworkShapeName)
         }
@@ -1778,10 +1779,17 @@ fun PlayerBottomSheetCompose(
                         else -> 0.9f
                     }
                     val artworkScaleFactor = playerArtworkScale.coerceIn(0.65f, 1f)
+                    val compactPhoneLyricsArtwork = showSyncedLyricsInPlayer &&
+                        !isLandscapeWindow &&
+                        !useWidePlayer &&
+                        containerWidthDp < 480.dp
+                    // Keep this exact slot calculation synchronized with FullPlayer. A
+                    // narrower phone reserves less artwork height while its inline lyric
+                    // preview is enabled, without moving the shared cover off its anchor.
                     val portraitArtHeightFactor = when {
-                        containerHeight < 680.dp -> 0.30f
-                        containerHeight < 760.dp -> 0.34f
-                        else -> 0.40f
+                        containerHeight < 680.dp -> if (compactPhoneLyricsArtwork) 0.26f else 0.30f
+                        containerHeight < 760.dp -> if (compactPhoneLyricsArtwork) 0.29f else 0.34f
+                        else -> if (compactPhoneLyricsArtwork) 0.34f else 0.40f
                     }
                     val landscapeArtHeightFactor = when {
                         containerHeight < 520.dp -> 0.18f
