@@ -1165,7 +1165,7 @@ private fun LyricLineItem(
         // One text layout is reused for the dim line and the animated sung prefix.
         Box(modifier = (if (centerLineLyrics) Modifier.fillMaxWidth() else Modifier)
             .padding(horizontal = 6.dp)) {
-            if (isKaraoke && isActive) {
+            if (showKaraokeSweep) {
                 KaraokeSweepText(
                     text = mainContent,
                     words = timedWords,
@@ -1194,7 +1194,7 @@ private fun LyricLineItem(
         if (bracketContent != null) {
             Box(modifier = (if (centerLineLyrics) Modifier.fillMaxWidth() else Modifier)
                 .padding(start = 6.dp, end = 6.dp, top = 4.dp)) {
-                if (isKaraoke && isActive) {
+                if (showKaraokeSweep) {
                     KaraokeSweepText(
                         text = bracketContent,
                         words = timedWords,
@@ -1234,7 +1234,7 @@ private fun LyricLineItem(
                     .padding(horizontal = 6.dp)
                     .padding(top = 4.dp)
             ) {
-                if (isKaraoke && isActive && line.backgroundWords.isNotEmpty()) {
+                if (showKaraokeSweep && line.backgroundWords.isNotEmpty()) {
                     KaraokeSweepText(
                         text = backgroundText,
                         words = timedBackgroundWords,
