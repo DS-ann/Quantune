@@ -342,7 +342,7 @@ private object AppleMusicEasing {
  * The adjustment only moves low-contrast colours toward the surface-opposite tone;
  * colours that already have sufficient contrast are left unchanged.
  */
-private fun ensureLyricsHighlightContrast(
+internal fun ensureLyricsHighlightContrast(
     highlightColor: Color,
     surfaceColor: Color,
     minimumContrast: Float = 4.5f
