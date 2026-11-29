@@ -1950,8 +1950,11 @@ fun FullPlayer(
                             icon = Icons.Rounded.Groups,
                             label = "Listen Together",
                             onClick = {
-                                onCollapse()
+                                // Commit navigation before starting the player collapse.
+                                // Collapsing first can dispose the expanded player action tree
+                                // while the destination request is being propagated.
                                 onNavigateToListenTogether()
+                                onCollapse()
                             },
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
