@@ -809,8 +809,8 @@ internal fun SyncedLyricsCompose(
                             accentColor = dynamicAccentColor,
                             lyricsColorStyle = lyricsColorStyle,
                             textScale = lyricsScale * when (lyricsVisualStyle) {
-                                "Kinetic" -> 1.045f
-                                "Aurora" -> 1.015f
+                                "__removed__" -> 1.045f
+                                "__removed__" -> 1.015f
                                 else -> 1f
                             },
                             alignment = lyricsAlignment,
@@ -943,7 +943,7 @@ private fun LyricLineItem(
         }
         val lowCostStyle = DsmusicTheme.typography.headlineMedium.copy(
             brush = null,
-            shadow = if (visualStyle == "Aurora") {
+            shadow = if (visualStyle == "__removed__") {
                 androidx.compose.ui.graphics.Shadow(
                     color = accentColor.copy(alpha = 0.18f),
                     offset = androidx.compose.ui.geometry.Offset.Zero,
@@ -970,7 +970,7 @@ private fun LyricLineItem(
                 .fillMaxWidth()
                 .drawBehind {
                     // Glass is restricted to active karaoke rows; synced rows stay clear.
-                    if (isActive && isKaraoke && visualStyle == "Glass") {
+                    if (isActive && isKaraoke && visualStyle == "__removed__") {
                         drawRoundRect(
                             color = contentColor.copy(alpha = 0.075f),
                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(
@@ -1159,7 +1159,7 @@ private fun LyricLineItem(
         .drawBehind {
             // Glass is an optional karaoke-only surface treatment. Ordinary synced
             // lines remain transparent in every style.
-            if (isActive && isKaraoke && visualStyle == "Glass") {
+            if (isActive && isKaraoke && visualStyle == "__removed__") {
                 drawRoundRect(
                     color = contentColor.copy(alpha = 0.075f),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(
@@ -1224,10 +1224,10 @@ private fun LyricLineItem(
         fontFamily = lyricFontFamily,
         fontSize = 38.sp * textScale,
         fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
-        letterSpacing = if (visualStyle == "Kinetic") 0.3.sp else 0.sp,
+        letterSpacing = if (visualStyle == "__removed__") 0.3.sp else 0.sp,
         lineHeight = 50.sp * textScale,
         textAlign = lineAlignment,
-        shadow = if (visualStyle == "Aurora") {
+        shadow = if (visualStyle == "__removed__") {
             androidx.compose.ui.graphics.Shadow(
                 color = accentColor.copy(alpha = 0.22f),
                 offset = androidx.compose.ui.geometry.Offset.Zero,
