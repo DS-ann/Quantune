@@ -297,6 +297,7 @@ internal fun PillChip(
     isSelected: Boolean = false,
     progress: Float? = null,
     style: String = "Pill",
+    sizeScale: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val backgroundColor = if (isSelected) {
@@ -309,6 +310,7 @@ internal fun PillChip(
     val progressColor = accentColor.copy(alpha = if (isDark) 0.35f else 0.25f)
     val noBackground = style == "None"
     val compactPill = style == "CompactPill"
+    val responsiveScale = sizeScale.coerceIn(0.65f, 1f)
     val chipShape = when (style) {
         "Round", "Pill", "CompactPill" -> CircleShape
         "Square" -> RoundedCornerShape(5.dp)
@@ -318,7 +320,7 @@ internal fun PillChip(
         compactPill -> 28.dp
         style == "Pill" -> 36.dp
         else -> 40.dp
-    }
+    } * responsiveScale
     val chipBackground = if (noBackground) Color.Transparent else backgroundColor
     
     val animatedFill by animateFloatAsState(
@@ -355,14 +357,14 @@ internal fun PillChip(
     ) {
         Row(
             modifier = Modifier.padding(
-                horizontal = when {
+                horizontal = (when {
                     compactPill -> 9.dp
                     noBackground -> 8.dp
                     else -> 14.dp
-                }
+                }) * responsiveScale
             ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compactPill) 4.dp else 6.dp)
+            horizontalArrangement = Arrangement.spacedBy((if (compactPill) 4.dp else 6.dp) * responsiveScale)
         ) {
             when (icon) {
                 is ImageVector -> {
@@ -370,7 +372,7 @@ internal fun PillChip(
                         imageVector = icon,
                         contentDescription = label,
                         tint = tintColor,
-                        modifier = Modifier.size(if (compactPill) 14.dp else 18.dp)
+                        modifier = Modifier.size((if (compactPill) 14.dp else 18.dp) * responsiveScale)
                     )
                 }
                 is Painter -> {
@@ -386,7 +388,7 @@ internal fun PillChip(
                 text = label,
                 style = DsmusicTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = if (compactPill) 10.sp else 12.sp,
+                fontSize = (if (compactPill) 10.sp else 12.sp) * responsiveScale,
                 color = tintColor
             )
         }
