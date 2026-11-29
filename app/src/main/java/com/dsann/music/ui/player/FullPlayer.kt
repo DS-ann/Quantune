@@ -1332,6 +1332,14 @@ fun FullPlayer(
         val isCompactPortraitMultiWindow = isMultiWindowMode &&
             !isLandscapeWindow &&
             (screenWidth < 720.dp || screenHeight < 900.dp)
+        // Narrow phones need a dedicated lyric-friendly layout from the first frame.
+        // Waiting for a text-measurement callback is too late when the weighted slot
+        // initially collapses to zero height.
+        val compactPhoneLyricsPreview = showSyncedLyricsInPlayer &&
+            !isPhysicalLandscapeWindow &&
+            !isLandscapeWindow &&
+            !useWidePlayer &&
+            screenWidth < 480.dp
 
         // Track the visible lyric line and action row in root coordinates. Older devices
         // and unusual display scales can make text metrics exceed the weighted preview
@@ -1383,7 +1391,7 @@ fun FullPlayer(
             }
         }
         val compactPortraitLyrics = !isLandscapeWindow &&
-            (isCompactPortraitMultiWindow || compactPortraitLayout)
+            (isCompactPortraitMultiWindow || compactPortraitLayout || compactPhoneLyricsPreview)
 
         // When the queue opens on a tablet-sized landscape layout, reserve its left pane
         // instead of letting the queue cover the player controls.
@@ -1463,10 +1471,13 @@ fun FullPlayer(
             }
         // Match the exact height factor used to position the shared artwork layer.
         // Multi-window mode may compact controls, but must not shrink the artwork slot.
+        // When a narrow phone displays the inline lyric, give the lyric/control area
+        // more real height by reducing only the reserved album-art slot. The shared
+        // ArtworkPager uses the same responsive calculation.
         val portraitArtHeightFactor = when {
-            screenHeight < 680.dp -> 0.30f
-            screenHeight < 760.dp -> 0.34f
-            else -> 0.40f
+            screenHeight < 680.dp -> if (compactPhoneLyricsPreview) 0.26f else 0.30f
+            screenHeight < 760.dp -> if (compactPhoneLyricsPreview) 0.29f else 0.34f
+            else -> if (compactPhoneLyricsPreview) 0.34f else 0.40f
         }
         val landscapeArtHeightFactor = when {
             screenHeight < 520.dp -> 0.18f
@@ -1722,6 +1733,7 @@ fun FullPlayer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(titleToActionsSpacerWeight, fill = true)
+                        .heightIn(min = if (compactPhoneLyricsPreview) 32.dp else 28.dp)
                         // Keep the lyric inside its measured slot on every Android version.
                         // If its preferred height does not fit, the parent reallocates space
                         // before the preview reduces its font size.
