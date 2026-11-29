@@ -935,7 +935,13 @@ private fun LyricLineItem(
         }
         val lowCostStyle = DsmusicTheme.typography.headlineMedium.copy(
             brush = null,
-            shadow = null,
+            shadow = if (visualStyle == "Aurora") {
+                androidx.compose.ui.graphics.Shadow(
+                    color = accentColor.copy(alpha = 0.18f),
+                    offset = androidx.compose.ui.geometry.Offset.Zero,
+                    blurRadius = 8f
+                )
+            } else null,
             fontFamily = lowCostFont,
             fontSize = 38.sp * textScale,
             fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
@@ -955,8 +961,17 @@ private fun LyricLineItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .drawBehind {
-                    // Keep the existing no-background design: the accent rail is the
-                    // persistent, unambiguous indicator for ordinary synced lyrics.
+                    // Glass is restricted to active karaoke rows; synced rows stay clear.
+                    if (isActive && isKaraoke && visualStyle == "Glass") {
+                        drawRoundRect(
+                            color = contentColor.copy(alpha = 0.075f),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(
+                                18.dp.toPx(),
+                                18.dp.toPx()
+                            )
+                        )
+                    }
+                    // The accent rail remains the ordinary synced-line indicator.
                     if (isActive && !isKaraoke) {
                         val railHeight = (size.height - 20.dp.toPx()).coerceAtLeast(0f)
                         drawRoundRect(
@@ -1201,6 +1216,7 @@ private fun LyricLineItem(
         fontFamily = lyricFontFamily,
         fontSize = 38.sp * textScale,
         fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+        letterSpacing = if (visualStyle == "Kinetic") 0.3.sp else 0.sp,
         lineHeight = 50.sp * textScale,
         textAlign = lineAlignment,
         shadow = if (visualStyle == "Aurora") {
