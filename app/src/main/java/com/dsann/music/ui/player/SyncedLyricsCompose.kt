@@ -271,8 +271,16 @@ private fun buildLyricsScrollBoundariesForItems(
             (interval / 3L).coerceAtLeast(1L).coerceAtMost(500L)
         )
         val inferredCompletion = (nextStart - inferredLeadWindow).coerceAtLeast(currentStart)
-        val completionTime = finalWordEnd ?: inferredCompletion
-        greatestCompletionTime = maxOf(greatestCompletionTime, completionTime)
+        val lineCompletionTime = finalWordEnd ?: inferredCompletion
+        // Begin the visual move halfway between the outgoing line finishing and
+        // the incoming line starting. The outgoing karaoke sweep continues during
+        // this interval, so scrolling no longer waits until after the line is fully
+        // highlighted. Prefix-max ordering still protects overlapping provider clocks.
+        val scrollStartTime = calculateLyricsActiveSwitchTimeMs(
+            lineCompletionTime,
+            nextStart
+        )
+        greatestCompletionTime = maxOf(greatestCompletionTime, scrollStartTime)
         completionTimes[index] = greatestCompletionTime
     }
     return LyricsScrollBoundaries(lyricIndices, completionTimes)
