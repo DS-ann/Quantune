@@ -1247,9 +1247,10 @@ fun PlayerBottomSheetCompose(
                 isQueueExpanded && playerContentExpansionFraction.value >= 0.995f
             }
         }
-        // In landscape the queue occupies a separate side pane. Keep the
-        // shared artwork visible in the player pane instead of fading it away.
-        val hideArtworkForQueue = isQueuePresentationActive && !isLandscapeWindow
+        // The shared cover is a separate layer above the player content. Hide it
+        // whenever the queue is open so it cannot cover or intercept the queue, in either
+        // portrait or landscape layouts.
+        val hideArtworkForQueue = isQueuePresentationActive
         val artworkAlpha by animateFloatAsState(
             targetValue = if (hideArtworkForQueue) 0f else 1f,
             animationSpec = spring(dampingRatio = 0.85f, stiffness = 300f),
@@ -2043,10 +2044,9 @@ fun PlayerBottomSheetCompose(
                             }
                             .zIndex(
                                 if (isQueuePresentationActive) {
-                                    // The queue occupies the right landscape pane on both
-                                    // phones and tablets. Keep the fixed left-pane artwork
-                                    // above the player surface while the queue is open.
-                                    if (isLandscapeWindow) 6f else 1f
+                                    // Keep the shared artwork beneath the full-player layer,
+                                    // allowing the queue drawer to own the visible and touchable surface.
+                                    1f
                                 } else if (isLyricsModeEnabled || lyricsArtworkProgress > 0f) {
                                     6f
                                 } else {
