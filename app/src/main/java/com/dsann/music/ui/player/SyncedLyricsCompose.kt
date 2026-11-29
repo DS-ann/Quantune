@@ -145,28 +145,12 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
             .thenBy { it.originalIndex }
     )
 
-    // Some providers let the next line begin before the previous line's final word
-    // duration ends. Keep the outgoing line active until that final word is completely
-    // sung, then align the incoming line's word clock to that exact completion time.
-    // There is deliberately no extra settling delay: when a timing gap exists, scrolling
-    // runs from the outgoing final-word end to the incoming first-word start.
-    var previousLineReadyAtMs: Long? = null
-    val displayItems = sortedItems.map { item ->
-        val effectiveStart = maxOf(
-            item.activeStartTimeMs,
-            previousLineReadyAtMs ?: item.activeStartTimeMs
-        )
-        val wordTimeOffsetMs = (effectiveStart - item.activeStartTimeMs).coerceAtLeast(0L)
-        val shiftedFinalWordEnd = finalKaraokeWordEndMs(item.line)
-            ?.let { addLyricTimeOffset(it, wordTimeOffsetMs) }
-        previousLineReadyAtMs = shiftedFinalWordEnd
-            ?.let { maxOf(it, effectiveStart) }
-            ?: effectiveStart
-        item.copy(
-            activeStartTimeMs = effectiveStart,
-            wordTimeOffsetMs = wordTimeOffsetMs
-        )
-    }
+    // Keep each incoming karaoke line anchored to its own first-word timestamp.
+    // Do not postpone activation or shift its word clock to wait for the previous
+    // line: active highlighting must begin exactly when this line's first word starts.
+    // Scroll boundaries are computed separately from the outgoing final-word end,
+    // so the transition consumes only the real gap between those two timestamps.
+    val displayItems = sortedItems
     val scrollBoundaries = buildLyricsScrollBoundariesForItems(displayItems)
     val lastLyric = displayItems.lastOrNull()
     val lastWordEndMs = lastLyric?.let { item ->
