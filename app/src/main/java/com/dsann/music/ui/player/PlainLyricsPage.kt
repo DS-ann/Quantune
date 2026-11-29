@@ -154,6 +154,7 @@ private fun SyncedLyricsPageContent(
         )
     }
     val lyricsTextSize by lyricsPreferences.observeKey("lyrics_text_size", "Larger")
+    val lyricsVisualStyle by lyricsPreferences.observeKey("lyrics_visual_style", "Minimal")
     var preparedPageLyrics by remember(lyrics) {
         mutableStateOf<PreparedSyncedPageLyrics?>(null)
     }
@@ -445,16 +446,29 @@ private fun SyncedLyricsPageContent(
                 "Large" -> 0.96f
                 else -> 1f
             }
+            val visualScale = when (lyricsVisualStyle) {
+                "Kinetic" -> 1.045f
+                "Aurora" -> 1.015f
+                else -> 1f
+            }
             val lineTextStyle = DsmusicTheme.typography.bodyLarge.copy(
-                fontSize = 44.sp * lyricsSizeScale,
-                lineHeight = 58.sp * lyricsSizeScale,
+                fontSize = 44.sp * lyricsSizeScale * visualScale,
+                lineHeight = 58.sp * lyricsSizeScale * visualScale,
                 textAlign = lineAlignment,
                 fontFamily = when (lyricsFontFamily) {
                     "Serif" -> FontFamily.Serif
                     "Mono" -> FontFamily.Monospace
                     else -> GoogleSansFlexNonRounded
                 },
-                fontWeight = FontWeight.ExtraBold
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = if (lyricsVisualStyle == "Kinetic") 0.25.sp else 0.sp,
+                shadow = if (lyricsVisualStyle == "Aurora") {
+                    androidx.compose.ui.graphics.Shadow(
+                        color = accentColor.copy(alpha = 0.22f),
+                        offset = androidx.compose.ui.geometry.Offset.Zero,
+                        blurRadius = 12f
+                    )
+                } else null
             )
             Column(
                 modifier = Modifier
@@ -465,7 +479,9 @@ private fun SyncedLyricsPageContent(
                                 .then(
                                     if (hasKaraoke) {
                                         Modifier.background(
-                                            contentColor.copy(alpha = 0.055f),
+                                            contentColor.copy(
+                                                alpha = if (lyricsVisualStyle == "Glass") 0.085f else 0.025f
+                                            ),
                                             RoundedCornerShape(16.dp)
                                         )
                                     } else {
@@ -535,7 +551,16 @@ private fun SyncedLyricsPageContent(
                             style = backgroundStyle,
                             baseColor = inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.24f else 0.12f),
                             highlightBrush = highlightBrush,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().then(
+                                if (lyricsVisualStyle == "Glass") {
+                                    Modifier
+                                        .background(
+                                            contentColor.copy(alpha = 0.045f),
+                                            RoundedCornerShape(14.dp)
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                } else Modifier
+                            )
                         )
                     } else {
                         androidx.compose.runtime.key(active, gradientEnabled) {
@@ -607,6 +632,18 @@ internal fun PlainLyricsPage(
     onDismiss: () -> Unit
 ) {
     var showProviderPicker by remember { mutableStateOf(false) }
+    val pageContext = androidx.compose.ui.platform.LocalContext.current
+    val pagePreferences = remember(pageContext) {
+        pageContext.applicationContext.getSharedPreferences(
+            "AppSettings", android.content.Context.MODE_PRIVATE
+        )
+    }
+    val lyricsVisualStyle by pagePreferences.observeKey("lyrics_visual_style", "Minimal")
+    val plainStyleScale = when (lyricsVisualStyle) {
+        "Kinetic" -> 1.045f
+        "Aurora" -> 1.015f
+        else -> 1f
+    }
     // Keep the current track's text mounted while same-track provider updates arrive.
     // The first frame still shows a loader, but subsequent payload changes do not
     // tear down the visible list or flash the loading state again.
@@ -868,8 +905,8 @@ internal fun PlainLyricsPage(
                                     else -> contentColor
                                 },
                                     style = DsmusicTheme.typography.bodyLarge.copy(
-                                        fontSize = 44.sp,
-                                        lineHeight = 58.sp,
+                                        fontSize = 44.sp * plainStyleScale,
+                                        lineHeight = 58.sp * plainStyleScale,
                                         textAlign = when (lyricsAlignment) {
                                             "Left" -> TextAlign.Start
                                             "Center" -> TextAlign.Center
@@ -881,12 +918,29 @@ internal fun PlainLyricsPage(
                                             else -> GoogleSansFlexNonRounded
                                         },
                                         fontWeight = FontWeight.ExtraBold,
+                                        letterSpacing = if (lyricsVisualStyle == "Kinetic") 0.25.sp else 0.sp,
+                                        shadow = if (lyricsVisualStyle == "Aurora") {
+                                            androidx.compose.ui.graphics.Shadow(
+                                                color = accentColor.copy(alpha = 0.22f),
+                                                offset = androidx.compose.ui.geometry.Offset.Zero,
+                                                blurRadius = 12f
+                                            )
+                                        } else null,
                                         brush = null,
                                         platformStyle = androidx.compose.ui.text.PlatformTextStyle(
                                             includeFontPadding = false
                                         )
                                     ),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().then(
+                                        if (lyricsVisualStyle == "Glass") {
+                                            Modifier
+                                                .background(
+                                                    contentColor.copy(alpha = 0.045f),
+                                                    RoundedCornerShape(16.dp)
+                                                )
+                                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                                        } else Modifier
+                                    )
                                 )
                             }
                         }
@@ -1162,8 +1216,8 @@ internal fun PlainLyricsSideView(
                                 else -> contentColor
                             },
                             style = DsmusicTheme.typography.bodyLarge.copy(
-                                fontSize = 22.sp,
-                                lineHeight = 29.sp,
+                                fontSize = 22.sp * plainStyleScale,
+                                lineHeight = 29.sp * plainStyleScale,
                                 textAlign = when (lyricsAlignment) {
                                     "Left" -> TextAlign.Start
                                     "Center" -> TextAlign.Center
@@ -1175,6 +1229,14 @@ internal fun PlainLyricsSideView(
                                     else -> GoogleSansFlexNonRounded
                                 },
                                 fontWeight = FontWeight.ExtraBold,
+                                letterSpacing = if (lyricsVisualStyle == "Kinetic") 0.15.sp else 0.sp,
+                                shadow = if (lyricsVisualStyle == "Aurora") {
+                                    androidx.compose.ui.graphics.Shadow(
+                                        color = accentColor.copy(alpha = 0.18f),
+                                        offset = androidx.compose.ui.geometry.Offset.Zero,
+                                        blurRadius = 8f
+                                    )
+                                } else null,
                                 brush = null,
                                 platformStyle = androidx.compose.ui.text.PlatformTextStyle(
                                     includeFontPadding = false
