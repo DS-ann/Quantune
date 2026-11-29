@@ -1771,18 +1771,21 @@ fun ExploreScreen(
                                                     }
                                                 }
 
+                                                searchQuery.isNotBlank() &&
+                                                    (searchOfflineError || !hasValidatedInternet) &&
+                                                    searchResults.isEmpty() &&
+                                                    searchTopResult == null -> {
+                                                    com.dsann.music.ui.theme.NoInternetState(
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        onRetry = { viewModel.search(searchQuery) }
+                                                    )
+                                                }
+
                                                 isSearching && searchResults.isEmpty() && searchTopResult == null -> {
                                                     Box(
                                                         modifier = Modifier.fillMaxSize(),
                                                         contentAlignment = Alignment.Center
                                                     ) { LoadingIndicator() }
-                                                }
-
-                                                searchOfflineError && searchResults.isEmpty() && searchTopResult == null -> {
-                                                    com.dsann.music.ui.theme.NoInternetState(
-                                                        modifier = Modifier.fillMaxSize(),
-                                                        onRetry = { viewModel.search(searchQuery) }
-                                                    )
                                                 }
 
                                                 searchQuery.isNotBlank() && (searchResults.isNotEmpty() || searchTopResult != null) -> {
@@ -1797,7 +1800,7 @@ fun ExploreScreen(
                                                         modifier = Modifier.fillMaxSize().background(Color.Transparent),
                                                         contentPadding = PaddingValues(bottom = bottomContentPadding)
                                                     ) {
-                                                        if (searchOfflineError) {
+                                                        if (searchOfflineError || !hasValidatedInternet) {
                                                             item(key = "search-offline-retry") {
                                                                 com.dsann.music.ui.theme.NoInternetState(
                                                                     modifier = Modifier.fillMaxWidth(),
