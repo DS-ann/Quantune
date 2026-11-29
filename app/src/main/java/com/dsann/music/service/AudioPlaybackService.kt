@@ -5355,15 +5355,10 @@ class AudioPlaybackService : MediaSessionService() {
                 )
             }
 
-            // Compact MediaStyle notifications show only these three actions. The
-            // previous implementation always selected Previous/Play/Next, so the two
-            // user-configured actions were invisible unless the notification was expanded.
-            // Keep Play visible and surface the selected actions in the collapsed row.
-            val compactIndices = when (selectedNotificationButtons.size) {
-                0 -> intArrayOf(previousIndex, playIndex, nextIndex)
-                1 -> intArrayOf(0, playIndex, nextIndex)
-                else -> intArrayOf(0, playIndex, nextIndex + 1)
-            }
+            // The collapsed notification must remain a transport control surface:
+            // always show Previous, Play/Pause, and Next. User-selected session actions
+            // remain available in the expanded notification, but never displace skipping.
+            val compactIndices = intArrayOf(previousIndex, playIndex, nextIndex)
             val style = androidx.media3.session.MediaStyleNotificationHelper.MediaStyle(mediaSession)
                 .setShowActionsInCompactView(*compactIndices)
             notificationBuilder.setStyle(style)
