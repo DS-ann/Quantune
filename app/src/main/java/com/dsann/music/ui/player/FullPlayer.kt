@@ -1527,7 +1527,7 @@ fun FullPlayer(
         // Shared-artwork target: keep the portrait and landscape player content
         // slightly lower to avoid the top-heavy layout reported on compact phones.
         val minTopOffset = statusBarTopDp + when {
-            isPhysicalLandscapeWindow -> if (maxWidth >= 600.dp) 84.dp else 60.dp
+            isPhysicalLandscapeWindow -> 60.dp else 60.dp
             isLandscapeWindow && useWidePlayer -> 84.dp
             isLandscapeWindow -> 60.dp
             else -> 76.dp
