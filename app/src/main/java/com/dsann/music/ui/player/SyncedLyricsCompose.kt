@@ -4,10 +4,7 @@ import com.dsann.music.CrashDiagnostics
 
 
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -42,14 +39,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -123,9 +116,6 @@ private fun shiftLyricsWordTimes(words: List<LyricWord>, offsetMs: Long): List<L
 private data class PreparedSyncedLyrics(
     val isKaraokeMode: Boolean,
     val displayItems: List<LyricDisplayItem>,
-    val scrollBoundaries: LyricsScrollBoundaries,
-    val activeSwitchTimes: LongArray,
-    val lastWordEndMs: Long?,
     val totalWordCount: Int,
     val maxWordsPerLine: Int,
     val totalTextCharacters: Long,
@@ -171,31 +161,8 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
             .thenBy { it.originalIndex }
     )
 
-    // Keep each incoming karaoke line anchored to its own first-word timestamp.
-    // Do not postpone activation or shift its word clock to wait for the previous
-    // line: active highlighting must begin exactly when this line's first word starts.
-    // Scroll boundaries are computed separately from the outgoing final-word end,
-    // so the transition consumes only the real gap between those two timestamps.
+    // Highlighting and word-sweep timing are independent of the list's position.
     val displayItems = sortedItems
-    val scrollBoundaries = buildLyricsScrollBoundariesForItems(displayItems)
-    // Background ownership changes halfway through the same interval used for the
-    // outgoing-line completion / incoming-line start transition. This is independent
-    // of word-sweep ownership, so the outgoing final word can finish after the
-    // background has visually moved to the incoming line.
-    // The scroll boundary itself is the midpoint of outgoing completion and
-    // incoming activation. Reuse it for active-line ownership so the line switch
-    // and the start of movement happen together rather than drifting a second time.
-    val activeSwitchTimes = scrollBoundaries.completionTimes
-    val lastLyric = displayItems.lastOrNull()
-    val lastWordEndMs = if (isKaraokeMode) {
-        lastLyric?.let { item ->
-            finalKaraokeWordEndMs(item.line)?.let {
-                addLyricTimeOffset(it, item.wordTimeOffsetMs)
-            }
-        }
-    } else {
-        null
-    }
 
     val totalWordCount = displayItems.sumOf { it.line.words.size + it.line.backgroundWords.size }
     val maxWordsPerLine = displayItems.maxOfOrNull {
@@ -214,137 +181,12 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
     return PreparedSyncedLyrics(
         isKaraokeMode = isKaraokeMode,
         displayItems = displayItems,
-        scrollBoundaries = scrollBoundaries,
-        activeSwitchTimes = activeSwitchTimes,
-        lastWordEndMs = lastWordEndMs,
         totalWordCount = totalWordCount,
         maxWordsPerLine = maxWordsPerLine,
         totalTextCharacters = totalTextCharacters,
         longestLineCharacters = longestLineCharacters,
         linesWithBackground = linesWithBackground
     )
-}
-
-/** Start ordinary line-synced movement halfway between consecutive line starts. */
-internal fun lyricsLineScrollStartTimeMs(
-    lineAStartMs: Long,
-    lineBStartMs: Long
-): Long {
-    val earlier = minOf(lineAStartMs, lineBStartMs)
-    val later = maxOf(lineAStartMs, lineBStartMs)
-    return earlier + (later - earlier) / 2L
-}
-
-internal fun calculateLyricsActiveSwitchTimeMs(
-    outgoingCompletionMs: Long,
-    incomingStartMs: Long
-): Long {
-    val earlier = minOf(outgoingCompletionMs, incomingStartMs).coerceAtLeast(0L)
-    val later = maxOf(outgoingCompletionMs, incomingStartMs).coerceAtLeast(0L)
-    return earlier + (later - earlier) / 2L
-}
-
-internal data class LyricsScrollBoundaries(
-    val lyricIndices: IntArray,
-    val completionTimes: LongArray
-)
-
-/** Precompute the existing line-completion sequence once per lyric payload. */
-internal fun buildLyricsScrollBoundaries(lines: List<LyricLine>): LyricsScrollBoundaries {
-    val items = lines.mapIndexed { index, line ->
-        LyricDisplayItem(
-            line = line,
-            originalIndex = index,
-            activeStartTimeMs = lyricsActivationTimeMs(line)
-        )
-    }
-    return buildLyricsScrollBoundariesForItems(items)
-}
-
-private fun buildLyricsScrollBoundariesForItems(
-    items: List<LyricDisplayItem>
-): LyricsScrollBoundaries {
-    val lyricIndices = items.indices.filter { !items[it].line.isInterlude }.toIntArray()
-    if (lyricIndices.size < 2) {
-        return LyricsScrollBoundaries(lyricIndices, LongArray(0))
-    }
-
-    val completionTimes = LongArray(lyricIndices.size - 1)
-    var greatestCompletionTime = Long.MIN_VALUE
-    for (index in completionTimes.indices) {
-        val currentItem = items[lyricIndices[index]]
-        val nextItem = items[lyricIndices[index + 1]]
-        val finalWordEnd = finalKaraokeWordEndMs(currentItem.line)
-            ?.let { addLyricTimeOffset(it, currentItem.wordTimeOffsetMs) }
-        val nextStart = nextItem.activeStartTimeMs
-        // Word-timed lines use the actual end of their final lead or backing word.
-        // Ordinary line-synced sources have no explicit end, so infer a completion
-        // shortly before the next activation. The visible scroll starts halfway
-        // between this completion and the incoming line's first timed word.
-        val currentStart = currentItem.activeStartTimeMs
-        val interval = (nextStart - currentStart).coerceAtLeast(0L)
-        val inferredLeadWindow = minOf(
-            interval,
-            (interval / 3L).coerceAtLeast(1L).coerceAtMost(500L)
-        )
-        val inferredCompletion = (nextStart - inferredLeadWindow).coerceAtLeast(currentStart)
-        val lineCompletionTime = finalWordEnd ?: inferredCompletion
-        // Begin the visual move halfway between the outgoing line finishing and
-        // the incoming line starting. The outgoing karaoke sweep continues during
-        // this interval, so scrolling no longer waits until after the line is fully
-        // highlighted. Prefix-max ordering still protects overlapping provider clocks.
-        val scrollStartTime = calculateLyricsActiveSwitchTimeMs(
-            lineCompletionTime,
-            nextStart
-        )
-        greatestCompletionTime = maxOf(greatestCompletionTime, scrollStartTime)
-        completionTimes[index] = greatestCompletionTime
-    }
-    return LyricsScrollBoundaries(lyricIndices, completionTimes)
-}
-
-/**
- * Binary search over prefix maxima returns exactly the line the original sequential
- * scan stopped at, including when provider timestamps overlap or arrive out of order.
- */
-internal fun findLyricsScrollTargetIndex(
-    boundaries: LyricsScrollBoundaries,
-    positionMs: Long
-): Int {
-    val lyricIndices = boundaries.lyricIndices
-    if (lyricIndices.isEmpty()) return -1
-    if (boundaries.completionTimes.isEmpty()) return lyricIndices.first()
-
-    var low = 0
-    var high = boundaries.completionTimes.lastIndex
-    var lastCompleted = -1
-    while (low <= high) {
-        val middle = (low + high) ushr 1
-        if (positionMs >= boundaries.completionTimes[middle]) {
-            lastCompleted = middle
-            low = middle + 1
-        } else {
-            high = middle - 1
-        }
-    }
-    return lyricIndices[(lastCompleted + 1).coerceIn(0, lyricIndices.lastIndex)]
-}
-
-/**
- * The scroll must finish when the next line's first timed word begins. Its duration
- * therefore comes only from that remaining playback interval, adjusted for speed.
- * A zero-length gap has no transition window and is handled as an immediate 1 ms move.
- */
-internal fun calculateLyricsScrollDurationMs(
-    remainingUntilNextLineMs: Long,
-    playbackSpeed: Float
-): Int {
-    val safeSpeed = playbackSpeed.takeIf { it.isFinite() && it > 0f } ?: 1f
-    val duration = remainingUntilNextLineMs.coerceAtLeast(0L).toDouble() /
-        safeSpeed.toDouble()
-    return duration.coerceAtMost(Int.MAX_VALUE.toDouble())
-        .roundToInt()
-        .coerceAtLeast(1)
 }
 
 // Apple Music-inspired easing curves
@@ -559,7 +401,7 @@ internal fun SyncedLyricsCompose(
     val lyricClock = remember(lyricTrackKey) {
         mutableIntStateOf(timedPositionProvider().coerceAtLeast(0))
     }
-    // Dedicated authoritative Media3 clock for line activation and line scrolling.
+    // Dedicated authoritative Media3 clock for line activation and highlighting.
     // The smoothed clock below remains available for word-sweep rendering only.
     val lineSyncClock = remember(lyricTrackKey) {
         mutableIntStateOf(currentPositionProvider().coerceAtLeast(0))
@@ -628,8 +470,7 @@ internal fun SyncedLyricsCompose(
                         actualMs <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L) + 1200L
                     if (rewoundToStart) {
                         // A replay/restart of the same song does not change currentSong.id.
-                        // Reset the active clock and list offset together, rather than waiting
-                        // for a smooth-scroll animation from the previous song's final line.
+                        // Re-anchor the active clock without changing the listener's list position.
                         karaokePlaybackClock.reset(actualMs)
                     }
                     if (lineSyncClock.intValue != actualMs) lineSyncClock.intValue = actualMs
@@ -639,10 +480,8 @@ internal fun SyncedLyricsCompose(
             }
         }
     }
-    // Derived line selection now reads precomputed tail timing rather than scanning
-    // the final karaoke word list during each playback-clock update.
-    // Build the line-start timeline once. Neither activation nor scrolling may
-    // use a provider's word offsets, the outgoing word end, or inferred durations.
+    // Ordinary synced-line highlighting uses provider line timestamps only.
+    // Karaoke word sweep continues to use its own timed-word clock.
     val lineStartTimes = remember(displayItems) {
         LongArray(displayItems.size) { index -> displayItems[index].line.startTimeMs }
     }
@@ -659,10 +498,6 @@ internal fun SyncedLyricsCompose(
             }
         }
     }
-
-    // Scroll starts at midpoint(A.start, B.start), reaches B at B.start, and
-    // remains on B until the next pair's midpoint. This is the only line-scroll
-    // boundary sequence, including when the provider also supplies karaoke words.
 
     SideEffect {
         val prepared = preparedSyncedLyrics
@@ -1424,37 +1259,8 @@ private fun interpolateColor(
 }
 
 /**
- * Binary search to find the index of the active lyric line
- */
-private fun binarySearchActiveIndex(
-    displayItems: List<LyricDisplayItem>,
-    currentPosition: Int,
-    activeSwitchTimes: LongArray
-): Int {
-    if (displayItems.isEmpty()) return -1
-    if (currentPosition.toLong() < displayItems.first().activeStartTimeMs) return -1
-    if (displayItems.size == 1 || activeSwitchTimes.isEmpty()) return 0
-
-    // Upper-bound search: at the exact midpoint the incoming line takes ownership.
-    var low = 0
-    var high = activeSwitchTimes.lastIndex
-    var result = 0
-    while (low <= high) {
-        val middle = (low + high) ushr 1
-        if (currentPosition.toLong() >= activeSwitchTimes[middle]) {
-            result = middle + 1
-            low = middle + 1
-        } else {
-            high = middle - 1
-        }
-    }
-    return result.coerceIn(0, displayItems.lastIndex)
-}
-
-/**
  * Ordinary synced lyrics use the provider's line timestamps as the sole
- * highlight authority. Scroll timing stays independent and cannot hold the
- * active index on the opening row.
+ * highlight authority. The list position is never derived from playback time.
  */
 internal fun binarySearchLineStartIndex(
     lineStartTimesMs: LongArray,
@@ -1478,196 +1284,6 @@ internal fun binarySearchLineStartIndex(
     }
     return activeIndex
 }
-
-/**
- * Returns the incoming row for the latest midpoint boundary already reached.
- * A row remains the target after its own start time until the next midpoint.
- */
-internal fun lyricsLineScrollTargetIndex(
-    lineStartTimesMs: LongArray,
-    positionMs: Long
-): Int {
-    if (lineStartTimesMs.size < 2) return -1
-
-    var low = 0
-    var high = lineStartTimesMs.lastIndex - 1
-    var targetIndex = -1
-    while (low <= high) {
-        val middle = (low + high) ushr 1
-        val boundary = lyricsLineScrollStartTimeMs(
-            lineStartTimesMs[middle],
-            lineStartTimesMs[middle + 1]
-        )
-        if (positionMs >= boundary) {
-            targetIndex = middle + 1
-            low = middle + 1
-        } else {
-            high = middle - 1
-        }
-    }
-    return targetIndex
-}
-
-/**
- * Keeps the active karaoke/synced lyric line on a fixed centre anchor.
- *
- * Wait for the LazyColumn to be measured before calculating its target. On first
- * opening, the previous implementation could run while the viewport was still zero,
- * return early, and leave the first highlighted line off-centre.
- *
- * Karaoke word frames do not call this function: activeIndex changes only when the
- * highlighted line changes, so the word sweep stays smooth while the list advances.
- */
-private suspend fun performSmoothedScroll(
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    activeIndex: Int,
-    displayItems: List<LyricDisplayItem>,
-    estimatedItemHalfHeightPx: Int,
-    scrollDurationMs: Int = LYRICS_SCROLL_SETTLE_MS,
-    immediateInitialPosition: Boolean = false,
-    playbackPositionProvider: (() -> Int)? = null,
-    playbackStartTimeMs: Long? = null,
-    playbackEndTimeMs: Long? = null
-) {
-    if (activeIndex !in displayItems.indices) return
-
-    // Don't calculate a target until Compose has measured the real lyrics viewport.
-    snapshotFlow {
-        listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
-    }.first { it > 0 }
-
-    var layout = listState.layoutInfo
-    var item = layout.visibleItemsInfo.firstOrNull { it.index == activeIndex }
-    val hasPlaybackTiming = playbackPositionProvider != null &&
-        playbackStartTimeMs != null && playbackEndTimeMs != null
-    val playbackTimedScroll = hasPlaybackTiming &&
-        playbackEndTimeMs!! > playbackStartTimeMs!!
-
-    // For ordinary line sync the next row is often just beyond the viewport.
-    // Do not call animateScrollToItem here: its wall-clock animation would consume
-    // part (or all) of the A/B playback interval before the timed scroll even starts.
-    // The preceding row is normally visible, so its measured bounds plus a conservative
-    // half-height estimate let the same playback-clock scroll move the next row into
-    // view continuously. Non-adjacent jumps (e.g. seeking) still get a one-time
-    // immediate positioning fallback because there is no reliable visible anchor.
-    if (item == null && (immediateInitialPosition || !playbackTimedScroll ||
-            layout.visibleItemsInfo.none { it.index == activeIndex - 1 }
-        )
-    ) {
-        val viewportCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
-        val initialScrollOffset = -(viewportCenter - estimatedItemHalfHeightPx)
-        if (immediateInitialPosition || playbackTimedScroll) {
-            listState.scrollToItem(
-                index = activeIndex,
-                scrollOffset = initialScrollOffset
-            )
-        } else {
-            listState.animateScrollToItem(
-                index = activeIndex,
-                scrollOffset = initialScrollOffset
-            )
-        }
-        withFrameNanos { }
-        layout = listState.layoutInfo
-        item = layout.visibleItemsInfo.firstOrNull { it.index == activeIndex } ?: return
-    }
-
-    // Track the real measured target whenever it is visible. Before it enters the
-    // viewport, estimate its centre from the preceding row's measured bottom. This
-    // avoids a separate pre-scroll and lets playback-time progress drive the entire
-    // transition, including the off-screen-to-visible portion.
-    fun distanceFromAnchor(): Float? {
-        val currentLayout = listState.layoutInfo
-        val currentViewportCenter =
-            (currentLayout.viewportStartOffset + currentLayout.viewportEndOffset) / 2f
-        val currentItem = currentLayout.visibleItemsInfo.firstOrNull { it.index == activeIndex }
-        if (currentItem != null) {
-            return currentItem.offset + currentItem.size / 2f - currentViewportCenter
-        }
-        val previousItem = currentLayout.visibleItemsInfo.firstOrNull {
-            it.index == activeIndex - 1
-        } ?: return null
-        val estimatedTargetCenter = previousItem.offset + previousItem.size +
-            estimatedItemHalfHeightPx
-        return estimatedTargetCenter - currentViewportCenter
-    }
-
-    val initialCorrection = distanceFromAnchor() ?: return
-    if (abs(initialCorrection) <= 1.5f) return
-    if (immediateInitialPosition) {
-        listState.scrollBy(initialCorrection)
-        return
-    }
-    // If adjacent provider timestamps are equal (or otherwise leave no interval),
-    // there is no valid playback-time animation window. Snap on that exact clock
-    // boundary instead of falling back to an unrelated 500 ms wall-clock tween.
-    if (hasPlaybackTiming && !playbackTimedScroll) {
-        listState.scrollBy(initialCorrection)
-        return
-    }
-
-    listState.scroll {
-        var remaining = initialCorrection
-        var previousFraction = 0f
-        val playbackStart = playbackStartTimeMs
-        val playbackEnd = playbackEndTimeMs
-        val readPlaybackPosition = playbackPositionProvider
-        if (playbackStart != null && playbackEnd != null &&
-            playbackEnd > playbackStart && readPlaybackPosition != null
-        ) {
-            // Sample media time every frame. This makes the scroll begin at the
-            // A/B midpoint and finish at B's timestamp even when playback speed
-            // changes or the device drops animation frames.
-            while (true) {
-                withFrameNanos { }
-                val positionMs = readPlaybackPosition().toLong()
-                val linearProgress = (
-                    (positionMs - playbackStart).toDouble() /
-                        (playbackEnd - playbackStart).toDouble()
-                    ).toFloat().coerceIn(0f, 1f)
-                val fraction = LyricsScrollEasing.transform(linearProgress)
-                remaining = distanceFromAnchor() ?: remaining
-                val step = lyricsScrollSettleStep(remaining, previousFraction, fraction)
-                remaining -= scrollBy(step)
-                previousFraction = fraction
-                if (linearProgress >= 1f) break
-            }
-        } else {
-            animate(
-                initialValue = 0f,
-                targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = scrollDurationMs.coerceAtLeast(1),
-                    easing = LyricsScrollEasing
-                )
-            ) { fraction, _ ->
-                // The row can move as Compose lays out newly visible lines. Follow its
-                // live position instead of completing a stale pixel distance.
-                remaining = distanceFromAnchor() ?: remaining
-                val step = lyricsScrollSettleStep(remaining, previousFraction, fraction)
-                remaining -= scrollBy(step)
-                previousFraction = fraction
-            }
-        }
-    }
-}
-
-private val LyricsScrollEasing = CubicBezierEasing(0.2f, 0.6f, 0.25f, 1f)
-private const val LYRICS_SCROLL_SETTLE_MS = 500
-private const val LYRICS_SCROLL_LOOK_AHEAD_MS = 300L
-
-internal fun lyricsScrollLookAheadPositionMs(currentPositionMs: Int): Int =
-    (currentPositionMs.toLong() + LYRICS_SCROLL_LOOK_AHEAD_MS)
-        .coerceAtMost(Int.MAX_VALUE.toLong())
-        .toInt()
-
-/**
- * Distribute the remaining distance over the unplayed part of the easing curve.
- * This preserves the curve when the measured target moves during the scroll.
- */
-internal fun lyricsScrollSettleStep(left: Float, before: Float, now: Float): Float =
-    if (before >= 1f || now >= 1f) left
-    else left * ((now - before) / (1f - before)).coerceIn(0f, 1f)
 
 /**
  * Cubic easing out curve for smooth animations

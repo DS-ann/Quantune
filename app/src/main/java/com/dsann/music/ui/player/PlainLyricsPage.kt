@@ -1,12 +1,7 @@
 package com.dsann.music.ui.player
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.animateScrollBy
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,14 +35,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.font.FontFamily
@@ -78,12 +71,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * Flatten line-synced and word-synced lyric payloads into readable, untimed text.
@@ -269,21 +259,6 @@ private fun SyncedLyricsPageContent(
         }
     }
 
-    // Karaoke rows become eligible to advance as soon as their final timed word
-    // ends. Standard line-synced sources have no explicit end timestamp, so reserve
-    // the final quarter of the line interval (capped at 500 ms) for the scroll.
-    // Prefix maxima keep the target stable for overlapping/out-of-order timestamps.
-    val scrollBoundaries = remember(timeline) {
-        LongArray(timeline.size).also { boundaries ->
-            var greatest = Long.MIN_VALUE
-            timeline.forEachIndexed { index, entry ->
-                val next = timeline.getOrNull(index + 1)
-                val boundary = LineSyncedLyricTimeline.scrollStartTimeMs(entry, next)
-                greatest = maxOf(greatest, boundary)
-                boundaries[index] = greatest
-            }
-        }
-    }
     val songDurationMs = currentSong?.duration?.takeIf { it > 0L }
     val finalWordEndMs = timeline.lastOrNull()?.lastWordEndMs
     // The visual active-line handoff uses the timeline's midpoint completion
@@ -314,88 +289,14 @@ private fun SyncedLyricsPageContent(
         }
     }
 
-    // Scrolling remains independent: it starts at the outgoing line's completion
-    // boundary and uses the remaining gap to finish at the next line's first word.
-    val scrollTargetIndex by remember(
-        timeline, scrollBoundaries, positionState, songDurationMs, finalWordEndMs
-    ) {
-        derivedStateOf {
-            val position = positionState.intValue.toLong()
-            if (
-                timeline.isEmpty() ||
-                position < timeline.first().startTimeMs ||
-                (songDurationMs != null && position >= songDurationMs) ||
-                (finalWordEndMs != null && position > finalWordEndMs + 1_000L)
-            ) {
-                -1
-            } else {
-                // Karaoke scrolling begins at the outgoing line's completion, not
-                // at the later visual-background midpoint.
-                var low = 0
-                var high = scrollBoundaries.lastIndex
-                var lastCompleted = -1
-                while (low <= high) {
-                    val middle = (low + high) ushr 1
-                    if (position >= scrollBoundaries[middle]) {
-                        lastCompleted = middle
-                        low = middle + 1
-                    } else {
-                        high = middle - 1
-                    }
-                }
-                (lastCompleted + 1).coerceIn(0, timeline.lastIndex)
-            }
-        }
-    }
-
+    // Playback updates highlighting and karaoke word timing only.
+    // Keep the listener's manual list position; reset only when a new track or
+    // replacement lyric payload is loaded.
     val listState = rememberLazyListState()
-    val density = LocalDensity.current
-    val lastCenteredIndex = remember(trackKey) { mutableIntStateOf(-1) }
-
-    // The full-screen page can remain composed while the queue changes tracks.
-    // Its LazyListState is intentionally stable for smooth scrolling, so explicitly
-    // reset it when a new track's lyrics arrive. Otherwise a previous track's
-    // bottom position can be retained and expose only the final lines/source footer.
     LaunchedEffect(trackKey, timeline) {
         if (timeline.isNotEmpty()) {
             listState.scrollToItem(0)
-            lastCenteredIndex.intValue = -1
         }
-    }
-
-    LaunchedEffect(scrollTargetIndex, timeline, density) {
-        if (scrollTargetIndex !in timeline.indices) return@LaunchedEffect
-        val previousIndex = lastCenteredIndex.intValue
-        val isInitialOrSeek = previousIndex < 0 || abs(scrollTargetIndex - previousIndex) > 1
-        val nextStartMs = if (hasKaraoke) {
-            // Start karaoke scrolling at the outgoing line's completion boundary.
-            timeline.getOrNull(scrollTargetIndex)?.startTimeMs ?: Long.MAX_VALUE
-        } else {
-            // For ordinary synced lyrics, scroll toward the next line across the
-            // interval before its authoritative provider timestamp.
-            timeline.getOrNull(scrollTargetIndex + 1)?.startTimeMs ?: Long.MAX_VALUE
-        }
-        val remainingPlaybackMs = (nextStartMs - positionState.intValue.toLong()).coerceAtLeast(0L)
-        val speed = playbackSpeedProvider().takeIf { it.isFinite() && it > 0f } ?: 1f
-        val scrollDurationMs = if (isInitialOrSeek || nextStartMs == Long.MAX_VALUE) {
-            0
-        } else if (hasKaraoke) {
-            // Keep the existing karaoke scroll timing unchanged.
-            val finishLeadMs = if (remainingPlaybackMs > 80L) 50L else 0L
-            ((remainingPlaybackMs - finishLeadMs).coerceAtLeast(16L) / speed)
-                .roundToInt()
-                .coerceAtLeast(16)
-        } else {
-            (remainingPlaybackMs / speed).roundToInt().coerceAtLeast(1)
-        }
-        scrollLyricLineToCenter(
-            listState = listState,
-            index = scrollTargetIndex,
-            estimatedItemHalfHeightPx = with(density) { 36.dp.roundToPx() },
-            durationMs = scrollDurationMs,
-            immediate = isInitialOrSeek
-        )
-        lastCenteredIndex.intValue = scrollTargetIndex
     }
 
     val gradientEnabled = lyricsColorStyle == "Home Studio Gradient"
@@ -1406,51 +1307,3 @@ internal fun PlainLyricsSideView(
 }
 
 
-/**
- * Keeps the highlighted line on the vertical centre anchor. Normal line changes
- * animate only the measured correction distance; initial placement and large
- * seeks re-anchor immediately to avoid long off-screen animations.
- */
-@OptIn(ExperimentalFoundationApi::class)
-private suspend fun scrollLyricLineToCenter(
-    listState: androidx.compose.foundation.lazy.LazyListState,
-    index: Int,
-    estimatedItemHalfHeightPx: Int,
-    durationMs: Int,
-    immediate: Boolean
-) {
-    if (index < 0) return
-
-    snapshotFlow {
-        listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
-    }.first { it > 0 }
-
-    var layout = listState.layoutInfo
-    var item = layout.visibleItemsInfo.firstOrNull { it.index == index }
-    if (item == null) {
-        // This is normally only reached for the initial mid-song placement or a seek.
-        val viewportCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
-        val initialOffset = -(viewportCenter - estimatedItemHalfHeightPx).roundToInt()
-        listState.scrollToItem(index, scrollOffset = initialOffset)
-        withFrameNanos { }
-        layout = listState.layoutInfo
-        item = layout.visibleItemsInfo.firstOrNull { it.index == index } ?: return
-    }
-
-    val viewportCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
-    val itemCenter = item.offset + item.size / 2f
-    val correctionPx = itemCenter - viewportCenter
-    if (abs(correctionPx) > 1.5f) {
-        if (immediate || durationMs <= 0) {
-            listState.scrollBy(correctionPx)
-        } else {
-            listState.animateScrollBy(
-                value = correctionPx,
-                animationSpec = tween(
-                    durationMillis = durationMs.coerceAtLeast(1),
-                    easing = FastOutSlowInEasing
-                )
-            )
-        }
-    }
-}
