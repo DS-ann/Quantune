@@ -974,13 +974,6 @@ internal fun PlainLyricsPage(
                             )
                         }
                     }
-                } else if (isLoading || !hasPreparedContent) {
-                    Box(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        LoadingIndicator(color = accentColor)
-                    }
                 } else if (!hasValidatedInternet) {
                     Box(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -990,6 +983,13 @@ internal fun PlainLyricsPage(
                             modifier = Modifier.fillMaxSize(),
                             onRetry = onRetryLyrics
                         )
+                    }
+                } else if (isLoading || !hasPreparedContent) {
+                    Box(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LoadingIndicator(color = accentColor)
                     }
                 } else {
                     Box(
@@ -1299,14 +1299,14 @@ internal fun PlainLyricsSideView(
                     )
                 }
             }
-            isLoading || !prepared -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingIndicator(color = accentColor)
-            }
             !hasValidatedInternet -> NoInternetState(
                 modifier = Modifier.fillMaxSize(),
                 onRetry = onRetryLyrics,
                 compact = true
             )
+            isLoading || !prepared -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LoadingIndicator(color = accentColor)
+            }
             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
