@@ -1451,10 +1451,19 @@ fun FullPlayer(
                 lastLyricsFetchSongKey = null
                 return@LaunchedEffect
             }
-            if (hasLyrics) {
+            if (hasLyrics && lastLyricsFetchSongKey == null) {
+                // A lyrics payload may already be restored when the player first opens.
+                // Treat it as belonging to the current track only when no previous-track
+                // attempt exists; after a song change, the old payload can briefly remain
+                // visible for one Compose frame while the controller clears its StateFlows.
                 lastLyricsFetchSongKey = currentSongFetchKey
                 return@LaunchedEffect
             }
+            if (hasLyrics && lastLyricsFetchSongKey == currentSongFetchKey) {
+                return@LaunchedEffect
+            }
+            // If the marker belongs to the previous track, never let its transient lyrics
+            // payload suppress the new request. Wait for the controller's song-change reset.
             if (!isLyricsLoading && lastLyricsFetchSongKey != currentSongFetchKey) {
                 lastLyricsFetchSongKey = currentSongFetchKey
                 onFetchLyrics()
@@ -1621,7 +1630,9 @@ fun FullPlayer(
                 modifier = Modifier.size(albumArtSlotSize)
             )
 
-            Spacer(modifier = Modifier.height((if (compactLandscape) 6.dp else 12.dp) * playerContentScale))
+            // Keep the visible artwork equally separated from the Now Playing
+            // header and the title group's reserved region in physical landscape.
+            Spacer(modifier = Modifier.height((if (isPhysicalLandscapeWindow) 12.dp else if (compactLandscape) 6.dp else 12.dp) * playerContentScale))
             // Reallocate one quarter of the title/visualizer-to-action gap above the
             // title group. The total weighted space stays constant, so action buttons
             // retain their exact vertical position while the group moves down.
