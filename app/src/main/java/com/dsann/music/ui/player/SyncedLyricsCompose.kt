@@ -733,8 +733,11 @@ internal fun SyncedLyricsCompose(
                 displayItems,
                 with(density) { 36.dp.roundToPx() },
                 scrollDurationMs = LYRICS_SCROLL_SETTLE_MS,
+                // Read Media3 directly inside the animation frame. The state clock
+                // drives Compose row activation, but must not add another frame of
+                // latency to the scroll's exact midpoint-to-line-start progress.
                 playbackPositionProvider = if (lineScrollStartMs != null) {
-                    { lineSyncClock.intValue }
+                    { currentPositionProvider().coerceAtLeast(0) }
                 } else {
                     null
                 },
