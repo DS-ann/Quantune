@@ -30,7 +30,6 @@ import com.dsann.music.ui.theme.Button
 import com.dsann.music.ui.theme.LoadingIndicator
 import com.dsann.music.ui.theme.Icon
 import com.dsann.music.ui.theme.DsmusicTheme
-import com.dsann.music.ui.theme.dsmusicHomeStudioGradientBrush
 import com.dsann.music.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -398,11 +397,13 @@ internal fun dsmusicKaraokeHighlightBrush(surfaceColor: Color): Brush {
     val adjustment = if (isDarkSurface) 0.42f else 0.34f
     val target = if (isDarkSurface) Color.White else Color.Black
     val highlightColors = baseColors.map { color ->
-        Color(
-            red = color.red + (target.red - color.red) * adjustment,
-            green = color.green + (target.green - color.green) * adjustment,
-            blue = color.blue + (target.blue - color.blue) * adjustment,
-            alpha = 1f
+        increaseLyricsGradientSaturation(
+            Color(
+                red = color.red + (target.red - color.red) * adjustment,
+                green = color.green + (target.green - color.green) * adjustment,
+                blue = color.blue + (target.blue - color.blue) * adjustment,
+                alpha = 1f
+            )
         )
     }
     return Brush.horizontalGradient(highlightColors)
