@@ -1820,6 +1820,12 @@ fun PlayerBottomSheetCompose(
                         )
                     }
                     val albumArtSizeDp = albumArtSlotSizeDp * artworkScaleFactor
+                    // Keep the floating cover's top anchor synchronized with the scaled
+                    // landscape header and the two equal 12dp artwork gaps in FullPlayer.
+                    val landscapePlayerContentScale = minOf(
+                        (containerHeight.value / 560f).coerceIn(0.68f, 1f),
+                        ((containerWidthDp * 0.5f).value / 360f).coerceIn(0.68f, 1f)
+                    )
                     val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
                     if (!isLegacyCompactArtwork && !isFullscreenVisualizerOpen) {
                     Box(
@@ -1909,10 +1915,10 @@ fun PlayerBottomSheetCompose(
                                 }
                                 val yStartPx = miniPlayerArtworkStartInset
                                 val minTopOffsetDp = with(density) { statusBarTopPx.toDp() } +
-                                    when {
-                                        isLandscapeWindow && useWidePlayer -> 60.dp
-                                        isLandscapeWindow -> 60.dp
-                                        else -> 76.dp
+                                    if (isLandscapeWindow) {
+                                        60.dp * landscapePlayerContentScale
+                                    } else {
+                                        76.dp
                                     }
                                 val topOffsetDp = if (useWidePlayer) {
                                     minTopOffsetDp
