@@ -615,7 +615,6 @@ internal fun SyncedLyricsCompose(
                     val rewoundToStart = actualMs < previousPosition - 750 &&
                         actualMs <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L) + 1200L
                     karaokePlaybackClock.reset(actualMs)
-                    if (rewoundToStart) listState.scrollToItem(0)
                     if (lineSyncClock.intValue != actualMs) lineSyncClock.intValue = actualMs
                     if (lyricClock.intValue != actualMs) lyricClock.intValue = actualMs
                     previousPosition = actualMs
@@ -632,7 +631,6 @@ internal fun SyncedLyricsCompose(
                         // Reset the active clock and list offset together, rather than waiting
                         // for a smooth-scroll animation from the previous song's final line.
                         karaokePlaybackClock.reset(actualMs)
-                        listState.scrollToItem(0)
                     }
                     if (lineSyncClock.intValue != actualMs) lineSyncClock.intValue = actualMs
                     if (lyricClock.intValue != actualMs) lyricClock.intValue = actualMs
@@ -665,11 +663,6 @@ internal fun SyncedLyricsCompose(
     // Scroll starts at midpoint(A.start, B.start), reaches B at B.start, and
     // remains on B until the next pair's midpoint. This is the only line-scroll
     // boundary sequence, including when the provider also supplies karaoke words.
-    val scrollTargetIndex by remember(lineStartTimes, lineSyncClock) {
-        derivedStateOf {
-            lyricsLineScrollTargetIndex(lineStartTimes, lineSyncClock.intValue.toLong())
-        }
-    }
 
     SideEffect {
         val prepared = preparedSyncedLyrics
@@ -683,74 +676,14 @@ internal fun SyncedLyricsCompose(
                 "totalTextChars=${prepared?.totalTextCharacters ?: -1}; " +
                 "longestLineChars=${prepared?.longestLineCharacters ?: -1}; " +
                 "backgroundLines=${prepared?.linesWithBackground ?: -1}; " +
-                "activeIndex=$activeIndex; scrollTarget=$scrollTargetIndex; " +
+                "activeIndex=$activeIndex; autoScroll=disabled; " +
                 "karaoke=$isKaraokeMode; playing=$isPlaying; frameRatePref=$frameRate; " +
                 "rowAlpha=colour modulation; offscreenRowLayers=disabled; karaokeBlur=disabled; " +
                 "outlineWidthDp=$gradientFontBorderWidth"
         )
     }
-    val density = LocalDensity.current
-    // The first frame after opening a long track should position immediately. A long
-    // animated jump from item 0 to the current song position can stall weaker devices.
-    val hasPositionedInitialLyrics = remember(lyricTrackKey) {
-        androidx.compose.runtime.mutableStateOf(false)
-    }
-    LaunchedEffect(
-        lyricTrackKey, displayItems, scrollTargetIndex, density, isLyricsPrepared,
-        isKaraokeMode, playbackSpeedProvider
-    ) {
-        if (!isLyricsPrepared) return@LaunchedEffect
-        if (!hasPositionedInitialLyrics.value) {
-            // Open at the row matching the current playhead. Starting at row 0 when
-            // playback is already mid-song leaves the list behind until the NEXT
-            // midpoint and makes the first visible transition look one line late.
-            val initialLineIndex = activeIndex.takeIf { it >= 0 } ?: 0
-            performSmoothedScroll(
-                listState,
-                initialLineIndex,
-                displayItems,
-                with(density) { 36.dp.roundToPx() },
-                immediateInitialPosition = true
-            )
-            hasPositionedInitialLyrics.value = true
-        }
-
-        // Resume a midpoint transition already in progress when the lyrics screen
-        // opens. Do not wait for the following pair's midpoint to catch up.
-        if (scrollTargetIndex >= 0) {
-            val lineScrollStartMs = if (scrollTargetIndex > 0) {
-                lyricsLineScrollStartTimeMs(
-                    lineStartTimes[scrollTargetIndex - 1],
-                    lineStartTimes[scrollTargetIndex]
-                )
-            } else {
-                null
-            }
-            val lineScrollEndMs = if (scrollTargetIndex > 0) {
-                lineStartTimes[scrollTargetIndex]
-            } else {
-                null
-            }
-            performSmoothedScroll(
-                listState,
-                scrollTargetIndex,
-                displayItems,
-                with(density) { 36.dp.roundToPx() },
-                scrollDurationMs = LYRICS_SCROLL_SETTLE_MS,
-                // Read Media3 directly inside the animation frame so the active
-                // transition cannot inherit a delayed Compose state sample.
-                playbackPositionProvider = if (lineScrollStartMs != null) {
-                    { currentPositionProvider().coerceAtLeast(0) }
-                } else {
-                    null
-                },
-                playbackStartTimeMs = lineScrollStartMs,
-                playbackEndTimeMs = lineScrollEndMs
-            )
-        } else if (lineSyncClock.intValue <= (lineStartTimes.firstOrNull() ?: 0L)) {
-            listState.scrollToItem(0)
-        }
-    }
+    // Lyrics remain at the user's chosen scroll position. Playback only updates
+    // active-line highlighting; it never moves the LazyColumn automatically.
 
     // Avoid a full-screen offscreen composition on every karaoke frame.
     // The active-line emphasis and generous edge padding keep the reading focus clear.
