@@ -392,16 +392,26 @@ class PlayerLyricsStateController(private val logTag: String) {
         selectionRequestGeneration: Long? = null,
         requestGeneration: Long = lyricsRequestGeneration
     ): LyricsRepository.ExtendedLyricsCallback {
+        var providerSweepCompleted = false
+        var pendingLyricsPreparation = 0
+        fun finishLyricsPreparation() {
+            pendingLyricsPreparation = (pendingLyricsPreparation - 1).coerceAtLeast(0)
+            if (providerSweepCompleted && pendingLyricsPreparation == 0) {
+                _isLoading.value = false
+            }
+        }
         return object : LyricsRepository.ExtendedLyricsCallback {
             override fun onProvidersCompleted() {
                 if (!isActiveCallback(requestSongId, selectionRequestGeneration, requestGeneration)) return
-                _isLoading.value = false
+                providerSweepCompleted = true
+                if (pendingLyricsPreparation == 0) _isLoading.value = false
             }
 
             override fun onLyricsFound(result: LyricsResult) {
                 if (!isActiveCallback(requestSongId, selectionRequestGeneration, requestGeneration)) return
 
                 if (_selectedProvider.value == null) {
+                    pendingLyricsPreparation += 1
                     applyLyricsResult(
                         result = result,
                         requestSongId = requestSongId,
@@ -420,6 +430,7 @@ class PlayerLyricsStateController(private val logTag: String) {
 
                 val syncedPayload = betterResult.syncedLyrics
                 if (_selectedProvider.value == null && !syncedPayload.isNullOrEmpty()) {
+                    pendingLyricsPreparation += 1
                     parseLyricsCandidatesAsync(
                         candidates = listOf(syncedPayload),
                         requestSongId = requestSongId,
@@ -430,6 +441,7 @@ class PlayerLyricsStateController(private val logTag: String) {
                             _syncedLyrics.value = lines
                             _plainLyrics.value = null
                             _lyricsState.value = LyricsState.SUCCESS
+                            finishLyricsPreparation()
                             if (logUpgrades) {
                                 _statusMessage.value = "Upgraded to synced lyrics from ${betterResult.providerName}"
                                 Log.d(logTag, "Lyrics upgraded to synced from ${betterResult.providerName}")
@@ -511,6 +523,7 @@ class PlayerLyricsStateController(private val logTag: String) {
                         _providerResults.value = currentMap
                         _syncedLyrics.value = null
                         _plainLyrics.value = null
+                        pendingLyricsPreparation += 1
                         applyLyricsResult(
                             result = result,
                             requestSongId = requestSongId,
@@ -519,6 +532,7 @@ class PlayerLyricsStateController(private val logTag: String) {
                         ) {
                             _lyricsState.value = LyricsState.SUCCESS
                             _error.value = null
+                            finishLyricsPreparation()
                         }
                     }
                 } else {
