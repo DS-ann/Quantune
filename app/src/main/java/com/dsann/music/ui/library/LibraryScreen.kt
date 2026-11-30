@@ -730,10 +730,10 @@ fun LibraryScreen(
                         onLibrarySubpageChanged = { isLibrarySubpageOpen = it },
                         bottomContentPadding = bottomContentPadding
                     )
-                    "Podcasts" -> PodcastsTabContent(nestedScrollConnection, isOfflineError = accountOfflineError)
-                    "Songs" -> SongsTabContent(nestedScrollConnection, viewModel, isOfflineError = accountOfflineError)
-                    "Albums" -> AlbumsTabContent(nestedScrollConnection, albumsAsList, isOfflineError = accountOfflineError)
-                    "Artists" -> ArtistsTabContent(nestedScrollConnection, artistsAsList, isOfflineError = accountOfflineError)
+                    "Podcasts" -> PodcastsTabContent(nestedScrollConnection, isOfflineError = libraryOfflineError)
+                    "Songs" -> SongsTabContent(nestedScrollConnection, viewModel, isOfflineError = libraryOfflineError)
+                    "Albums" -> AlbumsTabContent(nestedScrollConnection, albumsAsList, isOfflineError = libraryOfflineError)
+                    "Artists" -> ArtistsTabContent(nestedScrollConnection, artistsAsList, isOfflineError = libraryOfflineError)
                     "Recap" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         RecapTabContent(nestedScrollConnection, viewModel, onNavigateToExplore)
                     } else {
@@ -1397,7 +1397,7 @@ itemsIndexed(
                 currentOnlineSong = currentOnlineSong,
                 isLoadingStream = isLoadingStream,
                 isRefreshing = accountViewModel?.isLoading?.collectAsStateWithLifecycle()?.value == true,
-                        isOfflineError = accountHistoryOfflineError,
+                        isOfflineError = historyOfflineError,
                 onRefresh = { accountViewModel?.loadLibrary() },
                 onBack = { showHistoryScreen = false },
                 onSongClick = { song, queue, index ->
