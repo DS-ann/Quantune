@@ -1193,10 +1193,19 @@ class PlayerSharedViewModel @Inject constructor(
         initFavorites(appContext)
         loadLastPlaybackState()
         bgScope.launch(Dispatchers.Main) {
+            var lastAutoLyricsSongKey: String? = null
             currentSong.collect { song ->
                 _likesCount.value = "Like"
                 _isCurrentSongDisliked.value = false
                 if (song != null) {
+                    // Lyrics must follow the playback queue, not depend on the player or
+                    // lyrics screen being open. This collector observes manual skips,
+                    // native gapless transitions, restored playback, and queue changes.
+                    val lyricsSongKey = "${song.id}:${song.videoId.orEmpty()}"
+                    if (lyricsSongKey != lastAutoLyricsSongKey) {
+                        lastAutoLyricsSongKey = lyricsSongKey
+                        lyricsController.fetchLyrics(appContext, song)
+                    }
                     SongDownloader.refreshDownloadedStatus(appContext, song)
                     // Clear the previous track's image immediately. Cached-track artwork is
                     // loaded from D.S Music's persistent artwork store; downloaded-file artwork
