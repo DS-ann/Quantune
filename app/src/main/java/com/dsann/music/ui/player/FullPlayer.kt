@@ -2632,17 +2632,6 @@ fun FullPlayer(
                                 .verticalScroll(androidx.compose.foundation.rememberScrollState()),
                             verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)
                         ) {
-                            details.forEach { (label, value) ->
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                                    Text(label, modifier = Modifier.width(100.dp),
-                                        style = DsmusicTheme.typography.labelMedium,
-                                        color = DsmusicTheme.colorScheme.onSurfaceVariant)
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(value, modifier = Modifier.weight(1f),
-                                        style = DsmusicTheme.typography.bodySmall,
-                                        color = DsmusicTheme.colorScheme.onSurface)
-                                }
-                            }
                             var playbackSpeed by remember(audioService, song.id) {
                                 mutableStateOf(
                                     (audioService?.getPlaybackSpeedForLyrics() ?: 1f)
@@ -2664,12 +2653,12 @@ fun FullPlayer(
                             Slider(
                                 value = playbackSpeed,
                                 onValueChange = { selectedSpeed ->
-                                    val normalizedSpeed = (selectedSpeed * 20f).toInt() / 20f
+                                    val normalizedSpeed = kotlin.math.round(selectedSpeed * 100f) / 100f
                                     playbackSpeed = normalizedSpeed.coerceIn(0.5f, 1.5f)
                                     audioService?.setPlaybackSpeed(playbackSpeed)
                                 },
                                 valueRange = 0.5f..1.5f,
-                                steps = 19,
+                                steps = 99,
                                 enabled = audioService != null
                             )
                             Row(
@@ -2680,6 +2669,17 @@ fun FullPlayer(
                                     color = DsmusicTheme.colorScheme.onSurfaceVariant)
                                 Text("1.5×", style = DsmusicTheme.typography.labelSmall,
                                     color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                            }
+                            details.forEach { (label, value) ->
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                                    Text(label, modifier = Modifier.width(100.dp),
+                                        style = DsmusicTheme.typography.labelMedium,
+                                        color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(value, modifier = Modifier.weight(1f),
+                                        style = DsmusicTheme.typography.bodySmall,
+                                        color = DsmusicTheme.colorScheme.onSurface)
+                                }
                             }
                         }
                     },
