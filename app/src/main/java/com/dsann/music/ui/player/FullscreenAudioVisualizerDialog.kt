@@ -162,7 +162,8 @@ fun FullscreenAudioVisualizerDialog(
                 }
 
                 val activeBrush: Brush = when (visualizerColorStyle) {
-                    "Gradient (Horizontal)" -> dsmusicHomeStudioGradientBrush(
+                    "Gradient (Horizontal)" -> Brush.horizontalGradient(
+                        colors = homeStudioGradientColors,
                         startX = 0f,
                         endX = size.width
                     )
