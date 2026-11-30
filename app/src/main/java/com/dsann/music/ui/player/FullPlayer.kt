@@ -66,7 +66,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import com.dsann.music.ui.theme.Icon
 import com.dsann.music.ui.theme.IconButton
 import com.dsann.music.ui.theme.DsmusicTheme
-import com.dsann.music.ui.theme.dsmusicHomeStudioGradientBrush
 import com.dsann.music.ui.theme.rememberLyricsInternetAvailable
 import com.dsann.music.ui.theme.Text
 import androidx.compose.runtime.Composable
@@ -281,7 +280,7 @@ private fun PortraitSyncedLyricPreview(
             ),
             textAlign = previewTextAlign,
             brush = if (lyricsColorStyle == "Home Studio Gradient") {
-                dsmusicHomeStudioGradientBrush()
+                lyricsHomeStudioGradientBrush()
             } else {
                 null
             }
