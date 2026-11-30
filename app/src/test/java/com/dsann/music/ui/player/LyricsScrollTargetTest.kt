@@ -72,6 +72,18 @@ class LyricsScrollTargetTest {
     }
 
     @Test
+    fun ordinaryLyricsAlwaysActivateAtProviderLineStartEvenWithWordMetadata() {
+        val line = LyricLine(
+            startTimeMs = 2_000L,
+            content = "Ordinary line",
+            backgroundWords = listOf(LyricWord("echo", 1_700L, 500L))
+        )
+
+        assertEquals(1_700L, lyricsActivationTimeMs(line))
+        assertEquals(2_000L, lyricsActivationTimeMs(line, isKaraokeMode = false))
+    }
+
+    @Test
     fun binarySearchPreservesCompletionBoundariesAndSkipsInterludes() {
         val lines = listOf(
             LyricLine(
