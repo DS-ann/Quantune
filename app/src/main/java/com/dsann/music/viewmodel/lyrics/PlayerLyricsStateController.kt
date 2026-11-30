@@ -104,7 +104,11 @@ class PlayerLyricsStateController(private val logTag: String) {
         _selectedProvider.value = null
     }
 
-    fun fetchLyrics(context: Context, song: SongItem?) {
+    fun fetchLyrics(
+        context: Context,
+        song: SongItem?,
+        bypassNegativeCache: Boolean = false
+    ) {
         if (song == null) return
 
         val requestGeneration = beginLyricsRequest()
@@ -150,7 +154,8 @@ class PlayerLyricsStateController(private val logTag: String) {
                     song.duration,
                     song.path,
                     callback,
-                    song.videoId
+                    song.videoId,
+                    bypassNegativeCache
                 )
             } catch (error: Exception) {
                 mainHandler.post {
