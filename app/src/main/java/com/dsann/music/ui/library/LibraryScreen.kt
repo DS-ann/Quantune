@@ -1767,6 +1767,8 @@ private fun UnifiedLibraryContent(
     val onlineArtists by accountViewModel?.artists?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
     val isOfflineError by accountViewModel?.offlineError?.collectAsStateWithLifecycle(false)
         ?: remember { mutableStateOf(false) }
+    val hasValidatedInternet = rememberLyricsInternetAvailable()
+    val shouldShowOfflineState = isOfflineError || !hasValidatedInternet
     val onlinePodcasts by accountViewModel?.podcasts?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
     val onlineSongs by accountViewModel?.songs?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
     // Keep category callbacks current without rebuilding all library tiles on parent recomposition.
@@ -1873,8 +1875,15 @@ private fun UnifiedLibraryContent(
     }
 
     if (unifiedItems.isEmpty()) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("No items found in your library", color = DsmusicTheme.colorScheme.onSurfaceVariant)
+        if (shouldShowOfflineState) {
+            LibraryOfflineEmptyState(
+                onRetry = { accountViewModel?.refreshAll() },
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text("No items found in your library", color = DsmusicTheme.colorScheme.onSurfaceVariant)
+            }
         }
     } else {
         LazyVerticalGrid(
@@ -2488,7 +2497,7 @@ private fun PlaylistsTabContent(
                     )
                 }
 
-                if (isOfflineError && onlinePlaylists.isEmpty()) {
+                if (shouldShowOfflineState && onlinePlaylists.isEmpty()) {
                     item(
                         key = "library-playlists-offline",
                         span = { GridItemSpan(maxLineSpan) }
@@ -3505,7 +3514,7 @@ private fun LibraryOfflineEmptyState(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
-            "No connection",
+            "No internet connection",
             style = DsmusicTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
             color = DsmusicTheme.colorScheme.onSurface
