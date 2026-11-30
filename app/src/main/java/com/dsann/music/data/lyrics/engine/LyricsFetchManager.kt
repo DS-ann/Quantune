@@ -202,7 +202,10 @@ class LyricsFetchManager private constructor(context: Context) {
             if (cacheManager.isNegativeCacheActive(track)) {
                 telemetry.logCacheStatus("NEGATIVE_ACTIVE", "skipping search")
                 telemetry.logFailure("Negative cache active")
-                mainHandler.post { callback.onLyricsNotFound("Recently searched, no lyrics available") }
+                mainHandler.post {
+                    callback.onLyricsNotFound("Recently searched, no lyrics available")
+                    callback.onProvidersCompleted()
+                }
                 return@submit
             }
 
@@ -295,7 +298,8 @@ class LyricsFetchManager private constructor(context: Context) {
     ) {
         val sourceName = providerName.trim()
         if (sourceName.isEmpty()) {
-            mainHandler.post { callback.onLyricsNotFound("No lyrics source was selected") }
+            mainHandler.post { callback.onLyricsNotFound("No lyrics source was selected")
+                callback.onProvidersCompleted() }
             return
         }
 
@@ -323,6 +327,7 @@ class LyricsFetchManager private constructor(context: Context) {
                 } else {
                     callback.onLyricsNotFound("$sourceName returned no usable lyrics. It may have no match or its service may be unavailable; check the connection and retry.")
                 }
+                callback.onProvidersCompleted()
             }
         }
     }
