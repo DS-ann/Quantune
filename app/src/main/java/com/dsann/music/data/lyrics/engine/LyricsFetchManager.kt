@@ -144,7 +144,8 @@ class LyricsFetchManager private constructor(context: Context) {
         durationMs: Long,
         filePath: String?,
         callback: LyricsCallback,
-        videoId: String? = null
+        videoId: String? = null,
+        bypassNegativeCache: Boolean = false
     ) {
         // Cancel any ongoing fetch
         cancelCurrent()
@@ -156,6 +157,10 @@ class LyricsFetchManager private constructor(context: Context) {
 
             // Repair metadata
             val track = metadataRepair.repair(title, artist, album, durationMs, filePath, videoId)
+            // A new automatic attempt (especially after connectivity returns) must not
+            // be suppressed by a stale 30-minute "not found" entry. Keep positive cache
+            // entries intact; only the matching negative marker is cleared.
+            if (bypassNegativeCache) cacheManager.clearNegativeCache(track)
             currentTrackKey = track.getCacheKey()
 
             telemetry.logSearchStart(track)
