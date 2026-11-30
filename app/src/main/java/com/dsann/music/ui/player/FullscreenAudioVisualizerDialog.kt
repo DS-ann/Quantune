@@ -58,7 +58,6 @@ import com.dsann.music.ui.theme.DsmusicTheme
 import com.dsann.music.ui.theme.DropdownMenu
 import com.dsann.music.ui.theme.DropdownMenuItem
 import com.dsann.music.ui.theme.Icon
-import com.dsann.music.ui.theme.dsmusicHomeStudioGradientBrush
 import com.dsann.music.ui.theme.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +96,7 @@ fun FullscreenAudioVisualizerDialog(
     var showColorMenu by remember { mutableStateOf(false) }
     var showLyrics by remember { mutableStateOf(false) }
     val lyricBrush: Brush = when (visualizerColorStyle) {
-        "Gradient (Horizontal)" -> dsmusicHomeStudioGradientBrush()
+        "Gradient (Horizontal)" -> lyricsHomeStudioGradientBrush()
         "White" -> SolidColor(Color.White)
         "UI Matching" -> SolidColor(lyricsAccentColor)
         else -> Brush.verticalGradient(homeStudioGradientColors)
