@@ -248,21 +248,6 @@ class MainActivity : AppCompatActivity() {
                         )
                     }
                 }
-                // The platform splash is a solid colour. Follow it with a short branded
-                // gradient layer so the opening transition matches the launcher artwork.
-                var showStartupOverlay by remember { mutableStateOf(savedInstanceState == null) }
-                val startupOverlayAlpha by animateFloatAsState(
-                    targetValue = if (showStartupOverlay) 1f else 0f,
-                    animationSpec = tween(durationMillis = 320),
-                    label = "startupSplashAlpha"
-                )
-                LaunchedEffect(Unit) {
-                    if (showStartupOverlay) {
-                        delay(220)
-                        showStartupOverlay = false
-                    }
-                }
-
                 Box(modifier = Modifier.fillMaxSize()) {
                 // The settings screen and the navigation chrome share the Activity-scoped
                 // SettingsViewModel. Using the same StateFlows makes dock changes immediate
@@ -1229,30 +1214,6 @@ onNavigateToLibrary = {
                 ) {
                     this@MainActivity.finish()
                 }
-
-                    if (startupOverlayAlpha > 0.001f) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = startupOverlayAlpha }
-                                .background(
-                                    Brush.linearGradient(
-                                        colors = listOf(
-                                            Color(0xB3474747),
-                                            Color(0xB3242730),
-                                            Color(0xB3000000)
-                                        )
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.ic_launcher_art),
-                                contentDescription = "Quantune",
-                                modifier = Modifier.size(280.dp)
-                            )
-                        }
-                    }
 
                     // Keep the platform navigation area opaque on gesture and button navigation.
                     SolidSystemNavigationBarBackground()
