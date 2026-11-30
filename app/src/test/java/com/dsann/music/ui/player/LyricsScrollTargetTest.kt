@@ -29,6 +29,30 @@ class LyricsScrollTargetTest {
     }
 
     @Test
+    fun lineSyncTargetUsesConsecutiveProviderStartTimesNotOutgoingWordEnd() {
+        val starts = longArrayOf(1_000L, 2_000L, 3_000L)
+
+        assertEquals(-1, lyricsLineScrollTargetIndex(starts, 1_499L))
+        assertEquals(1, lyricsLineScrollTargetIndex(starts, 1_500L))
+        assertEquals(1, lyricsLineScrollTargetIndex(starts, 1_999L))
+        assertEquals(1, lyricsLineScrollTargetIndex(starts, 2_000L))
+        assertEquals(1, lyricsLineScrollTargetIndex(starts, 2_499L))
+        assertEquals(2, lyricsLineScrollTargetIndex(starts, 2_500L))
+    }
+
+    @Test
+    fun lineActivationUsesLineStartEvenWhenWordTimingStartsLater() {
+        val starts = longArrayOf(1_000L, 2_000L)
+        assertEquals(0, binarySearchLineStartIndex(starts, 1_999L))
+        assertEquals(1, binarySearchLineStartIndex(starts, 2_000L))
+    }
+
+    @Test
+    fun lineActivationBeforeFirstProviderTimestampHasNoActiveRow() {
+        assertEquals(-1, binarySearchLineStartIndex(longArrayOf(500L, 1_000L), 499L))
+    }
+
+    @Test
     fun ordinaryLineScrollMidpointHandlesOddAndLargeTimestampsSafely() {
         assertEquals(1_501L, lyricsLineScrollStartTimeMs(1_000L, 2_003L))
         assertEquals(
