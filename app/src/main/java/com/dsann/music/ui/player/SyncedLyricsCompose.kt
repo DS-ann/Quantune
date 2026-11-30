@@ -4,10 +4,9 @@ import com.dsann.music.CrashDiagnostics
 
 
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
@@ -1576,25 +1575,57 @@ private suspend fun performSmoothedScroll(
         item = layout.visibleItemsInfo.firstOrNull { it.index == activeIndex } ?: return
     }
 
-    // Use item and viewport coordinates from the same LazyListLayoutInfo. One timed
-    // correction keeps the entire movement inside the measured inter-line timing window.
-    val viewportCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
-    val itemCenter = item!!.offset + item!!.size / 2f
-    val correctionPx = itemCenter - viewportCenter
-    if (abs(correctionPx) > 1.5f) {
-        if (immediateInitialPosition) {
-            listState.scrollBy(correctionPx)
-        } else {
-            listState.animateScrollBy(
-                value = correctionPx,
-                animationSpec = tween(
-                    durationMillis = scrollDurationMs.coerceAtLeast(1),
-                    easing = FastOutSlowInEasing
-                )
+    // Prism-style settling: keep measuring the target row while the animation runs.
+    // A fixed 500 ms curve gives each line change enough frames to read as movement,
+    // rather than a short jump on quick rap/closely timed lyrics. Re-measuring each
+    // frame also absorbs row-height changes caused by wrapping, font scale or styling.
+    fun distanceFromAnchor(): Float? {
+        val currentLayout = listState.layoutInfo
+        val currentItem = currentLayout.visibleItemsInfo.firstOrNull { it.index == activeIndex }
+            ?: return null
+        val currentViewportCenter =
+            (currentLayout.viewportStartOffset + currentLayout.viewportEndOffset) / 2f
+        return currentItem.offset + currentItem.size / 2f - currentViewportCenter
+    }
+
+    val initialCorrection = distanceFromAnchor() ?: return
+    if (abs(initialCorrection) <= 1.5f) return
+    if (immediateInitialPosition) {
+        listState.scrollBy(initialCorrection)
+        return
+    }
+
+    listState.scroll {
+        var remaining = initialCorrection
+        var previousFraction = 0f
+        animate(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = LYRICS_SCROLL_SETTLE_MS,
+                easing = LyricsScrollEasing
             )
+        ) { fraction, _ ->
+            // The row can move as Compose lays out newly visible lines. Follow its
+            // live position instead of completing a stale pixel distance.
+            remaining = distanceFromAnchor() ?: remaining
+            val step = lyricsScrollSettleStep(remaining, previousFraction, fraction)
+            remaining -= scrollBy(step)
+            previousFraction = fraction
         }
     }
 }
+
+private val LyricsScrollEasing = CubicBezierEasing(0.2f, 0.6f, 0.25f, 1f)
+private const val LYRICS_SCROLL_SETTLE_MS = 500
+
+/**
+ * Distribute the remaining distance over the unplayed part of the easing curve.
+ * This preserves the curve when the measured target moves during the scroll.
+ */
+internal fun lyricsScrollSettleStep(left: Float, before: Float, now: Float): Float =
+    if (before >= 1f || now >= 1f) left
+    else left * ((now - before) / (1f - before)).coerceIn(0f, 1f)
 
 /**
  * Cubic easing out curve for smooth animations
