@@ -1609,15 +1609,24 @@ private suspend fun performSmoothedScroll(
 
     var layout = listState.layoutInfo
     var item = layout.visibleItemsInfo.firstOrNull { it.index == activeIndex }
+    val playbackTimedScroll = playbackPositionProvider != null &&
+        playbackStartTimeMs != null && playbackEndTimeMs != null &&
+        playbackEndTimeMs > playbackStartTimeMs
 
-    // On the first frame the active row may not yet be composed. Bring it near the
-    // centre, then correct from its actual measured bounds.
-    if (item == null) {
+    // For ordinary line sync the next row is often just beyond the viewport.
+    // Do not call animateScrollToItem here: its wall-clock animation would consume
+    // part (or all) of the A/B playback interval before the timed scroll even starts.
+    // The preceding row is normally visible, so its measured bounds plus a conservative
+    // half-height estimate let the same playback-clock scroll move the next row into
+    // view continuously. Non-adjacent jumps (e.g. seeking) still get a one-time
+    // immediate positioning fallback because there is no reliable visible anchor.
+    if (item == null && (immediateInitialPosition || !playbackTimedScroll ||
+            layout.visibleItemsInfo.none { it.index == activeIndex - 1 }
+        )
+    ) {
         val viewportCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2
-        // animateScrollToItem uses the LazyList's built-in fling animation;
-        // its API does not accept an AnimationSpec parameter.
         val initialScrollOffset = -(viewportCenter - estimatedItemHalfHeightPx)
-        if (immediateInitialPosition) {
+        if (immediateInitialPosition || playbackTimedScroll) {
             listState.scrollToItem(
                 index = activeIndex,
                 scrollOffset = initialScrollOffset
@@ -1633,17 +1642,24 @@ private suspend fun performSmoothedScroll(
         item = layout.visibleItemsInfo.firstOrNull { it.index == activeIndex } ?: return
     }
 
-    // Prism-style settling: keep measuring the target row while the animation runs.
-    // A fixed 500 ms curve gives each line change enough frames to read as movement,
-    // rather than a short jump on quick rap/closely timed lyrics. Re-measuring each
-    // frame also absorbs row-height changes caused by wrapping, font scale or styling.
+    // Track the real measured target whenever it is visible. Before it enters the
+    // viewport, estimate its centre from the preceding row's measured bottom. This
+    // avoids a separate pre-scroll and lets playback-time progress drive the entire
+    // transition, including the off-screen-to-visible portion.
     fun distanceFromAnchor(): Float? {
         val currentLayout = listState.layoutInfo
-        val currentItem = currentLayout.visibleItemsInfo.firstOrNull { it.index == activeIndex }
-            ?: return null
         val currentViewportCenter =
             (currentLayout.viewportStartOffset + currentLayout.viewportEndOffset) / 2f
-        return currentItem.offset + currentItem.size / 2f - currentViewportCenter
+        val currentItem = currentLayout.visibleItemsInfo.firstOrNull { it.index == activeIndex }
+        if (currentItem != null) {
+            return currentItem.offset + currentItem.size / 2f - currentViewportCenter
+        }
+        val previousItem = currentLayout.visibleItemsInfo.firstOrNull {
+            it.index == activeIndex - 1
+        } ?: return null
+        val estimatedTargetCenter = previousItem.offset + previousItem.size +
+            estimatedItemHalfHeightPx
+        return estimatedTargetCenter - currentViewportCenter
     }
 
     val initialCorrection = distanceFromAnchor() ?: return
