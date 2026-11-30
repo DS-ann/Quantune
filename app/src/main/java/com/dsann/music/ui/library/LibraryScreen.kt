@@ -2233,6 +2233,8 @@ private fun PlaylistsTabContent(
     }
     val onlinePlaylists by accountViewModel?.playlists?.collectAsStateWithLifecycle(emptyList())
         ?: remember { mutableStateOf(emptyList()) }
+    val hasValidatedInternet = rememberLyricsInternetAvailable()
+    val shouldShowOfflineState = isOfflineError || !hasValidatedInternet
     val localPlaylists by viewModel.localPlaylistsFlow.collectAsStateWithLifecycle(emptyList())
 
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
