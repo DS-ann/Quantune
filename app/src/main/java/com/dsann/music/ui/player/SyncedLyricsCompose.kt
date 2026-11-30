@@ -167,7 +167,7 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
             activeStartTimeMs = lyricsActivationTimeMs(line, isKaraokeMode)
         )
     }.sortedWith(
-        compareBy<LyricDisplayItem> { it.activeStartTimeMs }
+        compareBy<LyricDisplayItem> { it.line.startTimeMs }
             .thenBy { it.originalIndex }
     )
 
@@ -559,6 +559,11 @@ internal fun SyncedLyricsCompose(
     val lyricClock = remember(lyricTrackKey) {
         mutableIntStateOf(timedPositionProvider().coerceAtLeast(0))
     }
+    // Dedicated authoritative Media3 clock for line activation and line scrolling.
+    // The smoothed clock below remains available for word-sweep rendering only.
+    val lineSyncClock = remember(lyricTrackKey) {
+        mutableIntStateOf(currentPositionProvider().coerceAtLeast(0))
+    }
     val karaokePlaybackClock = remember(lyricTrackKey) { KaraokePlaybackClock() }
     LaunchedEffect(
         isPlaying, lyricTrackKey, lyrics, timedPositionProvider, playbackSpeedProvider,
@@ -569,6 +574,7 @@ internal fun SyncedLyricsCompose(
         var previousPosition = initialPosition
         karaokePlaybackClock.reset(initialPosition)
         lyricClock.intValue = initialPosition
+        lineSyncClock.intValue = currentPositionProvider().coerceAtLeast(0)
 
         if (isPlaying) {
             // Collect one continuous stream from the shared display-VSYNC clock for
@@ -594,6 +600,9 @@ internal fun SyncedLyricsCompose(
                         )
                     }
                     previousPosition = actualMs
+                    if (lineSyncClock.intValue != actualMs) {
+                        lineSyncClock.intValue = actualMs
+                    }
                     if (lyricClock.intValue != framePosition) {
                         lyricClock.intValue = framePosition
                     }
@@ -607,6 +616,7 @@ internal fun SyncedLyricsCompose(
                         actualMs <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L) + 1200L
                     karaokePlaybackClock.reset(actualMs)
                     if (rewoundToStart) listState.scrollToItem(0)
+                    if (lineSyncClock.intValue != actualMs) lineSyncClock.intValue = actualMs
                     if (lyricClock.intValue != actualMs) lyricClock.intValue = actualMs
                     previousPosition = actualMs
                     delay(if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.M) 80L else 60L)
@@ -624,6 +634,7 @@ internal fun SyncedLyricsCompose(
                         karaokePlaybackClock.reset(actualMs)
                         listState.scrollToItem(0)
                     }
+                    if (lineSyncClock.intValue != actualMs) lineSyncClock.intValue = actualMs
                     if (lyricClock.intValue != actualMs) lyricClock.intValue = actualMs
                     previousPosition = actualMs
                 }
@@ -632,91 +643,31 @@ internal fun SyncedLyricsCompose(
     }
     // Derived line selection now reads precomputed tail timing rather than scanning
     // the final karaoke word list during each playback-clock update.
-    val activeIndex by remember(displayItems, lyricClock, currentSong?.duration, preparedSyncedLyrics) {
+    // Build the line-start timeline once. Neither activation nor scrolling may
+    // use a provider's word offsets, the outgoing word end, or inferred durations.
+    val lineStartTimes = remember(displayItems) {
+        LongArray(displayItems.size) { index -> displayItems[index].line.startTimeMs }
+    }
+    val activeIndex by remember(displayItems, lineStartTimes, lineSyncClock, currentSong?.duration) {
         derivedStateOf {
-            val currentPos = lyricClock.intValue
-            val lastWordEndMs = preparedSyncedLyrics?.lastWordEndMs
+            val currentPos = lineSyncClock.intValue.toLong()
             val songDurationMs = currentSong?.duration?.takeIf { it > 0L }
-            val hasPassedFinalLyric = when {
-                songDurationMs != null && currentPos.toLong() >= songDurationMs -> true
-                lastWordEndMs != null && currentPos.toLong() > lastWordEndMs + 1000L -> true
-                else -> false
-            }
+            val hasPassedSongEnd = songDurationMs != null && currentPos >= songDurationMs
 
-            if (!isLyricsPrepared || displayItems.isEmpty() || hasPassedFinalLyric) {
+            if (!isLyricsPrepared || displayItems.isEmpty() || hasPassedSongEnd) {
                 -1
-            } else if (isKaraokeMode) {
-                binarySearchActiveIndex(
-                    displayItems = displayItems,
-                    currentPosition = currentPos,
-                    activeSwitchTimes = preparedSyncedLyrics?.activeSwitchTimes ?: LongArray(0)
-                )
             } else {
-                binarySearchLineStartIndex(
-                    displayItems = displayItems,
-                    currentPosition = currentPos
-                )
+                binarySearchLineStartIndex(lineStartTimes, currentPos)
             }
         }
     }
 
-    // Ordinary line-synced lyrics begin moving halfway between A's and B's
-    // provider start timestamps, then settle on B exactly at B's timestamp.
-    // Karaoke retains its separate Prism-style look-ahead because its word clock
-    // and line ownership differ.
-    val scrollTargetIndex by remember(displayItems, lyricClock, preparedSyncedLyrics, isKaraokeMode) {
+    // Scroll starts at midpoint(A.start, B.start), reaches B at B.start, and
+    // remains on B until the next pair's midpoint. This is the only line-scroll
+    // boundary sequence, including when the provider also supplies karaoke words.
+    val scrollTargetIndex by remember(lineStartTimes, lineSyncClock) {
         derivedStateOf {
-            if (isKaraokeMode) {
-                val lookAheadPosition = lyricsScrollLookAheadPositionMs(lyricClock.intValue)
-                binarySearchActiveIndex(
-                    displayItems = displayItems,
-                    currentPosition = lookAheadPosition,
-                    activeSwitchTimes = preparedSyncedLyrics?.activeSwitchTimes ?: LongArray(0)
-                )
-            } else {
-                val currentLine = binarySearchLineStartIndex(
-                    displayItems = displayItems,
-                    currentPosition = lyricClock.intValue
-                )
-                if (currentLine >= 0 && currentLine < displayItems.lastIndex) {
-                    val nextLine = currentLine + 1
-                    val currentStartMs = displayItems[currentLine].activeStartTimeMs
-                    val nextStartMs = displayItems[nextLine].activeStartTimeMs
-                    val scrollStartMs = lyricsLineScrollStartTimeMs(
-                        currentStartMs,
-                        nextStartMs
-                    )
-                    if (lyricClock.intValue.toLong() >= scrollStartMs) {
-                        nextLine
-                    } else if (currentLine > 0) {
-                        // Keep the previous target through B's timestamp. This
-                        // prevents a clock tick at B from cancelling the final
-                        // animation frame before the row has settled.
-                        val previousStartMs = displayItems[currentLine - 1].activeStartTimeMs
-                        val previousScrollStartMs = lyricsLineScrollStartTimeMs(
-                            previousStartMs,
-                            currentStartMs
-                        )
-                        if (lyricClock.intValue.toLong() >= previousScrollStartMs) {
-                            currentLine
-                        } else {
-                            -1
-                        }
-                    } else {
-                        -1
-                    }
-                } else if (currentLine == displayItems.lastIndex && currentLine > 0) {
-                    val previousStartMs = displayItems[currentLine - 1].activeStartTimeMs
-                    val currentStartMs = displayItems[currentLine].activeStartTimeMs
-                    if (lyricClock.intValue.toLong() >= lyricsLineScrollStartTimeMs(
-                            previousStartMs,
-                            currentStartMs
-                        )
-                    ) currentLine else -1
-                } else {
-                    -1
-                }
-            }
+            lyricsLineScrollTargetIndex(lineStartTimes, lineSyncClock.intValue.toLong())
         }
     }
 
@@ -763,16 +714,16 @@ internal fun SyncedLyricsCompose(
         } else if (scrollTargetIndex >= 0) {
             // Karaoke keeps its independent fixed settle. Ordinary line sync is
             // driven by the media playback clock itself, not a wall-clock tween.
-            val lineScrollStartMs = if (!isKaraokeMode && scrollTargetIndex > 0) {
+            val lineScrollStartMs = if (scrollTargetIndex > 0) {
                 lyricsLineScrollStartTimeMs(
-                    displayItems[scrollTargetIndex - 1].activeStartTimeMs,
-                    displayItems[scrollTargetIndex].activeStartTimeMs
+                    lineStartTimes[scrollTargetIndex - 1],
+                    lineStartTimes[scrollTargetIndex]
                 )
             } else {
                 null
             }
-            val lineScrollEndMs = if (!isKaraokeMode && scrollTargetIndex > 0) {
-                displayItems[scrollTargetIndex].activeStartTimeMs
+            val lineScrollEndMs = if (scrollTargetIndex > 0) {
+                lineStartTimes[scrollTargetIndex]
             } else {
                 null
             }
@@ -783,7 +734,7 @@ internal fun SyncedLyricsCompose(
                 with(density) { 36.dp.roundToPx() },
                 scrollDurationMs = LYRICS_SCROLL_SETTLE_MS,
                 playbackPositionProvider = if (lineScrollStartMs != null) {
-                    { lyricClock.intValue }
+                    { lineSyncClock.intValue }
                 } else {
                     null
                 },
@@ -880,9 +831,9 @@ internal fun SyncedLyricsCompose(
                             isKaraokeVisible = karaokeSweepVisible,
                             showBackgroundVocals = isKaraokeMode,
                             currentPositionState = lyricClock,
-                            lineStartMs = item.activeStartTimeMs,
-                            lineEndMs = displayItems.getOrNull(displayIndex + 1)?.activeStartTimeMs
-                                ?: (item.activeStartTimeMs + 5000),
+                            lineStartMs = item.line.startTimeMs,
+                            lineEndMs = displayItems.getOrNull(displayIndex + 1)?.line?.startTimeMs
+                                ?: (item.line.startTimeMs + 5000),
                             wordTimeOffsetMs = item.wordTimeOffsetMs,
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
@@ -1567,20 +1518,20 @@ private fun binarySearchActiveIndex(
  * highlight authority. Scroll timing stays independent and cannot hold the
  * active index on the opening row.
  */
-private fun binarySearchLineStartIndex(
-    displayItems: List<LyricDisplayItem>,
-    currentPosition: Int
+internal fun binarySearchLineStartIndex(
+    lineStartTimesMs: LongArray,
+    currentPositionMs: Long
 ): Int {
-    if (displayItems.isEmpty() || currentPosition.toLong() < displayItems.first().activeStartTimeMs) {
+    if (lineStartTimesMs.isEmpty() || currentPositionMs < lineStartTimesMs.first()) {
         return -1
     }
 
     var low = 0
-    var high = displayItems.lastIndex
+    var high = lineStartTimesMs.lastIndex
     var activeIndex = -1
     while (low <= high) {
         val middle = (low + high) ushr 1
-        if (currentPosition.toLong() >= displayItems[middle].activeStartTimeMs) {
+        if (currentPositionMs >= lineStartTimesMs[middle]) {
             activeIndex = middle
             low = middle + 1
         } else {
@@ -1588,6 +1539,35 @@ private fun binarySearchLineStartIndex(
         }
     }
     return activeIndex
+}
+
+/**
+ * Returns the incoming row for the latest midpoint boundary already reached.
+ * A row remains the target after its own start time until the next midpoint.
+ */
+internal fun lyricsLineScrollTargetIndex(
+    lineStartTimesMs: LongArray,
+    positionMs: Long
+): Int {
+    if (lineStartTimesMs.size < 2) return -1
+
+    var low = 0
+    var high = lineStartTimesMs.lastIndex - 1
+    var targetIndex = -1
+    while (low <= high) {
+        val middle = (low + high) ushr 1
+        val boundary = lyricsLineScrollStartTimeMs(
+            lineStartTimesMs[middle],
+            lineStartTimesMs[middle + 1]
+        )
+        if (positionMs >= boundary) {
+            targetIndex = middle + 1
+            low = middle + 1
+        } else {
+            high = middle - 1
+        }
+    }
+    return targetIndex
 }
 
 /**
