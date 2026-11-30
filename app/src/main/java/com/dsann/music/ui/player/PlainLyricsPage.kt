@@ -1205,29 +1205,52 @@ internal fun PlainLyricsSideView(
             }
         }
 
-        // Use the exact same lyrics renderer as the immersive lyrics page.
-        // This keeps line selection, karaoke word timing, gradient highlighting,
-        // scrolling, typography, offline states and provider completion in sync.
-        PlayerLyricsContent(
-            currentSong = currentSong,
-            syncedLyrics = syncedLyrics,
-            plainLyrics = plainLyrics,
-            isLoading = isLoading,
-            isPlaying = isPlaying,
-            lyricsError = lyricsError,
-            currentPositionProvider = currentPositionProvider,
-            playbackSpeedProvider = playbackSpeedProvider,
-            contentReady = true,
-            contentColor = contentColor,
-            dynamicAccentColor = accentColor,
-            lyricsColorStyle = lyricsColorStyle,
-            onRetryLyrics = onRetryLyrics,
-            onFetchLyrics = onFetchLyrics,
-            onSeekTo = onSeekTo,
-            selectedProvider = selectedProvider,
-            providerResults = providerResults,
-            modifier = Modifier.fillMaxWidth().weight(1f)
-        )
+        // Synced lyrics must use the same page renderer as the immersive lyrics
+        // screen. PlayerLyricsContent uses a different compact renderer and caused
+        // karaoke sizing, line spacing and scrolling to diverge in this half-pane.
+        when {
+            isLoading -> Box(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                LoadingIndicator(color = accentColor)
+            }
+            !syncedLyrics.isNullOrEmpty() -> SyncedLyricsPageContent(
+                lyrics = syncedLyrics,
+                currentSong = currentSong,
+                currentPositionProvider = currentPositionProvider,
+                playbackSpeedProvider = playbackSpeedProvider,
+                isPlaying = isPlaying,
+                contentColor = contentColor,
+                accentColor = accentColor,
+                lyricsColorStyle = lyricsColorStyle,
+                lyricsFontFamily = lyricsFontFamily,
+                lyricsAlignment = lyricsAlignment,
+                sourceLabel = selectedProvider ?: "Lyrics",
+                secondaryColor = secondaryColor,
+                onSeekTo = onSeekTo
+            )
+            else -> PlayerLyricsContent(
+                currentSong = currentSong,
+                syncedLyrics = null,
+                plainLyrics = plainLyrics,
+                isLoading = false,
+                isPlaying = isPlaying,
+                lyricsError = lyricsError,
+                currentPositionProvider = currentPositionProvider,
+                playbackSpeedProvider = playbackSpeedProvider,
+                contentReady = true,
+                contentColor = contentColor,
+                dynamicAccentColor = accentColor,
+                lyricsColorStyle = lyricsColorStyle,
+                onRetryLyrics = onRetryLyrics,
+                onFetchLyrics = onFetchLyrics,
+                onSeekTo = onSeekTo,
+                selectedProvider = selectedProvider,
+                providerResults = providerResults,
+                modifier = Modifier.fillMaxWidth().weight(1f)
+            )
+        }
     }
 
     if (showProviderPicker) {
