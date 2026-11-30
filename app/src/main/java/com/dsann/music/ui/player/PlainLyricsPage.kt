@@ -67,7 +67,6 @@ import com.dsann.music.data.lyrics.LyricsResult
 import com.dsann.music.model.SongItem
 import com.dsann.music.ui.theme.DsmusicTheme
 import com.dsann.music.ui.theme.observeKey
-import com.dsann.music.ui.theme.dsmusicHomeStudioGradientBrush
 import com.dsann.music.ui.theme.Icon
 import com.dsann.music.ui.theme.GoogleSansFlexNonRounded
 import com.dsann.music.ui.theme.LoadingIndicator
@@ -781,7 +780,7 @@ internal fun PlainLyricsPage(
                                 modifier = Modifier
                                     .size(6.dp)
                                     .background(
-                                        dsmusicHomeStudioGradientBrush(),
+                                        lyricsHomeStudioGradientBrush(),
                                         RoundedCornerShape(3.dp)
                                     )
                             )
@@ -859,7 +858,7 @@ internal fun PlainLyricsPage(
                         modifier = Modifier
                             .size(width = 3.dp, height = 28.dp)
                             .background(
-                                dsmusicHomeStudioGradientBrush(),
+                                lyricsHomeStudioGradientBrush(),
                                 RoundedCornerShape(2.dp)
                             )
                     )
@@ -1190,7 +1189,7 @@ internal fun PlainLyricsSideView(
                         modifier = Modifier
                             .size(5.dp)
                             .background(
-                                dsmusicHomeStudioGradientBrush(),
+                                lyricsHomeStudioGradientBrush(),
                                 RoundedCornerShape(3.dp)
                             )
                     )
