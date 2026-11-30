@@ -1486,12 +1486,18 @@ fun FullPlayer(
         // keeping their shared vertical anchor unchanged. Preserve landscape spacing.
         val titleToActionsSpacerWeight =
             if (isLandscapeWindow || compactPortraitLyrics) 2.25f else 1.5f
-        val titleGroupTopSpacerWeight =
-            if (isLandscapeWindow || compactPortraitLyrics) 0.75f else 1.5f
+        val titleGroupTopSpacerWeight = when {
+            // The cover is already reserved directly below the Now Playing header.
+            // Do not insert another weighted gap before the song title in physical
+            // landscape; the post-art spacer now mirrors the header-to-art gap.
+            isPhysicalLandscapeWindow -> 0f
+            isLandscapeWindow || compactPortraitLyrics -> 0.75f
+            else -> 1.5f
+        }
         // When the inline lyric line is disabled, move 60% of the blank
         // visualizer-to-controls spacer above the title/visualizer group. Keeping
         // the combined weight constant leaves the action row at its existing anchor.
-        val reduceEmptyLyricsGap = !isLandscapeWindow && !showSyncedLyricsInPlayer
+        val reduceEmptyLyricsGap = !isPhysicalLandscapeWindow && !isLandscapeWindow && !showSyncedLyricsInPlayer
         val effectiveTitleToActionsSpacerWeight =
             if (reduceEmptyLyricsGap) titleToActionsSpacerWeight * 0.4f
             else titleToActionsSpacerWeight
