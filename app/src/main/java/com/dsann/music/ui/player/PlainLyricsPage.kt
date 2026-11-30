@@ -415,6 +415,7 @@ private fun SyncedLyricsPageContent(
     // nodes drawing with the shader bounds of the row that was active first.
     val lyricsSurfaceColor = DsmusicTheme.colorScheme.background
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
@@ -601,6 +602,13 @@ private fun SyncedLyricsPageContent(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
             )
         }
+    }
+    if (preparedPageLyrics == null) {
+        LoadingIndicator(
+            modifier = Modifier.align(Alignment.Center).size(32.dp),
+            color = accentColor
+        )
+    }
     }
 }
 
