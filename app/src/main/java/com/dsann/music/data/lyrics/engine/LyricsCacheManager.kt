@@ -152,6 +152,16 @@ class LyricsCacheManager(context: Context) {
         negativePrefs.edit { remove(key) }
     }
 
+    /** Clear both current and legacy negative entries without evicting valid lyrics. */
+    fun clearNegativeCache(track: TrackMetadata) {
+        val key = track.getCacheKey()
+        val legacyKey = track.getLegacyCacheKey()
+        negativePrefs.edit {
+            remove(key)
+            if (legacyKey != null) remove(legacyKey)
+        }
+    }
+
     /**
      * Evict a specific track from cache (for forcing re-fetch).
      */
