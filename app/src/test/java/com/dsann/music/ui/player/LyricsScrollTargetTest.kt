@@ -8,6 +8,13 @@ import org.junit.Test
 class LyricsScrollTargetTest {
 
     @Test
+    fun lyricsScrollLooksAheadByThreeHundredMillisecondsAndSaturatesSafely() {
+        assertEquals(300, lyricsScrollLookAheadPositionMs(0))
+        assertEquals(1_300, lyricsScrollLookAheadPositionMs(1_000))
+        assertEquals(Int.MAX_VALUE, lyricsScrollLookAheadPositionMs(Int.MAX_VALUE - 100))
+    }
+
+    @Test
     fun lyricsScrollSettleFollowsTheEasingCurveAndFinishesExactly() {
         val left = 300f
         val first = lyricsScrollSettleStep(left, 0f, 0.25f)
