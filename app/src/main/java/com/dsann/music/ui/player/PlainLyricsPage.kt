@@ -678,6 +678,22 @@ internal fun PlainLyricsPage(
     var linesLocked by remember(currentSong?.id) { mutableStateOf(false) }
     var lastTranslationMode by remember(currentSong?.id) { mutableStateOf(showTranslatedLyrics) }
 
+    // A retry/refind clears the controller payload before new provider callbacks arrive.
+    // Release the first-result lock and discard the old prepared snapshot at that point,
+    // otherwise the page can keep showing stale/empty lines while the provider has new data.
+    val retryAndRefreshLyrics = {
+        linesLocked = false
+        displayLines = emptyList()
+        hasPreparedContent = false
+        onRetryLyrics()
+    }
+    val fetchAndRefreshLyrics = {
+        linesLocked = false
+        displayLines = emptyList()
+        hasPreparedContent = false
+        onFetchLyrics()
+    }
+
     LaunchedEffect(plainLyrics, syncedLyrics, showTranslatedLyrics) {
         if (lastTranslationMode != showTranslatedLyrics) {
             lastTranslationMode = showTranslatedLyrics
@@ -1000,7 +1016,7 @@ internal fun PlainLyricsPage(
                     ) {
                         NoInternetState(
                             modifier = Modifier.fillMaxSize(),
-                            onRetry = onRetryLyrics
+                            onRetry = retryAndRefreshLyrics
                         )
                     }
                 } else if (isLoading || !hasPreparedContent) {
@@ -1033,7 +1049,7 @@ internal fun PlainLyricsPage(
                                 style = DsmusicTheme.typography.bodyMedium
                             )
                             TextButton(
-                                onClick = if (lyricsError != null) onRetryLyrics else onFetchLyrics
+                                onClick = if (lyricsError != null) retryAndRefreshLyrics else fetchAndRefreshLyrics
                             ) {
                                 Text(
                                     text = if (lyricsError != null) "Retry" else "Find lyrics",
@@ -1055,7 +1071,7 @@ internal fun PlainLyricsPage(
                     onProviderSelected(provider)
                     showProviderPicker = false
                 },
-                onRefindClick = onRetryLyrics,
+                onRefindClick = retryAndRefreshLyrics,
                 accentColor = accentColor,
                 contentColor = contentColor,
                 backgroundBrush = backgroundBrush,
