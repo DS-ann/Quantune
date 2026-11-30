@@ -491,6 +491,11 @@ class PlayerLyricsStateController(private val logTag: String) {
                 }
                 _providerResults.value = currentMap
 
+                // During the full multi-provider sweep, collect every provider result
+                // without publishing intermediate lyrics. onLyricsFound carries the
+                // final ranked result after searchAll has returned.
+                if (selectionRequestGeneration == null) return
+
                 // Continue recording initial provider statuses, but never let a late callback
                 // from that sweep stop an explicit single-source request.
                 if (selectionRequestGeneration == null &&
