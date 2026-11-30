@@ -81,15 +81,16 @@ fun ArtworkPager(
 
     // Keep adjacent covers warm on modern devices. On API 23, speculative decoding
     // competes with local audio-file reads; the selected page still loads its own cover.
-    val neighborArtworkUrls = remember(songList, currentSongIndex) {
-        if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.M) {
-            emptyList()
-        } else {
-            listOf(currentSongIndex - 1, currentSongIndex + 1)
-                .mapNotNull { songList.getOrNull(it) }
-                .distinctBy { it.id }
-                .mapNotNull(::resolveArtworkUrl)
+    val neighborArtworkUrls = remember(songList, currentSong, currentSongIndex) {
+        // Warm the selected cover as soon as the queue index changes, not only its
+        // neighbours. The pager can then reveal a decoded image instead of a blank frame.
+        buildList {
+            add(currentSong)
+            addAll(listOf(currentSongIndex - 1, currentSongIndex + 1)
+                .mapNotNull { songList.getOrNull(it) })
         }
+            .distinctBy { it.id }
+            .mapNotNull(::resolveArtworkUrl)
     }
     LaunchedEffect(neighborArtworkUrls, artworkTargetSizePx) {
         val loader = context.imageLoader
@@ -98,7 +99,7 @@ fun ArtworkPager(
                 .data(url.toUri())
                 .size(artworkTargetSizePx, artworkTargetSizePx)
                 .precision(Precision.INEXACT)
-                .crossfade(false)
+                .crossfade(true)
                 .build()
             loader.enqueue(request)
         }
@@ -173,6 +174,14 @@ fun ArtworkPager(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(artworkShape)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                DsmusicTheme.colorScheme.surfaceVariant,
+                                DsmusicTheme.colorScheme.surfaceContainerHighest
+                            )
+                        )
+                    )
                     .drawWithContent {
                         drawContent()
                         val side = size.minDimension
@@ -255,6 +264,14 @@ fun ArtworkPager(
                     },
                 contentAlignment = Alignment.Center
             ) {
+                // Keep a stable cover placeholder behind the incoming image. Coil's
+                // short crossfade replaces it without exposing a transparent/blank frame.
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_music_note),
+                    contentDescription = null,
+                    tint = DsmusicTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    modifier = Modifier.size(96.dp)
+                )
                 if (imageRequest != null && !isError) {
                     AsyncImage(
                         model = imageRequest,
@@ -267,28 +284,6 @@ fun ArtworkPager(
                         modifier = Modifier.fillMaxSize().clip(artworkShape),
                         contentScale = ContentScale.Crop
                     )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .clip(artworkShape)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        DsmusicTheme.colorScheme.surfaceVariant,
-                                        DsmusicTheme.colorScheme.surfaceContainerHighest
-                                    )
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_music_note),
-                            contentDescription = null,
-                            tint = DsmusicTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                            modifier = Modifier.size(96.dp)
-                        )
-                    }
                 }
             }
         }
