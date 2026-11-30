@@ -619,7 +619,7 @@ internal fun LyricsMetadataFooter(
     // provider only for metadata that is still available while results are being restored.
     val activeProviderEntry = selectedProvider
         ?.let { name -> providerResults[name]?.takeIf { it.hasLyrics() }?.let { name to it } }
-        ?: providerResults.entries.firstOrNull { it.value.hasLyrics() }
+        ?: providerResults.entries.firstOrNull { it.value.hasLyrics() }?.let { it.key to it.value }
     val activeResult = activeProviderEntry?.second
         ?: selectedProvider?.let { providerResults[it] }
     val providerName = activeProviderEntry?.first
