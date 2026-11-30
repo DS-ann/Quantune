@@ -1192,20 +1192,39 @@ class PlayerSharedViewModel @Inject constructor(
     init {
         initFavorites(appContext)
         loadLastPlaybackState()
+
+        // Lyrics tracking must outlive AudioPlaybackService restarts. That service
+        // intentionally cancels bgScope during teardown, while this ViewModel can remain
+        // alive and continue playing the next queue item. Keep the queue observer in the
+        // lifecycle-owned viewModelScope so auto-fetch cannot silently stop after a restart.
+        viewModelScope.launch(Dispatchers.Main.immediate) {
+            var lastAutoLyricsSongKey: String? = null
+            currentSong.collect { song ->
+                if (song == null) {
+                    lastAutoLyricsSongKey = null
+                    return@collect
+                }
+                val lyricsSongKey = listOf(
+                    song.id.toString(),
+                    song.videoId.orEmpty(),
+                    song.path.orEmpty(),
+                    song.title,
+                    song.artist,
+                    song.duration.toString()
+                ).joinToString("|")
+                if (lyricsSongKey != lastAutoLyricsSongKey) {
+                    lastAutoLyricsSongKey = lyricsSongKey
+                    lyricsController.fetchLyrics(appContext, song, bypassNegativeCache = true)
+                }
+            }
+        }
+
         bgScope.launch(Dispatchers.Main) {
             var lastAutoLyricsSongKey: String? = null
             currentSong.collect { song ->
                 _likesCount.value = "Like"
                 _isCurrentSongDisliked.value = false
                 if (song != null) {
-                    // Lyrics must follow the playback queue, not depend on the player or
-                    // lyrics screen being open. This collector observes manual skips,
-                    // native gapless transitions, restored playback, and queue changes.
-                    val lyricsSongKey = "${song.id}:${song.videoId.orEmpty()}"
-                    if (lyricsSongKey != lastAutoLyricsSongKey) {
-                        lastAutoLyricsSongKey = lyricsSongKey
-                        lyricsController.fetchLyrics(appContext, song)
-                    }
                     SongDownloader.refreshDownloadedStatus(appContext, song)
                     // Clear the previous track's image immediately. Cached-track artwork is
                     // loaded from D.S Music's persistent artwork store; downloaded-file artwork
@@ -1245,7 +1264,6 @@ class PlayerSharedViewModel @Inject constructor(
                     fetchEngagementAndHistoryForSong(song)
                     trackHistoryForSong(song)
                 } else {
-                    lastAutoLyricsSongKey = null
                     _currentSongArtwork.value = null
                     _miniPlayerBlendColor.value = 0
                     _playerBackgroundColor.value = 0xFF0F0F0F.toInt()
