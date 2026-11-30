@@ -691,7 +691,8 @@ internal fun SyncedLyricsCompose(
         androidx.compose.runtime.mutableStateOf(false)
     }
     LaunchedEffect(
-        lyricTrackKey, displayItems, scrollTargetIndex, density, isLyricsPrepared
+        lyricTrackKey, displayItems, scrollTargetIndex, density, isLyricsPrepared,
+        isKaraokeMode, playbackSpeedProvider
     ) {
         if (!isLyricsPrepared) return@LaunchedEffect
         if (!hasPositionedInitialLyrics.value) {
