@@ -1133,6 +1133,7 @@ internal fun PlainLyricsSideView(
     onFetchLyrics: () -> Unit
 ) {
     var showProviderPicker by remember { mutableStateOf(false) }
+    val landscapePlainLines = remember(plainLyrics) { plainLyrics?.split('\n').orEmpty() }
     Column(
         modifier = modifier
             .background(backgroundBrush, RoundedCornerShape(22.dp))
@@ -1230,10 +1231,63 @@ internal fun PlainLyricsSideView(
                 secondaryColor = secondaryColor,
                 onSeekTo = onSeekTo
             )
+            !plainLyrics.isNullOrBlank() -> LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(
+                    start = 24.dp,
+                    end = 24.dp,
+                    top = 12.dp,
+                    bottom = 36.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                itemsIndexed(
+                    items = landscapePlainLines,
+                    key = { index, _ -> "landscape-plain-lyrics-line-$index" }
+                ) { _, line ->
+                    if (line.isBlank()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                    } else {
+                        Text(
+                            text = line,
+                            color = contentColor,
+                            style = DsmusicTheme.typography.bodyLarge.copy(
+                                fontSize = 44.sp,
+                                lineHeight = 58.sp,
+                                textAlign = when (lyricsAlignment) {
+                                    "Left" -> TextAlign.Start
+                                    "Center" -> TextAlign.Center
+                                    else -> TextAlign.Start
+                                },
+                                fontFamily = when (lyricsFontFamily) {
+                                    "Serif" -> FontFamily.Serif
+                                    "Mono" -> FontFamily.Monospace
+                                    else -> GoogleSansFlexNonRounded
+                                },
+                                fontWeight = FontWeight.ExtraBold,
+                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(
+                                    includeFontPadding = false
+                                )
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                item(key = "landscape-plain-lyrics-source-footer") {
+                    Text(
+                        text = "Source: ${selectedProvider ?: "Lyrics"}",
+                        color = secondaryColor,
+                        style = DsmusicTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 8.dp)
+                    )
+                }
+            }
             else -> PlayerLyricsContent(
                 currentSong = currentSong,
                 syncedLyrics = null,
-                plainLyrics = plainLyrics,
+                plainLyrics = null,
                 isLoading = false,
                 isPlaying = isPlaying,
                 lyricsError = lyricsError,
