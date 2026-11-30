@@ -4695,8 +4695,12 @@ class AudioPlaybackService : MediaSessionService() {
 
         player = newPlayer
 
-        // Follow the new primary player's session only while the visualizer is open.
-        playbackVisualizerController?.switchSession(playerAudioSessionIds[newPlayer] ?: 0)
+        // Newer Android versions capture the new player's session after a crossfade.
+        // API 23 captures the output mix, so its visualizer remains attached across handoffs.
+        val nextVisualizerSessionId = getVisualizerAudioSessionId(newPlayer)
+        if (nextVisualizerSessionId > 0) {
+            playbackVisualizerController?.switchSession(nextVisualizerSessionId)
+        }
         
 
         // Stop old player and release it
@@ -5239,22 +5243,42 @@ class AudioPlaybackService : MediaSessionService() {
 
     fun getPlayerInstance(): ExoPlayer = player
 
+    /**
+     * API 23 devices can have vendor DSP chains (including Dolby processing) that are
+     * disrupted when a Visualizer effect is attached directly to the app's player session.
+     * Capture the rendered output mix on Android 6 instead; newer Android versions keep
+     * using the player session so their visualizer remains isolated to Quantune playback.
+     */
+    private fun getVisualizerAudioSessionId(target: ExoPlayer): Int {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.M) {
+            // Visualizer session 0 represents the output mix and does not attach an effect
+            // to the player's session, preserving legacy OEM processing on that track.
+            return 0
+        }
+
+        val reportedSessionId = runCatching { target.audioSessionId }.getOrDefault(-1)
+        val cachedSessionId = playerAudioSessionIds[target] ?: 0
+        val sessionId = reportedSessionId.takeIf { it > 0 } ?: cachedSessionId
+        if (sessionId > 0) {
+            playerAudioSessionIds[target] = sessionId
+            return sessionId
+        }
+        return -1
+    }
+
     /** Starts playback-output FFT capture only for the full-screen visualizer. */
     @OptIn(UnstableApi::class)
     fun startPlaybackVisualizer(): Boolean {
         if (!isPlayerInitialized) return false
 
         val activePlayer = player
-        // Prefer Media3's live session ID. The cached generated ID is only a fallback:
-        // an AudioTrack recreation can otherwise leave the effect attached to an old session.
-        val reportedSessionId = runCatching { activePlayer.audioSessionId }.getOrDefault(-1)
-        val cachedSessionId = playerAudioSessionIds[activePlayer] ?: 0
-        val sessionId = reportedSessionId.takeIf { it > 0 } ?: cachedSessionId
-        if (sessionId <= 0) {
+        val sessionId = getVisualizerAudioSessionId(activePlayer)
+        if (sessionId < 0) {
+            val reportedSessionId = runCatching { activePlayer.audioSessionId }.getOrDefault(-1)
+            val cachedSessionId = playerAudioSessionIds[activePlayer] ?: 0
             Log.w(TAG, "Visualizer start skipped: no active audio session (reported=$reportedSessionId, cached=$cachedSessionId)")
             return false
         }
-        playerAudioSessionIds[activePlayer] = sessionId
 
         val controller = playbackVisualizerController ?: synchronized(this) {
             playbackVisualizerController ?: PlaybackVisualizerController { levels ->
@@ -5263,8 +5287,9 @@ class AudioPlaybackService : MediaSessionService() {
                 playbackVisualizerController = it
             }
         }
+        val captureTarget = if (sessionId == 0) "output mix" else "player session"
         val started = controller.start(sessionId)
-        Log.d(TAG, "Visualizer start: session=$sessionId started=$started playing=${activePlayer.isPlaying}")
+        Log.d(TAG, "Visualizer start: target=$captureTarget session=$sessionId started=$started playing=${activePlayer.isPlaying}")
         return started
     }
 
