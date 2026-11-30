@@ -1133,7 +1133,33 @@ internal fun PlainLyricsSideView(
     onFetchLyrics: () -> Unit
 ) {
     var showProviderPicker by remember { mutableStateOf(false) }
-    val landscapePlainLines = remember(plainLyrics) { plainLyrics?.split('\n').orEmpty() }
+    val hasValidatedInternet = rememberLyricsInternetAvailable()
+    val landscapePlainLines = remember(plainLyrics) {
+        plainLyrics.orEmpty()
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+            .split('\n')
+            .map { it.trimEnd() }
+    }
+    val activeResult = selectedProvider?.let { providerResults[it] }
+        ?: providerResults.values.firstOrNull { it.hasLyrics() }
+    val sourceLabel = activeResult?.providerName
+        ?.takeIf { it.isNotBlank() }
+        ?: selectedProvider?.takeIf { it.isNotBlank() }
+        ?: "Choose lyrics source"
+    val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
+    val plainLyricsTextColor = when (lyricsColorStyle) {
+        "Home Studio Gradient", "White" -> if (isLightLyricsSurface) {
+            DsmusicTheme.colorScheme.onSurface
+        } else {
+            Color.White
+        }
+        "UI Matching" -> ensureLyricsHighlightContrast(
+            accentColor,
+            DsmusicTheme.colorScheme.background
+        )
+        else -> contentColor
+    }
     Column(
         modifier = modifier
             .background(backgroundBrush, RoundedCornerShape(22.dp))
@@ -1206,16 +1232,10 @@ internal fun PlainLyricsSideView(
             }
         }
 
-        // Synced lyrics must use the same page renderer as the immersive lyrics
-        // screen. PlayerLyricsContent uses a different compact renderer and caused
-        // karaoke sizing, line spacing and scrolling to diverge in this half-pane.
+        // Match the immersive page's state precedence: retain an already available
+        // lyrics payload while a refresh is running, then show offline/loading/error
+        // states only when there is no usable cached content.
         when {
-            isLoading -> Box(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                LoadingIndicator(color = accentColor)
-            }
             !syncedLyrics.isNullOrEmpty() -> SyncedLyricsPageContent(
                 lyrics = syncedLyrics,
                 currentSong = currentSong,
@@ -1227,7 +1247,7 @@ internal fun PlainLyricsSideView(
                 lyricsColorStyle = lyricsColorStyle,
                 lyricsFontFamily = lyricsFontFamily,
                 lyricsAlignment = lyricsAlignment,
-                sourceLabel = selectedProvider ?: "Lyrics",
+                sourceLabel = sourceLabel,
                 secondaryColor = secondaryColor,
                 onSeekTo = onSeekTo
             )
@@ -1243,14 +1263,14 @@ internal fun PlainLyricsSideView(
             ) {
                 itemsIndexed(
                     items = landscapePlainLines,
-                    key = { index, _ -> "landscape-plain-lyrics-line-$index" }
+                    key = { index, _ -> "plain-lyrics-line-$index" }
                 ) { _, line ->
                     if (line.isBlank()) {
                         Spacer(modifier = Modifier.height(8.dp))
                     } else {
                         Text(
                             text = line,
-                            color = contentColor,
+                            color = plainLyricsTextColor,
                             style = DsmusicTheme.typography.bodyLarge.copy(
                                 fontSize = 44.sp,
                                 lineHeight = 58.sp,
@@ -1273,9 +1293,9 @@ internal fun PlainLyricsSideView(
                         )
                     }
                 }
-                item(key = "landscape-plain-lyrics-source-footer") {
+                item(key = "plain-page-source-footer") {
                     Text(
-                        text = "Source: ${selectedProvider ?: "Lyrics"}",
+                        text = "Source: $sourceLabel",
                         color = secondaryColor,
                         style = DsmusicTheme.typography.labelSmall,
                         maxLines = 1,
@@ -1284,26 +1304,60 @@ internal fun PlainLyricsSideView(
                     )
                 }
             }
-            else -> PlayerLyricsContent(
-                currentSong = currentSong,
-                syncedLyrics = null,
-                plainLyrics = null,
-                isLoading = false,
-                isPlaying = isPlaying,
-                lyricsError = lyricsError,
-                currentPositionProvider = currentPositionProvider,
-                playbackSpeedProvider = playbackSpeedProvider,
-                contentReady = true,
-                contentColor = contentColor,
-                dynamicAccentColor = accentColor,
-                lyricsColorStyle = lyricsColorStyle,
-                onRetryLyrics = onRetryLyrics,
-                onFetchLyrics = onFetchLyrics,
-                onSeekTo = onSeekTo,
-                selectedProvider = selectedProvider,
-                providerResults = providerResults,
-                modifier = Modifier.fillMaxWidth().weight(1f)
+            !hasValidatedInternet -> NoInternetState(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                onRetry = onRetryLyrics
             )
+            isLoading -> Box(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                LoadingIndicator(color = accentColor)
+            }
+            lyricsError != null -> Box(
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 28.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Lyrics could not be loaded",
+                        color = contentColor,
+                        style = DsmusicTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = lyricsError.message?.takeIf { it.isNotBlank() }
+                            ?: "Try another provider or search for lyrics again.",
+                        color = secondaryColor,
+                        style = DsmusicTheme.typography.bodyMedium
+                    )
+                    TextButton(onClick = onRetryLyrics) {
+                        Text("Retry", color = accentColor)
+                    }
+                }
+            }
+            else -> Box(
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(horizontal = 28.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "No lyrics available",
+                        color = contentColor,
+                        style = DsmusicTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    TextButton(onClick = onFetchLyrics) {
+                        Text("Find lyrics", color = accentColor)
+                    }
+                }
+            }
         }
     }
 
