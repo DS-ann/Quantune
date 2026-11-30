@@ -1910,7 +1910,7 @@ fun PlayerBottomSheetCompose(
                                 val yStartPx = miniPlayerArtworkStartInset
                                 val minTopOffsetDp = with(density) { statusBarTopPx.toDp() } +
                                     when {
-                                        isLandscapeWindow && useWidePlayer -> 84.dp
+                                        isLandscapeWindow && useWidePlayer -> 60.dp
                                         isLandscapeWindow -> 60.dp
                                         else -> 76.dp
                                     }
