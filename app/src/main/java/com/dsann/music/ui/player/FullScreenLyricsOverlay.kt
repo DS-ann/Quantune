@@ -327,11 +327,6 @@ internal fun PlayerLyricsContent(
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         when {
-            isLoading -> LoadingIndicator(
-                modifier = Modifier.size(32.dp),
-                color = dynamicAccentColor
-            )
-            !contentReady -> Unit
             !syncedLyrics.isNullOrEmpty() -> SyncedLyricsCompose(
                 onSeekTo = onSeekTo,
                 lyrics = syncedLyrics,
@@ -475,6 +470,11 @@ internal fun PlayerLyricsContent(
                     onRetry = onRetryLyrics
                 )
             }
+            isLoading -> LoadingIndicator(
+                modifier = Modifier.size(32.dp),
+                color = dynamicAccentColor
+            )
+            !contentReady -> Unit
             lyricsError != null -> LyricsErrorState(
                 message = lyricsError.message ?: "Lyrics not found",
                 onRetry = onRetryLyrics
@@ -498,6 +498,7 @@ private fun ProvidersSelector(
     contentColor: Color,
     modifier: Modifier = Modifier
 ) {
+    val hasValidatedInternet = rememberLyricsInternetAvailable()
     // Provider order is static. Rank once per result-map update rather than once per row.
     val knownProviders = remember {
         listOf(
@@ -533,6 +534,14 @@ private fun ProvidersSelector(
             .padding(horizontal = 8.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (!hasValidatedInternet) {
+            Text(
+                text = "No internet connection. Connect to Wi-Fi or mobile data to search lyrics providers.",
+                style = DsmusicTheme.typography.bodySmall,
+                color = contentColor.copy(alpha = 0.82f),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
+            )
+        }
         Text(
             text = "LYRICS PROVIDERS",
             style = DsmusicTheme.typography.labelSmall,
@@ -575,6 +584,9 @@ private fun ProvidersSelector(
                     else -> null
                 }
                 val supportingText = when {
+                    !hasValidatedInternet &&
+                        (result == null || !result.hasLyrics() || result.payloadClearedForMemory) ->
+                        "Unavailable while offline · connect to search this source"
                     result == null -> "Not fetched yet · tap to fetch this source"
                     result.payloadClearedForMemory -> buildString {
                         append("Lyrics payload released")
