@@ -47,6 +47,7 @@ class LyricsRepository private constructor(context: Context) {
         fun onInstrumental()
         fun onSearchStatus(message: String)
         fun onProviderResult(providerName: String, result: LyricsResult?) {}
+        fun onProvidersCompleted() {}
     }
 
     /**
@@ -132,6 +133,10 @@ class LyricsRepository private constructor(context: Context) {
 
                 override fun onProviderResult(providerName: String, result: LyricsResult?) {
                     callback.onProviderResult(providerName, result)
+                }
+
+                override fun onProvidersCompleted() {
+                    callback.onProvidersCompleted()
                 }
             },
             videoId
