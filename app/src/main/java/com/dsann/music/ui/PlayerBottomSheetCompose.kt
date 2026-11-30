@@ -1182,6 +1182,14 @@ fun PlayerBottomSheetCompose(
         val containerWidthDp = maxWidth
         val screenHeightPx = with(density) { containerHeight.toPx() }
         val systemNavigationBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
+        val systemNavigationLeftPx = WindowInsets.navigationBars.getLeft(
+            density,
+            LayoutDirection.Ltr
+        ).toFloat()
+        val systemNavigationRightPx = WindowInsets.navigationBars.getRight(
+            density,
+            LayoutDirection.Ltr
+        ).toFloat()
         // FullPlayer measures its artwork slot inside status/navigation-bar padding.
         // Use that exact usable height for the shared floating cover too; using the
         // outer window height makes the cover subtly larger and lower than its slot.
@@ -1900,10 +1908,18 @@ fun PlayerBottomSheetCompose(
                                         }
                                 }
                                 val xEndPx = if (isLandscapeWindow) {
-                                    // FullPlayer reserves exactly one half of the landscape
-                                    // window for controls. Keep the shared artwork centered on
-                                    // that same 50% pane, regardless of the queue's visibility.
-                                    (with(density) { (containerWidthDp * 0.5f).toPx() } - fullSizePx) / 2f
+                                    // FullPlayer applies navigationBarsPadding to the complete
+                                    // two-pane row. On tablets the navigation bar can occupy the
+                                    // right edge, so center the shared cover in the actual
+                                    // inset-adjusted left pane rather than 25% of the raw window.
+                                    val availableWidthPx = (
+                                        with(density) { containerWidthDp.toPx() } -
+                                            systemNavigationLeftPx -
+                                            systemNavigationRightPx
+                                        ).coerceAtLeast(0f)
+                                    val controlsPaneCenterX =
+                                        systemNavigationLeftPx + availableWidthPx * 0.25f
+                                    controlsPaneCenterX - fullSizePx / 2f
                                 } else if (useWidePlayer) {
                                     with(density) {
                                         val remainingPlayerWidth = (containerWidthDp - 60.dp)
