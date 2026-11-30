@@ -14,6 +14,29 @@ class LyricsScrollTargetTest {
         assertEquals(Int.MAX_VALUE, lyricsScrollLookAheadPositionMs(Int.MAX_VALUE - 100))
     }
 
+
+    @Test
+    fun ordinaryLineScrollStartsAtMidpointAndFinishesAtNextLineStart() {
+        val lineAStart = 1_000L
+        val lineBStart = 2_000L
+        val scrollStart = lyricsLineScrollStartTimeMs(lineAStart, lineBStart)
+
+        assertEquals(1_500L, scrollStart)
+        assertEquals(false, 1_499L >= scrollStart)
+        assertEquals(true, 1_500L >= scrollStart)
+        assertEquals(500, calculateLyricsScrollDurationMs(lineBStart - scrollStart, 1f))
+        assertEquals(250, calculateLyricsScrollDurationMs(lineBStart - scrollStart, 2f))
+    }
+
+    @Test
+    fun ordinaryLineScrollMidpointHandlesOddAndLargeTimestampsSafely() {
+        assertEquals(1_501L, lyricsLineScrollStartTimeMs(1_000L, 2_003L))
+        assertEquals(
+            Long.MAX_VALUE - 5L,
+            lyricsLineScrollStartTimeMs(Long.MAX_VALUE - 10L, Long.MAX_VALUE)
+        )
+    }
+
     @Test
     fun lyricsScrollSettleFollowsTheEasingCurveAndFinishesExactly() {
         val left = 300f
