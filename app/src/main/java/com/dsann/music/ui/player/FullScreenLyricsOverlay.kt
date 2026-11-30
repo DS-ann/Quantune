@@ -363,9 +363,10 @@ internal fun PlayerLyricsContent(
                     val viewportScale = if (compactLandscapeLyrics && maxHeight != Dp.Infinity) {
                         // Landscape lyrics use a half-screen pane. Include its width so
                         // phone panes scale down relative to the wider tablet pane.
-                        val heightScale = (maxHeight.value / 420f).coerceIn(0.58f, 0.86f)
-                        val widthScale = (maxWidth.value / 460f).coerceIn(0.58f, 0.86f)
-                        minOf(heightScale, widthScale)
+                        // Keep the same landscape lyric typography in the split pane
+                        // and the immersive page. The pane has less width by design; width
+                        // must affect wrapping, not silently shrink the font a second time.
+                        (maxHeight.value / 420f).coerceIn(0.58f, 0.86f)
                     } else {
                         1f
                     }
