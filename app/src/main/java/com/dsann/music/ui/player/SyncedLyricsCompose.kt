@@ -750,23 +750,34 @@ internal fun SyncedLyricsCompose(
             )
             hasPositionedInitialLyrics.value = true
         } else if (scrollTargetIndex >= 0) {
-            // Line-synced movement starts at the A/B midpoint and uses the
-            // remaining playback time to reach B at B's exact provider timestamp.
-            val scrollDuration = if (isKaraokeMode) {
-                LYRICS_SCROLL_SETTLE_MS
-            } else {
-                val nextLineStart = displayItems[scrollTargetIndex].line.startTimeMs
-                calculateLyricsScrollDurationMs(
-                    remainingUntilNextLineMs = nextLineStart - lyricClock.intValue.toLong(),
-                    playbackSpeed = playbackSpeedProvider()
+            // Karaoke keeps its independent fixed settle. Ordinary line sync is
+            // driven by the media playback clock itself, not a wall-clock tween.
+            val lineScrollStartMs = if (!isKaraokeMode && scrollTargetIndex > 0) {
+                lyricsLineScrollStartTimeMs(
+                    displayItems[scrollTargetIndex - 1].line.startTimeMs,
+                    displayItems[scrollTargetIndex].line.startTimeMs
                 )
+            } else {
+                null
+            }
+            val lineScrollEndMs = if (!isKaraokeMode && scrollTargetIndex > 0) {
+                displayItems[scrollTargetIndex].line.startTimeMs
+            } else {
+                null
             }
             performSmoothedScroll(
                 listState,
                 scrollTargetIndex,
                 displayItems,
                 with(density) { 36.dp.roundToPx() },
-                scrollDurationMs = scrollDuration
+                scrollDurationMs = LYRICS_SCROLL_SETTLE_MS,
+                playbackPositionProvider = if (lineScrollStartMs != null) {
+                    { lyricClock.intValue }
+                } else {
+                    null
+                },
+                playbackStartTimeMs = lineScrollStartMs,
+                playbackEndTimeMs = lineScrollEndMs
             )
             hasPositionedInitialLyrics.value = true
         } else if (lyricClock.intValue <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L)) {
@@ -1584,7 +1595,10 @@ private suspend fun performSmoothedScroll(
     displayItems: List<LyricDisplayItem>,
     estimatedItemHalfHeightPx: Int,
     scrollDurationMs: Int = LYRICS_SCROLL_SETTLE_MS,
-    immediateInitialPosition: Boolean = false
+    immediateInitialPosition: Boolean = false,
+    playbackPositionProvider: (() -> Int)? = null,
+    playbackStartTimeMs: Long? = null,
+    playbackEndTimeMs: Long? = null
 ) {
     if (activeIndex !in displayItems.indices) return
 
@@ -1642,20 +1656,45 @@ private suspend fun performSmoothedScroll(
     listState.scroll {
         var remaining = initialCorrection
         var previousFraction = 0f
-        animate(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = tween(
-                durationMillis = scrollDurationMs.coerceAtLeast(1),
-                easing = LyricsScrollEasing
-            )
-        ) { fraction, _ ->
-            // The row can move as Compose lays out newly visible lines. Follow its
-            // live position instead of completing a stale pixel distance.
-            remaining = distanceFromAnchor() ?: remaining
-            val step = lyricsScrollSettleStep(remaining, previousFraction, fraction)
-            remaining -= scrollBy(step)
-            previousFraction = fraction
+        val playbackStart = playbackStartTimeMs
+        val playbackEnd = playbackEndTimeMs
+        val readPlaybackPosition = playbackPositionProvider
+        if (playbackStart != null && playbackEnd != null &&
+            playbackEnd > playbackStart && readPlaybackPosition != null
+        ) {
+            // Sample media time every frame. This makes the scroll begin at the
+            // A/B midpoint and finish at B's timestamp even when playback speed
+            // changes or the device drops animation frames.
+            while (true) {
+                withFrameNanos { }
+                val positionMs = readPlaybackPosition().toLong()
+                val linearProgress = (
+                    (positionMs - playbackStart).toDouble() /
+                        (playbackEnd - playbackStart).toDouble()
+                    ).toFloat().coerceIn(0f, 1f)
+                val fraction = LyricsScrollEasing.transform(linearProgress)
+                remaining = distanceFromAnchor() ?: remaining
+                val step = lyricsScrollSettleStep(remaining, previousFraction, fraction)
+                remaining -= scrollBy(step)
+                previousFraction = fraction
+                if (linearProgress >= 1f) break
+            }
+        } else {
+            animate(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = scrollDurationMs.coerceAtLeast(1),
+                    easing = LyricsScrollEasing
+                )
+            ) { fraction, _ ->
+                // The row can move as Compose lays out newly visible lines. Follow its
+                // live position instead of completing a stale pixel distance.
+                remaining = distanceFromAnchor() ?: remaining
+                val step = lyricsScrollSettleStep(remaining, previousFraction, fraction)
+                remaining -= scrollBy(step)
+                previousFraction = fraction
+            }
         }
     }
 }
