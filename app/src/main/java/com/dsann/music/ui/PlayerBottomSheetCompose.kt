@@ -1182,6 +1182,14 @@ fun PlayerBottomSheetCompose(
         val containerWidthDp = maxWidth
         val screenHeightPx = with(density) { containerHeight.toPx() }
         val systemNavigationBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
+        // FullPlayer measures its artwork slot inside status/navigation-bar padding.
+        // Use that exact usable height for the shared floating cover too; using the
+        // outer window height makes the cover subtly larger and lower than its slot.
+        val playerContentHeightDp = (
+            containerHeight -
+                with(density) { WindowInsets.statusBars.getTop(this).toDp() } -
+                with(density) { systemNavigationBottomPx.toDp() }
+            ).coerceAtLeast(1.dp)
         // Scaffold draws its bottom bar over the full-screen body. Use its measured
         // height (including the system navigation inset) exactly once when positioning
         // the mini player; the fallback mirrors the same nav-size settings before first measure.
@@ -1799,8 +1807,8 @@ fun PlayerBottomSheetCompose(
                         else -> if (compactPhoneLyricsArtwork) 0.34f else 0.40f
                     }
                     val landscapeArtHeightFactor = when {
-                        containerHeight < 520.dp -> 0.18f
-                        containerHeight < 640.dp -> 0.22f
+                        playerContentHeightDp < 520.dp -> 0.18f
+                        playerContentHeightDp < 640.dp -> 0.22f
                         else -> 0.28f
                     }
                     val widePortraitArtHeightFactor =
@@ -1808,7 +1816,7 @@ fun PlayerBottomSheetCompose(
                     // Reserve a stable artwork slot for the controls column. The selected
                     // artwork scale changes only the floating cover's rendered size.
                     val albumArtSlotSizeDp = if (isLandscapeWindow) {
-                        minOf(containerHeight * landscapeArtHeightFactor, containerWidthDp * 0.30f) *
+                        minOf(playerContentHeightDp * landscapeArtHeightFactor, containerWidthDp * 0.30f) *
                             (albumArtScale / 0.9f)
                     } else if (useWidePlayer) {
                         minOf(containerHeight * widePortraitArtHeightFactor, containerWidthDp * 0.42f) *
@@ -1823,7 +1831,7 @@ fun PlayerBottomSheetCompose(
                     // Keep the floating cover's top anchor synchronized with the scaled
                     // landscape header and the two equal 12dp artwork gaps in FullPlayer.
                     val landscapePlayerContentScale = minOf(
-                        (containerHeight.value / 560f).coerceIn(0.68f, 1f),
+                        (playerContentHeightDp.value / 560f).coerceIn(0.68f, 1f),
                         ((containerWidthDp * 0.5f).value / 360f).coerceIn(0.68f, 1f)
                     )
                     val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
@@ -1923,7 +1931,8 @@ fun PlayerBottomSheetCompose(
                                 val topOffsetDp = if (useWidePlayer) {
                                     minTopOffsetDp
                                 } else {
-                                    ((containerHeight - albumArtSlotSizeDp) / 2f - 220.dp).coerceAtLeast(minTopOffsetDp)
+                                    ((playerContentHeightDp - albumArtSlotSizeDp) / 2f - 220.dp)
+                                        .coerceAtLeast(minTopOffsetDp)
                                 }
                                 // Keep the cover centered in the fixed slot while its visible
                                 // size changes; the content below the slot remains stationary.
