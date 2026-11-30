@@ -1015,7 +1015,12 @@ fun FullPlayer(
     val videoPlaybackMetadata by viewModel.videoPlaybackMetadata.collectAsStateWithLifecycle()
     var showSongInfoDialog by remember { mutableStateOf(false) }
     var selectedQueueSongForMenu by remember { mutableStateOf<SongItem?>(null) }
-    var lastLyricsFetchSongId by remember { mutableStateOf<Long?>(null) }
+    var lastLyricsFetchSongKey by remember { mutableStateOf<String?>(null) }
+    val currentSongFetchKey = uiState.currentSong?.let { song ->
+        song.videoId?.takeIf { it.isNotBlank() }?.let { "video:$it" }
+            ?: song.path?.takeIf { it.isNotBlank() }?.let { "path:$it" }
+            ?: "id:${song.id}"
+    }
     val context = LocalContext.current
 
     // One translation controller is shared by the inline preview and full-screen page.
@@ -1430,28 +1435,28 @@ fun FullPlayer(
         val hasValidatedLyricsInternet = rememberLyricsInternetAvailable()
         LaunchedEffect(
             lyricsSurfaceVisible,
-            currentSongId,
+            currentSongFetchKey,
             hasLyrics,
             isLyricsLoading,
             hasValidatedLyricsInternet
         ) {
             if (!lyricsSurfaceVisible) return@LaunchedEffect
-            if (currentSongId == null) {
-                lastLyricsFetchSongId = null
+            if (currentSongFetchKey == null) {
+                lastLyricsFetchSongKey = null
                 return@LaunchedEffect
             }
             // Do not launch a provider sweep while offline. Clear the per-song attempt
             // marker so the false -> true connectivity transition can retry automatically.
             if (!hasValidatedLyricsInternet) {
-                lastLyricsFetchSongId = null
+                lastLyricsFetchSongKey = null
                 return@LaunchedEffect
             }
             if (hasLyrics) {
-                lastLyricsFetchSongId = currentSongId
+                lastLyricsFetchSongKey = currentSongFetchKey
                 return@LaunchedEffect
             }
-            if (!isLyricsLoading && lastLyricsFetchSongId != currentSongId) {
-                lastLyricsFetchSongId = currentSongId
+            if (!isLyricsLoading && lastLyricsFetchSongKey != currentSongFetchKey) {
+                lastLyricsFetchSongKey = currentSongFetchKey
                 onFetchLyrics()
             }
         }
