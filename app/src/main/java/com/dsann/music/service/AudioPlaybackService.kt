@@ -4102,7 +4102,12 @@ class AudioPlaybackService : MediaSessionService() {
             android.graphics.Color.rgb(174, 126, 255),
             android.graphics.Color.rgb(255, 112, 205),
             android.graphics.Color.rgb(255, 207, 127)
-        )
+        ).map { stop ->
+            val hsv = FloatArray(3)
+            android.graphics.Color.colorToHSV(stop, hsv)
+            hsv[1] = (hsv[1] * 1.32f).coerceAtMost(1f)
+            android.graphics.Color.HSVToColor(hsv)
+        }.toIntArray()
         for (index in value.indices) {
             val fraction = if (value.length <= 1) 0f else index.toFloat() / (value.length - 1)
             val scaled = fraction * (gradientStops.size - 1)
