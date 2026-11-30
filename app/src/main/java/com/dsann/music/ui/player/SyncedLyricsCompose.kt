@@ -644,9 +644,7 @@ internal fun SyncedLyricsCompose(
     // settling before the next line becomes the highlighted line.
     val scrollTargetIndex by remember(displayItems, lyricClock, preparedSyncedLyrics, isKaraokeMode) {
         derivedStateOf {
-            val lookAheadPosition = (lyricClock.intValue.toLong() + LYRICS_SCROLL_LOOK_AHEAD_MS)
-                .coerceAtMost(Int.MAX_VALUE.toLong())
-                .toInt()
+            val lookAheadPosition = lyricsScrollLookAheadPositionMs(lyricClock.intValue)
             if (isKaraokeMode) {
                 binarySearchActiveIndex(
                     displayItems = displayItems,
@@ -1527,7 +1525,7 @@ private suspend fun performSmoothedScroll(
     activeIndex: Int,
     displayItems: List<LyricDisplayItem>,
     estimatedItemHalfHeightPx: Int,
-    scrollDurationMs: Int = 140,
+    scrollDurationMs: Int = LYRICS_SCROLL_SETTLE_MS,
     immediateInitialPosition: Boolean = false
 ) {
     if (activeIndex !in displayItems.indices) return
@@ -1607,6 +1605,11 @@ private suspend fun performSmoothedScroll(
 private val LyricsScrollEasing = CubicBezierEasing(0.2f, 0.6f, 0.25f, 1f)
 private const val LYRICS_SCROLL_SETTLE_MS = 500
 private const val LYRICS_SCROLL_LOOK_AHEAD_MS = 300L
+
+internal fun lyricsScrollLookAheadPositionMs(currentPositionMs: Int): Int =
+    (currentPositionMs.toLong() + LYRICS_SCROLL_LOOK_AHEAD_MS)
+        .coerceAtMost(Int.MAX_VALUE.toLong())
+        .toInt()
 
 /**
  * Distribute the remaining distance over the unplayed part of the easing curve.
