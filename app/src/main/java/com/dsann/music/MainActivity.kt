@@ -580,6 +580,12 @@ class MainActivity : AppCompatActivity() {
                     val railSystemInset = WindowInsets.navigationBars
                         .asPaddingValues()
                         .calculateStartPadding(layoutDirection)
+                    // Phone landscape commonly places the Android gesture/navigation bar
+                    // on the trailing edge. Root tabs are edge-to-edge, so reserve it here.
+                    val landscapeNavigationEndInset = if (isLandscapeLayout) {
+                        WindowInsets.navigationBars.asPaddingValues()
+                            .calculateEndPadding(layoutDirection)
+                    } else 0.dp
                     // Reuse dock size/style customisation for the side rail. A Docked rail
                     // attaches to the screen edge; Floating keeps a margin and rounded shell;
                     // Minimal removes the shell surface.
@@ -641,7 +647,10 @@ class MainActivity : AppCompatActivity() {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(start = railInset.coerceAtLeast(0.dp))
+                                .padding(
+                                    start = railInset.coerceAtLeast(0.dp),
+                                    end = landscapeNavigationEndInset
+                                )
                                 // Keep the viewport beneath the floating controls so the page
                                 // remains visible through the mini-player and dock outer gutters.
                                 .background(
