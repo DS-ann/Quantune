@@ -1220,7 +1220,6 @@ class PlayerSharedViewModel @Inject constructor(
         }
 
         bgScope.launch(Dispatchers.Main) {
-            var lastAutoLyricsSongKey: String? = null
             currentSong.collect { song ->
                 _likesCount.value = "Like"
                 _isCurrentSongDisliked.value = false
@@ -1815,7 +1814,11 @@ class PlayerSharedViewModel @Inject constructor(
     
     fun retryLyrics() = lyricsController.retryLyrics(appContext, _currentSong.value)
 
-    fun fetchLyrics() = lyricsController.fetchLyrics(appContext, _currentSong.value)
+    fun fetchLyrics() = lyricsController.fetchLyrics(
+        appContext,
+        _currentSong.value,
+        bypassNegativeCache = true
+    )
 
     fun fetchLyricsForCurrentSong() = fetchLyrics()
 
