@@ -1546,8 +1546,11 @@ fun FullPlayer(
         val statusBarTopDp = with(density) { androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(this).toDp() }
         // Shared-artwork target: keep the portrait and landscape player content
         // slightly lower to avoid the top-heavy layout reported on compact phones.
+        // Header (40dp), top inset (8dp), and the post-art gap (12dp) all
+        // use playerContentScale. The shared artwork must use that same combined
+        // anchor; a fixed 60dp offset leaves the cover too low on compact phones.
         val minTopOffset = statusBarTopDp + when {
-            isPhysicalLandscapeWindow -> 60.dp
+            isPhysicalLandscapeWindow -> 60.dp * playerContentScale
             isLandscapeWindow && useWidePlayer -> 84.dp
             isLandscapeWindow -> 60.dp
             else -> 76.dp
