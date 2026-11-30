@@ -2324,7 +2324,10 @@ fun FullPlayer(
                 content = playerControlsContent
             )
         }
-        if (showPlainLyricsPage && !isLandscapeWindow) {
+        // The same immersive lyrics dialog must be available in landscape too.
+        // The dialog requests MATCH_PARENT width/height, so it can use the full
+        // inset-adjusted display instead of remaining confined to the right pane.
+        if (showPlainLyricsPage) {
             PlainLyricsPage(
                 currentSong = uiState.currentSong,
                 syncedLyrics = visibleSyncedLyrics,
