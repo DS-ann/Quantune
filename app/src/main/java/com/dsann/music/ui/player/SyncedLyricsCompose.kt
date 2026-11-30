@@ -639,16 +639,26 @@ internal fun SyncedLyricsCompose(
         }
     }
 
-    val emptyScrollBoundaries = remember {
-        LyricsScrollBoundaries(IntArray(0), LongArray(0))
-    }
-    val scrollBoundaries = preparedSyncedLyrics?.scrollBoundaries ?: emptyScrollBoundaries
-    val scrollTargetIndex by remember(scrollBoundaries, lyricClock) {
+    // Follow the line that will be sung shortly, not a midpoint inferred from
+    // neighbouring timestamps. Prism uses a 300 ms look-ahead so the list begins
+    // settling before the next line becomes the highlighted line.
+    val scrollTargetIndex by remember(displayItems, lyricClock, preparedSyncedLyrics, isKaraokeMode) {
         derivedStateOf {
-            findLyricsScrollTargetIndex(
-                boundaries = scrollBoundaries,
-                positionMs = lyricClock.intValue.toLong()
-            )
+            val lookAheadPosition = (lyricClock.intValue.toLong() + LYRICS_SCROLL_LOOK_AHEAD_MS)
+                .coerceAtMost(Int.MAX_VALUE.toLong())
+                .toInt()
+            if (isKaraokeMode) {
+                binarySearchActiveIndex(
+                    displayItems = displayItems,
+                    currentPosition = lookAheadPosition,
+                    activeSwitchTimes = preparedSyncedLyrics?.activeSwitchTimes ?: LongArray(0)
+                )
+            } else {
+                binarySearchLineStartIndex(
+                    displayItems = displayItems,
+                    currentPosition = lookAheadPosition
+                )
+            }
         }
     }
 
@@ -681,8 +691,8 @@ internal fun SyncedLyricsCompose(
     ) {
         if (!isLyricsPrepared) return@LaunchedEffect
         if (!hasPositionedInitialLyrics.value) {
-            // Every newly loaded track opens from its first lyric line. Playback
-            // position is applied only after this initial frame has been anchored.
+            // Preserve Quantune's first-open behaviour: show the beginning first,
+            // then let the playback clock guide subsequent line changes.
             performSmoothedScroll(
                 listState,
                 0,
@@ -691,39 +701,16 @@ internal fun SyncedLyricsCompose(
                 immediateInitialPosition = true
             )
             hasPositionedInitialLyrics.value = true
-        } else if (scrollTargetIndex > 0) {
-            val isInitialPosition = false
-            val nextLineStartMs = displayItems[scrollTargetIndex].activeStartTimeMs
-            val outgoingItem = displayItems.getOrNull(scrollTargetIndex - 1)
-            // Use the same word-time offset that prepared the midpoint boundary.
-            // With overlapping word clocks, keep the transition alive through the
-            // outgoing final word rather than ending it on an earlier incoming start.
-            val outgoingCompletionMs = outgoingItem?.let { item ->
-                finalKaraokeWordEndMs(item.line)?.let { end ->
-                    addLyricTimeOffset(end, item.wordTimeOffsetMs)
-                }
-            } ?: nextLineStartMs
-            val scrollEndMs = maxOf(nextLineStartMs, outgoingCompletionMs)
-            val playbackPositionMs = lyricClock.intValue.toLong()
-            val remainingUntilNextLineMs =
-                (scrollEndMs - playbackPositionMs).coerceAtLeast(0L)
-            val playbackSpeed = playbackSpeedProvider()
-                .takeIf { it.isFinite() && it > 0f } ?: 1f
-            // The target has already switched at the midpoint boundary. Finish the
-            // scroll at whichever comes later: the incoming first word or the
-            // outgoing final lead/backing word. This preserves a real overlap window.
-            val scrollDurationMs = calculateLyricsScrollDurationMs(
-                remainingUntilNextLineMs = remainingUntilNextLineMs,
-                playbackSpeed = playbackSpeed
-            )
-
+        } else if (scrollTargetIndex >= 0) {
+            // Prism's line-following motion uses one consistent 500 ms settle.
+            // The target is measured again on every animation frame so wrapping,
+            // viewport changes and rapid line changes do not leave it off-anchor.
             performSmoothedScroll(
                 listState,
                 scrollTargetIndex,
                 displayItems,
                 with(density) { 36.dp.roundToPx() },
-                scrollDurationMs = scrollDurationMs,
-                immediateInitialPosition = isInitialPosition
+                scrollDurationMs = LYRICS_SCROLL_SETTLE_MS
             )
             hasPositionedInitialLyrics.value = true
         } else if (lyricClock.intValue <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L)) {
@@ -1619,6 +1606,7 @@ private suspend fun performSmoothedScroll(
 
 private val LyricsScrollEasing = CubicBezierEasing(0.2f, 0.6f, 0.25f, 1f)
 private const val LYRICS_SCROLL_SETTLE_MS = 500
+private const val LYRICS_SCROLL_LOOK_AHEAD_MS = 300L
 
 /**
  * Distribute the remaining distance over the unplayed part of the easing curve.
