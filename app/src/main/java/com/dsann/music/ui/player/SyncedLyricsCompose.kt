@@ -680,7 +680,9 @@ internal fun SyncedLyricsCompose(
         lyricTrackKey, displayItems, scrollTargetIndex, density, isLyricsPrepared
     ) {
         if (!isLyricsPrepared) return@LaunchedEffect
-        if (scrollTargetIndex == 0) {
+        if (!hasPositionedInitialLyrics.value) {
+            // Every newly loaded track opens from its first lyric line. Playback
+            // position is applied only after this initial frame has been anchored.
             performSmoothedScroll(
                 listState,
                 0,
@@ -690,7 +692,7 @@ internal fun SyncedLyricsCompose(
             )
             hasPositionedInitialLyrics.value = true
         } else if (scrollTargetIndex > 0) {
-            val isInitialPosition = !hasPositionedInitialLyrics.value
+            val isInitialPosition = false
             val nextLineStartMs = displayItems[scrollTargetIndex].activeStartTimeMs
             val outgoingItem = displayItems.getOrNull(scrollTargetIndex - 1)
             // Use the same word-time offset that prepared the midpoint boundary.
