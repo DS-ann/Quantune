@@ -217,8 +217,10 @@ internal fun calculateSungTextOffset(
         val rawProgress = if (positionMs >= wordEnd) 1f else {
             (elapsed.toDouble() / duration.toDouble()).toFloat().coerceIn(0f, 1f)
         }
-        val progress = if (rawProgress >= 1f) 1f else
-            rawProgress * rawProgress * (3f - 2f * rawProgress)
+        // Match Prism's karaoke sweep: provider timestamps define a linear
+        // word-time frontier. Easing each word independently delays its early and
+        // late syllables, which becomes especially noticeable near line endings.
+        val progress = rawProgress
         val wordOffset = span.startOffset +
             (span.endOffsetExclusive - span.startOffset) * progress
         completedOffset = max(completedOffset, wordOffset)
