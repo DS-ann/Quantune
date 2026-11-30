@@ -639,23 +639,29 @@ internal fun SyncedLyricsCompose(
         }
     }
 
-    // Follow the line that will be sung shortly, not a midpoint inferred from
-    // neighbouring timestamps. Prism uses a 300 ms look-ahead so the list begins
-    // settling before the next line becomes the highlighted line.
+    // Ordinary line-synced lyrics move over the exact interval between
+    // consecutive provider start timestamps: movement begins at line A's start
+    // and reaches line B's row at line B's start. Karaoke retains its separate
+    // Prism-style look-ahead because its word clock and line ownership differ.
     val scrollTargetIndex by remember(displayItems, lyricClock, preparedSyncedLyrics, isKaraokeMode) {
         derivedStateOf {
-            val lookAheadPosition = lyricsScrollLookAheadPositionMs(lyricClock.intValue)
             if (isKaraokeMode) {
+                val lookAheadPosition = lyricsScrollLookAheadPositionMs(lyricClock.intValue)
                 binarySearchActiveIndex(
                     displayItems = displayItems,
                     currentPosition = lookAheadPosition,
                     activeSwitchTimes = preparedSyncedLyrics?.activeSwitchTimes ?: LongArray(0)
                 )
             } else {
-                binarySearchLineStartIndex(
+                val currentLine = binarySearchLineStartIndex(
                     displayItems = displayItems,
-                    currentPosition = lookAheadPosition
+                    currentPosition = lyricClock.intValue
                 )
+                if (currentLine >= 0 && currentLine < displayItems.lastIndex) {
+                    currentLine + 1
+                } else {
+                    -1
+                }
             }
         }
     }
@@ -700,15 +706,27 @@ internal fun SyncedLyricsCompose(
             )
             hasPositionedInitialLyrics.value = true
         } else if (scrollTargetIndex >= 0) {
-            // Prism's line-following motion uses one consistent 500 ms settle.
-            // The target is measured again on every animation frame so wrapping,
-            // viewport changes and rapid line changes do not leave it off-anchor.
+            // For ordinary line sync, consume the whole timestamp interval:
+            // start at the current line's provider timestamp and finish at the
+            // next line's provider timestamp. If playback enters mid-interval
+            // (for example after a seek), use only the remaining time.
+            val scrollDuration = if (isKaraokeMode) {
+                LYRICS_SCROLL_SETTLE_MS
+            } else {
+                val currentLineIndex = scrollTargetIndex - 1
+                val currentLineStart = displayItems[currentLineIndex].line.startTimeMs
+                val nextLineStart = displayItems[scrollTargetIndex].line.startTimeMs
+                calculateLyricsScrollDurationMs(
+                    remainingUntilNextLineMs = nextLineStart - lyricClock.intValue.toLong(),
+                    playbackSpeed = playbackSpeedProvider()
+                )
+            }
             performSmoothedScroll(
                 listState,
                 scrollTargetIndex,
                 displayItems,
                 with(density) { 36.dp.roundToPx() },
-                scrollDurationMs = LYRICS_SCROLL_SETTLE_MS
+                scrollDurationMs = scrollDuration
             )
             hasPositionedInitialLyrics.value = true
         } else if (lyricClock.intValue <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L)) {
@@ -1588,7 +1606,7 @@ private suspend fun performSmoothedScroll(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = LYRICS_SCROLL_SETTLE_MS,
+                durationMillis = scrollDurationMs.coerceAtLeast(1),
                 easing = LyricsScrollEasing
             )
         ) { fraction, _ ->
