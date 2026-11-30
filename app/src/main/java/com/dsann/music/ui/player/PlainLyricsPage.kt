@@ -1132,40 +1132,7 @@ internal fun PlainLyricsSideView(
     onRetryLyrics: () -> Unit,
     onFetchLyrics: () -> Unit
 ) {
-    val plainStyleScale = if (lyricsVisualStyle == "__removed__") 1.04f else 1f
-    val hasValidatedInternet = rememberLyricsInternetAvailable()
     var showProviderPicker by remember { mutableStateOf(false) }
-    var displayLines by remember(currentSong?.id) { mutableStateOf<List<String>>(emptyList()) }
-    var prepared by remember(currentSong?.id) { mutableStateOf(false) }
-    val activeResult = selectedProvider?.let { providerResults[it] }
-        ?: providerResults.values.firstOrNull { it.hasLyrics() }
-    val sourceLabel = activeResult?.providerName?.takeIf { it.isNotBlank() }
-        ?: selectedProvider?.takeIf { it.isNotBlank() }
-        ?: "Choose lyrics source"
-    val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
-    val sidePlainLyricsTextColor = when (lyricsColorStyle) {
-        "Home Studio Gradient", "White" -> if (isLightLyricsSurface) {
-            DsmusicTheme.colorScheme.onSurface
-        } else {
-            Color.White
-        }
-        "UI Matching" -> ensureLyricsHighlightContrast(
-            accentColor,
-            DsmusicTheme.colorScheme.background
-        )
-        else -> contentColor
-    }
-
-    LaunchedEffect(plainLyrics, syncedLyrics) {
-        val nextLines = withContext(Dispatchers.Default) {
-            val source = plainLyrics?.takeIf { it.isNotBlank() }
-                ?: convertSyncedLyricsToPlainText(syncedLyrics.orEmpty())
-            source.lineSequence().map { it.trimEnd() }.toList()
-        }
-        if (nextLines != displayLines) displayLines = nextLines
-        prepared = true
-    }
-
     Column(
         modifier = modifier
             .background(backgroundBrush, RoundedCornerShape(22.dp))
@@ -1237,97 +1204,30 @@ internal fun PlainLyricsSideView(
                 )
             }
         }
-        when {
-            isLoading || !prepared -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingIndicator(color = accentColor)
-            }
-            !syncedLyrics.isNullOrEmpty() -> SyncedLyricsPageContent(
-                lyrics = syncedLyrics,
-                currentSong = currentSong,
-                currentPositionProvider = currentPositionProvider,
-                playbackSpeedProvider = playbackSpeedProvider,
-                isPlaying = isPlaying,
-                contentColor = contentColor,
-                accentColor = accentColor,
-                lyricsColorStyle = lyricsColorStyle,
-                lyricsFontFamily = lyricsFontFamily,
-                lyricsAlignment = lyricsAlignment,
-                sourceLabel = sourceLabel,
-                secondaryColor = secondaryColor,
-                onSeekTo = onSeekTo
-            )
-            displayLines.isNotEmpty() -> LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                itemsIndexed(displayLines, key = { index, _ -> "landscape-plain-lyrics-$index" }) { _, line ->
-                    if (line.isNotBlank()) {
-                        Text(
-                            text = line,
-                            color = sidePlainLyricsTextColor,
-                            style = DsmusicTheme.typography.bodyLarge.copy(
-                                fontSize = 22.sp * plainStyleScale,
-                                lineHeight = 29.sp * plainStyleScale,
-                                textAlign = when (lyricsAlignment) {
-                                    "Left" -> TextAlign.Start
-                                    "Center" -> TextAlign.Center
-                                    else -> TextAlign.Start
-                                },
-                                fontFamily = when (lyricsFontFamily) {
-                                    "Serif" -> FontFamily.Serif
-                                    "Mono" -> FontFamily.Monospace
-                                    else -> GoogleSansFlexNonRounded
-                                },
-                                fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = if (lyricsVisualStyle == "__removed__") 0.15.sp else 0.sp,
-                                shadow = if (lyricsVisualStyle == "__removed__") {
-                                    androidx.compose.ui.graphics.Shadow(
-                                        color = accentColor.copy(alpha = 0.18f),
-                                        offset = androidx.compose.ui.geometry.Offset.Zero,
-                                        blurRadius = 8f
-                                    )
-                                } else null,
-                                brush = null,
-                                platformStyle = androidx.compose.ui.text.PlatformTextStyle(
-                                    includeFontPadding = false
-                                )
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    } else {
-                        Spacer(Modifier.height(4.dp))
-                    }
-                }
-                item(key = "landscape-plain-source-footer") {
-                    Text(
-                        text = "Source: $sourceLabel",
-                        color = secondaryColor,
-                        style = DsmusicTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 8.dp)
-                    )
-                }
-            }
-            !hasValidatedInternet -> NoInternetState(
-                modifier = Modifier.fillMaxSize(),
-                onRetry = onRetryLyrics,
-                compact = true
-            )
-            else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = if (lyricsError != null) "Lyrics could not be loaded" else "No lyrics available",
-                        color = contentColor,
-                        style = DsmusicTheme.typography.titleSmall
-                    )
-                    TextButton(onClick = if (lyricsError != null) onRetryLyrics else onFetchLyrics) {
-                        Text(if (lyricsError != null) "Retry" else "Find lyrics", color = accentColor)
-                    }
-                }
-            }
-        }
+
+        // Use the exact same lyrics renderer as the immersive lyrics page.
+        // This keeps line selection, karaoke word timing, gradient highlighting,
+        // scrolling, typography, offline states and provider completion in sync.
+        PlayerLyricsContent(
+            currentSong = currentSong,
+            syncedLyrics = syncedLyrics,
+            plainLyrics = plainLyrics,
+            isLoading = isLoading,
+            isPlaying = isPlaying,
+            lyricsError = lyricsError,
+            currentPositionProvider = currentPositionProvider,
+            playbackSpeedProvider = playbackSpeedProvider,
+            contentReady = true,
+            contentColor = contentColor,
+            dynamicAccentColor = accentColor,
+            lyricsColorStyle = lyricsColorStyle,
+            onRetryLyrics = onRetryLyrics,
+            onFetchLyrics = onFetchLyrics,
+            onSeekTo = onSeekTo,
+            selectedProvider = selectedProvider,
+            providerResults = providerResults,
+            modifier = Modifier.fillMaxWidth().weight(1f)
+        )
     }
 
     if (showProviderPicker) {
