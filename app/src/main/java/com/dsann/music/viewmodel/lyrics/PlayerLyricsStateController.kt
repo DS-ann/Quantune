@@ -421,6 +421,7 @@ class PlayerLyricsStateController(private val logTag: String) {
                         _lyricsState.value = LyricsState.SUCCESS
                         _error.value = null
                         _statusMessage.value = "Lyrics from ${result.providerName}"
+                        finishLyricsPreparation()
                     }
                 }
             }
@@ -441,7 +442,6 @@ class PlayerLyricsStateController(private val logTag: String) {
                             _syncedLyrics.value = lines
                             _plainLyrics.value = null
                             _lyricsState.value = LyricsState.SUCCESS
-                            finishLyricsPreparation()
                             if (logUpgrades) {
                                 _statusMessage.value = "Upgraded to synced lyrics from ${betterResult.providerName}"
                                 Log.d(logTag, "Lyrics upgraded to synced from ${betterResult.providerName}")
@@ -449,6 +449,7 @@ class PlayerLyricsStateController(private val logTag: String) {
                         } else {
                             Log.w(logTag, "Ignoring unparseable synced lyrics from ${betterResult.providerName}")
                         }
+                        finishLyricsPreparation()
                     }
                 }
             }
