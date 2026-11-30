@@ -67,6 +67,7 @@ import com.dsann.music.ui.theme.Icon
 import com.dsann.music.ui.theme.IconButton
 import com.dsann.music.ui.theme.DsmusicTheme
 import com.dsann.music.ui.theme.dsmusicHomeStudioGradientBrush
+import com.dsann.music.ui.theme.rememberLyricsInternetAvailable
 import com.dsann.music.ui.theme.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -1419,24 +1420,37 @@ fun FullPlayer(
             !isLandscapeWindow &&
             showSyncedLyricsInPlayer &&
             !isLyricsModeEnabled
+        // The physical-landscape player renders a live lyrics pane too. Include it in
+        // the fetch lifecycle instead of treating landscape as an opener-only surface.
+        val landscapeLyricsPaneVisible = isPlayerVisible && isPhysicalLandscapeWindow
+        val lyricsSurfaceVisible = isLyricsModeEnabled ||
+            portraitLyricsPreviewVisible ||
+            showPlainLyricsPage ||
+            landscapeLyricsPaneVisible
+        val hasValidatedLyricsInternet = rememberLyricsInternetAvailable()
         LaunchedEffect(
-            isLyricsModeEnabled,
-            portraitLyricsPreviewVisible,
-            showPlainLyricsPage,
+            lyricsSurfaceVisible,
             currentSongId,
             hasLyrics,
-            isLyricsLoading
+            isLyricsLoading,
+            hasValidatedLyricsInternet
         ) {
-            if (
-                !isLyricsModeEnabled &&
-                !portraitLyricsPreviewVisible &&
-                !showPlainLyricsPage
-            ) return@LaunchedEffect
+            if (!lyricsSurfaceVisible) return@LaunchedEffect
             if (currentSongId == null) {
                 lastLyricsFetchSongId = null
                 return@LaunchedEffect
             }
-            if (!hasLyrics && !isLyricsLoading && lastLyricsFetchSongId != currentSongId) {
+            // Do not launch a provider sweep while offline. Clear the per-song attempt
+            // marker so the false -> true connectivity transition can retry automatically.
+            if (!hasValidatedLyricsInternet) {
+                lastLyricsFetchSongId = null
+                return@LaunchedEffect
+            }
+            if (hasLyrics) {
+                lastLyricsFetchSongId = currentSongId
+                return@LaunchedEffect
+            }
+            if (!isLyricsLoading && lastLyricsFetchSongId != currentSongId) {
                 lastLyricsFetchSongId = currentSongId
                 onFetchLyrics()
             }
