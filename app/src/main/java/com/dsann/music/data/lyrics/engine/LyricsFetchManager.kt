@@ -83,6 +83,9 @@ class LyricsFetchManager private constructor(context: Context) {
         /** Called when a provider completes execution */
         fun onProviderResult(providerName: String, result: LyricsResult?) {}
 
+        /** Called after all providers in the current sweep have finished. */
+        fun onProvidersCompleted() {}
+
         /** Optional status update during search */
         fun onSearchStatus(message: String) {}
     }
@@ -174,6 +177,7 @@ class LyricsFetchManager private constructor(context: Context) {
                         router.searchAll(track, track.detectedLanguage, cancelOnEarlyWin = false) { provider, res ->
                             mainHandler.post { callback.onProviderResult(provider, res) }
                         }
+                        if (!cancelled.get()) mainHandler.post { callback.onProvidersCompleted() }
                         return@submit
                     }
 
@@ -272,6 +276,7 @@ class LyricsFetchManager private constructor(context: Context) {
                     mainHandler.post { callback.onLyricsNotFound("No lyrics available") }
                 }
             }
+            if (!cancelled.get()) mainHandler.post { callback.onProvidersCompleted() }
         }
     }
 
@@ -432,6 +437,7 @@ class LyricsFetchManager private constructor(context: Context) {
                     mainHandler.post { callback.onLyricsUpgraded(result) }
                 }
             }
+            if (!cancelled.get()) mainHandler.post { callback.onProvidersCompleted() }
         }
     }
 
