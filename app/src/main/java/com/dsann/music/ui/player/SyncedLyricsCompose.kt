@@ -214,6 +214,16 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
     )
 }
 
+/** Start ordinary line-synced movement halfway between consecutive line starts. */
+internal fun lyricsLineScrollStartTimeMs(
+    lineAStartMs: Long,
+    lineBStartMs: Long
+): Long {
+    val earlier = minOf(lineAStartMs, lineBStartMs)
+    val later = maxOf(lineAStartMs, lineBStartMs)
+    return earlier + (later - earlier) / 2L
+}
+
 internal fun calculateLyricsActiveSwitchTimeMs(
     outgoingCompletionMs: Long,
     incomingStartMs: Long
@@ -639,10 +649,10 @@ internal fun SyncedLyricsCompose(
         }
     }
 
-    // Ordinary line-synced lyrics move over the exact interval between
-    // consecutive provider start timestamps: movement begins at line A's start
-    // and reaches line B's row at line B's start. Karaoke retains its separate
-    // Prism-style look-ahead because its word clock and line ownership differ.
+    // Ordinary line-synced lyrics begin moving halfway between A's and B's
+    // provider start timestamps, then settle on B exactly at B's timestamp.
+    // Karaoke retains its separate Prism-style look-ahead because its word clock
+    // and line ownership differ.
     val scrollTargetIndex by remember(displayItems, lyricClock, preparedSyncedLyrics, isKaraokeMode) {
         derivedStateOf {
             if (isKaraokeMode) {
@@ -658,7 +668,14 @@ internal fun SyncedLyricsCompose(
                     currentPosition = lyricClock.intValue
                 )
                 if (currentLine >= 0 && currentLine < displayItems.lastIndex) {
-                    currentLine + 1
+                    val nextLine = currentLine + 1
+                    val currentStartMs = displayItems[currentLine].line.startTimeMs
+                    val nextStartMs = displayItems[nextLine].line.startTimeMs
+                    val scrollStartMs = lyricsLineScrollStartTimeMs(
+                        currentStartMs,
+                        nextStartMs
+                    )
+                    if (lyricClock.intValue.toLong() >= scrollStartMs) nextLine else -1
                 } else {
                     -1
                 }
@@ -707,15 +724,11 @@ internal fun SyncedLyricsCompose(
             )
             hasPositionedInitialLyrics.value = true
         } else if (scrollTargetIndex >= 0) {
-            // For ordinary line sync, consume the whole timestamp interval:
-            // start at the current line's provider timestamp and finish at the
-            // next line's provider timestamp. If playback enters mid-interval
-            // (for example after a seek), use only the remaining time.
+            // Line-synced movement starts at the A/B midpoint and uses the
+            // remaining playback time to reach B at B's exact provider timestamp.
             val scrollDuration = if (isKaraokeMode) {
                 LYRICS_SCROLL_SETTLE_MS
             } else {
-                val currentLineIndex = scrollTargetIndex - 1
-                val currentLineStart = displayItems[currentLineIndex].line.startTimeMs
                 val nextLineStart = displayItems[scrollTargetIndex].line.startTimeMs
                 calculateLyricsScrollDurationMs(
                     remainingUntilNextLineMs = nextLineStart - lyricClock.intValue.toLong(),
