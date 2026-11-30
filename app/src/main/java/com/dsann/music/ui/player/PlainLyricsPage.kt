@@ -1238,6 +1238,9 @@ internal fun PlainLyricsSideView(
             }
         }
         when {
+            isLoading || !prepared -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                LoadingIndicator(color = accentColor)
+            }
             !syncedLyrics.isNullOrEmpty() -> SyncedLyricsPageContent(
                 lyrics = syncedLyrics,
                 currentSong = currentSong,
@@ -1312,9 +1315,6 @@ internal fun PlainLyricsSideView(
                 onRetry = onRetryLyrics,
                 compact = true
             )
-            isLoading || !prepared -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                LoadingIndicator(color = accentColor)
-            }
             else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
