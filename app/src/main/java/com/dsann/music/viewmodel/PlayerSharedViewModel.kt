@@ -1245,6 +1245,7 @@ class PlayerSharedViewModel @Inject constructor(
                     fetchEngagementAndHistoryForSong(song)
                     trackHistoryForSong(song)
                 } else {
+                    lastAutoLyricsSongKey = null
                     _currentSongArtwork.value = null
                     _miniPlayerBlendColor.value = 0
                     _playerBackgroundColor.value = 0xFF0F0F0F.toInt()
