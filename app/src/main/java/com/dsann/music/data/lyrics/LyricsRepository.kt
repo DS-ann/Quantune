@@ -107,7 +107,8 @@ class LyricsRepository private constructor(context: Context) {
         durationMs: Long,
         filePath: String?,
         callback: ExtendedLyricsCallback,
-        videoId: String? = null
+        videoId: String? = null,
+        bypassNegativeCache: Boolean = false
     ) {
         fetchManager.fetchLyrics(title, artist, album, durationMs, filePath,
             object : LyricsFetchManager.LyricsCallback {
@@ -139,7 +140,8 @@ class LyricsRepository private constructor(context: Context) {
                     callback.onProvidersCompleted()
                 }
             },
-            videoId
+            videoId,
+            bypassNegativeCache
         )
     }
 
