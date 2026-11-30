@@ -352,6 +352,18 @@ private fun SyncedLyricsPageContent(
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val lastCenteredIndex = remember(trackKey) { mutableIntStateOf(-1) }
+
+    // The full-screen page can remain composed while the queue changes tracks.
+    // Its LazyListState is intentionally stable for smooth scrolling, so explicitly
+    // reset it when a new track's lyrics arrive. Otherwise a previous track's
+    // bottom position can be retained and expose only the final lines/source footer.
+    LaunchedEffect(trackKey, timeline) {
+        if (timeline.isNotEmpty()) {
+            listState.scrollToItem(0)
+            lastCenteredIndex.intValue = -1
+        }
+    }
+
     LaunchedEffect(scrollTargetIndex, timeline, density) {
         if (scrollTargetIndex !in timeline.indices) return@LaunchedEffect
         val previousIndex = lastCenteredIndex.intValue
