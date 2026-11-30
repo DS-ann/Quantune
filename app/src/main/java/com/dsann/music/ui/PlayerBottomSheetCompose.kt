@@ -1924,12 +1924,14 @@ fun PlayerBottomSheetCompose(
                                 val defaultArtworkY = with(density) {
                                     (topOffsetDp + (albumArtSlotSizeDp - albumArtSizeDp) / 2f).toPx()
                                 }
-                                // Align the shared cover to the measured centre of the
-                                // Play/Pause touch target in landscape, independent of
-                                // device height, density, or resized-window dimensions.
-                                val yEndPx = if (isLandscapeWindow && landscapePlayPauseCenterY.isFinite()) {
-                                    landscapePlayPauseCenterY - fullSizePx / 2f
-                                } else defaultArtworkY
+                                // Keep landscape artwork in its reserved slot between the
+                                // Now Playing header and song-title block. The transport row is
+                                // lower in the control pane, so anchoring the cover to Play/Pause
+                                // makes it overlap the button on compact landscape screens.
+                                // The shared slot is measured from the same top offset and size
+                                // as FullPlayer, keeping the cover horizontally aligned with
+                                // the Now Playing header while vertically centered in this gap.
+                                val yEndPx = defaultArtworkY
 
                                 // Keep the smaller mini artwork centered in its original
                                 // 48 dp slot, removing the inset as it grows to full size.
