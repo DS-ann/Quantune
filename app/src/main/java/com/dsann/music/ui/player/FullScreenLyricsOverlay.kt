@@ -327,6 +327,10 @@ internal fun PlayerLyricsContent(
 
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         when {
+            isLoading -> LoadingIndicator(
+                modifier = Modifier.size(32.dp),
+                color = dynamicAccentColor
+            )
             !syncedLyrics.isNullOrEmpty() -> SyncedLyricsCompose(
                 onSeekTo = onSeekTo,
                 lyrics = syncedLyrics,
@@ -470,10 +474,6 @@ internal fun PlayerLyricsContent(
                     onRetry = onRetryLyrics
                 )
             }
-            isLoading -> LoadingIndicator(
-                modifier = Modifier.size(32.dp),
-                color = dynamicAccentColor
-            )
             !contentReady -> Unit
             lyricsError != null -> LyricsErrorState(
                 message = lyricsError.message ?: "Lyrics not found",
