@@ -1642,12 +1642,14 @@ fun FullPlayer(
             // Reallocate one quarter of the title/visualizer-to-action gap above the
             // title group. The total weighted space stays constant, so action buttons
             // retain their exact vertical position while the group moves down.
-            Spacer(
-                modifier = Modifier.weight(
-                    effectiveTitleGroupTopSpacerWeight,
-                    fill = true
+            if (effectiveTitleGroupTopSpacerWeight > 0f) {
+                Spacer(
+                    modifier = Modifier.weight(
+                        effectiveTitleGroupTopSpacerWeight,
+                        fill = true
+                    )
                 )
-            )
+            }
 
             // Keep the title block symmetric around the player while respecting the saved
             // left/center alignment, independently of the trailing song-info control.
