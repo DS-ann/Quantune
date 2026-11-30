@@ -701,19 +701,23 @@ internal fun SyncedLyricsCompose(
     ) {
         if (!isLyricsPrepared) return@LaunchedEffect
         if (!hasPositionedInitialLyrics.value) {
-            // Preserve Quantune's first-open behaviour: show the beginning first,
-            // then let the playback clock guide subsequent line changes.
+            // Open at the row matching the current playhead. Starting at row 0 when
+            // playback is already mid-song leaves the list behind until the NEXT
+            // midpoint and makes the first visible transition look one line late.
+            val initialLineIndex = activeIndex.takeIf { it >= 0 } ?: 0
             performSmoothedScroll(
                 listState,
-                0,
+                initialLineIndex,
                 displayItems,
                 with(density) { 36.dp.roundToPx() },
                 immediateInitialPosition = true
             )
             hasPositionedInitialLyrics.value = true
-        } else if (scrollTargetIndex >= 0) {
-            // Karaoke keeps its independent fixed settle. Ordinary line sync is
-            // driven by the media playback clock itself, not a wall-clock tween.
+        }
+
+        // Resume a midpoint transition already in progress when the lyrics screen
+        // opens. Do not wait for the following pair's midpoint to catch up.
+        if (scrollTargetIndex >= 0) {
             val lineScrollStartMs = if (scrollTargetIndex > 0) {
                 lyricsLineScrollStartTimeMs(
                     lineStartTimes[scrollTargetIndex - 1],
@@ -733,9 +737,8 @@ internal fun SyncedLyricsCompose(
                 displayItems,
                 with(density) { 36.dp.roundToPx() },
                 scrollDurationMs = LYRICS_SCROLL_SETTLE_MS,
-                // Read Media3 directly inside the animation frame. The state clock
-                // drives Compose row activation, but must not add another frame of
-                // latency to the scroll's exact midpoint-to-line-start progress.
+                // Read Media3 directly inside the animation frame so the active
+                // transition cannot inherit a delayed Compose state sample.
                 playbackPositionProvider = if (lineScrollStartMs != null) {
                     { currentPositionProvider().coerceAtLeast(0) }
                 } else {
@@ -744,8 +747,7 @@ internal fun SyncedLyricsCompose(
                 playbackStartTimeMs = lineScrollStartMs,
                 playbackEndTimeMs = lineScrollEndMs
             )
-            hasPositionedInitialLyrics.value = true
-        } else if (lyricClock.intValue <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L)) {
+        } else if (lineSyncClock.intValue <= (lineStartTimes.firstOrNull() ?: 0L)) {
             listState.scrollToItem(0)
         }
     }
