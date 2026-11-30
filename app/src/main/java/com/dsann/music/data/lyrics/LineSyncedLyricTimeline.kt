@@ -13,15 +13,6 @@ object LineSyncedLyricTimeline {
         val lastWordEndMs: Long?
     )
 
-        val nextStart = nextEntry.startTimeMs
-        val interval = (nextStart - entry.startTimeMs).coerceAtLeast(0L)
-        val leadWindow = minOf(
-            interval,
-            (interval / 3L).coerceIn(120L, 500L)
-        )
-        return (nextStart - leadWindow).coerceAtLeast(entry.startTimeMs)
-    }
-
     fun build(lines: List<LyricLine>): List<Entry> {
         val sorted = lines.mapIndexedNotNull { index, line ->
             if (line.isInterlude || line.content.isBlank()) null
