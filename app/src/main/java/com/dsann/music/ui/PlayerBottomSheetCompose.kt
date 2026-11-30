@@ -386,7 +386,8 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
     miniPlayerElevation: Dp,
     miniSwipeModifier: Modifier,
     isFullscreenVisualizerOpen: Boolean = false,
-    onFullscreenVisualizerVisibilityChanged: (Boolean) -> Unit = {}
+    onFullscreenVisualizerVisibilityChanged: (Boolean) -> Unit = {},
+    onPlayPauseCenterY: (Float) -> Unit = {}
 ) {
     val currentSong = uiState.currentSong ?: return
     val isPlaying = uiState.isPlaying
@@ -512,6 +513,7 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     dragModifier = dragModifier,
                     isPlayerVisible = isFullPlayerVisible,
                     onVisualizerVisibilityChanged = onFullscreenVisualizerVisibilityChanged,
+                    onPlayPauseCenterY = onPlayPauseCenterY,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -907,6 +909,7 @@ fun PlayerBottomSheetCompose(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val context = LocalContext.current
         var isFullscreenVisualizerOpen by remember { mutableStateOf(false) }
+        var landscapePlayPauseCenterY by remember { mutableStateOf(Float.NaN) }
         val density = LocalDensity.current
         // The player can be hosted in a resized/freeform window. Use its measured bounds
         // instead of the physical display configuration for every responsive breakpoint.
@@ -1766,6 +1769,9 @@ fun PlayerBottomSheetCompose(
                                 isFullscreenVisualizerOpen = isFullscreenVisualizerOpen,
                                 onFullscreenVisualizerVisibilityChanged = {
                                     isFullscreenVisualizerOpen = it
+                                },
+                                onPlayPauseCenterY = { centerY ->
+                                    if (centerY.isFinite()) landscapePlayPauseCenterY = centerY
                                 }
                             )
                         }
@@ -1915,9 +1921,15 @@ fun PlayerBottomSheetCompose(
                                 }
                                 // Keep the cover centered in the fixed slot while its visible
                                 // size changes; the content below the slot remains stationary.
-                                val yEndPx = with(density) {
+                                val defaultArtworkY = with(density) {
                                     (topOffsetDp + (albumArtSlotSizeDp - albumArtSizeDp) / 2f).toPx()
                                 }
+                                // Align the shared cover to the measured centre of the
+                                // Play/Pause touch target in landscape, independent of
+                                // device height, density, or resized-window dimensions.
+                                val yEndPx = if (isLandscapeWindow && landscapePlayPauseCenterY.isFinite()) {
+                                    landscapePlayPauseCenterY - fullSizePx / 2f
+                                } else defaultArtworkY
 
                                 // Keep the smaller mini artwork centered in its original
                                 // 48 dp slot, removing the inset as it grows to full size.
