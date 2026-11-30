@@ -1620,9 +1620,10 @@ private suspend fun performSmoothedScroll(
 
     var layout = listState.layoutInfo
     var item = layout.visibleItemsInfo.firstOrNull { it.index == activeIndex }
-    val playbackTimedScroll = playbackPositionProvider != null &&
-        playbackStartTimeMs != null && playbackEndTimeMs != null &&
-        playbackEndTimeMs > playbackStartTimeMs
+    val hasPlaybackTiming = playbackPositionProvider != null &&
+        playbackStartTimeMs != null && playbackEndTimeMs != null
+    val playbackTimedScroll = hasPlaybackTiming &&
+        playbackEndTimeMs!! > playbackStartTimeMs!!
 
     // For ordinary line sync the next row is often just beyond the viewport.
     // Do not call animateScrollToItem here: its wall-clock animation would consume
@@ -1676,6 +1677,13 @@ private suspend fun performSmoothedScroll(
     val initialCorrection = distanceFromAnchor() ?: return
     if (abs(initialCorrection) <= 1.5f) return
     if (immediateInitialPosition) {
+        listState.scrollBy(initialCorrection)
+        return
+    }
+    // If adjacent provider timestamps are equal (or otherwise leave no interval),
+    // there is no valid playback-time animation window. Snap on that exact clock
+    // boundary instead of falling back to an unrelated 500 ms wall-clock tween.
+    if (hasPlaybackTiming && !playbackTimedScroll) {
         listState.scrollBy(initialCorrection)
         return
     }
