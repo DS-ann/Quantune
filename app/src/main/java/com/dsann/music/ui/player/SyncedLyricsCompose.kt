@@ -675,7 +675,33 @@ internal fun SyncedLyricsCompose(
                         currentStartMs,
                         nextStartMs
                     )
-                    if (lyricClock.intValue.toLong() >= scrollStartMs) nextLine else -1
+                    if (lyricClock.intValue.toLong() >= scrollStartMs) {
+                        nextLine
+                    } else if (currentLine > 0) {
+                        // Keep the previous target through B's timestamp. This
+                        // prevents a clock tick at B from cancelling the final
+                        // animation frame before the row has settled.
+                        val previousStartMs = displayItems[currentLine - 1].line.startTimeMs
+                        val previousScrollStartMs = lyricsLineScrollStartTimeMs(
+                            previousStartMs,
+                            currentStartMs
+                        )
+                        if (lyricClock.intValue.toLong() >= previousScrollStartMs) {
+                            currentLine
+                        } else {
+                            -1
+                        }
+                    } else {
+                        -1
+                    }
+                } else if (currentLine == displayItems.lastIndex && currentLine > 0) {
+                    val previousStartMs = displayItems[currentLine - 1].line.startTimeMs
+                    val currentStartMs = displayItems[currentLine].line.startTimeMs
+                    if (lyricClock.intValue.toLong() >= lyricsLineScrollStartTimeMs(
+                            previousStartMs,
+                            currentStartMs
+                        )
+                    ) currentLine else -1
                 } else {
                     -1
                 }
