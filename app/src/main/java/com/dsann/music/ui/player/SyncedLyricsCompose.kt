@@ -133,7 +133,14 @@ private data class PreparedSyncedLyrics(
     val linesWithBackground: Int
 )
 
-internal fun lyricsActivationTimeMs(line: LyricLine): Long {
+internal fun lyricsActivationTimeMs(
+    line: LyricLine,
+    isKaraokeMode: Boolean = true
+): Long {
+    // Ordinary line-synced lyrics are governed exclusively by the provider's
+    // line timestamp. Word/backing-vocal metadata must never move activation.
+    if (!isKaraokeMode) return line.startTimeMs
+
     val leadStart = if (line.isWordByWord) {
         line.words.minOfOrNull { it.absoluteStartTimeMs }
     } else {
@@ -157,7 +164,7 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
         else LyricDisplayItem(
             line = line,
             originalIndex = index,
-            activeStartTimeMs = lyricsActivationTimeMs(line)
+            activeStartTimeMs = lyricsActivationTimeMs(line, isKaraokeMode)
         )
     }.sortedWith(
         compareBy<LyricDisplayItem> { it.activeStartTimeMs }
@@ -180,10 +187,14 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
     // and the start of movement happen together rather than drifting a second time.
     val activeSwitchTimes = scrollBoundaries.completionTimes
     val lastLyric = displayItems.lastOrNull()
-    val lastWordEndMs = lastLyric?.let { item ->
-        finalKaraokeWordEndMs(item.line)?.let {
-            addLyricTimeOffset(it, item.wordTimeOffsetMs)
+    val lastWordEndMs = if (isKaraokeMode) {
+        lastLyric?.let { item ->
+            finalKaraokeWordEndMs(item.line)?.let {
+                addLyricTimeOffset(it, item.wordTimeOffsetMs)
+            }
         }
+    } else {
+        null
     }
 
     val totalWordCount = displayItems.sumOf { it.line.words.size + it.line.backgroundWords.size }
@@ -669,8 +680,8 @@ internal fun SyncedLyricsCompose(
                 )
                 if (currentLine >= 0 && currentLine < displayItems.lastIndex) {
                     val nextLine = currentLine + 1
-                    val currentStartMs = displayItems[currentLine].line.startTimeMs
-                    val nextStartMs = displayItems[nextLine].line.startTimeMs
+                    val currentStartMs = displayItems[currentLine].activeStartTimeMs
+                    val nextStartMs = displayItems[nextLine].activeStartTimeMs
                     val scrollStartMs = lyricsLineScrollStartTimeMs(
                         currentStartMs,
                         nextStartMs
@@ -681,7 +692,7 @@ internal fun SyncedLyricsCompose(
                         // Keep the previous target through B's timestamp. This
                         // prevents a clock tick at B from cancelling the final
                         // animation frame before the row has settled.
-                        val previousStartMs = displayItems[currentLine - 1].line.startTimeMs
+                        val previousStartMs = displayItems[currentLine - 1].activeStartTimeMs
                         val previousScrollStartMs = lyricsLineScrollStartTimeMs(
                             previousStartMs,
                             currentStartMs
@@ -695,8 +706,8 @@ internal fun SyncedLyricsCompose(
                         -1
                     }
                 } else if (currentLine == displayItems.lastIndex && currentLine > 0) {
-                    val previousStartMs = displayItems[currentLine - 1].line.startTimeMs
-                    val currentStartMs = displayItems[currentLine].line.startTimeMs
+                    val previousStartMs = displayItems[currentLine - 1].activeStartTimeMs
+                    val currentStartMs = displayItems[currentLine].activeStartTimeMs
                     if (lyricClock.intValue.toLong() >= lyricsLineScrollStartTimeMs(
                             previousStartMs,
                             currentStartMs
@@ -754,14 +765,14 @@ internal fun SyncedLyricsCompose(
             // driven by the media playback clock itself, not a wall-clock tween.
             val lineScrollStartMs = if (!isKaraokeMode && scrollTargetIndex > 0) {
                 lyricsLineScrollStartTimeMs(
-                    displayItems[scrollTargetIndex - 1].line.startTimeMs,
-                    displayItems[scrollTargetIndex].line.startTimeMs
+                    displayItems[scrollTargetIndex - 1].activeStartTimeMs,
+                    displayItems[scrollTargetIndex].activeStartTimeMs
                 )
             } else {
                 null
             }
             val lineScrollEndMs = if (!isKaraokeMode && scrollTargetIndex > 0) {
-                displayItems[scrollTargetIndex].line.startTimeMs
+                displayItems[scrollTargetIndex].activeStartTimeMs
             } else {
                 null
             }
