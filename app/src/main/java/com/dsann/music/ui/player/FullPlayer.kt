@@ -2642,11 +2642,26 @@ fun FullPlayer(
                                 )
                             }
                             Spacer(Modifier.height(4.dp))
-                            Text(
-                                "Playback speed",
-                                style = DsmusicTheme.typography.labelLarge,
-                                color = DsmusicTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    "Playback speed",
+                                    style = DsmusicTheme.typography.labelLarge,
+                                    color = DsmusicTheme.colorScheme.onSurface
+                                )
+                                DsmusicTextButton(
+                                    onClick = {
+                                        playbackSpeed = 1f
+                                        audioService?.setPlaybackSpeed(1f)
+                                    },
+                                    enabled = audioService != null
+                                ) {
+                                    Text("Reset")
+                                }
+                            }
                             Text(
                                 String.format(java.util.Locale.US, "%.2f×", playbackSpeed),
                                 style = DsmusicTheme.typography.titleMedium,
