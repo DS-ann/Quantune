@@ -679,7 +679,8 @@ fun FullPlayerScreen(
     dragModifier: Modifier = Modifier,
     isPlayerVisible: Boolean,
     modifier: Modifier = Modifier,
-    onVisualizerVisibilityChanged: (Boolean) -> Unit = {}
+    onVisualizerVisibilityChanged: (Boolean) -> Unit = {},
+    onPlayPauseCenterY: (Float) -> Unit = {}
 ) {
     val listenTogetherRole by DsmusicListenTogetherSession.client.role.collectAsStateWithLifecycle()
     val canSkipTracks = listenTogetherRole != "GUEST"
@@ -807,6 +808,7 @@ fun FullPlayerScreen(
         dragModifier = dragModifier,
         modifier = modifier,
         onVisualizerVisibilityChanged = onVisualizerVisibilityChanged,
+        onPlayPauseCenterY = onPlayPauseCenterY,
         canSkipTracks = canSkipTracks
     )
 }
@@ -875,6 +877,7 @@ fun FullPlayer(
     dragModifier: Modifier = Modifier,
     modifier: Modifier = Modifier,
     onVisualizerVisibilityChanged: (Boolean) -> Unit = {},
+    onPlayPauseCenterY: (Float) -> Unit = {},
     canSkipTracks: Boolean = true
 ) {
     val isDark = DsmusicTheme.colorScheme.background.luminance() < 0.5f
@@ -2123,6 +2126,11 @@ fun FullPlayer(
                 Box(
                     modifier = Modifier
                         .then(if (roundTransport) transportSizeModifier else Modifier.weight(1.2f).then(transportSizeModifier))
+                        .onGloballyPositioned { coordinates ->
+                            if (isPhysicalLandscapeWindow) {
+                                onPlayPauseCenterY(coordinates.positionInRoot().y + coordinates.size.height / 2f)
+                            }
+                        }
                         .clip(transportShape)
                         .background(centerControlColor)
                         .clickable(enabled = !uiState.isLoading) { onPlayPauseClick() },
