@@ -393,6 +393,11 @@ class PlayerLyricsStateController(private val logTag: String) {
         requestGeneration: Long = lyricsRequestGeneration
     ): LyricsRepository.ExtendedLyricsCallback {
         return object : LyricsRepository.ExtendedLyricsCallback {
+            override fun onProvidersCompleted() {
+                if (!isActiveCallback(requestSongId, selectionRequestGeneration, requestGeneration)) return
+                _isLoading.value = false
+            }
+
             override fun onLyricsFound(result: LyricsResult) {
                 if (!isActiveCallback(requestSongId, selectionRequestGeneration, requestGeneration)) return
 
@@ -404,7 +409,6 @@ class PlayerLyricsStateController(private val logTag: String) {
                         requestGeneration = requestGeneration
                     ) {
                         _lyricsState.value = LyricsState.SUCCESS
-                        _isLoading.value = false
                         _error.value = null
                         _statusMessage.value = "Lyrics from ${result.providerName}"
                     }
@@ -445,7 +449,6 @@ class PlayerLyricsStateController(private val logTag: String) {
 
                 if (_syncedLyrics.value.isNullOrEmpty() && _plainLyrics.value.isNullOrEmpty()) {
                     _lyricsState.value = LyricsState.FAILED
-                    _isLoading.value = false
                     _error.value = Exception(reason)
                     _statusMessage.value = null
                 }
@@ -510,7 +513,6 @@ class PlayerLyricsStateController(private val logTag: String) {
                             requestGeneration = requestGeneration
                         ) {
                             _lyricsState.value = LyricsState.SUCCESS
-                            _isLoading.value = false
                             _error.value = null
                         }
                     }
