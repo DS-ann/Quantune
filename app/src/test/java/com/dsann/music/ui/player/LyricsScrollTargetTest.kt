@@ -8,6 +8,23 @@ import org.junit.Test
 class LyricsScrollTargetTest {
 
     @Test
+    fun lyricsScrollSettleFollowsTheEasingCurveAndFinishesExactly() {
+        val left = 300f
+        val first = lyricsScrollSettleStep(left, 0f, 0.25f)
+        assertEquals(75f, first, 0.001f)
+        val second = lyricsScrollSettleStep(left - first, 0.25f, 0.5f)
+        assertEquals(75f, second, 0.001f)
+        val final = lyricsScrollSettleStep(left - first - second, 0.5f, 1f)
+        assertEquals(150f, final, 0.001f)
+        assertEquals(left, first + second + final, 0.001f)
+    }
+
+    @Test
+    fun lyricsScrollSettleUsesTheWholeRemainingDistanceWhenAnimationEnds() {
+        assertEquals(42f, lyricsScrollSettleStep(42f, 0.8f, 1f), 0.001f)
+    }
+
+    @Test
     fun karaokeLineActivatesAtItsFirstTimedWord() {
         val karaokeLine = LyricLine(
             startTimeMs = 1_000L,
