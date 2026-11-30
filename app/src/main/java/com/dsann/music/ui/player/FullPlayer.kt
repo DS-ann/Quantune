@@ -1015,12 +1015,6 @@ fun FullPlayer(
     val videoPlaybackMetadata by viewModel.videoPlaybackMetadata.collectAsStateWithLifecycle()
     var showSongInfoDialog by remember { mutableStateOf(false) }
     var selectedQueueSongForMenu by remember { mutableStateOf<SongItem?>(null) }
-    var lastLyricsFetchSongKey by remember { mutableStateOf<String?>(null) }
-    val currentSongFetchKey = uiState.currentSong?.let { song ->
-        song.videoId?.takeIf { it.isNotBlank() }?.let { "video:$it" }
-            ?: song.path?.takeIf { it.isNotBlank() }?.let { "path:$it" }
-            ?: "id:${song.id}"
-    }
     val context = LocalContext.current
 
     // One translation controller is shared by the inline preview and full-screen page.
@@ -1433,39 +1427,23 @@ fun FullPlayer(
             showPlainLyricsPage ||
             landscapeLyricsPaneVisible
         val hasValidatedLyricsInternet = rememberLyricsInternetAvailable()
-        LaunchedEffect(
-            lyricsSurfaceVisible,
-            currentSongFetchKey,
-            hasLyrics,
-            isLyricsLoading,
-            hasValidatedLyricsInternet
-        ) {
-            if (!lyricsSurfaceVisible) return@LaunchedEffect
-            if (currentSongFetchKey == null) {
-                lastLyricsFetchSongKey = null
-                return@LaunchedEffect
-            }
-            // Do not launch a provider sweep while offline. Clear the per-song attempt
-            // marker so the false -> true connectivity transition can retry automatically.
-            if (!hasValidatedLyricsInternet) {
-                lastLyricsFetchSongKey = null
-                return@LaunchedEffect
-            }
-            if (hasLyrics && lastLyricsFetchSongKey == null) {
-                // A lyrics payload may already be restored when the player first opens.
-                // Treat it as belonging to the current track only when no previous-track
-                // attempt exists; after a song change, the old payload can briefly remain
-                // visible for one Compose frame while the controller clears its StateFlows.
-                lastLyricsFetchSongKey = currentSongFetchKey
-                return@LaunchedEffect
-            }
-            if (hasLyrics && lastLyricsFetchSongKey == currentSongFetchKey) {
-                return@LaunchedEffect
-            }
-            // If the marker belongs to the previous track, never let its transient lyrics
-            // payload suppress the new request. Wait for the controller's song-change reset.
-            if (!isLyricsLoading && lastLyricsFetchSongKey != currentSongFetchKey) {
-                lastLyricsFetchSongKey = currentSongFetchKey
+        // Song-change fetching has one owner: PlayerSharedViewModel's lifecycle-scoped
+        // currentSong observer. Do not start a second provider sweep from this composable;
+        // duplicate requests cancel each other during fast queue transitions. Keep only
+        // the offline -> online retry here, since this surface observes validated network
+        // state and can request a fresh attempt after connectivity returns.
+        var previousLyricsInternetAvailable by remember {
+            mutableStateOf(hasValidatedLyricsInternet)
+        }
+        LaunchedEffect(hasValidatedLyricsInternet) {
+            val reconnected = !previousLyricsInternetAvailable && hasValidatedLyricsInternet
+            previousLyricsInternetAvailable = hasValidatedLyricsInternet
+            if (
+                reconnected &&
+                lyricsSurfaceVisible &&
+                !hasLyrics &&
+                !isLyricsLoading
+            ) {
                 onFetchLyrics()
             }
         }
