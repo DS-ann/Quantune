@@ -6,6 +6,12 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Window;
+import android.view.View;
+import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.AlphaAnimation;
+import android.view.animation.Animation;
+import android.view.animation.AnimationSet;
+import android.view.animation.ScaleAnimation;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.view.WindowCompat;
@@ -20,24 +26,47 @@ import dagger.hilt.android.AndroidEntryPoint;
 @SuppressLint("CustomSplashScreen")
 public class SplashActivity extends AppCompatActivity {
 
-    private static final long SPLASH_DURATION = 800; // 800 ms
+    private static final long SPLASH_DURATION = 1050;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         DynamicColors.applyToActivityIfAvailable(this);
         super.onCreate(savedInstanceState);
 
-        // Full screen immersive
+        // Android 12+ already renders the system splash. Avoid stacking a second one.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            openMainActivity();
+            return;
+        }
+
+        // Older Android versions use this lightweight, animated compatibility splash.
         setupFullScreen();
-
         setContentView(R.layout.activity_splash);
+        View logo = findViewById(R.id.splash_logo);
+        if (logo != null) {
+            AnimationSet entrance = new AnimationSet(true);
+            entrance.setInterpolator(new AccelerateDecelerateInterpolator());
+            ScaleAnimation scale = new ScaleAnimation(
+                    0.78f, 1.0f, 0.78f, 1.0f,
+                    Animation.RELATIVE_TO_SELF, 0.5f,
+                    Animation.RELATIVE_TO_SELF, 0.5f);
+            scale.setDuration(620);
+            AlphaAnimation fade = new AlphaAnimation(0.35f, 1.0f);
+            fade.setDuration(620);
+            entrance.addAnimation(scale);
+            entrance.addAnimation(fade);
+            logo.startAnimation(entrance);
+        }
 
-        // Navigate to MainActivity after delay
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            startActivity(new Intent(SplashActivity.this, MainActivity.class));
-            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
-            finish();
+            openMainActivity();
         }, SPLASH_DURATION);
+    }
+
+    private void openMainActivity() {
+        startActivity(new Intent(SplashActivity.this, MainActivity.class));
+        overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+        finish();
     }
 
     private void setupFullScreen() {
