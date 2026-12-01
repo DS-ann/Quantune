@@ -1782,7 +1782,15 @@ fun FullPlayer(
                 }
             }
 
-            Spacer(modifier = Modifier.height((if (isPhysicalLandscapeWindow || isLandscapeWindow) 8.dp else 10.dp) * playerContentScale))
+            Spacer(
+                modifier = Modifier.height(
+                    (when {
+                        isLandscapeWindow -> 0.dp
+                        isPhysicalLandscapeWindow -> 8.dp
+                        else -> 10.dp
+                    }) * playerContentScale
+                )
+            )
 
 
             // Keep the action row at its existing vertical anchor. In portrait mode,
