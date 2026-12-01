@@ -39,6 +39,19 @@ object LineSyncedLyricTimeline {
     )
 
     /**
+     * First timed word on a displayed karaoke row. Lead and backing-vocal starts
+     * are considered for row-follow timing, matching the player's display timeline.
+     * This is separate from the standalone page's active-line/highlight authority.
+     */
+    fun karaokeRowFirstWordStartMs(line: LyricLine): Long {
+        val timedWords = buildList {
+            if (line.isWordByWord) addAll(line.words)
+            addAll(line.backgroundWords)
+        }
+        return timedWords.minOfOrNull { it.absoluteStartTimeMs } ?: line.startTimeMs
+    }
+
+    /**
      * Final timed word on one displayed karaoke row. Backing-vocal words belong to
      * the same visual row, so their completion must be included in row-follow timing.
      * This is intentionally separate from active-line/highlight handoff timing.
@@ -62,7 +75,7 @@ object LineSyncedLyricTimeline {
         karaokeScrollWindow(
             entryStartTimeMs = entry.startTimeMs,
             finalWordEndMs = karaokeRowFinalWordEndMs(entry.line) ?: entry.lastWordEndMs,
-            nextStartTimeMs = nextEntry?.startTimeMs
+            nextStartTimeMs = nextEntry?.let { karaokeRowFirstWordStartMs(it.line) }
         )
 
     /**
