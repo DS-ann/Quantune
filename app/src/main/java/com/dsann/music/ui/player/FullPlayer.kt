@@ -1262,7 +1262,10 @@ fun FullPlayer(
     // Back dismisses the plain-text page, then the queue, then live synced lyrics.
     BackHandler(enabled = showPlainLyricsPage || isLyricsModeEnabled || queueExpandedForUi) {
         when {
-            showPlainLyricsPage -> showPlainLyricsPage = false
+            showPlainLyricsPage -> {
+                showPlainLyricsPage = false
+                onLyricsModeChanged(false)
+            }
             queueExpandedForUi -> viewModel.setQueueExpanded(false)
             else -> onLyricsModeChanged(false)
         }
