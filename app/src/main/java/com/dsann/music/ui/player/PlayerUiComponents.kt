@@ -100,40 +100,45 @@ internal fun bestProgressContrastColor(backgroundColor: Color): Color {
 }
 
 /**
- * Preserve the chosen progress hue whenever it is readable. If it blends into the
- * player surface, move it only as far as needed toward the higher-contrast neutral.
+ * Darken the requested progress hue as much as possible while retaining the
+ * required contrast against the artwork. On dark artwork, use a light fallback
+ * only when no sufficiently dark colour can remain readable.
  */
 internal fun ensureProgressContrastColor(
     foregroundColor: Color,
     backgroundColor: Color,
-    minimumContrast: Double = 3.0
+    minimumContrast: Double = 4.5
 ): Color {
     val backgroundArgb = backgroundColor.copy(alpha = 1f).toArgb()
     val source = foregroundColor.copy(alpha = 1f)
-    if (
-        androidx.core.graphics.ColorUtils.calculateContrast(
-            source.toArgb(),
-            backgroundArgb
-        ) >= minimumContrast
-    ) {
-        return source
-    }
-
     val dark = Color(0xFF111111)
     val light = Color.White
-    val darkContrast = androidx.core.graphics.ColorUtils.calculateContrast(
-        dark.toArgb(),
-        backgroundArgb
-    )
-    val lightContrast = androidx.core.graphics.ColorUtils.calculateContrast(
-        light.toArgb(),
-        backgroundArgb
-    )
-    val target = if (darkContrast >= lightContrast) dark else light
+    val contrast = { color: Color ->
+        androidx.core.graphics.ColorUtils.calculateContrast(
+            color.toArgb(),
+            backgroundArgb
+        )
+    }
+    val darkContrast = contrast(dark)
+    val lightContrast = contrast(light)
+
+    // Prefer the darkest readable result. This keeps mini-player and full-player
+    // progress visually consistent because both use this shared resolver.
+    val target = if (darkContrast >= minimumContrast) {
+        dark
+    } else if (lightContrast >= minimumContrast) {
+        light
+    } else {
+        if (darkContrast >= lightContrast) dark else light
+    }
+
+    if (contrast(source) < minimumContrast && contrast(target) < minimumContrast) {
+        return target
+    }
 
     var low = 0f
     var high = 1f
-    repeat(16) {
+    repeat(18) {
         val fraction = (low + high) / 2f
         val candidate = Color(
             red = source.red + (target.red - source.red) * fraction,
@@ -141,12 +146,7 @@ internal fun ensureProgressContrastColor(
             blue = source.blue + (target.blue - source.blue) * fraction,
             alpha = 1f
         )
-        if (
-            androidx.core.graphics.ColorUtils.calculateContrast(
-                candidate.toArgb(),
-                backgroundArgb
-            ) >= minimumContrast
-        ) {
+        if (contrast(candidate) >= minimumContrast) {
             high = fraction
         } else {
             low = fraction
