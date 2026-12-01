@@ -1502,8 +1502,8 @@ fun FullPlayer(
         // scale when their available landscape height is constrained.
         val playerContentScale = if (isPhysicalLandscapeWindow) {
             minOf(
-                (screenHeight.value / 560f).coerceIn(0.68f, 1f),
-                (screenWidth.value / 360f).coerceIn(0.68f, 1f)
+                (screenHeight.value / 500f).coerceIn(0.76f, 1f),
+                (screenWidth.value / 320f).coerceIn(0.76f, 1f)
             )
         } else 1f
         // Move the title group down and reduce the gap before the action chips while
