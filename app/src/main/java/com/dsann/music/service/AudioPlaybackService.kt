@@ -987,6 +987,7 @@ class AudioPlaybackService : MediaSessionService() {
 
 
     private var crossfadeDurationMs = 0
+    private var lastCrossfadeNotReadyLogAtMs = 0L
     private var isCrossfading = false
     private var crossfadeNextSongStarted = false
     private var nextPlayer: ExoPlayer? = null
@@ -4678,11 +4679,28 @@ class AudioPlaybackService : MediaSessionService() {
     }
 
     private fun startCrossfadeOut() {
-        if (isCrossfading || nextPlayer == null) return
+        if (isCrossfading || crossfadeDurationMs <= 0) return
+        val incomingPlayer = nextPlayer ?: return
+        // A second ExoPlayer can exist before its source is prepared or buffered.
+        // Starting the fade in that state leaves both players silent near song end.
+        if (
+            incomingPlayer.currentMediaItem == null ||
+            incomingPlayer.playbackState != Player.STATE_READY
+        ) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastCrossfadeNotReadyLogAtMs >= 5_000L) {
+                lastCrossfadeNotReadyLogAtMs = now
+                Log.w(
+                    TAG,
+                    "Crossfade deferred: incoming player is not ready " +
+                        "(state=${incomingPlayer.playbackState}, item=${incomingPlayer.currentMediaItem != null})"
+                )
+            }
+            return
+        }
         isCrossfading = true
         crossfadeNextSongStarted = true
 
-        val incomingPlayer = nextPlayer!!
         incomingPlayer.volume = 0f
         incomingPlayer.play()
 
@@ -4723,9 +4741,13 @@ class AudioPlaybackService : MediaSessionService() {
         playerAudioSessionIds.remove(oldPlayer)
         oldPlayer.release()
 
-        // Re-initialize a fresh nextPlayer for the future
-        nextPlayer = buildExoPlayer()
-                    configurePlayerAudio(nextPlayer!!)
+        // Only retain a second player when crossfade remains enabled. When it
+        // was disabled during the handoff, native gapless preloading takes over.
+        nextPlayer = if (crossfadeDurationMs > 0) {
+            buildExoPlayer().also(::configurePlayerAudio)
+        } else {
+            null
+        }
 
         // Apply listeners to the new primary player
         player.addListener(mainPlayerListener)
@@ -4838,20 +4860,33 @@ class AudioPlaybackService : MediaSessionService() {
     }
 
     private fun setupPreferenceListener() {
-        prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        val preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
                 KEY_CROSSFADE_ENABLED, KEY_CROSSFADE_DURATION -> {
+                    val wasCrossfadeActive = crossfadeDurationMs > 0
                     loadAudioPreferences()
-                    // Rebuild the preload immediately so the next track uses the
-                    // newly selected transition mode/duration, not a stale player.
-                    if (isPlayerInitialized && !isCrossfading) refreshNativeQueue()
+                    val isCrossfadeActive = crossfadeDurationMs > 0
+                    // Duration adjustments do not require re-resolving the next stream.
+                    // Rebuild only when switching between native gapless and crossfade modes.
+                    if (
+                        isPlayerInitialized &&
+                        !isCrossfading &&
+                        wasCrossfadeActive != isCrossfadeActive
+                    ) {
+                        refreshNativeQueue()
+                    }
                 }
                 KEY_AUDIO_FOCUS -> loadAudioPreferences()
             }
-            if (com.dsann.music.ui.SettingsViewModel.KEY_VOLUME_NORMALIZATION_ENABLED == key || 
-                com.dsann.music.ui.SettingsViewModel.KEY_TARGET_LUFS == key) {
-                }
+            if (com.dsann.music.ui.SettingsViewModel.KEY_VOLUME_NORMALIZATION_ENABLED == key ||
+                com.dsann.music.ui.SettingsViewModel.KEY_TARGET_LUFS == key
+            ) {
+                // Reserved for audio-processing preferences handled by their dedicated path.
+            }
         }
+        prefListener = listener
+        preferences.registerOnSharedPreferenceChangeListener(listener)
     }
 
     private fun isAutoplayEnabled(): Boolean =

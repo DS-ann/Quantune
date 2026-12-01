@@ -234,7 +234,7 @@ private fun SyncedLyricsPageContent(
         // Ordinary synced lyrics also need display-frame position updates so the
         // two-thirds-triggered scroll begins and finishes on the intended timestamps.
         active = isPlaying && (hasTimedWordSweep || timeline.isNotEmpty()),
-        forceDisplayRefresh = true
+        forceDisplayRefresh = false
     )
 
     LaunchedEffect(

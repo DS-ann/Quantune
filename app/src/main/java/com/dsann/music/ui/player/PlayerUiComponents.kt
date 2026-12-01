@@ -428,7 +428,7 @@ internal fun WavySliderWithLabels(
     val isApi23 = android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.M
     val api23ProgressFrameTimeNanos = rememberAppAnimationFrameTimeNanos(
         active = isApi23 && isPlayerVisible && isPlaying,
-        forceDisplayRefresh = true
+        forceDisplayRefresh = false
     )
     val sliderFrameTimeNanos = if (isApi23) {
         api23ProgressFrameTimeNanos
@@ -450,16 +450,17 @@ internal fun WavySliderWithLabels(
     LaunchedEffect(isPlayerVisible, isPlaying, currentPositionFlow, reduceAnimationLoad) {
         if (liveProgressEnabled && !reduceAnimationLoad) {
             var lastDisplayedSecond = Int.MIN_VALUE
-            while (true) {
-                // Portrait retains frame-synchronous progress and wave animation.
-                withFrameNanos {
-                    val latest = latestPositionProvider.value().coerceAtLeast(0)
-                    sliderPositionMs = latest
-                    val displayedSecond = latest / 1000
-                    if (displayedSecond != lastDisplayedSecond) {
-                        lastDisplayedSecond = displayedSecond
-                        labelPositionMs = latest
-                    }
+            // Follow the selected app animation cadence instead of waking the parent
+            // composable on every physical vsync. The draw pass still samples Media3's
+            // clock on each selected frame, so playback time itself is never slowed.
+            snapshotFlow { sliderFrameTimeNanos.value }.collect { frameNanos ->
+                if (frameNanos <= 0L) return@collect
+                val latest = latestPositionProvider.value().coerceAtLeast(0)
+                sliderPositionMs = latest
+                val displayedSecond = latest / 1000
+                if (displayedSecond != lastDisplayedSecond) {
+                    lastDisplayedSecond = displayedSecond
+                    labelPositionMs = latest
                 }
             }
         } else if (isPlayerVisible) {

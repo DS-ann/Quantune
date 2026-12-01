@@ -371,7 +371,7 @@ internal fun SyncedLyricsCompose(
     // otherwise rapid rap syllables can jump several timed words per rendered update.
     val karaokeFrameTimeNanos = rememberAppAnimationFrameTimeNanos(
         active = isPlaying && isLyricsPrepared,
-        forceDisplayRefresh = true
+        forceDisplayRefresh = false
     )
 
     // The prepared row list and all word-time boundaries were built off-main.
@@ -944,7 +944,7 @@ private fun LyricLineItem(
             } else null,
             fontFamily = lowCostFont,
             fontSize = 38.sp * textScale,
-            fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+            fontWeight = FontWeight.Bold,
             lineHeight = 50.sp * textScale,
             textAlign = lowCostAlignment,
             platformStyle = PlatformTextStyle(includeFontPadding = true)
@@ -1215,7 +1215,7 @@ private fun LyricLineItem(
         brush = lyricsBrush,
         fontFamily = lyricFontFamily,
         fontSize = 38.sp * textScale,
-        fontWeight = if (isActive) FontWeight.ExtraBold else FontWeight.Bold,
+        fontWeight = FontWeight.Bold,
         letterSpacing = if (visualStyle == "__removed__") 0.3.sp else 0.sp,
         lineHeight = 50.sp * textScale,
         textAlign = lineAlignment,
@@ -1246,7 +1246,7 @@ private fun LyricLineItem(
     Column(modifier = commonModifier) {
         // ── Main Text Box ──
         // One text layout is reused for the dim line and the animated sung prefix.
-        Box(modifier = (if (centerLineLyrics) Modifier.fillMaxWidth() else Modifier)
+        Box(modifier = Modifier.fillMaxWidth()
             .padding(horizontal = 6.dp)) {
             if (showKaraokeSweep) {
                 KaraokeSweepText(
@@ -1269,7 +1269,7 @@ private fun LyricLineItem(
                         maxLines = Int.MAX_VALUE,
                         outlineWidth = lineSyncedGradientBorderWidth,
                         textAlign = lineAlignment,
-                        fillTextWidth = centerLineLyrics
+                        fillTextWidth = true
                     )
                 }
             }
@@ -1277,7 +1277,7 @@ private fun LyricLineItem(
 
         // ── Bracket Text Box ──
         if (bracketContent != null) {
-            Box(modifier = (if (centerLineLyrics) Modifier.fillMaxWidth() else Modifier)
+            Box(modifier = Modifier.fillMaxWidth()
                 .padding(start = 6.dp, end = 6.dp, top = 4.dp)) {
                 if (showKaraokeSweep) {
                     KaraokeSweepText(
@@ -1301,7 +1301,7 @@ private fun LyricLineItem(
                             maxLines = 1,
                             outlineWidth = lineSyncedGradientBorderWidth,
                             textAlign = lineAlignment,
-                            fillTextWidth = centerLineLyrics
+                            fillTextWidth = true
                         )
                     }
                 }
@@ -1345,7 +1345,7 @@ private fun LyricLineItem(
                             maxLines = 2,
                             outlineWidth = lineSyncedGradientBorderWidth,
                             textAlign = lineAlignment,
-                            fillTextWidth = centerLineLyrics
+                            fillTextWidth = true
                         )
                     }
                 }
