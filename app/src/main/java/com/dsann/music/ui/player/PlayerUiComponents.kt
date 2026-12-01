@@ -537,10 +537,12 @@ internal fun WavySliderWithLabels(
             backgroundColor = backgroundSurfaceColor,
             minimumContrast = 7.0
         )
-        val thickness = when (scrubberStyle) {
-            "Hairline" -> 2.dp
-            else -> 4.dp
-        } * scrubberThickness.coerceIn(0.6f, 2f) * responsiveScale
+        val thickness = if (scrubberStyle == "Segmented Block") {
+            8.dp * responsiveScale
+        } else {
+            (if (scrubberStyle == "Hairline") 2.dp else 4.dp) *
+                scrubberThickness.coerceIn(0.6f, 2f) * responsiveScale
+        }
         val waveEnabled = !reduceAnimationLoad &&
             scrubberStyle == "Waveform" &&
             android.os.Build.VERSION.SDK_INT > android.os.Build.VERSION_CODES.M
