@@ -382,7 +382,7 @@ private class SweptRows {
         // A tiny outward overlap prevents a thin strip of the final glyph remaining
         // in its unsung colour, without advancing a partially sung character.
         val isWhitespaceBoundary = characterIndex < textLength && run {
-            val codePoint = layout.layoutInput.text.codePointAt(characterIndex)
+            val codePoint = layout.layoutInput.text.text.codePointAt(characterIndex)
             Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)
         }
         val completedGlyphEdgeBleedPx = if (
