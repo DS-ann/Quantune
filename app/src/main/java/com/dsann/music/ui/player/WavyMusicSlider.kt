@@ -202,8 +202,9 @@ fun WavyMusicSlider(
                         // 1. Draw the inactive track. Segmented Block uses discrete rounded
                         // cells; all other styles retain the continuous track.
                         val segmented = trackStyle == "Segmented Block"
-                        val segmentWidth = 5.dp.toPx()
-                        val segmentGap = 2.dp.toPx()
+                        // Half the previous segment pitch, giving twice as many bars.
+                        val segmentWidth = 2.5.dp.toPx()
+                        val segmentGap = 1.dp.toPx()
                         val segmentStep = segmentWidth + segmentGap
                         val segmentCount = if (segmented && segmentStep > 0f) {
                             floor((localTrackWidth + segmentGap) / segmentStep).toInt().coerceAtLeast(1)
@@ -212,12 +213,14 @@ fun WavyMusicSlider(
                             for (index in 0 until segmentCount) {
                                 val left = localTrackStart + index * segmentStep
                                 val width = min(segmentWidth, localTrackEnd - left).coerceAtLeast(0f)
+                                val heightStep = (index * 37 + index * index * 13 + 7) % 6
+                                val segmentHeightPx = (3 + heightStep).dp.toPx().coerceAtMost(trackHeightPx)
                                 if (width > 0f) {
                                     drawRoundRect(
                                         color = inactiveTrackColor,
-                                        topLeft = Offset(left, localCenterY - trackHeightPx / 2f),
-                                        size = Size(width, trackHeightPx),
-                                        cornerRadius = CornerRadius(trackHeightPx / 2f)
+                                        topLeft = Offset(left, localCenterY - segmentHeightPx / 2f),
+                                        size = Size(width, segmentHeightPx),
+                                        cornerRadius = CornerRadius(segmentHeightPx / 2f)
                                     )
                                 }
                             }
@@ -251,12 +254,14 @@ fun WavyMusicSlider(
                                     val left = localTrackStart + index * segmentStep
                                     val width = min(segmentWidth, localTrackEnd - left).coerceAtLeast(0f)
                                     val filledWidth = (progressEnd - left).coerceIn(0f, width)
+                                    val heightStep = (index * 37 + index * index * 13 + 7) % 6
+                                    val segmentHeightPx = (3 + heightStep).dp.toPx().coerceAtMost(trackHeightPx)
                                     if (filledWidth > 0f) {
                                         drawRoundRect(
                                             brush = activeTrackBrush,
-                                            topLeft = Offset(left, localCenterY - trackHeightPx / 2f),
-                                            size = Size(filledWidth, trackHeightPx),
-                                            cornerRadius = CornerRadius(trackHeightPx / 2f)
+                                            topLeft = Offset(left, localCenterY - segmentHeightPx / 2f),
+                                            size = Size(filledWidth, segmentHeightPx),
+                                            cornerRadius = CornerRadius(segmentHeightPx / 2f)
                                         )
                                     }
                                 }
