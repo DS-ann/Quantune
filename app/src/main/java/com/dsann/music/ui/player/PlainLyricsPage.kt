@@ -1495,7 +1495,7 @@ internal fun PlainLyricsSideView(
     onRetryLyrics: () -> Unit,
     onFetchLyrics: () -> Unit
 ) {
-    var showProviderPicker by remember { mutableStateOf(false) }
+    var showProviderPicker by remember(currentSong?.id) { mutableStateOf(false) }
     var showSyncControls by remember(currentSong?.id) { mutableStateOf(false) }
     val hasValidatedInternet = rememberLyricsInternetAvailable()
     val sideContext = androidx.compose.ui.platform.LocalContext.current
