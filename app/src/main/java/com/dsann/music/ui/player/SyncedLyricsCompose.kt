@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -65,7 +64,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
@@ -793,9 +791,6 @@ internal fun SyncedLyricsCompose(
                             isKaraokeVisible = karaokeSweepVisible,
                             showBackgroundVocals = isKaraokeMode,
                             currentPositionState = lyricClock,
-                            lineStartMs = item.line.startTimeMs,
-                            lineEndMs = displayItems.getOrNull(displayIndex + 1)?.line?.startTimeMs
-                                ?: (item.line.startTimeMs + 5000),
                             wordTimeOffsetMs = item.wordTimeOffsetMs,
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
@@ -847,8 +842,6 @@ private fun LyricLineItem(
     isKaraokeVisible: Boolean,
     showBackgroundVocals: Boolean,
     currentPositionState: androidx.compose.runtime.State<Int>,
-    lineStartMs: Long,
-    lineEndMs: Long,
     wordTimeOffsetMs: Long = 0L,
     contentColor: Color,
     accentColor: Color,
@@ -1185,18 +1178,6 @@ private fun LyricLineItem(
             top = 12.dp,
             bottom = 12.dp
         )
-        .offset {
-            if (!isActive || !isKaraoke) {
-                IntOffset.Zero
-            } else {
-                val duration = (lineEndMs - lineStartMs).coerceAtLeast(1L)
-                val progress = (
-                    (currentPositionState.value.toLong() - lineStartMs).toFloat() /
-                        duration.toFloat()
-                    ).coerceIn(0f, 1f)
-                IntOffset(0, (-2f * easeOutCubic(progress)).dp.roundToPx())
-            }
-        }
 
     // In the immersive fullscreen player, all lyric lines use a fixed horizontal
     // centre. The inline player continues to respect the saved lyrics alignment.
@@ -1257,6 +1238,7 @@ private fun LyricLineItem(
                     style = mainTextStyle,
                     baseColor = dimColor,
                     highlightBrush = karaokeHighlightBrush ?: SolidColor(litColor),
+                    modifier = Modifier.fillMaxWidth(),
                     outlineWidthPx = if (lyricsBrush != null) gradientOutlineWidthPx else 0f
                 )
             } else {
@@ -1288,6 +1270,7 @@ private fun LyricLineItem(
                         style = bracketTextStyle,
                         baseColor = dimColor,
                         highlightBrush = karaokeHighlightBrush ?: SolidColor(litColor),
+                        modifier = Modifier.fillMaxWidth(),
                         maxLines = 1,
                         outlineWidthPx = if (lyricsBrush != null) gradientOutlineWidthPx else 0f
                     )

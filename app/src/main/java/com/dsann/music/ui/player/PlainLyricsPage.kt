@@ -621,16 +621,13 @@ private fun SyncedLyricsPageContent(
                                 .then(
                                     if (hasKaraoke) {
                                         Modifier.background(
-                                            contentColor.copy(
-                                                alpha = if (lyricsVisualStyle == "__removed__") 0.085f else 0.025f
-                                            ),
+                                            contentColor.copy(alpha = 0.025f),
                                             RoundedCornerShape(16.dp)
                                         )
                                     } else {
                                         Modifier
                                     }
                                 )
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
                         } else {
                             Modifier
                         }
