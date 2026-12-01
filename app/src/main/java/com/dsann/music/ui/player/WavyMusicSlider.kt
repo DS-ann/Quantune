@@ -165,14 +165,9 @@ fun WavyMusicSlider(
                     val localTrackEnd = canvasWidth - thumbRadiusPx
                     val localTrackWidth = (localTrackEnd - localTrackStart).coerceAtLeast(0f)
                     val taperDistancePx = 64.dp.toPx()
-                    val activeTrackBrush = Brush.horizontalGradient(
-                        colors = listOf(
-                            activeTrackColor.copy(alpha = 0.35f),
-                            activeTrackColor
-                        ),
-                        startX = localTrackStart,
-                        endX = localTrackEnd.coerceAtLeast(localTrackStart + 1f)
-                    )
+                    // The selected scrubber colour is rendered uniformly; do not
+                    // fade or tint its leading edge with a second colour.
+                    val activeTrackBrush = Brush.solidColor(activeTrackColor)
                     val activeTrackStroke = Stroke(
                         width = trackHeightPx,
                         cap = StrokeCap.Round,
