@@ -123,7 +123,7 @@ class LineSyncedLyricTimelineTest {
     }
 
     @Test
-    fun karaokeShortGapUses150msBeforeEndAnd150msAfterNextStart() {
+    fun karaokeShortSilenceExpandsIntoA300msBalancedScrollWindow() {
         val outgoing = LineSyncedLyricTimeline.Entry(
             line = LyricLine(
                 startTimeMs = 1_000L,
@@ -135,30 +135,62 @@ class LineSyncedLyricTimelineTest {
             completionTimeMs = 1_700L,
             lastWordEndMs = 1_700L
         )
-        val incoming = LineSyncedLyricTimeline.Entry(
-            line = LyricLine(
-                startTimeMs = 1_799L,
-                content = "Incoming",
-                isWordByWord = true,
-                words = listOf(LyricWord("Incoming", 1_850L, 300L))
-            ),
-            startTimeMs = 1_799L,
-            completionTimeMs = 2_150L,
-            lastWordEndMs = 2_150L
-        )
 
-        assertEquals(
-            1_550L,
-            LineSyncedLyricTimeline.karaokeScrollStartTimeMs(outgoing, incoming)
+        // x before the outgoing word + real silence + x after the incoming
+        // word-start always totals 300ms (to millisecond precision).
+        listOf(0L, 99L, 100L, 250L, 299L).forEach { gapMs ->
+            val incomingStart = 1_700L + gapMs
+            val incoming = LineSyncedLyricTimeline.Entry(
+                line = LyricLine(
+                    startTimeMs = incomingStart,
+                    content = "Incoming",
+                    isWordByWord = true,
+                    words = listOf(LyricWord("Incoming", incomingStart, 300L))
+                ),
+                startTimeMs = incomingStart,
+                completionTimeMs = incomingStart + 300L,
+                lastWordEndMs = incomingStart + 300L
+            )
+            val window = LineSyncedLyricTimeline.karaokeScrollWindow(outgoing, incoming)
+
+            assertEquals(300L, window.finishTimeMs - window.startTimeMs)
+            assertEquals(
+                window.startTimeMs,
+                LineSyncedLyricTimeline.karaokeScrollStartTimeMs(outgoing, incoming)
+            )
+            assertEquals(
+                window.finishTimeMs,
+                LineSyncedLyricTimeline.karaokeScrollFinishTimeMs(outgoing, incoming)
+            )
+        }
+
+        val zeroGap = LineSyncedLyricTimeline.karaokeScrollWindow(
+            outgoing,
+            LineSyncedLyricTimeline.Entry(
+                line = LyricLine(1_700L, "Next", true),
+                startTimeMs = 1_700L,
+                completionTimeMs = 2_000L,
+                lastWordEndMs = null
+            )
         )
-        assertEquals(
-            1_949L,
-            LineSyncedLyricTimeline.karaokeScrollFinishTimeMs(outgoing, incoming)
+        assertEquals(1_550L, zeroGap.startTimeMs)
+        assertEquals(1_850L, zeroGap.finishTimeMs)
+
+        val 250msGap = LineSyncedLyricTimeline.karaokeScrollWindow(
+            outgoing,
+            LineSyncedLyricTimeline.Entry(
+                line = LyricLine(1_950L, "Next", true),
+                startTimeMs = 1_950L,
+                completionTimeMs = 2_250L,
+                lastWordEndMs = null
+            )
         )
+        assertEquals(1_675L, 250msGap.startTimeMs)
+        assertEquals(1_975L, 250msGap.finishTimeMs)
     }
 
     @Test
-    fun karaokeGapOfExactly100msKeepsExistingScrollWindow() {
+    fun karaokeGapOf300msOrMoreUsesTheSilenceOnlyWindow() {
         val outgoing = LineSyncedLyricTimeline.Entry(
             line = LyricLine(1_000L, "Outgoing", true,
                 listOf(LyricWord("Outgoing", 1_200L, 500L))),
@@ -167,11 +199,11 @@ class LineSyncedLyricTimelineTest {
             lastWordEndMs = 1_700L
         )
         val incoming = LineSyncedLyricTimeline.Entry(
-            line = LyricLine(1_800L, "Incoming", true,
-                listOf(LyricWord("Incoming", 1_850L, 300L))),
-            startTimeMs = 1_800L,
-            completionTimeMs = 2_150L,
-            lastWordEndMs = 2_150L
+            line = LyricLine(2_000L, "Incoming", true,
+                listOf(LyricWord("Incoming", 2_000L, 300L))),
+            startTimeMs = 2_000L,
+            completionTimeMs = 2_300L,
+            lastWordEndMs = 2_300L
         )
 
         assertEquals(
@@ -179,9 +211,34 @@ class LineSyncedLyricTimelineTest {
             LineSyncedLyricTimeline.karaokeScrollStartTimeMs(outgoing, incoming)
         )
         assertEquals(
-            1_800L,
+            2_000L,
             LineSyncedLyricTimeline.karaokeScrollFinishTimeMs(outgoing, incoming)
         )
+    }
+
+    @Test
+    fun karaokeScrollUsesBackingVocalEndWithoutChangingLeadWordHandoffTiming() {
+        val outgoingLine = LyricLine(
+            startTimeMs = 1_000L,
+            content = "Lead",
+            isWordByWord = true,
+            words = listOf(LyricWord("Lead", 1_200L, 500L)),
+            backgroundContent = "Backing",
+            backgroundWords = listOf(LyricWord("Backing", 1_500L, 700L))
+        )
+        val outgoing = LineSyncedLyricTimeline.build(listOf(outgoingLine)).single()
+        val incoming = LineSyncedLyricTimeline.Entry(
+            line = LyricLine(2_250L, "Next", true),
+            startTimeMs = 2_250L,
+            completionTimeMs = 2_550L,
+            lastWordEndMs = null
+        )
+
+        assertEquals(1_700L, outgoing.lastWordEndMs)
+        assertEquals(2_200L, LineSyncedLyricTimeline.karaokeRowFinalWordEndMs(outgoingLine))
+        val window = LineSyncedLyricTimeline.karaokeScrollWindow(outgoing, incoming)
+        assertEquals(2_150L, window.startTimeMs)
+        assertEquals(2_300L, window.finishTimeMs)
     }
 
     @Test
