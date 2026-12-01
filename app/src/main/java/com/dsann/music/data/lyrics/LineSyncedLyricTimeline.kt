@@ -30,66 +30,119 @@ object LineSyncedLyricTimeline {
             (nextLineStartTimeMs - currentLineStartTimeMs) / 2L
     }
 
+    /** Total playback-time duration used for short karaoke row transitions. */
+    const val KARAOKE_SCROLL_TRANSITION_DURATION_MS = 300L
+
+    data class KaraokeScrollWindow(
+        val startTimeMs: Long,
+        val finishTimeMs: Long
+    )
+
     /**
-     * Playback boundary for karaoke row-follow only. When the silence between the
-     * outgoing final word and the next line is under 100ms, begin the row transition
-     * 150ms before the outgoing word ends. The matching finish boundary is 150ms
-     * after the incoming line starts. Ordinary line-synced pages never call this.
+     * Final timed word on one displayed karaoke row. Backing-vocal words belong to
+     * the same visual row, so their completion must be included in row-follow timing.
+     * This is intentionally separate from active-line/highlight handoff timing.
      */
-    fun karaokeScrollStartTimeMs(entry: Entry, nextEntry: Entry?): Long =
-        karaokeScrollStartTimeMs(
+    fun karaokeRowFinalWordEndMs(line: LyricLine): Long? {
+        val timedWords = buildList {
+            if (line.isWordByWord) addAll(line.words)
+            addAll(line.backgroundWords)
+        }
+        return timedWords.asSequence()
+            .map { word ->
+                val start = word.absoluteStartTimeMs.coerceAtLeast(0L)
+                val duration = word.durationMs.coerceAtLeast(1L)
+                if (start > Long.MAX_VALUE - duration) Long.MAX_VALUE else start + duration
+            }
+            .maxOrNull()
+    }
+
+    /** Shared karaoke transition window used by every lyrics surface. */
+    fun karaokeScrollWindow(entry: Entry, nextEntry: Entry?): KaraokeScrollWindow =
+        karaokeScrollWindow(
             entryStartTimeMs = entry.startTimeMs,
-            finalWordEndMs = entry.lastWordEndMs,
+            finalWordEndMs = karaokeRowFinalWordEndMs(entry.line) ?: entry.lastWordEndMs,
             nextStartTimeMs = nextEntry?.startTimeMs
         )
 
     /**
-     * Shared timing overload for karaoke renderers whose displayed rows include
-     * additional timed backing vocals and therefore build their own row timeline.
+     * When the silence between the outgoing row's final timed word and the next
+     * row's first word is below 300ms, split the missing time evenly around the
+     * silence: x ms before the outgoing word ends and x ms after the incoming word
+     * starts. Integer-millisecond rounding may place the extra 1ms on the latter side.
+     *
+     * For gaps of 300ms or more, preserve the existing silence-only transition.
+     * If final-word timing is unavailable, retain the established lead-in fallback.
      */
+    fun karaokeScrollWindow(
+        entryStartTimeMs: Long,
+        finalWordEndMs: Long?,
+        nextStartTimeMs: Long?
+    ): KaraokeScrollWindow {
+        if (nextStartTimeMs == null) {
+            return KaraokeScrollWindow(Long.MAX_VALUE, Long.MAX_VALUE)
+        }
+
+        val finalEnd = finalWordEndMs
+        if (finalEnd == null) {
+            val interval = (nextStartTimeMs - entryStartTimeMs).coerceAtLeast(0L)
+            val leadWindow = minOf(
+                interval,
+                (interval / 3L).coerceIn(120L, 500L)
+            )
+            return KaraokeScrollWindow(
+                startTimeMs = (nextStartTimeMs - leadWindow).coerceAtLeast(entryStartTimeMs),
+                finishTimeMs = nextStartTimeMs
+            )
+        }
+
+        val gapMs = nextStartTimeMs - finalEnd
+        if (gapMs >= KARAOKE_SCROLL_TRANSITION_DURATION_MS) {
+            return KaraokeScrollWindow(
+                startTimeMs = finalEnd,
+                finishTimeMs = nextStartTimeMs
+            )
+        }
+
+        val remainingWindowMs = (KARAOKE_SCROLL_TRANSITION_DURATION_MS - gapMs)
+            .coerceAtLeast(0L)
+        val beforeMs = remainingWindowMs / 2L
+        val afterMs = remainingWindowMs - beforeMs
+        val startTime = if (finalEnd < Long.MIN_VALUE + beforeMs) {
+            Long.MIN_VALUE
+        } else {
+            finalEnd - beforeMs
+        }
+        val finishTime = if (nextStartTimeMs > Long.MAX_VALUE - afterMs) {
+            Long.MAX_VALUE
+        } else {
+            nextStartTimeMs + afterMs
+        }
+        return KaraokeScrollWindow(startTime, finishTime)
+    }
+
+    fun karaokeScrollStartTimeMs(entry: Entry, nextEntry: Entry?): Long =
+        karaokeScrollWindow(entry, nextEntry).startTimeMs
+
     fun karaokeScrollStartTimeMs(
         entryStartTimeMs: Long,
         finalWordEndMs: Long?,
         nextStartTimeMs: Long?
-    ): Long {
-        if (nextStartTimeMs == null) return Long.MAX_VALUE
-        finalWordEndMs?.let { finalWordEnd ->
-            val gapMs = nextStartTimeMs - finalWordEnd
-            return if (gapMs in 0L until 100L) {
-                (finalWordEnd - 150L).coerceAtLeast(entryStartTimeMs)
-            } else {
-                finalWordEnd.coerceAtLeast(entryStartTimeMs)
-            }
-        }
+    ): Long = karaokeScrollWindow(
+        entryStartTimeMs, finalWordEndMs, nextStartTimeMs
+    ).startTimeMs
 
-        val interval = (nextStartTimeMs - entryStartTimeMs).coerceAtLeast(0L)
-        val leadWindow = minOf(
-            interval,
-            (interval / 3L).coerceIn(120L, 500L)
-        )
-        return (nextStartTimeMs - leadWindow).coerceAtLeast(entryStartTimeMs)
-    }
-
-    /** Karaoke scroll completion; short gaps reserve 150ms after the next line starts. */
     fun karaokeScrollFinishTimeMs(entry: Entry, nextEntry: Entry?): Long =
-        karaokeScrollFinishTimeMs(
-            finalWordEndMs = entry.lastWordEndMs,
-            nextStartTimeMs = nextEntry?.startTimeMs
-        )
+        karaokeScrollWindow(entry, nextEntry).finishTimeMs
 
     fun karaokeScrollFinishTimeMs(
         finalWordEndMs: Long?,
         nextStartTimeMs: Long?
-    ): Long {
-        if (nextStartTimeMs == null) return Long.MAX_VALUE
-        val finalEnd = finalWordEndMs ?: return nextStartTimeMs
-        val gapMs = nextStartTimeMs - finalEnd
-        return if (gapMs in 0L until 100L) {
-            nextStartTimeMs + 150L
-        } else {
-            nextStartTimeMs
-        }
-    }
+    ): Long = karaokeScrollWindow(
+        entryStartTimeMs = finalWordEndMs ?: (nextStartTimeMs ?: Long.MAX_VALUE),
+        finalWordEndMs = finalWordEndMs,
+        nextStartTimeMs = nextStartTimeMs
+    ).finishTimeMs
 
     fun build(lines: List<LyricLine>): List<Entry> {
         val sorted = lines.mapIndexedNotNull { index, line ->
