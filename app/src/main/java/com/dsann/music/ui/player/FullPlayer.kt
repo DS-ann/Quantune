@@ -1506,11 +1506,10 @@ fun FullPlayer(
             else -> 1.0f
         }
         val titleGroupTopSpacerWeight = when {
-            // The cover is already reserved directly below the Now Playing header.
-            // Do not insert another weighted gap before the song title in physical
-            // landscape; the post-art spacer now mirrors the header-to-art gap.
+            // In half-pane mode, give the available vertical space to the cover
+            // instead of leaving a weighted gap between the cover and song title.
+            isLandscapeWindow -> 0f
             isPhysicalLandscapeWindow -> 0f
-            isLandscapeWindow -> 0.75f
             compactPortraitLyrics -> 0.55f
             else -> 0.75f
         }
@@ -1538,9 +1537,9 @@ fun FullPlayer(
             else -> if (compactPhoneLyricsPreview) 0.38f else 0.45f
         }
         val landscapeArtHeightFactor = when {
-            screenHeight < 520.dp -> 0.22f
-            screenHeight < 640.dp -> 0.27f
-            else -> 0.34f
+            screenHeight < 520.dp -> 0.32f
+            screenHeight < 640.dp -> 0.38f
+            else -> 0.42f
         }
         val widePortraitArtHeightFactor =
             if (screenHeight < 760.dp) 0.34f else 0.50f
