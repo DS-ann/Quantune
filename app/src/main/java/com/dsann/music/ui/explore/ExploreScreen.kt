@@ -137,6 +137,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -2970,6 +2972,24 @@ private fun ExploreCustomizerDialog(
         if (isSearchActive) {
             val searchFocusRequester = remember { FocusRequester() }
             val keyboardController = LocalSoftwareKeyboardController.current
+            // Re-entering the search editor should place the caret after the existing query.
+            // Keep TextFieldValue locally so normal typing and IME composition remain stable.
+            var searchFieldValue by remember {
+                mutableStateOf(
+                    TextFieldValue(
+                        text = searchQuery,
+                        selection = TextRange(searchQuery.length)
+                    )
+                )
+            }
+            LaunchedEffect(searchQuery) {
+                if (searchFieldValue.text != searchQuery) {
+                    searchFieldValue = TextFieldValue(
+                        text = searchQuery,
+                        selection = TextRange(searchQuery.length)
+                    )
+                }
+            }
             val submitSearch: () -> Unit = {
                 if (searchQuery.isNotBlank()) {
                     keyboardController?.hide()
@@ -3038,8 +3058,11 @@ private fun ExploreCustomizerDialog(
                         modifier = Modifier.size(22.dp)
                     )
                     BasicTextField(
-                        value = searchQuery,
-                        onValueChange = onQueryChange,
+                        value = searchFieldValue,
+                        onValueChange = { updatedValue ->
+                            searchFieldValue = updatedValue
+                            onQueryChange(updatedValue.text)
+                        },
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(searchFocusRequester)
