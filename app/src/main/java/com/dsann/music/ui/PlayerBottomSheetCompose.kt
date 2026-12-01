@@ -2267,7 +2267,18 @@ fun PlayerBottomSheetCompose(
                                 currentSongIndex = uiState.currentSongIndex,
                                 context = context,
                                 userScrollEnabled = isPlayerFullyExpanded && !isLyricsModeEnabled && !isQueuePresentationActive,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (isFullPlayerVisible && !isLyricsModeEnabled && !isQueuePresentationActive) {
+                                            Modifier.clickable(
+                                                interactionSource = remember { MutableInteractionSource() },
+                                                indication = null
+                                            ) {
+                                                viewModel.setLyricsModeEnabled(true)
+                                            }
+                                        } else Modifier
+                                    )
                             )
                             MiniPlayerArtworkProgressOverlay(
                                 viewModel = viewModel,

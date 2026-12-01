@@ -900,6 +900,11 @@ fun FullPlayer(
     var showFullScreenVisualizer by remember { mutableStateOf(false) }
     var showPlainLyricsPage by remember { mutableStateOf(false) }
 
+    // The artwork tap and the explicit lyrics action share the same standalone page.
+    LaunchedEffect(isLyricsModeEnabled) {
+        if (isLyricsModeEnabled) showPlainLyricsPage = true
+    }
+
     // Orientation changes on low-memory Android devices can stall the first hardware
     // redraw. Stop the player's continuous vsync-driven updates until the new window
     // geometry has settled, then resume the normal playback clock.
@@ -2382,6 +2387,10 @@ fun FullPlayer(
                 playbackSpeedProvider = playbackSpeedProvider,
                 isPlaying = uiState.isPlaying,
                 onSeekTo = onSeekTo,
+                onPlayPauseClick = onPlayPauseClick,
+                onPreviousClick = onPreviousClick,
+                onNextClick = onNextClick,
+                canSkipTracks = canSkipTracks,
                 plainLyrics = visiblePlainLyrics,
                 isLoading = isLyricsLoading,
                 lyricsError = lyricsError,
@@ -2404,7 +2413,10 @@ fun FullPlayer(
                 onProviderSelected = onProviderSelected,
                 onRetryLyrics = onRetryLyrics,
                 onFetchLyrics = onFetchLyrics,
-                onDismiss = { showPlainLyricsPage = false }
+                onDismiss = {
+                    showPlainLyricsPage = false
+                    onLyricsModeChanged(false)
+                }
             )
         }
 

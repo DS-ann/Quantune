@@ -39,6 +39,12 @@ import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -753,6 +759,10 @@ internal fun PlainLyricsPage(
     playbackSpeedProvider: () -> Float,
     isPlaying: Boolean,
     onSeekTo: (Int) -> Unit,
+    onPlayPauseClick: () -> Unit,
+    onPreviousClick: () -> Unit,
+    onNextClick: () -> Unit,
+    canSkipTracks: Boolean = true,
     plainLyrics: String?,
     isLoading: Boolean,
     lyricsError: Throwable?,
@@ -787,6 +797,18 @@ internal fun PlainLyricsPage(
         )
     }
     val lyricsTextSize by pagePreferences.observeKey("lyrics_text_size", "Larger")
+    val artworkShapeName by pagePreferences.observeKey("player_artwork_shape", "Rounded")
+    val playerLayout by pagePreferences.observeKey("player_layout", "Standard")
+    val artworkShape = remember(artworkShapeName, playerLayout) {
+        DsmCoverShapes.forPlayerLayout(playerLayout, artworkShapeName)
+    }
+    val artworkModel = remember(currentSong) {
+        currentSong?.thumbnailUrl?.takeIf { it.isNotBlank() }
+            ?.let { SongItem.enhanceThumbnailUrl(it) }
+            ?: currentSong?.videoId?.takeIf { it.isNotBlank() }
+                ?.let { "https://img.youtube.com/vi/$it/hqdefault.jpg" }
+            ?: currentSong?.getAlbumArtUri()
+    }
     val lyricsSizeScale = when (lyricsTextSize) {
         "Smaller" -> 0.40f
         "Small" -> 0.55f
@@ -1023,18 +1045,19 @@ internal fun PlainLyricsPage(
                         .padding(horizontal = 18.dp, vertical = 8.dp)
                         .clip(RoundedCornerShape(17.dp))
                         .background(contentColor.copy(alpha = 0.05f))
-                         .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    Box(
+                    AsyncImage(
+                        model = artworkModel,
+                        contentDescription = "Album cover",
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .size(width = 3.dp, height = 28.dp)
-                            .background(
-                                lyricsHomeStudioGradientBrush(),
-                                RoundedCornerShape(2.dp)
-                            )
+                            .size(46.dp)
+                            .clip(artworkShape)
+                            .background(contentColor.copy(alpha = 0.08f))
                     )
-                    Spacer(Modifier.size(10.dp))
                     Column(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1065,10 +1088,36 @@ internal fun PlainLyricsPage(
                                 text = translationMessage,
                                 color = secondaryColor,
                                 style = DsmusicTheme.typography.labelSmall,
-                                maxLines = 2
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
+                    LyricsPlaybackButton(
+                        icon = Icons.Rounded.SkipPrevious,
+                        description = "Previous song",
+                        enabled = canSkipTracks,
+                        accentColor = accentColor,
+                        contentColor = contentColor,
+                        onClick = onPreviousClick
+                    )
+                    LyricsPlaybackButton(
+                        icon = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        description = if (isPlaying) "Pause" else "Play",
+                        enabled = true,
+                        accentColor = accentColor,
+                        contentColor = contentColor,
+                        emphasized = true,
+                        onClick = onPlayPauseClick
+                    )
+                    LyricsPlaybackButton(
+                        icon = Icons.Rounded.SkipNext,
+                        description = "Next song",
+                        enabled = canSkipTracks,
+                        accentColor = accentColor,
+                        contentColor = contentColor,
+                        onClick = onNextClick
+                    )
                 }
 
                 if (showSyncControls) {
@@ -1819,5 +1868,40 @@ private suspend fun scrollLyricLineToCenter(
                 )
             )
         }
+    }
+}
+
+
+@Composable
+private fun LyricsPlaybackButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    enabled: Boolean,
+    accentColor: Color,
+    contentColor: Color,
+    emphasized: Boolean = false,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(if (emphasized) 36.dp else 32.dp)
+            .clip(CircleShape)
+            .background(
+                if (emphasized) accentColor.copy(alpha = 0.18f)
+                else contentColor.copy(alpha = 0.055f)
+            )
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = when {
+                !enabled -> contentColor.copy(alpha = 0.28f)
+                emphasized -> accentColor
+                else -> contentColor
+            },
+            modifier = Modifier.size(if (emphasized) 21.dp else 19.dp)
+        )
     }
 }
