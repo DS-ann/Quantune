@@ -256,8 +256,10 @@ class MainActivity : AppCompatActivity() {
                 val navBarStyle by navigationSettings.navBarStyle.collectAsStateWithLifecycle()
                 val navBarSize by navigationSettings.navBarSize.collectAsStateWithLifecycle()
                 val pageTransitionSpeed by navigationSettings.pageTransitionSpeed.collectAsStateWithLifecycle()
-                val pageTransitionDurationMillis = (300f / pageTransitionSpeed.coerceIn(0.5f, 1.5f))
-                    .toInt().coerceIn(200, 600)
+                // Use a wider duration range so each speed selection is perceptibly different:
+                // 0.5x = 1000ms, 1.0x = 500ms, 1.5x = ~333ms.
+                val pageTransitionDurationMillis = (500f / pageTransitionSpeed.coerceIn(0.5f, 1.5f))
+                    .toInt().coerceIn(300, 1000)
                 // Read synchronously before building NavHost. An observeKey(default=false)
                 // subscription briefly routes returning users to Welcome before preferences load.
                 val hasSeenOnboarding = remember(prefs) {
@@ -469,7 +471,7 @@ class MainActivity : AppCompatActivity() {
                     var rootTabSlideDirection by remember { mutableStateOf(1f) }
                     val rootTabSlideProgress = remember { androidx.compose.animation.core.Animatable(1f) }
                     val rootTabOpacity = remember { androidx.compose.animation.core.Animatable(1f) }
-                    LaunchedEffect(activeCachedRootTab, rootTabSelectionVersion) {
+                    LaunchedEffect(activeCachedRootTab, rootTabSelectionVersion, pageTransitionDurationMillis) {
                         val targetRoute = activeCachedRootTab
 
                         // A route change cancels this effect, including an in-flight animation.
