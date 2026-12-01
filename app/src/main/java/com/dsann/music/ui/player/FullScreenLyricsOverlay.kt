@@ -127,7 +127,7 @@ internal fun LyricsProviderPickerSheet(
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val providerSnackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    val providerSnackbarHostState = remember { SnackbarHostState() }
     val providerSnackbarScope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation ==
@@ -166,7 +166,7 @@ internal fun LyricsProviderPickerSheet(
                     onProviderSelected = { provider ->
                         val result = providerResults[provider]
                         onProviderSelected(provider)
-                        if (result?.hasLyrics() == true || result?.payloadClearedForMemory == true) {
+                        if (result != null && (result.hasLyrics() || result.payloadClearedForMemory)) {
                             val message = if (result.payloadClearedForMemory) {
                                 "Fetching lyrics from $provider…"
                             } else {

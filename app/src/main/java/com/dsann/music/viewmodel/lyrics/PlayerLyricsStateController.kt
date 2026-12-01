@@ -179,6 +179,7 @@ class PlayerLyricsStateController(private val logTag: String) {
 
         val requestGeneration = beginLyricsRequest()
         activeLyricsSongId = song.id
+        providerResultsSongId = song.id
         providerSelectionGeneration += 1L
 
         // Reset state immediately; repository construction and provider setup stay off-main.
@@ -237,11 +238,12 @@ class PlayerLyricsStateController(private val logTag: String) {
         if (song == null || providerName.isBlank()) return
         // Never apply a provider payload that belongs to a different track. The
         // picker can briefly outlive a queue transition while Compose is recomposing.
-        val result = if (providerResultsSongId == song.id) {
-            _providerResults.value[providerName]
-        } else {
-            null
+        if (providerResultsSongId != song.id) {
+            providerResultsSongId = song.id
+            _providerResults.value = emptyMap()
+            _selectedProvider.value = null
         }
+        val result = _providerResults.value[providerName]
 
         // Reuse an in-memory result only when its payload is still present. Results marked as
         // payloadClearedForMemory deliberately go through the single-provider fetch below.
