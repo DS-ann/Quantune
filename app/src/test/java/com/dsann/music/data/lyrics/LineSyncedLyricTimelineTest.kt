@@ -167,7 +167,7 @@ class LineSyncedLyricTimelineTest {
         val zeroGap = LineSyncedLyricTimeline.karaokeScrollWindow(
             outgoing,
             LineSyncedLyricTimeline.Entry(
-                line = LyricLine(1_700L, "Next", true),
+                line = LyricLine(startTimeMs = 1_700L, content = "Next"),
                 startTimeMs = 1_700L,
                 completionTimeMs = 2_000L,
                 lastWordEndMs = null
@@ -179,7 +179,7 @@ class LineSyncedLyricTimelineTest {
         val gap250Window = LineSyncedLyricTimeline.karaokeScrollWindow(
             outgoing,
             LineSyncedLyricTimeline.Entry(
-                line = LyricLine(1_950L, "Next", true),
+                line = LyricLine(startTimeMs = 1_950L, content = "Next"),
                 startTimeMs = 1_950L,
                 completionTimeMs = 2_250L,
                 lastWordEndMs = null
@@ -192,15 +192,23 @@ class LineSyncedLyricTimelineTest {
     @Test
     fun karaokeGapOf300msOrMoreUsesTheSilenceOnlyWindow() {
         val outgoing = LineSyncedLyricTimeline.Entry(
-            line = LyricLine(1_000L, "Outgoing", true,
-                listOf(LyricWord("Outgoing", 1_200L, 500L))),
+            line = LyricLine(
+                startTimeMs = 1_000L,
+                content = "Outgoing",
+                isWordByWord = true,
+                words = listOf(LyricWord("Outgoing", 1_200L, 500L))
+            ),
             startTimeMs = 1_200L,
             completionTimeMs = 1_700L,
             lastWordEndMs = 1_700L
         )
         val incoming = LineSyncedLyricTimeline.Entry(
-            line = LyricLine(2_000L, "Incoming", true,
-                listOf(LyricWord("Incoming", 2_000L, 300L))),
+            line = LyricLine(
+                startTimeMs = 2_000L,
+                content = "Incoming",
+                isWordByWord = true,
+                words = listOf(LyricWord("Incoming", 2_000L, 300L))
+            ),
             startTimeMs = 2_000L,
             completionTimeMs = 2_300L,
             lastWordEndMs = 2_300L
@@ -228,7 +236,7 @@ class LineSyncedLyricTimelineTest {
         )
         val outgoing = LineSyncedLyricTimeline.build(listOf(outgoingLine)).single()
         val incoming = LineSyncedLyricTimeline.Entry(
-            line = LyricLine(2_250L, "Next", true),
+            line = LyricLine(startTimeMs = 2_250L, content = "Next"),
             startTimeMs = 2_250L,
             completionTimeMs = 2_550L,
             lastWordEndMs = null
