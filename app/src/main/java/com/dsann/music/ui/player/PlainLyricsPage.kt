@@ -111,7 +111,8 @@ internal fun convertSyncedLyricsToPlainText(lyrics: List<LyricLine>): String {
 private data class PreparedSyncedPageLine(
     val entry: LineSyncedLyricTimeline.Entry,
     val mainWordSpans: List<KaraokeWordSpan>,
-    val backgroundWordSpans: List<KaraokeWordSpan>
+    val backgroundWordSpans: List<KaraokeWordSpan>,
+    val scrollFinalWordEndMs: Long?
 )
 
 private data class PreparedSyncedPageLyrics(
@@ -186,7 +187,8 @@ private fun SyncedLyricsPageContent(
                 preparedLines += PreparedSyncedPageLine(
                     entry = entry,
                     mainWordSpans = mainSpans,
-                    backgroundWordSpans = backgroundSpans
+                    backgroundWordSpans = backgroundSpans,
+                    scrollFinalWordEndMs = LineSyncedLyricTimeline.karaokeRowFinalWordEndMs(line)
                 )
             }
             PreparedSyncedPageLyrics(preparedLines)
@@ -277,7 +279,8 @@ private fun SyncedLyricsPageContent(
     }
 
     val songDurationMs = currentSong?.duration?.takeIf { it > 0L }
-    val finalWordEndMs = timeline.lastOrNull()?.lastWordEndMs
+    val finalWordEndMs = preparedLines.lastOrNull()?.scrollFinalWordEndMs
+        ?: timeline.lastOrNull()?.lastWordEndMs
     // The visual active-line handoff uses the timeline's midpoint completion
     // boundary. Prefix maxima preserve sequential progression when provider timings
     // overlap, while keeping this frame-driven lookup logarithmic.
@@ -314,8 +317,10 @@ private fun SyncedLyricsPageContent(
             timeline.forEachIndexed { index, entry ->
                 val boundary = if (hasKaraoke) {
                     LineSyncedLyricTimeline.karaokeScrollStartTimeMs(
-                        entry,
-                        timeline.getOrNull(index + 1)
+                        entryStartTimeMs = entry.startTimeMs,
+                        finalWordEndMs = preparedLines[index].scrollFinalWordEndMs
+                            ?: entry.lastWordEndMs,
+                        nextStartTimeMs = timeline.getOrNull(index + 1)?.startTimeMs
                     )
                 } else {
                     Long.MAX_VALUE
@@ -430,8 +435,9 @@ private fun SyncedLyricsPageContent(
         val outgoingEntry = timeline.getOrNull(karaokeScrollTargetIndex - 1)
         val scrollFinishTimeMs = if (outgoingEntry != null && incomingEntry != null) {
             LineSyncedLyricTimeline.karaokeScrollFinishTimeMs(
-                outgoingEntry,
-                incomingEntry
+                finalWordEndMs = preparedLines.getOrNull(karaokeScrollTargetIndex - 1)
+                    ?.scrollFinalWordEndMs ?: outgoingEntry.lastWordEndMs,
+                nextStartTimeMs = incomingEntry.startTimeMs
             )
         } else {
             incomingEntry?.startTimeMs ?: Long.MAX_VALUE
