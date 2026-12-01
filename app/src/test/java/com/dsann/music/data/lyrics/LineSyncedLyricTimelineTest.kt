@@ -106,6 +106,68 @@ class LineSyncedLyricTimelineTest {
     }
 
     @Test
+    fun karaokeShortGapUses150msBeforeEndAnd150msAfterNextStart() {
+        val outgoing = LineSyncedLyricTimeline.Entry(
+            line = LyricLine(
+                startTimeMs = 1_000L,
+                content = "Outgoing",
+                isWordByWord = true,
+                words = listOf(LyricWord("Outgoing", 1_200L, 500L))
+            ),
+            startTimeMs = 1_200L,
+            completionTimeMs = 1_700L,
+            lastWordEndMs = 1_700L
+        )
+        val incoming = LineSyncedLyricTimeline.Entry(
+            line = LyricLine(
+                startTimeMs = 1_799L,
+                content = "Incoming",
+                isWordByWord = true,
+                words = listOf(LyricWord("Incoming", 1_850L, 300L))
+            ),
+            startTimeMs = 1_799L,
+            completionTimeMs = 2_150L,
+            lastWordEndMs = 2_150L
+        )
+
+        assertEquals(
+            1_550L,
+            LineSyncedLyricTimeline.karaokeScrollStartTimeMs(outgoing, incoming)
+        )
+        assertEquals(
+            1_949L,
+            LineSyncedLyricTimeline.karaokeScrollFinishTimeMs(outgoing, incoming)
+        )
+    }
+
+    @Test
+    fun karaokeGapOfExactly100msKeepsExistingScrollWindow() {
+        val outgoing = LineSyncedLyricTimeline.Entry(
+            line = LyricLine(1_000L, "Outgoing", true,
+                listOf(LyricWord("Outgoing", 1_200L, 500L))),
+            startTimeMs = 1_200L,
+            completionTimeMs = 1_700L,
+            lastWordEndMs = 1_700L
+        )
+        val incoming = LineSyncedLyricTimeline.Entry(
+            line = LyricLine(1_800L, "Incoming", true,
+                listOf(LyricWord("Incoming", 1_850L, 300L))),
+            startTimeMs = 1_800L,
+            completionTimeMs = 2_150L,
+            lastWordEndMs = 2_150L
+        )
+
+        assertEquals(
+            1_700L,
+            LineSyncedLyricTimeline.karaokeScrollStartTimeMs(outgoing, incoming)
+        )
+        assertEquals(
+            1_800L,
+            LineSyncedLyricTimeline.karaokeScrollFinishTimeMs(outgoing, incoming)
+        )
+    }
+
+    @Test
     fun overlappingKaraokeCompletionsKeepTheHandoffSequential() {
         val lines = listOf(
             LyricLine(
