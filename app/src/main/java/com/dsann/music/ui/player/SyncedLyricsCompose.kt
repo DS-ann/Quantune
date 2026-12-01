@@ -86,6 +86,7 @@ private data class LyricDisplayItem(
     val originalIndex: Int,
     val activeStartTimeMs: Long,
     val wordTimeOffsetMs: Long = 0L,
+    val finalWordEndTimeMs: Long? = null,
     val isActive: Boolean = false,
     val isPast: Boolean = false
 )
@@ -162,7 +163,8 @@ private fun prepareSyncedLyrics(lyrics: List<LyricLine>): PreparedSyncedLyrics {
         else LyricDisplayItem(
             line = line,
             originalIndex = index,
-            activeStartTimeMs = lyricsActivationTimeMs(line, isKaraokeMode)
+            activeStartTimeMs = lyricsActivationTimeMs(line, isKaraokeMode),
+            finalWordEndTimeMs = finalKaraokeWordEndMs(line)
         )
     }.sortedWith(
         compareBy<LyricDisplayItem> { it.line.startTimeMs }
@@ -518,7 +520,7 @@ internal fun SyncedLyricsCompose(
                     val timingOffset = DEFAULT_KARAOKE_TIMING_BASE_OFFSET_MS
                     LineSyncedLyricTimeline.karaokeScrollStartTimeMs(
                         entryStartTimeMs = addLyricTimeOffset(item.activeStartTimeMs, timingOffset),
-                        finalWordEndMs = finalKaraokeWordEndMs(item.line)
+                        finalWordEndMs = item.finalWordEndTimeMs
                             ?.let { addLyricTimeOffset(it, timingOffset) },
                         nextStartTimeMs = displayItems.getOrNull(index + 1)?.activeStartTimeMs
                             ?.let { addLyricTimeOffset(it, timingOffset) }
@@ -538,8 +540,7 @@ internal fun SyncedLyricsCompose(
         derivedStateOf {
             val position = lineSyncClock.intValue.toLong()
             val songDurationMs = currentSong?.duration?.takeIf { it > 0L }
-            val finalWordEnd = displayItems.lastOrNull()?.line
-                ?.let(::finalKaraokeWordEndMs)
+            val finalWordEnd = displayItems.lastOrNull()?.finalWordEndTimeMs
                 ?.let { addLyricTimeOffset(it, DEFAULT_KARAOKE_TIMING_BASE_OFFSET_MS) }
             if (
                 !isKaraokeMode ||
@@ -593,7 +594,7 @@ internal fun SyncedLyricsCompose(
         val timingOffset = DEFAULT_KARAOKE_TIMING_BASE_OFFSET_MS
         val scrollFinishTimeMs = if (outgoing != null && incoming != null) {
             LineSyncedLyricTimeline.karaokeScrollFinishTimeMs(
-                finalWordEndMs = finalKaraokeWordEndMs(outgoing.line)
+                finalWordEndMs = outgoing.finalWordEndTimeMs
                     ?.let { addLyricTimeOffset(it, timingOffset) },
                 nextStartTimeMs = addLyricTimeOffset(incoming.activeStartTimeMs, timingOffset)
             )
