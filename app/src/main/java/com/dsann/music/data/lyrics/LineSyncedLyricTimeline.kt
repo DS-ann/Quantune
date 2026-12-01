@@ -14,8 +14,8 @@ object LineSyncedLyricTimeline {
     )
 
     /**
-     * Normal line-synced row-follow begins halfway between consecutive line-start
-     * timestamps and completes at the incoming line's own start timestamp.
+     * Normal line-synced row-follow begins one-third of the way through the gap
+     * between consecutive line-start timestamps and completes at the incoming start.
      * The final row has no outgoing transition.
      */
     fun lineSyncedScrollStartTimeMs(
@@ -27,7 +27,7 @@ object LineSyncedLyricTimeline {
             return currentLineStartTimeMs
         }
         return currentLineStartTimeMs +
-            (nextLineStartTimeMs - currentLineStartTimeMs) / 2L
+            (nextLineStartTimeMs - currentLineStartTimeMs) / 3L
     }
 
     /** Total playback-time duration used for short karaoke row transitions. */
