@@ -39,7 +39,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Base Widget Provider for Quantune.
- * Handles common playback control intents and updates all 3 widget sizes.
+ * Handles common playback control intents and updates all widget variants.
  */
 public class DsmusicWidgetProvider extends AppWidgetProvider {
 
@@ -361,13 +361,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
         String size = appearance.getString("lyrics_text_size", "Standard");
         float textSize;
-        if (layoutId == R.layout.widget_medium) {
-            // The switchable 4x2 widget uses oversized lyrics; its TextView consumes
-            // the available text-column height and wraps the full lyric without a card.
-            textSize = ("Small".equals(size) ? 18.5f : "Large".equals(size) ? 23.5f : 21f) * 2f;
-        } else {
-            textSize = "Small".equals(size) ? 16.5f : "Large".equals(size) ? 21.5f : 19f;
-        }
+        // Both lyrics-capable widgets now use compact 2x2 layouts. Keep the same
+        // readable preference scale instead of the former 4x2 oversized setting.
+        textSize = "Small".equals(size) ? 16.5f : "Large".equals(size) ? 21.5f : 19f;
         views.setTextViewTextSize(
                 R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, textSize);
         String alignment = appearance.getString("lyrics_alignment", "Original");
