@@ -4,7 +4,11 @@ import com.dsann.music.CrashDiagnostics
 
 
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -38,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.SideEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -62,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import com.dsann.music.R
 import com.dsann.music.data.lyrics.LyricLine
 import com.dsann.music.data.lyrics.LyricWord
@@ -499,6 +505,121 @@ internal fun SyncedLyricsCompose(
         }
     }
 
+    // Karaoke-only row following. The normal line-synced renderer deliberately
+    // leaves the reader's scroll position untouched; word-timed karaoke follows
+    // the active row using the same short-gap transition window as PlainLyricsPage.
+    val karaokeScrollBoundaries = remember(displayItems, isKaraokeMode) {
+        LongArray(displayItems.size).also { boundaries ->
+            var greatest = Long.MIN_VALUE
+            displayItems.forEachIndexed { index, item ->
+                val boundary = if (isKaraokeMode) {
+                    val timingOffset = DEFAULT_KARAOKE_TIMING_BASE_OFFSET_MS
+                    LineSyncedLyricTimeline.karaokeScrollStartTimeMs(
+                        entryStartTimeMs = addLyricTimeOffset(item.activeStartTimeMs, timingOffset),
+                        finalWordEndMs = finalKaraokeWordEndMs(item.line)
+                            ?.let { addLyricTimeOffset(it, timingOffset) },
+                        nextStartTimeMs = displayItems.getOrNull(index + 1)?.activeStartTimeMs
+                            ?.let { addLyricTimeOffset(it, timingOffset) }
+                    )
+                } else {
+                    Long.MAX_VALUE
+                }
+                greatest = maxOf(greatest, boundary)
+                boundaries[index] = greatest
+            }
+        }
+    }
+    val karaokeScrollTargetIndex by remember(
+        displayItems, karaokeScrollBoundaries, lineSyncClock, currentSong?.duration,
+        isKaraokeMode
+    ) {
+        derivedStateOf {
+            val position = lineSyncClock.intValue.toLong()
+            val songDurationMs = currentSong?.duration?.takeIf { it > 0L }
+            val finalWordEnd = displayItems.lastOrNull()?.line
+                ?.let(::finalKaraokeWordEndMs)
+                ?.let { addLyricTimeOffset(it, DEFAULT_KARAOKE_TIMING_BASE_OFFSET_MS) }
+            if (
+                !isKaraokeMode ||
+                displayItems.isEmpty() ||
+                position < addLyricTimeOffset(
+                    displayItems.first().activeStartTimeMs,
+                    DEFAULT_KARAOKE_TIMING_BASE_OFFSET_MS
+                ) ||
+                (songDurationMs != null && position >= songDurationMs) ||
+                (finalWordEnd != null && position > finalWordEnd + 1_000L)
+            ) {
+                -1
+            } else {
+                var low = 0
+                var high = karaokeScrollBoundaries.lastIndex
+                var lastCompleted = -1
+                while (low <= high) {
+                    val middle = (low + high) ushr 1
+                    if (position >= karaokeScrollBoundaries[middle]) {
+                        lastCompleted = middle
+                        low = middle + 1
+                    } else {
+                        high = middle - 1
+                    }
+                }
+                (lastCompleted + 1).coerceIn(0, displayItems.lastIndex)
+            }
+        }
+    }
+    val lyricsDensity = LocalDensity.current
+    val lastKaraokeCenteredIndex = remember(lyricTrackKey) { mutableIntStateOf(-1) }
+
+    LaunchedEffect(lyricTrackKey, displayItems) {
+        if (displayItems.isNotEmpty()) {
+            listState.scrollToItem(0)
+            lastKaraokeCenteredIndex.intValue = -1
+        }
+    }
+
+    LaunchedEffect(
+        karaokeScrollTargetIndex, displayItems, lyricsDensity, isKaraokeMode
+    ) {
+        if (!isKaraokeMode || karaokeScrollTargetIndex !in displayItems.indices) {
+            return@LaunchedEffect
+        }
+        val previousIndex = lastKaraokeCenteredIndex.intValue
+        val isInitialOrSeek = previousIndex < 0 ||
+            kotlin.math.abs(karaokeScrollTargetIndex - previousIndex) > 1
+        val outgoing = displayItems.getOrNull(karaokeScrollTargetIndex - 1)
+        val incoming = displayItems.getOrNull(karaokeScrollTargetIndex)
+        val timingOffset = DEFAULT_KARAOKE_TIMING_BASE_OFFSET_MS
+        val scrollFinishTimeMs = if (outgoing != null && incoming != null) {
+            LineSyncedLyricTimeline.karaokeScrollFinishTimeMs(
+                finalWordEndMs = finalKaraokeWordEndMs(outgoing.line)
+                    ?.let { addLyricTimeOffset(it, timingOffset) },
+                nextStartTimeMs = addLyricTimeOffset(incoming.activeStartTimeMs, timingOffset)
+            )
+        } else {
+            incoming?.activeStartTimeMs
+                ?.let { addLyricTimeOffset(it, timingOffset) }
+                ?: Long.MAX_VALUE
+        }
+        val remainingPlaybackMs =
+            (scrollFinishTimeMs - lineSyncClock.intValue.toLong()).coerceAtLeast(0L)
+        val speed = playbackSpeedProvider().takeIf { it.isFinite() && it > 0f } ?: 1f
+        val scrollDurationMs = if (isInitialOrSeek || scrollFinishTimeMs == Long.MAX_VALUE) {
+            0
+        } else {
+            (remainingPlaybackMs.coerceAtLeast(16L) / speed)
+                .roundToInt()
+                .coerceAtLeast(16)
+        }
+        scrollKaraokeDisplayRowToCenter(
+            listState = listState,
+            index = karaokeScrollTargetIndex,
+            estimatedItemHalfHeightPx = with(lyricsDensity) { 36.dp.roundToPx() },
+            durationMs = scrollDurationMs,
+            immediate = isInitialOrSeek
+        )
+        lastKaraokeCenteredIndex.intValue = karaokeScrollTargetIndex
+    }
+
     SideEffect {
         val prepared = preparedSyncedLyrics
         val visibleRows = listState.layoutInfo.visibleItemsInfo.size
@@ -511,14 +632,14 @@ internal fun SyncedLyricsCompose(
                 "totalTextChars=${prepared?.totalTextCharacters ?: -1}; " +
                 "longestLineChars=${prepared?.longestLineCharacters ?: -1}; " +
                 "backgroundLines=${prepared?.linesWithBackground ?: -1}; " +
-                "activeIndex=$activeIndex; autoScroll=disabled; " +
+                "activeIndex=$activeIndex; autoScroll=karaoke-only; " +
                 "karaoke=$isKaraokeMode; playing=$isPlaying; frameRatePref=$frameRate; " +
                 "rowAlpha=colour modulation; offscreenRowLayers=disabled; karaokeBlur=disabled; " +
                 "outlineWidthDp=$gradientFontBorderWidth"
         )
     }
-    // Lyrics remain at the user's chosen scroll position. Playback only updates
-    // active-line highlighting; it never moves the LazyColumn automatically.
+    // Ordinary line-synced lyrics remain at the user's chosen scroll position.
+    // Only karaoke uses the playback-driven row-follow effect above.
 
     // Avoid a full-screen offscreen composition on every karaoke frame.
     // The active-line emphasis and generous edge padding keep the reading focus clear.
@@ -1292,4 +1413,51 @@ private fun easeOutCubic(t: Float): Float {
     val clampedT = t.coerceIn(0f, 1f)
     val f = clampedT - 1f
     return f * f * f + 1f
+}
+
+/**
+ * Centre a karaoke display row. Initial placement and large seeks re-anchor
+ * immediately; normal row transitions animate only the measured correction.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+private suspend fun scrollKaraokeDisplayRowToCenter(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    index: Int,
+    estimatedItemHalfHeightPx: Int,
+    durationMs: Int,
+    immediate: Boolean
+) {
+    if (index < 0) return
+
+    snapshotFlow {
+        listState.layoutInfo.viewportEndOffset - listState.layoutInfo.viewportStartOffset
+    }.first { it > 0 }
+
+    var layout = listState.layoutInfo
+    var item = layout.visibleItemsInfo.firstOrNull { it.index == index }
+    if (item == null) {
+        val viewportCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
+        val initialOffset = -(viewportCenter - estimatedItemHalfHeightPx).roundToInt()
+        listState.scrollToItem(index, scrollOffset = initialOffset)
+        withFrameNanos { }
+        layout = listState.layoutInfo
+        item = layout.visibleItemsInfo.firstOrNull { it.index == index } ?: return
+    }
+
+    val viewportCenter = (layout.viewportStartOffset + layout.viewportEndOffset) / 2f
+    val itemCenter = item.offset + item.size / 2f
+    val correctionPx = itemCenter - viewportCenter
+    if (kotlin.math.abs(correctionPx) > 1.5f) {
+        if (immediate || durationMs <= 0) {
+            listState.scrollBy(correctionPx)
+        } else {
+            listState.animateScrollBy(
+                value = correctionPx,
+                animationSpec = tween(
+                    durationMillis = durationMs.coerceAtLeast(1),
+                    easing = FastOutSlowInEasing
+                )
+            )
+        }
+    }
 }
