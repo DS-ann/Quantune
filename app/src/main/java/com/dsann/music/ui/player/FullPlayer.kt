@@ -2263,15 +2263,11 @@ fun FullPlayer(
                 }
             }
 
-            // In physical landscape, keep the action-row-to-queue-opener gap
-            // at one quarter of its former flexible allocation. The freed weight
-            // naturally joins the flexible space above the action row.
-            Spacer(
-                modifier = Modifier.weight(
-                    if (isPhysicalLandscapeWindow) 0.25f else 1f,
-                    fill = true
-                )
-            )
+            // Remove the flexible blank region above the queue opener in the
+            // physical-landscape controls pane. Other layouts retain their spacing.
+            if (!isPhysicalLandscapeWindow) {
+                Spacer(modifier = Modifier.weight(1f, fill = true))
+            }
             Spacer(modifier = Modifier.height((if (compactLandscape) 4.dp else 8.dp) * playerContentScale))
 
             // Swipe Up / Click Chevron Up Indicator to expand Queue
