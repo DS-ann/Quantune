@@ -678,7 +678,8 @@ fun FullPlayerScreen(
     isPlayerVisible: Boolean,
     modifier: Modifier = Modifier,
     onVisualizerVisibilityChanged: (Boolean) -> Unit = {},
-    onPlayPauseCenterY: (Float) -> Unit = {}
+    onPlayPauseCenterY: (Float) -> Unit = {},
+    onHalfPaneArtworkBoundsChanged: (Rect?) -> Unit = {}
 ) {
     val listenTogetherRole by DsmusicListenTogetherSession.client.role.collectAsStateWithLifecycle()
     val canSkipTracks = listenTogetherRole != "GUEST"
@@ -807,6 +808,7 @@ fun FullPlayerScreen(
         modifier = modifier,
         onVisualizerVisibilityChanged = onVisualizerVisibilityChanged,
         onPlayPauseCenterY = onPlayPauseCenterY,
+        onHalfPaneArtworkBoundsChanged = onHalfPaneArtworkBoundsChanged,
         canSkipTracks = canSkipTracks
     )
 }
@@ -876,6 +878,7 @@ fun FullPlayer(
     modifier: Modifier = Modifier,
     onVisualizerVisibilityChanged: (Boolean) -> Unit = {},
     onPlayPauseCenterY: (Float) -> Unit = {},
+    onHalfPaneArtworkBoundsChanged: (Rect?) -> Unit = {},
     canSkipTracks: Boolean = true
 ) {
     val isDark = DsmusicTheme.colorScheme.background.luminance() < 0.5f
@@ -1506,10 +1509,11 @@ fun FullPlayer(
             else -> 1.0f
         }
         val titleGroupTopSpacerWeight = when {
-            // In half-pane mode, give the available vertical space to the cover
-            // instead of leaving a weighted gap between the cover and song title.
-            isLandscapeWindow -> 0f
+            // The cover is already reserved directly below the Now Playing header.
+            // Do not insert another weighted gap before the song title in physical
+            // landscape; the post-art spacer now mirrors the header-to-art gap.
             isPhysicalLandscapeWindow -> 0f
+            isLandscapeWindow -> 0.75f
             compactPortraitLyrics -> 0.55f
             else -> 0.75f
         }
@@ -1537,9 +1541,9 @@ fun FullPlayer(
             else -> if (compactPhoneLyricsPreview) 0.38f else 0.45f
         }
         val landscapeArtHeightFactor = when {
-            screenHeight < 520.dp -> 0.32f
-            screenHeight < 640.dp -> 0.38f
-            else -> 0.42f
+            screenHeight < 520.dp -> 0.22f
+            screenHeight < 640.dp -> 0.27f
+            else -> 0.34f
         }
         val widePortraitArtHeightFactor =
             if (screenHeight < 760.dp) 0.34f else 0.50f
@@ -1585,8 +1589,11 @@ fun FullPlayer(
         // Use the same wide-landscape anchor as the shared ArtworkPager. The physical
         // landscape player reserves a fixed left-side controls pane.
         val useSharedWideArtworkAnchor = isPhysicalLandscapeWindow && maxWidth >= 600.dp
-        val topOffset = if (useWidePlayer || useSharedWideArtworkAnchor) minTopOffset
-            else ((screenHeight - albumArtSlotSize) / 2f - 220.dp).coerceAtLeast(minTopOffset)
+        val topOffset = when {
+            isLandscapeWindow -> minTopOffset
+            useWidePlayer || useSharedWideArtworkAnchor -> minTopOffset
+            else -> ((screenHeight - albumArtSlotSize) / 2f - 220.dp).coerceAtLeast(minTopOffset)
+        }
         val playerColumnTopPadding = (if (compactLandscape) 8.dp else 12.dp) * playerContentScale
         val playerColumnBottomPadding = if (compactLandscape) 0.dp else 2.dp * playerContentScale
 
@@ -1651,12 +1658,29 @@ fun FullPlayer(
                 )
             )
 
-            // Album Art Container Placeholder (ArtworkPager is rendered at this absolute position)
-            Box(
-                // Fixed layout reservation: the cover itself is drawn in a separate layer
-                // and may be resized without changing the dock's measured position.
-                modifier = Modifier.size(albumArtSlotSize)
-            )
+            // In half-pane mode, measure the actual free region between the header
+            // and title. The shared artwork layer uses these bounds instead of a ratio.
+            if (isLandscapeWindow) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .onGloballyPositioned { coordinates ->
+                            val position = coordinates.positionInRoot()
+                            onHalfPaneArtworkBoundsChanged(
+                                Rect(
+                                    position.x,
+                                    position.y,
+                                    position.x + coordinates.size.width,
+                                    position.y + coordinates.size.height
+                                )
+                            )
+                        }
+                )
+            } else {
+                Box(modifier = Modifier.size(albumArtSlotSize))
+                onHalfPaneArtworkBoundsChanged(null)
+            }
 
             // Keep the visible artwork equally separated from the Now Playing
             // header and the title group's reserved region in physical landscape.

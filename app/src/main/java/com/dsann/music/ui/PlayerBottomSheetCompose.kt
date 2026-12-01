@@ -515,6 +515,11 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     isPlayerVisible = isFullPlayerVisible,
                     onVisualizerVisibilityChanged = onFullscreenVisualizerVisibilityChanged,
                     onPlayPauseCenterY = onPlayPauseCenterY,
+                    onHalfPaneArtworkBoundsChanged = { bounds ->
+                        if (measuredHalfPaneArtworkBounds != bounds) {
+                            measuredHalfPaneArtworkBounds = bounds
+                        }
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -909,6 +914,7 @@ fun PlayerBottomSheetCompose(
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val context = LocalContext.current
+        var measuredHalfPaneArtworkBounds by remember { mutableStateOf<Rect?>(null) }
         var isFullscreenVisualizerOpen by remember { mutableStateOf(false) }
         var landscapePlayPauseCenterY by remember { mutableStateOf(Float.NaN) }
         val density = LocalDensity.current
@@ -1816,17 +1822,21 @@ fun PlayerBottomSheetCompose(
                         else -> if (compactPhoneLyricsArtwork) 0.38f else 0.45f
                     }
                     val landscapeArtHeightFactor = when {
-                        playerContentHeightDp < 520.dp -> 0.32f
-                        playerContentHeightDp < 640.dp -> 0.38f
-                        else -> 0.42f
+                        playerContentHeightDp < 520.dp -> 0.22f
+                        playerContentHeightDp < 640.dp -> 0.27f
+                        else -> 0.34f
                     }
                     val widePortraitArtHeightFactor =
                         if (containerHeight < 760.dp) 0.34f else 0.50f
                     // Reserve a stable artwork slot for the controls column. The selected
                     // artwork scale changes only the floating cover's rendered size.
+                    val measuredHalfPaneSlotSizeDp = measuredHalfPaneArtworkBounds?.let { bounds ->
+                        with(density) { minOf(bounds.width, bounds.height).toDp() }
+                    }
                     val albumArtSlotSizeDp = if (isLandscapeWindow) {
-                        minOf(playerContentHeightDp * landscapeArtHeightFactor, containerWidthDp * 0.42f) *
-                            (albumArtScale / 0.9f)
+                        measuredHalfPaneSlotSizeDp?.takeIf { it > 0.dp }
+                            ?: (minOf(playerContentHeightDp * landscapeArtHeightFactor, containerWidthDp * 0.36f) *
+                                (albumArtScale / 0.9f))
                     } else if (useWidePlayer) {
                         minOf(containerHeight * widePortraitArtHeightFactor, containerWidthDp * 0.42f) *
                             (albumArtScale / 0.9f)
@@ -1908,7 +1918,9 @@ fun PlayerBottomSheetCompose(
                                             0f
                                         }
                                 }
-                                val xEndPx = if (isLandscapeWindow) {
+                                val xEndPx = if (isLandscapeWindow && measuredHalfPaneArtworkBounds != null) {
+                                    measuredHalfPaneArtworkBounds!!.center.x - fullSizePx / 2f
+                                } else if (isLandscapeWindow) {
                                     // Center the shared cover in the left controls pane.
                                     val availableWidthPx = (
                                         with(density) { containerWidthDp.toPx() } -
@@ -1950,7 +1962,9 @@ fun PlayerBottomSheetCompose(
                                 }
                                 // Keep the cover centered in the fixed slot while its visible
                                 // size changes; the content below the slot remains stationary.
-                                val defaultArtworkY = with(density) {
+                                val defaultArtworkY = measuredHalfPaneArtworkBounds?.let { bounds ->
+                                    bounds.center.y - fullSizePx / 2f
+                                } ?: with(density) {
                                     (topOffsetDp + (albumArtSlotSizeDp - albumArtSizeDp) / 2f).toPx()
                                 }
                                 // Keep landscape artwork in its reserved slot between the
@@ -2498,3 +2512,458 @@ private fun MiniPlayerContentInternal(
                             modifier = Modifier.fillMaxSize().clip(miniArtworkShape)
                         )
                     }
+                }
+                MiniPlayerArtworkProgressOverlay(
+                    viewModel = viewModel,
+                    accentColor = accentColor,
+                    backgroundColor = miniPlayerBackgroundColor,
+                    coverDerivedColor = coverDerivedColor,
+                    expansionFraction = expansionFraction,
+                    centerOnArtworkEdge = true,
+                    modifier = Modifier.size(48.dp).graphicsLayer {
+                        scaleX = miniArtworkWidthScale(artworkShapeName)
+                        scaleY = miniArtworkHeightScale(artworkShapeName)
+                    }
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(if (compactLandscape) 1.2.dp else 2.dp))
+
+        // The weighted text slot must end before the transport controls. Fill the
+        // allocated width so long titles are ellipsized instead of drawing beneath actions.
+        Column(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Text(
+                text = currentSong.title,
+                style = DsmusicTheme.typography.bodyMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = currentSong.artist,
+                style = DsmusicTheme.typography.bodySmall.copy(
+                    color = contentSecondary
+                ),
+                modifier = Modifier.fillMaxWidth(),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        // Keep a small separation between the ellipsized text and fixed-width controls.
+        Spacer(modifier = Modifier.width(6.dp))
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            DsmusicIconButton(
+                onClick = { viewModel.playPreviousSong() },
+                enabled = canSkipTracks,
+                modifier = controlModifier(sideControlWidth)
+            ) {
+                if (controlIconSet == "Classic") {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_skip_previous),
+                        contentDescription = "Previous",
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        modifier = Modifier.size(24.dp)
+                    )
+                } else if (controlIconSet == "Seek") {
+                    MiniPlayerSeekGlyph(
+                        isForward = false,
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        modifier = Modifier.size(26.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronLeft,
+                        contentDescription = "Previous",
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+
+            DsmusicIconButton(
+                onClick = {
+                    if (!isLoading) {
+                        if (isPlaying) viewModel.pauseAudio() else viewModel.playAudio()
+                    }
+                },
+                modifier = controlModifier(centerControlWidth)
+            ) {
+                if (isLoading) {
+                    com.dsann.music.ui.theme.LoadingIndicator(
+                        modifier = Modifier.size(20.dp),
+                        color = playerButtonContentColor
+                    )
+                } else if (controlIconSet == "Classic") {
+                    Icon(
+                        painter = painterResource(if (isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                        contentDescription = "Play/Pause",
+                        tint = playerButtonContentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                } else if (controlIconSet == "Seek") {
+                    Box(
+                        modifier = Modifier.size(26.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawCircle(
+                                color = playerButtonContentColor,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                    width = 1.8.dp.toPx()
+                                )
+                            )
+                        }
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = "Play/Pause",
+                            tint = playerButtonContentColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                } else {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = "Play/Pause",
+                        tint = playerButtonContentColor,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+            }
+
+            DsmusicIconButton(
+                onClick = { viewModel.playNextSong() },
+                enabled = canSkipTracks,
+                modifier = controlModifier(sideControlWidth)
+            ) {
+                if (controlIconSet == "Classic") {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_skip_next),
+                        contentDescription = "Next",
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        modifier = Modifier.size(24.dp)
+                    )
+                } else if (controlIconSet == "Seek") {
+                    MiniPlayerSeekGlyph(
+                        isForward = true,
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        modifier = Modifier.size(26.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = "Next",
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun MiniPlayerSeekGlyph(
+    isForward: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    // Double outlined chevrons distinguish fast-seek controls from Classic's
+    // single skip triangle plus track bar. Keep this vector-drawn for API 23.
+    androidx.compose.foundation.Canvas(modifier = modifier) {
+        val centerY = size.height / 2f
+        val halfHeight = size.height * 0.29f
+        val halfWidth = size.width * 0.20f
+        val strokeWidth = 2.4.dp.toPx()
+        val cap = androidx.compose.ui.graphics.StrokeCap.Round
+        val centers = listOf(size.width * 0.32f, size.width * 0.68f)
+
+        centers.forEach { centerX ->
+            val outerX = if (isForward) centerX - halfWidth else centerX + halfWidth
+            val innerX = if (isForward) centerX + halfWidth else centerX - halfWidth
+            drawLine(
+                color = tint,
+                start = androidx.compose.ui.geometry.Offset(outerX, centerY - halfHeight),
+                end = androidx.compose.ui.geometry.Offset(innerX, centerY),
+                strokeWidth = strokeWidth,
+                cap = cap
+            )
+            drawLine(
+                color = tint,
+                start = androidx.compose.ui.geometry.Offset(innerX, centerY),
+                end = androidx.compose.ui.geometry.Offset(outerX, centerY + halfHeight),
+                strokeWidth = strokeWidth,
+                cap = cap
+            )
+        }
+    }
+}
+
+
+@OptIn(kotlinx.coroutines.FlowPreview::class)
+@Composable
+private fun MiniPlayerArtworkProgressOverlay(
+    viewModel: PlayerSharedViewModel,
+    accentColor: Color,
+    backgroundColor: Color,
+    coverDerivedColor: Color,
+    expansionFraction: Animatable<Float, AnimationVector1D>,
+    centerOnArtworkEdge: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val isMiniLayerVisible by remember(expansionFraction) {
+        derivedStateOf { expansionFraction.value < 0.5f }
+    }
+    if (!isMiniLayerVisible) return
+
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+    }
+    val style by preferences.observeKey("mini_player_progress", "Ring")
+    val scrubberColor by preferences.observeKey("scrubber_color", "Accent")
+    val playerBackgroundStyle by preferences.observeKey("player_background_style", "Artwork")
+    val artworkShapeName by preferences.observeKey("player_artwork_shape", "Rounded")
+    val artworkLayout by preferences.observeKey("player_layout", "Standard")
+    val matchingCoverShape = remember(artworkShapeName, artworkLayout) {
+        DsmCoverShapes.forPlayerLayout(artworkLayout, artworkShapeName)
+    }
+    if (style == "None") return
+
+    val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
+    val audioService by viewModel.audioServiceState.collectAsStateWithLifecycle()
+    val forceDisplayRefresh = android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.M
+    val frameTimeNanos = rememberAppAnimationFrameTimeNanos(
+        active = isMiniLayerVisible && isPlaying,
+        forceDisplayRefresh = forceDisplayRefresh
+    )
+    // The service snapshot may run at 20-60 FPS. Sample only the paused/fallback value
+    // for composition; the visible progress arc reads Media3 directly in its Canvas draw.
+    val sampledPositionFlow = remember(viewModel.currentPosition) {
+        viewModel.currentPosition.sample(250L)
+    }
+    val observedPosition by sampledPositionFlow.collectAsStateWithLifecycle(
+        initialValue = viewModel.currentPosition.value
+    )
+    val duration by viewModel.duration.collectAsStateWithLifecycle()
+    val requestedProgressColor = when (scrubberColor) {
+        "White" -> Color.White
+        else -> DsmusicTheme.colorScheme.primary
+    }
+    // Resolve the same backing surface as FullPlayer so the mini and full-player
+    // progress indicators use the exact same contrast-adjusted foreground colour.
+    val isDarkPlayerSurface = DsmusicTheme.colorScheme.background.luminance() < 0.5f
+    val progressBackgroundSurface = if (playerBackgroundStyle == "Theme") {
+        DsmusicTheme.colorScheme.background
+    } else {
+        deriveArtworkSurfaceColor(
+            sourceColor = coverDerivedColor,
+            isDark = isDarkPlayerSurface,
+            darkLightness = 0.155f,
+            lightLightness = 0.835f,
+            darkSaturationRange = 0.32f..0.54f,
+            lightSaturationRange = 0.30f..0.48f
+        )
+    }
+    val visibleAccentColor = com.dsann.music.ui.player.ensureProgressContrastColor(
+        foregroundColor = requestedProgressColor,
+        backgroundColor = progressBackgroundSurface,
+        minimumContrast = 3.0
+    )
+    val progressTrackColor = Color.Transparent
+
+    // The frame timestamp is read inside Canvas so only the artwork-progress drawing
+    // invalidates at display refresh, not the entire mini-player composition.
+    androidx.compose.foundation.Canvas(
+        modifier = modifier.graphicsLayer {
+            alpha = (1f - expansionFraction.value * 2f).coerceIn(0f, 1f)
+            // On the mini artwork only, expand the overlay by half a stroke on each side.
+            // This centers the Matching cover line directly on the artwork boundary.
+            val edgeScale = if (centerOnArtworkEdge && style == "Matching cover") 1.112f else 1f
+            scaleX = edgeScale
+            scaleY = edgeScale
+        }
+    ) {
+        val side = size.minDimension
+        if (side <= 0f) return@Canvas
+        val frameNanos = frameTimeNanos.value
+        // Sample Media3 directly on each delivered display frame. The ViewModel value is
+        // used only when paused or when the playback service is not yet connected.
+        val currentPosition = if (isPlaying && frameNanos > 0L) {
+            audioService?.getCurrentPositionForLyrics() ?: observedPosition
+        } else {
+            observedPosition
+        }
+        val progress = if (duration > 0) {
+            (currentPosition.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
+        when (style) {
+            "Ring" -> {
+                val strokeWidth = (side * 0.052f).coerceAtLeast(1f)
+                val inset = strokeWidth / 2f + side * 0.012f
+                val ringSize = (side - inset * 2f).coerceAtLeast(1f)
+                val ringTopLeft = androidx.compose.ui.geometry.Offset(inset, inset)
+                val ringDimensions = androidx.compose.ui.geometry.Size(ringSize, ringSize)
+                val ringStroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                    width = strokeWidth,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+                drawArc(
+                    color = progressTrackColor,
+                    startAngle = -90f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = ringTopLeft,
+                    size = ringDimensions,
+                    style = ringStroke
+                )
+                if (progress > 0f) {
+                    drawArc(
+                        color = visibleAccentColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * progress,
+                        useCenter = false,
+                        topLeft = ringTopLeft,
+                        size = ringDimensions,
+                        style = ringStroke
+                    )
+                }
+            }
+            "Line" -> {
+                val startX = side * 0.08f
+                val endX = size.width - startX
+                val y = size.height * 0.91f
+                val thickness = (side * 0.028f).coerceAtLeast(1f)
+                drawLine(
+                    color = progressTrackColor,
+                    start = androidx.compose.ui.geometry.Offset(startX, y),
+                    end = androidx.compose.ui.geometry.Offset(endX, y),
+                    strokeWidth = thickness,
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+                if (progress > 0f) {
+                    drawLine(
+                        color = visibleAccentColor,
+                        start = androidx.compose.ui.geometry.Offset(startX, y),
+                        end = androidx.compose.ui.geometry.Offset(startX + (endX - startX) * progress, y),
+                        strokeWidth = thickness,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                }
+            }
+            "Matching cover" -> {
+                // Trace the same outline used to clip the artwork. Inset the path by
+                // half the stroke so the complete border remains visible inside its bounds.
+                // Match the standard Line progress thickness. The mini-player's
+                // overlay is expanded by half this width on both sides so the stroke
+                // is split evenly outside and inside the cover's actual perimeter.
+                val strokeWidth = (side * (if (centerOnArtworkEdge) 0.112f else 0.056f)).coerceAtLeast(1f)
+                val inset = strokeWidth / 2f
+                val outlineSize = Size(
+                    (size.width - strokeWidth).coerceAtLeast(1f),
+                    (size.height - strokeWidth).coerceAtLeast(1f)
+                )
+                val outline = matchingCoverShape.createOutline(
+                    outlineSize,
+                    layoutDirection,
+                    this
+                )
+                val outlinePath = when (outline) {
+                    is Outline.Rectangle -> androidx.compose.ui.graphics.Path().apply {
+                        addRect(outline.rect)
+                    }
+                    is Outline.Rounded -> androidx.compose.ui.graphics.Path().apply {
+                        addRoundRect(outline.roundRect)
+                    }
+                    is Outline.Generic -> outline.path
+                }
+                val coverBorderPath = androidx.compose.ui.graphics.Path().apply {
+                    addPath(outlinePath, androidx.compose.ui.geometry.Offset(inset, inset))
+                }
+                val borderMeasure = android.graphics.PathMeasure(
+                    coverBorderPath.asAndroidPath(),
+                    false
+                )
+                val borderLength = borderMeasure.length
+                if (borderLength > 0f) {
+                    val borderStroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = strokeWidth,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                    drawPath(
+                        path = coverBorderPath,
+                        color = progressTrackColor,
+                        style = borderStroke
+                    )
+                    if (progress > 0f) {
+                        val completedPath = android.graphics.Path()
+                        borderMeasure.getSegment(
+                            0f,
+                            (borderLength * progress).coerceIn(0f, borderLength),
+                            completedPath,
+                            true
+                        )
+                        drawPath(
+                            path = completedPath.asComposePath(),
+                            color = visibleAccentColor,
+                            style = borderStroke
+                        )
+                    }
+                }
+            }
+            "Fill" -> {
+                val fillHeight = size.height * progress
+                if (fillHeight > 0f) {
+                    val top = size.height - fillHeight
+                    val artworkOutline = matchingCoverShape.createOutline(
+                        size,
+                        layoutDirection,
+                        this
+                    )
+                    val artworkClipPath = when (artworkOutline) {
+                        is Outline.Rectangle -> androidx.compose.ui.graphics.Path().apply {
+                            addRect(artworkOutline.rect)
+                        }
+                        is Outline.Rounded -> androidx.compose.ui.graphics.Path().apply {
+                            addRoundRect(artworkOutline.roundRect)
+                        }
+                        is Outline.Generic -> artworkOutline.path
+                    }
+
+                    clipPath(artworkClipPath) {
+                        drawRect(
+                            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                                colors = listOf(
+                                    visibleAccentColor.copy(alpha = 0.36f),
+                                    visibleAccentColor.copy(alpha = 0.78f)
+                                ),
+                                startY = top,
+                                endY = size.height
+                            ),
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, top),
+                            size = androidx.compose.ui.geometry.Size(size.width, fillHeight)
+                        )
+                        drawLine(
+                            color = visibleAccentColor,
+                            start = androidx.compose.ui.geometry.Offset(0f, top),
+                            end = androidx.compose.ui.geometry.Offset(size.width, top),
+                            strokeWidth = (side * 0.018f).coerceAtLeast(1f)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
