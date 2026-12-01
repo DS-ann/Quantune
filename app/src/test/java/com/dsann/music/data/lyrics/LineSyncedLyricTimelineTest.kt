@@ -33,6 +33,23 @@ class LineSyncedLyricTimelineTest {
     }
 
     @Test
+    fun ordinaryLineSyncedScrollRunsFromStartTimeMidpointToNextLineStart() {
+        assertEquals(
+            2_000L,
+            LineSyncedLyricTimeline.lineSyncedScrollStartTimeMs(1_000L, 3_000L)
+        )
+        // Odd intervals use the lower integer millisecond as the midpoint.
+        assertEquals(
+            2_000L,
+            LineSyncedLyricTimeline.lineSyncedScrollStartTimeMs(1_001L, 3_000L)
+        )
+        assertEquals(
+            Long.MAX_VALUE,
+            LineSyncedLyricTimeline.lineSyncedScrollStartTimeMs(3_000L, null)
+        )
+    }
+
+    @Test
     fun karaokeLinesKeepTheirWordTiming() {
         val lines = listOf(
             LyricLine(
