@@ -370,12 +370,20 @@ private fun SyncedLyricsPageContent(
         val previousIndex = lastCenteredIndex.intValue
         val isInitialOrSeek = previousIndex < 0 ||
             kotlin.math.abs(karaokeScrollTargetIndex - previousIndex) > 1
-        val nextStartMs = timeline.getOrNull(karaokeScrollTargetIndex)?.startTimeMs
-            ?: Long.MAX_VALUE
+        val incomingEntry = timeline.getOrNull(karaokeScrollTargetIndex)
+        val outgoingEntry = timeline.getOrNull(karaokeScrollTargetIndex - 1)
+        val scrollFinishTimeMs = if (outgoingEntry != null && incomingEntry != null) {
+            LineSyncedLyricTimeline.karaokeScrollFinishTimeMs(
+                outgoingEntry,
+                incomingEntry
+            )
+        } else {
+            incomingEntry?.startTimeMs ?: Long.MAX_VALUE
+        }
         val remainingPlaybackMs =
-            (nextStartMs - positionState.intValue.toLong()).coerceAtLeast(0L)
+            (scrollFinishTimeMs - positionState.intValue.toLong()).coerceAtLeast(0L)
         val speed = playbackSpeedProvider().takeIf { it.isFinite() && it > 0f } ?: 1f
-        val scrollDurationMs = if (isInitialOrSeek || nextStartMs == Long.MAX_VALUE) {
+        val scrollDurationMs = if (isInitialOrSeek || scrollFinishTimeMs == Long.MAX_VALUE) {
             0
         } else {
             val finishLeadMs = if (remainingPlaybackMs > 80L) 50L else 0L
