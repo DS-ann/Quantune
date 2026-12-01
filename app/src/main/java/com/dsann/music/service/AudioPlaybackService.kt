@@ -5420,9 +5420,27 @@ class AudioPlaybackService : MediaSessionService() {
                 )
             }
 
+            val vm = viewModel
+            val queueSize = vm?.songList?.value?.size ?: widgetRestoredQueue.size
+            val currentQueueIndex = vm?.currentSongIndex?.value ?: widgetRestoredIndex
+            val hasPreviousSong = if (vm != null) {
+                (vm.isShuffleEnabled.value && queueSize > 1) || currentQueueIndex > 0
+            } else {
+                currentQueueIndex > 0
+            }
+            val nextQueueIndex = vm?.getNextSongIndex()
+            val hasNextSong = if (vm != null) {
+                nextQueueIndex != null &&
+                    nextQueueIndex >= 0 &&
+                    nextQueueIndex != currentQueueIndex
+            } else {
+                currentQueueIndex < widgetRestoredQueue.lastIndex
+            }
+
             val previousIndex = if (selectedNotificationButtons.isNotEmpty()) 1 else 0
             notificationBuilder.addAction(
-                android.R.drawable.ic_media_previous,
+                if (hasPreviousSong) android.R.drawable.ic_media_previous
+                else R.drawable.ic_notification_previous_disabled,
                 "Previous",
                 getActionIntent(ACTION_PREVIOUS, 11)
             )
@@ -5436,7 +5454,8 @@ class AudioPlaybackService : MediaSessionService() {
 
             val nextIndex = playIndex + 1
             notificationBuilder.addAction(
-                android.R.drawable.ic_media_next,
+                if (hasNextSong) android.R.drawable.ic_media_next
+                else R.drawable.ic_notification_next_disabled,
                 "Next",
                 getActionIntent(ACTION_NEXT, 14)
             )
