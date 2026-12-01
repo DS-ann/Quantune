@@ -475,19 +475,27 @@ private fun SyncedLyricsPageContent(
     }
 
     LaunchedEffect(
-        lineSyncedScrollTargetIndex, timeline, density, hasKaraoke, isPlaying
+        lineSyncedScrollTargetIndex, activeIndex, timeline, density, hasKaraoke, isPlaying
     ) {
+        // On a paused open, use the active LRC line at the frozen playback position.
+        // The two-thirds scroll trigger may not have fired yet, so its target can be
+        // behind the actual playing line.
+        val targetIndex = if (!isPlaying && lastLineSyncedCenteredIndex.intValue < 0) {
+            activeIndex
+        } else {
+            lineSyncedScrollTargetIndex
+        }
         if (
             hasKaraoke ||
-            lineSyncedScrollTargetIndex !in timeline.indices ||
+            targetIndex !in timeline.indices ||
             (!isPlaying && lastLineSyncedCenteredIndex.intValue >= 0)
         ) {
             return@LaunchedEffect
         }
         val previousIndex = lastLineSyncedCenteredIndex.intValue
         val isInitialOrSeek = previousIndex < 0 ||
-            kotlin.math.abs(lineSyncedScrollTargetIndex - previousIndex) > 1
-        val incomingLineStartMs = timeline[lineSyncedScrollTargetIndex].startTimeMs
+            kotlin.math.abs(targetIndex - previousIndex) > 1
+        val incomingLineStartMs = timeline[targetIndex].startTimeMs
         val remainingPlaybackMs =
             (incomingLineStartMs - positionState.intValue.toLong()).coerceAtLeast(0L)
         val speed = playbackSpeedProvider().takeIf { it.isFinite() && it > 0f } ?: 1f
@@ -500,12 +508,12 @@ private fun SyncedLyricsPageContent(
         }
         scrollLyricLineToCenter(
             listState = listState,
-            index = lineSyncedScrollTargetIndex,
+            index = targetIndex,
             estimatedItemHalfHeightPx = with(density) { 36.dp.roundToPx() },
             durationMs = scrollDurationMs,
             immediate = isInitialOrSeek
         )
-        lastLineSyncedCenteredIndex.intValue = lineSyncedScrollTargetIndex
+        lastLineSyncedCenteredIndex.intValue = targetIndex
     }
 
     val gradientEnabled = lyricsColorStyle == "Home Studio Gradient"
