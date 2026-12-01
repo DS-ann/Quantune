@@ -1668,8 +1668,8 @@ internal fun PlainLyricsSideView(
                             color = if (plainLyricsBrush != null) Color.Unspecified else plainLyricsTextColor,
                             style = DsmusicTheme.typography.bodyLarge.copy(
                                 brush = plainLyricsBrush,
-                                fontSize = 44.sp * sideLyricsSizeScale,
-                                lineHeight = 58.sp * sideLyricsSizeScale,
+                                fontSize = 38.sp * sideLyricsSizeScale,
+                                lineHeight = 50.sp * sideLyricsSizeScale,
                                 textAlign = when (lyricsAlignment) {
                                     "Left" -> TextAlign.Start
                                     "Center" -> TextAlign.Center
