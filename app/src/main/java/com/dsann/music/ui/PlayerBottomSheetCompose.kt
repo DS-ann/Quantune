@@ -2741,7 +2741,6 @@ private fun MiniPlayerArtworkProgressOverlay(
     val duration by viewModel.duration.collectAsStateWithLifecycle()
     val requestedProgressColor = when (scrubberColor) {
         "White" -> Color.White
-        "Cover" -> coverDerivedColor
         else -> DsmusicTheme.colorScheme.primary
     }
     // This overlay is painted over the artwork itself, so use the artwork-derived
@@ -2750,7 +2749,7 @@ private fun MiniPlayerArtworkProgressOverlay(
     val visibleAccentColor = com.dsann.music.ui.player.ensureProgressContrastColor(
         foregroundColor = requestedProgressColor,
         backgroundColor = coverDerivedColor,
-        minimumContrast = if (scrubberColor == "Accent") 7.0 else 4.5
+        minimumContrast = 7.0
     )
     val progressTrackColor = Color.Transparent
 
