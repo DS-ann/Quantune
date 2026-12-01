@@ -78,6 +78,34 @@ class LineSyncedLyricTimelineTest {
     }
 
     @Test
+    fun karaokeScrollWaitsForOutgoingFinalWordAndHasNoFinalRowBoundary() {
+        val lines = listOf(
+            LyricLine(
+                startTimeMs = 1_000L,
+                content = "First",
+                isWordByWord = true,
+                words = listOf(LyricWord("First", 1_200L, 700L))
+            ),
+            LyricLine(
+                startTimeMs = 2_500L,
+                content = "Next",
+                isWordByWord = true,
+                words = listOf(LyricWord("Next", 2_700L, 300L))
+            )
+        )
+        val timeline = LineSyncedLyricTimeline.build(lines)
+
+        assertEquals(
+            1_900L,
+            LineSyncedLyricTimeline.karaokeScrollStartTimeMs(timeline[0], timeline[1])
+        )
+        assertEquals(
+            Long.MAX_VALUE,
+            LineSyncedLyricTimeline.karaokeScrollStartTimeMs(timeline[1], null)
+        )
+    }
+
+    @Test
     fun overlappingKaraokeCompletionsKeepTheHandoffSequential() {
         val lines = listOf(
             LyricLine(
