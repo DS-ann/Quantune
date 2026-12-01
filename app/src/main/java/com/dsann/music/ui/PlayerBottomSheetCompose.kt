@@ -125,6 +125,7 @@ import com.dsann.music.model.PlayerGestureAction
 import com.dsann.music.model.SongItem
 import com.dsann.music.ui.player.ArtworkPager
 import com.dsann.music.ui.player.bestProgressContrastColor
+import com.dsann.music.ui.player.deriveArtworkSurfaceColor
 import com.dsann.music.ui.player.DsmCoverShapes
 import com.dsann.music.ui.player.FullPlayerScreen
 import com.dsann.music.ui.player.PlayerUiState
@@ -2716,6 +2717,7 @@ private fun MiniPlayerArtworkProgressOverlay(
     }
     val style by preferences.observeKey("mini_player_progress", "Ring")
     val scrubberColor by preferences.observeKey("scrubber_color", "Accent")
+    val playerBackgroundStyle by preferences.observeKey("player_background_style", "Artwork")
     val artworkShapeName by preferences.observeKey("player_artwork_shape", "Rounded")
     val artworkLayout by preferences.observeKey("player_layout", "Standard")
     val matchingCoverShape = remember(artworkShapeName, artworkLayout) {
@@ -2743,12 +2745,24 @@ private fun MiniPlayerArtworkProgressOverlay(
         "White" -> Color.White
         else -> DsmusicTheme.colorScheme.primary
     }
-    // This overlay is painted over the artwork itself, so use the artwork-derived
-    // backing colour. Accent is held to a stronger 7:1 target; this drives it much
-    // darker on light covers and falls back to a readable light tone on dark covers.
+    // Resolve the same backing surface as FullPlayer so the mini and full-player
+    // progress indicators use the exact same contrast-adjusted foreground colour.
+    val isDarkPlayerSurface = DsmusicTheme.colorScheme.background.luminance() < 0.5f
+    val progressBackgroundSurface = if (playerBackgroundStyle == "Theme") {
+        DsmusicTheme.colorScheme.background
+    } else {
+        deriveArtworkSurfaceColor(
+            sourceColor = coverDerivedColor,
+            isDark = isDarkPlayerSurface,
+            darkLightness = 0.155f,
+            lightLightness = 0.835f,
+            darkSaturationRange = 0.32f..0.54f,
+            lightSaturationRange = 0.30f..0.48f
+        )
+    }
     val visibleAccentColor = com.dsann.music.ui.player.ensureProgressContrastColor(
         foregroundColor = requestedProgressColor,
-        backgroundColor = coverDerivedColor,
+        backgroundColor = progressBackgroundSurface,
         minimumContrast = 7.0
     )
     val progressTrackColor = Color.Transparent
