@@ -14,6 +14,23 @@ object LineSyncedLyricTimeline {
     )
 
     /**
+     * Normal line-synced row-follow begins halfway between consecutive line-start
+     * timestamps and completes at the incoming line's own start timestamp.
+     * The final row has no outgoing transition.
+     */
+    fun lineSyncedScrollStartTimeMs(
+        currentLineStartTimeMs: Long,
+        nextLineStartTimeMs: Long?
+    ): Long {
+        if (nextLineStartTimeMs == null) return Long.MAX_VALUE
+        if (nextLineStartTimeMs <= currentLineStartTimeMs) {
+            return currentLineStartTimeMs
+        }
+        return currentLineStartTimeMs +
+            (nextLineStartTimeMs - currentLineStartTimeMs) / 2L
+    }
+
+    /**
      * Playback boundary for karaoke row-follow only. When the silence between the
      * outgoing final word and the next line is under 100ms, begin the row transition
      * 150ms before the outgoing word ends. The matching finish boundary is 150ms
