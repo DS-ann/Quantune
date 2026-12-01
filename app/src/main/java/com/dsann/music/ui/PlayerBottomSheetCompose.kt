@@ -1839,8 +1839,8 @@ fun PlayerBottomSheetCompose(
                     // Keep the floating cover's top anchor synchronized with the scaled
                     // landscape header and the two equal 12dp artwork gaps in FullPlayer.
                     val landscapePlayerContentScale = minOf(
-                        (playerContentHeightDp.value / 560f).coerceIn(0.68f, 1f),
-                        ((containerWidthDp * 0.5f).value / 360f).coerceIn(0.68f, 1f)
+                        (playerContentHeightDp.value / 500f).coerceIn(0.76f, 1f),
+                        ((containerWidthDp * 0.5f).value / 320f).coerceIn(0.76f, 1f)
                     )
                     val statusBarTopPx = WindowInsets.statusBars.getTop(density).toFloat()
                     if (!isLegacyCompactArtwork && !isFullscreenVisualizerOpen) {
