@@ -119,22 +119,22 @@ internal fun ensureProgressContrastColor(
             backgroundArgb
         )
     }
-    val darkContrast = contrast(dark)
-    val lightContrast = contrast(light)
+    val sourceMeetsTarget = contrast(source) >= minimumContrast
+    val darkMeetsTarget = contrast(dark) >= minimumContrast
+    val lightMeetsTarget = contrast(light) >= minimumContrast
 
-    // Prefer the darkest readable result. This keeps mini-player and full-player
-    // progress visually consistent because both use this shared resolver.
-    val target = if (darkContrast >= minimumContrast) {
-        dark
-    } else if (lightContrast >= minimumContrast) {
-        light
-    } else {
-        if (darkContrast >= lightContrast) dark else light
+    // When possible, move toward near-black and retain the darkest shade that
+    // still meets the contrast target. Use a light fallback only on dark artwork.
+    val target = when {
+        darkMeetsTarget -> dark
+        lightMeetsTarget -> light
+        contrast(dark) >= contrast(light) -> dark
+        else -> light
     }
+    val targetMeetsTarget = contrast(target) >= minimumContrast
 
-    if (contrast(source) < minimumContrast && contrast(target) < minimumContrast) {
-        return target
-    }
+    if (!targetMeetsTarget) return target
+    if (source == target) return target
 
     var low = 0f
     var high = 1f
@@ -146,17 +146,20 @@ internal fun ensureProgressContrastColor(
             blue = source.blue + (target.blue - source.blue) * fraction,
             alpha = 1f
         )
-        if (contrast(candidate) >= minimumContrast) {
-            high = fraction
+        val meetsTarget = contrast(candidate) >= minimumContrast
+        if (sourceMeetsTarget) {
+            // Source is already readable: find the maximum darkening that remains readable.
+            if (meetsTarget) low = fraction else high = fraction
         } else {
-            low = fraction
+            // Source is not readable: find the smallest adjustment that restores contrast.
+            if (meetsTarget) high = fraction else low = fraction
         }
     }
-
+    val fraction = if (sourceMeetsTarget) low else high
     return Color(
-        red = source.red + (target.red - source.red) * high,
-        green = source.green + (target.green - source.green) * high,
-        blue = source.blue + (target.blue - source.blue) * high,
+        red = source.red + (target.red - source.red) * fraction,
+        green = source.green + (target.green - source.green) * fraction,
+        blue = source.blue + (target.blue - source.blue) * fraction,
         alpha = 1f
     )
 }
