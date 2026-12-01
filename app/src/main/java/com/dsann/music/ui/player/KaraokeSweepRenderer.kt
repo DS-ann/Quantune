@@ -377,24 +377,59 @@ private class SweptRows {
         } else {
             layout.getCursorRect(characterIndex).left
         }
-        // At an exact character boundary, the bounding box of the following glyph
-        // can sit just inside the previous italic/antialiased glyph's painted edge.
-        // A tiny outward overlap prevents a thin strip of the final glyph remaining
-        // in its unsung colour, without advancing a partially sung character.
-        val isWhitespaceBoundary = characterIndex < textLength && run {
-            val codePoint = layout.layoutInput.text.text.codePointAt(characterIndex)
-            Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)
-        }
-        val completedGlyphEdgeBleedPx = if (
-            partialCharacter <= 0.0001f && isWhitespaceBoundary
-        ) 1.5f else 0f
-        val boundaryX = (
-            rawBoundaryX + if (characterDirection == ResolvedTextDirection.Rtl) {
-                -completedGlyphEdgeBleedPx
-            } else {
-                completedGlyphEdgeBleedPx
+        // Keep fractional progress exact, but at a completed character boundary use
+        // the preceding painted glyph's real layout bounds. The cursor position alone
+        // can stop short of italic overhangs and the last antialiased pixels, leaving
+        // the final letter looking only partly highlighted on some fonts/devices.
+        var boundaryX = rawBoundaryX.coerceIn(0f, width)
+        if (partialCharacter <= 0.0001f && characterIndex > 0) {
+            val sourceText = layout.layoutInput.text.text
+            var previousIndex = characterIndex
+            while (previousIndex > 0) {
+                var candidate = previousIndex - 1
+                if (
+                    Character.isLowSurrogate(sourceText[candidate]) &&
+                    candidate > 0 &&
+                    Character.isHighSurrogate(sourceText[candidate - 1])
+                ) {
+                    candidate--
+                }
+                val codePoint = sourceText.codePointAt(candidate)
+                val type = Character.getType(codePoint)
+                val isCombiningMark =
+                    type == Character.NON_SPACING_MARK.toInt() ||
+                        type == Character.COMBINING_SPACING_MARK.toInt() ||
+                        type == Character.ENCLOSING_MARK.toInt()
+                val isFormattingMark = type == Character.FORMAT.toInt()
+
+                // Skip trailing spaces and zero-width marks to find the last glyph
+                // that actually paints at this boundary.
+                if (
+                    Character.isWhitespace(codePoint) ||
+                    Character.isSpaceChar(codePoint) ||
+                    isCombiningMark ||
+                    isFormattingMark
+                ) {
+                    previousIndex = candidate
+                    continue
+                }
+
+                if (layout.getLineForOffset(candidate) == lineIndex) {
+                    val previousBounds = layout.getBoundingBox(candidate)
+                    if (previousBounds.width > 0f && previousBounds.height > 0f) {
+                        val previousDirection = layout.getBidiRunDirection(candidate)
+                        boundaryX = (
+                            if (previousDirection == ResolvedTextDirection.Rtl) {
+                                minOf(boundaryX, previousBounds.left - 1.5f)
+                            } else {
+                                maxOf(boundaryX, previousBounds.right + 1.5f)
+                            }
+                        ).coerceIn(0f, width)
+                    }
+                }
+                break
             }
-        ).coerceIn(0f, width)
+        }
 
         for (index in 0..lineIndex) {
             val current = rows[index]

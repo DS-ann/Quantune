@@ -86,6 +86,37 @@ class OptimizedKaraokeSweepTest {
     }
 
     @Test
+    fun completesFinalWordBeforeDisplayOnlyTrailingSpace() {
+        val displayText = "We keep singing "
+        val spans = buildKaraokeWordSpans(
+            text = displayText,
+            words = listOf(
+                LyricWord("We", 1_000L, 200L, 0..1),
+                LyricWord("keep", 1_250L, 300L, 3..6),
+                LyricWord("singing", 1_600L, 400L, 8..14)
+            )
+        )
+
+        assertEquals(15, spans.last().endOffsetExclusive)
+        assertEquals(15f, calculateSungTextOffset(spans, 2_000L), 0.001f)
+    }
+
+    @Test
+    fun completesSupplementaryUnicodeFinalGlyph() {
+        val displayText = "Sing ✨ "
+        val spans = buildKaraokeWordSpans(
+            text = displayText,
+            words = listOf(
+                LyricWord("Sing", 1_000L, 300L, 0..3),
+                LyricWord("✨", 1_400L, 400L, 5..6)
+            )
+        )
+
+        assertEquals(displayText.indexOfLast { !it.isWhitespace() } + 1, spans.last().endOffsetExclusive)
+        assertEquals(7f, calculateSungTextOffset(spans, 1_800L), 0.001f)
+    }
+
+    @Test
     fun ignoresWordsWithoutVisibleTextRanges() {
         val spans = buildKaraokeWordSpans(
             text = "",
