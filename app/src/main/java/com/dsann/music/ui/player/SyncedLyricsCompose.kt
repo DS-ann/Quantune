@@ -47,6 +47,7 @@ import androidx.compose.runtime.SideEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +70,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 import com.dsann.music.R
+import com.dsann.music.data.lyrics.LineSyncedLyricTimeline
 import com.dsann.music.data.lyrics.LyricLine
 import com.dsann.music.data.lyrics.LyricWord
 import com.dsann.music.data.lyrics.LyricsResult
