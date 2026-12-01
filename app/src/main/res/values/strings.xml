@@ -13,6 +13,8 @@
     <!-- Playback settings -->
     <string name="settings_header_playback">Playback</string>
     <string name="setting_crossfade">Crossfade</string>
+    <string name="setting_gapless_playback">Gapless playback</string>
+    <string name="setting_gapless_playback_description">Prepare the next song in advance for a seamless handoff without overlapping audio.</string>
     <string name="setting_sleep_timer">Sleep Timer</string>
     <string name="setting_sleep_timer_off">Off</string> <!-- Library settings -->
     <string name="settings_header_library">Library</string>

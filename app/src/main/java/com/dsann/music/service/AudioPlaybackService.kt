@@ -174,6 +174,7 @@ class AudioPlaybackService : MediaSessionService() {
         private const val PREFS_NAME = "AppSettings"
         private const val KEY_CROSSFADE_ENABLED = "crossfade_enabled"
         private const val KEY_CROSSFADE_DURATION = "crossfade_duration"
+        private const val KEY_GAPLESS_PLAYBACK_ENABLED = "gapless_playback_enabled"
         private const val KEY_AUDIO_FOCUS = "audio_focus"
 
         val CMD_TOGGLE_LOOP = SessionCommand(ACTION_TOGGLE_LOOP, Bundle.EMPTY)
@@ -987,6 +988,8 @@ class AudioPlaybackService : MediaSessionService() {
 
 
     private var crossfadeDurationMs = 0
+    // The default preserves native same-player queue transitions for existing installs.
+    private var gaplessPlaybackEnabled = true
     private var lastCrossfadeNotReadyLogAtMs = 0L
     private var isCrossfading = false
     private var crossfadeNextSongStarted = false
@@ -2263,6 +2266,13 @@ class AudioPlaybackService : MediaSessionService() {
             return
         }
 
+        // With both transition modes disabled, let STATE_ENDED load the next track
+        // normally instead of resolving/preparing a background queue item.
+        if (crossfadeDurationMs <= 0 && !gaplessPlaybackEnabled) {
+            Log.d(TAG, "Next-track preload skipped: Crossfade and gapless playback are off")
+            return
+        }
+
         val nextSong = songs[nextIndex]
         val activeSongId = currentSong.id
         val queueSnapshot = songs.map { it.id }
@@ -2323,7 +2333,7 @@ class AudioPlaybackService : MediaSessionService() {
                         nextPlayer?.playWhenReady = false
                         nextPlayer?.volume = 0f
                         Log.d(TAG, "Preloaded next song into the crossfade player")
-                    } else if (player.mediaItemCount < 2) {
+                    } else if (gaplessPlaybackEnabled && player.mediaItemCount < 2) {
                         val nextItem = buildMediaItem(
                             nextUri, nextSong.title, nextSong.artist, nextSong.id.toString()
                         )
@@ -2349,8 +2359,8 @@ class AudioPlaybackService : MediaSessionService() {
         // completed handoff schedules a fresh preload using the latest preferences.
         if (isCrossfading) return
 
-        // Remove any native Media3 queue entries before switching between native
-        // gapless playback and the dedicated crossfade player.
+        // Clear any previously queued native item before applying the selected
+        // transition mode. Gapless uses the active player; Crossfade uses nextPlayer.
         while (player.mediaItemCount > 1) {
             player.removeMediaItem(1)
         }
@@ -2364,7 +2374,8 @@ class AudioPlaybackService : MediaSessionService() {
         }
         nextPlayer = null
 
-        // Rebuild the next-track preload using the current crossfade preferences.
+        // Rebuild only when a transition mode is active. With both modes off, the
+        // STATE_ENDED listener advances through the ordinary track-loading path.
         preloadNextSongIntoQueue()
     }
 
@@ -4850,6 +4861,12 @@ class AudioPlaybackService : MediaSessionService() {
         val crossfadeEnabled = prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)
         val configuredCrossfadeDurationMs =
             (prefs.getFloat(KEY_CROSSFADE_DURATION, 3f).coerceIn(1f, 12f) * 1000f).toInt()
+        // Crossfade takes precedence if preferences were restored from an older or
+        // externally edited backup containing both flags.
+        gaplessPlaybackEnabled = prefs.getBoolean(
+            KEY_GAPLESS_PLAYBACK_ENABLED,
+            !crossfadeEnabled
+        ) && !crossfadeEnabled
         // The switch is authoritative. A saved slider value must never enable
         // crossfade by itself when the user has turned Crossfade off.
         crossfadeDurationMs =
@@ -4863,16 +4880,19 @@ class AudioPlaybackService : MediaSessionService() {
         val preferences = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
             when (key) {
-                KEY_CROSSFADE_ENABLED, KEY_CROSSFADE_DURATION -> {
+                KEY_CROSSFADE_ENABLED, KEY_CROSSFADE_DURATION, KEY_GAPLESS_PLAYBACK_ENABLED -> {
                     val wasCrossfadeActive = crossfadeDurationMs > 0
+                    val wasGaplessActive = gaplessPlaybackEnabled && !wasCrossfadeActive
                     loadAudioPreferences()
                     val isCrossfadeActive = crossfadeDurationMs > 0
-                    // Duration adjustments do not require re-resolving the next stream.
-                    // Rebuild only when switching between native gapless and crossfade modes.
+                    val isGaplessActive = gaplessPlaybackEnabled && !isCrossfadeActive
+                    // Slider adjustments keep the same mode and do not rebuild the preload.
+                    // Switching Crossfade/Gapless/normal playback rebuilds the next-track path.
                     if (
                         isPlayerInitialized &&
                         !isCrossfading &&
-                        wasCrossfadeActive != isCrossfadeActive
+                        (wasCrossfadeActive != isCrossfadeActive ||
+                            wasGaplessActive != isGaplessActive)
                     ) {
                         refreshNativeQueue()
                     }

@@ -306,9 +306,30 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         MutableStateFlow(prefs.getFloat(KEY_CROSSFADE_DURATION, 3f).coerceIn(1f, 12f))
     val crossfadeDuration: StateFlow<Float> = _crossfadeDuration.asStateFlow()
 
+    // Gapless playback is the legacy native-queue behaviour. Default it on for
+    // existing installs unless Crossfade was already enabled.
+    private val _gaplessPlaybackEnabled = MutableStateFlow(
+        prefs.getBoolean(KEY_GAPLESS_PLAYBACK_ENABLED, !prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)) &&
+            !prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)
+    )
+    val gaplessPlaybackEnabled: StateFlow<Boolean> = _gaplessPlaybackEnabled.asStateFlow()
+
     fun setCrossfadeEnabled(enabled: Boolean) {
         _crossfadeEnabled.value = enabled
-        prefs.edit {putBoolean(KEY_CROSSFADE_ENABLED, enabled)}
+        if (enabled) _gaplessPlaybackEnabled.value = false
+        prefs.edit {
+            putBoolean(KEY_CROSSFADE_ENABLED, enabled)
+            if (enabled) putBoolean(KEY_GAPLESS_PLAYBACK_ENABLED, false)
+        }
+    }
+
+    fun setGaplessPlaybackEnabled(enabled: Boolean) {
+        _gaplessPlaybackEnabled.value = enabled
+        if (enabled) _crossfadeEnabled.value = false
+        prefs.edit {
+            putBoolean(KEY_GAPLESS_PLAYBACK_ENABLED, enabled)
+            if (enabled) putBoolean(KEY_CROSSFADE_ENABLED, false)
+        }
     }
 
     fun setCrossfadeDuration(duration: Float) {
@@ -1359,8 +1380,13 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             themeMode == "dark"
         }
 
-        _crossfadeEnabled.value = prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)
+        val restoredCrossfadeEnabled = prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)
+        _crossfadeEnabled.value = restoredCrossfadeEnabled
         _crossfadeDuration.value = prefs.getFloat(KEY_CROSSFADE_DURATION, 3f).coerceIn(1f, 12f)
+        _gaplessPlaybackEnabled.value = prefs.getBoolean(
+            KEY_GAPLESS_PLAYBACK_ENABLED,
+            !restoredCrossfadeEnabled
+        ) && !restoredCrossfadeEnabled
         _mediaCacheEnabled.value = prefs.getBoolean(KEY_MEDIA_CACHE_ENABLED, true)
         _mediaCacheLimitGb.value = prefs.getInt(KEY_MEDIA_CACHE_LIMIT_GB, 1).coerceIn(1, 10)
         _audioFocus.value = prefs.getBoolean(KEY_AUDIO_FOCUS, true)
@@ -1772,6 +1798,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         const val KEY_DARK_MODE = "dark_mode"
         const val KEY_CROSSFADE_ENABLED = "crossfade_enabled"
         const val KEY_CROSSFADE_DURATION = "crossfade_duration"
+        const val KEY_GAPLESS_PLAYBACK_ENABLED = "gapless_playback_enabled"
         const val KEY_AUDIO_FOCUS = "audio_focus"
         const val KEY_MEDIA_CACHE_ENABLED = "media_cache_enabled"
         const val KEY_MEDIA_CACHE_LIMIT_GB = "media_cache_limit_gb"
@@ -1884,6 +1911,7 @@ fun SettingsScreenContent(
     val navBarSize by viewModel.navBarSize.collectAsStateWithLifecycle()
     val crossfadeEnabled by viewModel.crossfadeEnabled.collectAsStateWithLifecycle()
     val crossfadeDuration by viewModel.crossfadeDuration.collectAsStateWithLifecycle()
+    val gaplessPlaybackEnabled by viewModel.gaplessPlaybackEnabled.collectAsStateWithLifecycle()
     val audioFocus by viewModel.audioFocus.collectAsStateWithLifecycle()
     val sleepTimerEndTime by playerSharedViewModel.sleepTimerEndTime.collectAsStateWithLifecycle()
     val sleepTimerMode by playerSharedViewModel.sleepTimerMode.collectAsStateWithLifecycle()
@@ -2283,6 +2311,8 @@ fun SettingsScreenContent(
                 onCrossfadeToggle = { viewModel.setCrossfadeEnabled(it) },
                 crossfadeDuration = crossfadeDuration,
                 onCrossfadeDurationChange = { viewModel.setCrossfadeDuration(it) },
+                gaplessPlaybackEnabled = gaplessPlaybackEnabled,
+                onGaplessPlaybackToggle = { viewModel.setGaplessPlaybackEnabled(it) },
                 audioFocus = audioFocus,
                 onAudioFocusToggle = { viewModel.setAudioFocus(it) },
                 autoplayEnabled = autoplayEnabled,
@@ -4754,6 +4784,8 @@ private fun PlaybackScreen(
     onCrossfadeToggle: (Boolean) -> Unit,
     crossfadeDuration: Float,
     onCrossfadeDurationChange: (Float) -> Unit,
+    gaplessPlaybackEnabled: Boolean,
+    onGaplessPlaybackToggle: (Boolean) -> Unit,
     audioFocus: Boolean,
     onAudioFocusToggle: (Boolean) -> Unit,
     autoplayEnabled: Boolean,
@@ -4797,7 +4829,8 @@ private fun PlaybackScreen(
             }
             SettingsAccordionSection("Crossfade") {
             SettingsGroupCard(listOf(
-                { CrossfadeRow(crossfadeEnabled, onCrossfadeToggle, crossfadeDuration, onCrossfadeDurationChange) }
+                { CrossfadeRow(crossfadeEnabled, onCrossfadeToggle, crossfadeDuration, onCrossfadeDurationChange) },
+                { GaplessPlaybackRow(gaplessPlaybackEnabled, onGaplessPlaybackToggle) }
             ))
 
             
@@ -5566,6 +5599,34 @@ private fun CrossfadeRow(
             }
         },
         trailingContent = { DsmusicSwitch(checked = enabled, onCheckedChange = onToggle) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    )
+}
+
+@Composable
+private fun GaplessPlaybackRow(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    DsmusicListItem(
+        onClick = { onToggle(!enabled) },
+        verticalAlignment = Alignment.CenterVertically,
+        content = {
+            Column {
+                Text(
+                    text = stringResource(R.string.setting_gapless_playback),
+                    style = DsmusicTheme.typography.bodyLarge
+                )
+                Text(
+                    text = stringResource(R.string.setting_gapless_playback_description),
+                    style = DsmusicTheme.typography.bodyMedium,
+                    color = DsmusicTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        },
+        trailingContent = {
+            DsmusicSwitch(checked = enabled, onCheckedChange = onToggle)
+        },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
 }
