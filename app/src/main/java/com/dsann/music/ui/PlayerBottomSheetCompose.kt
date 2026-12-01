@@ -388,7 +388,8 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
     miniSwipeModifier: Modifier,
     isFullscreenVisualizerOpen: Boolean = false,
     onFullscreenVisualizerVisibilityChanged: (Boolean) -> Unit = {},
-    onPlayPauseCenterY: (Float) -> Unit = {}
+    onPlayPauseCenterY: (Float) -> Unit = {},
+    onHalfPaneArtworkBoundsChanged: (Rect?) -> Unit = {}
 ) {
     val currentSong = uiState.currentSong ?: return
     val isPlaying = uiState.isPlaying
@@ -515,11 +516,7 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     isPlayerVisible = isFullPlayerVisible,
                     onVisualizerVisibilityChanged = onFullscreenVisualizerVisibilityChanged,
                     onPlayPauseCenterY = onPlayPauseCenterY,
-                    onHalfPaneArtworkBoundsChanged = { bounds ->
-                        if (measuredHalfPaneArtworkBounds != bounds) {
-                            measuredHalfPaneArtworkBounds = bounds
-                        }
-                    },
+                    onHalfPaneArtworkBoundsChanged = onHalfPaneArtworkBoundsChanged,
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1795,6 +1792,11 @@ fun PlayerBottomSheetCompose(
                                 },
                                 onPlayPauseCenterY = { centerY ->
                                     if (centerY.isFinite()) landscapePlayPauseCenterY = centerY
+                                },
+                                onHalfPaneArtworkBoundsChanged = { bounds ->
+                                    if (measuredHalfPaneArtworkBounds != bounds) {
+                                        measuredHalfPaneArtworkBounds = bounds
+                                    }
                                 }
                             )
                         }
