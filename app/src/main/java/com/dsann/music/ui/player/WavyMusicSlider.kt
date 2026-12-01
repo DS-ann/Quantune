@@ -202,9 +202,9 @@ fun WavyMusicSlider(
                         // 1. Draw the inactive track. Segmented Block uses discrete rounded
                         // cells; all other styles retain the continuous track.
                         val segmented = trackStyle == "Segmented Block"
-                        // Half the previous segment pitch, giving twice as many bars.
-                        val segmentWidth = 2.5.dp.toPx()
-                        val segmentGap = 1.dp.toPx()
+                        // Half the current pitch again, doubling the segment count.
+                        val segmentWidth = 1.25.dp.toPx()
+                        val segmentGap = 0.5.dp.toPx()
                         val segmentStep = segmentWidth + segmentGap
                         val segmentCount = if (segmented && segmentStep > 0f) {
                             floor((localTrackWidth + segmentGap) / segmentStep).toInt().coerceAtLeast(1)
@@ -255,10 +255,18 @@ fun WavyMusicSlider(
                                     val left = localTrackStart + index * segmentStep
                                     val width = min(segmentWidth, localTrackEnd - left).coerceAtLeast(0f)
                                     val filledWidth = (progressEnd - left).coerceIn(0f, width)
-                                    // Deterministic pseudo-random heights create a static fake
-                                    // equalizer profile, applied only to the progressed segments.
-                                    val heightStep = (index * 37 + index * index * 13 + 7) % 6
-                                    val segmentHeightPx = (3 + heightStep).dp.toPx().coerceAtMost(trackHeightPx)
+                                    // Each progressed segment follows a distinct smooth, pseudo-random
+                                    // equalizer cycle. The profile is animated from the shared frame clock.
+                                    val animationSeconds = frameNanos / 1_000_000_000f
+                                    val phase = ((index * 37 + index * index * 13 + 7) % 101) / 101f *
+                                        (2f * PI.toFloat())
+                                    val motion = (
+                                        0.58f +
+                                            0.27f * sin(animationSeconds * 5.2f + phase) +
+                                            0.15f * sin(animationSeconds * 8.1f + phase * 1.73f)
+                                        ).coerceIn(0.08f, 1f)
+                                    val segmentHeightPx = (2.5f + 7.5f * motion).dp.toPx()
+                                        .coerceAtMost(10.dp.toPx())
                                     if (filledWidth > 0f) {
                                         drawRoundRect(
                                             brush = activeTrackBrush,
