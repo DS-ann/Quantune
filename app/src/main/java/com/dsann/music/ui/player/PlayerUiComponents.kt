@@ -543,9 +543,11 @@ internal fun WavySliderWithLabels(
             (if (scrubberStyle == "Hairline") 2.dp else 4.dp) *
                 scrubberThickness.coerceIn(0.6f, 2f) * responsiveScale
         }
-        val waveEnabled = !reduceAnimationLoad &&
-            scrubberStyle == "Waveform" &&
-            android.os.Build.VERSION.SDK_INT > android.os.Build.VERSION_CODES.M
+        // The custom Canvas waveform is supported on API 23 too. Android 6
+    // receives its own vsync clock above, so do not silently replace the wave
+    // with a flat line on legacy devices.
+    val waveEnabled = !reduceAnimationLoad &&
+            scrubberStyle == "Waveform"
         WavyMusicSlider(
             value = if (isScrubbing && safeDur != null) sliderScrubPos else progressRatio,
             onValueChange = {
