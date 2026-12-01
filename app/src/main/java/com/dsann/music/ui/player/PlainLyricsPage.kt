@@ -218,7 +218,9 @@ private fun SyncedLyricsPageContent(
     // Word timing is part of playback presentation, not a decorative animation.
     // Do not inherit the global 20/30 FPS cap: fast syllables need display-vsync updates.
     val frameTimeNanos = rememberAppAnimationFrameTimeNanos(
-        active = isPlaying && hasTimedWordSweep,
+        // Ordinary synced lyrics also need display-frame position updates so the
+        // midpoint-triggered scroll begins and finishes on the intended timestamps.
+        active = isPlaying && (hasTimedWordSweep || timeline.isNotEmpty()),
         forceDisplayRefresh = true
     )
 
@@ -235,19 +237,25 @@ private fun SyncedLyricsPageContent(
         playbackClock.reset(initialPosition)
         positionState.intValue = initialPosition
 
-        if (isPlaying && hasTimedWordSweep) {
+        if (isPlaying && (hasTimedWordSweep || timeline.isNotEmpty())) {
             snapshotFlow { frameTimeNanos.value }
                 .filter { it > 0L }
                 .collect { frameNanos ->
                     val actualPosition = currentPositionProvider().coerceAtLeast(0)
-                    val correctedPosition = playbackClock.update(
-                        frameTimeNanos = frameNanos,
-                        actualPositionMs = actualPosition,
-                        playbackSpeed = playbackSpeedProvider(),
-                        isPlaying = true
-                    )
-                    if (positionState.intValue != correctedPosition) {
-                        positionState.intValue = correctedPosition
+                    val displayPosition = if (hasTimedWordSweep) {
+                        playbackClock.update(
+                            frameTimeNanos = frameNanos,
+                            actualPositionMs = actualPosition,
+                            playbackSpeed = playbackSpeedProvider(),
+                            isPlaying = true
+                        )
+                    } else {
+                        // Preserve the authoritative provider clock for ordinary LRC;
+                        // do not apply karaoke phase smoothing to line timestamps.
+                        actualPosition
+                    }
+                    if (positionState.intValue != displayPosition) {
+                        positionState.intValue = displayPosition
                     }
                 }
         } else {
@@ -298,9 +306,8 @@ private fun SyncedLyricsPageContent(
         }
     }
 
-    // Ordinary line-synced lyrics deliberately never move the list during playback.
-    // Karaoke retains its word-timed row-follow behavior, driven by each outgoing
-    // row's final timed word rather than the ordinary line-start clock.
+    // Karaoke follows the outgoing row's final word. Ordinary LRC follows a
+    // separate midpoint boundary between consecutive line-start timestamps.
     val karaokeScrollBoundaries = remember(timeline, hasKaraoke) {
         LongArray(timeline.size).also { boundaries ->
             var greatest = Long.MIN_VALUE
@@ -350,16 +357,65 @@ private fun SyncedLyricsPageContent(
         }
     }
 
+    val lineSyncedScrollBoundaries = remember(timeline, hasKaraoke) {
+        LongArray(timeline.size).also { boundaries ->
+            var greatest = Long.MIN_VALUE
+            timeline.forEachIndexed { index, entry ->
+                val boundary = if (!hasKaraoke) {
+                    LineSyncedLyricTimeline.lineSyncedScrollStartTimeMs(
+                        currentLineStartTimeMs = entry.startTimeMs,
+                        nextLineStartTimeMs = timeline.getOrNull(index + 1)?.startTimeMs
+                    )
+                } else {
+                    Long.MAX_VALUE
+                }
+                greatest = maxOf(greatest, boundary)
+                boundaries[index] = greatest
+            }
+        }
+    }
+    val lineSyncedScrollTargetIndex by remember(
+        timeline, lineSyncedScrollBoundaries, positionState, songDurationMs, hasKaraoke
+    ) {
+        derivedStateOf {
+            val position = positionState.intValue.toLong()
+            if (
+                hasKaraoke ||
+                timeline.isEmpty() ||
+                position < timeline.first().startTimeMs ||
+                (songDurationMs != null && position >= songDurationMs)
+            ) {
+                -1
+            } else {
+                var low = 0
+                var high = lineSyncedScrollBoundaries.lastIndex
+                var lastCompleted = -1
+                while (low <= high) {
+                    val middle = (low + high) ushr 1
+                    if (position >= lineSyncedScrollBoundaries[middle]) {
+                        lastCompleted = middle
+                        low = middle + 1
+                    } else {
+                        high = middle - 1
+                    }
+                }
+                (lastCompleted + 1).coerceIn(0, timeline.lastIndex)
+            }
+        }
+    }
+
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val lastCenteredIndex = remember(trackKey) { mutableIntStateOf(-1) }
+    val lastLineSyncedCenteredIndex = remember(trackKey) { mutableIntStateOf(-1) }
 
-    // Reset the list on a new track/payload. Playback-driven repositioning below is
-    // enabled only for word-timed karaoke; normal line-synced lyrics stay untouched.
+    // Reset the list on a new track/payload. Each timing mode then owns its own
+    // playback-driven row-follow state without changing the other mode's logic.
     LaunchedEffect(trackKey, timeline) {
         if (timeline.isNotEmpty()) {
             listState.scrollToItem(0)
             lastCenteredIndex.intValue = -1
+            lastLineSyncedCenteredIndex.intValue = -1
         }
     }
 
@@ -398,6 +454,40 @@ private fun SyncedLyricsPageContent(
             immediate = isInitialOrSeek
         )
         lastCenteredIndex.intValue = karaokeScrollTargetIndex
+    }
+
+    LaunchedEffect(
+        lineSyncedScrollTargetIndex, timeline, density, hasKaraoke, isPlaying
+    ) {
+        if (
+            hasKaraoke ||
+            !isPlaying ||
+            lineSyncedScrollTargetIndex !in timeline.indices
+        ) {
+            return@LaunchedEffect
+        }
+        val previousIndex = lastLineSyncedCenteredIndex.intValue
+        val isInitialOrSeek = previousIndex < 0 ||
+            kotlin.math.abs(lineSyncedScrollTargetIndex - previousIndex) > 1
+        val incomingLineStartMs = timeline[lineSyncedScrollTargetIndex].startTimeMs
+        val remainingPlaybackMs =
+            (incomingLineStartMs - positionState.intValue.toLong()).coerceAtLeast(0L)
+        val speed = playbackSpeedProvider().takeIf { it.isFinite() && it > 0f } ?: 1f
+        val scrollDurationMs = if (isInitialOrSeek) {
+            0
+        } else {
+            (remainingPlaybackMs.coerceAtLeast(16L) / speed)
+                .roundToInt()
+                .coerceAtLeast(16)
+        }
+        scrollLyricLineToCenter(
+            listState = listState,
+            index = lineSyncedScrollTargetIndex,
+            estimatedItemHalfHeightPx = with(density) { 36.dp.roundToPx() },
+            durationMs = scrollDurationMs,
+            immediate = isInitialOrSeek
+        )
+        lastLineSyncedCenteredIndex.intValue = lineSyncedScrollTargetIndex
     }
 
     val gradientEnabled = lyricsColorStyle == "Home Studio Gradient"
