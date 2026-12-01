@@ -299,9 +299,9 @@ class MainActivity : AppCompatActivity() {
                 val configuration = androidx.compose.ui.platform.LocalConfiguration.current
                 val isLandscapeLayout = configuration.orientation ==
                     android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                // Use the side rail whenever the available screen height exceeds its width.
-                // Use the bottom navigation dock when width is greater than or equal to height.
-                val useNavigationRail = configuration.screenHeightDp > configuration.screenWidthDp
+                // Use the side rail in landscape, when width exceeds height.
+                // Use the bottom navigation dock in portrait and square layouts.
+                val useNavigationRail = configuration.screenWidthDp > configuration.screenHeightDp
                 var rootTabSelectionVersion by remember { mutableStateOf(0) }
 
                 SideEffect {
