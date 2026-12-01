@@ -988,8 +988,8 @@ class AudioPlaybackService : MediaSessionService() {
 
 
     private var crossfadeDurationMs = 0
-    // The default preserves native same-player queue transitions for existing installs.
-    private var gaplessPlaybackEnabled = true
+    // Transition modes remain off until explicitly enabled by the user.
+    private var gaplessPlaybackEnabled = false
     private var lastCrossfadeNotReadyLogAtMs = 0L
     private var isCrossfading = false
     private var crossfadeNextSongStarted = false
@@ -4865,7 +4865,7 @@ class AudioPlaybackService : MediaSessionService() {
         // externally edited backup containing both flags.
         gaplessPlaybackEnabled = prefs.getBoolean(
             KEY_GAPLESS_PLAYBACK_ENABLED,
-            !crossfadeEnabled
+            false
         ) && !crossfadeEnabled
         // The switch is authoritative. A saved slider value must never enable
         // crossfade by itself when the user has turned Crossfade off.

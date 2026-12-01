@@ -306,10 +306,9 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         MutableStateFlow(prefs.getFloat(KEY_CROSSFADE_DURATION, 3f).coerceIn(1f, 12f))
     val crossfadeDuration: StateFlow<Float> = _crossfadeDuration.asStateFlow()
 
-    // Gapless playback is the legacy native-queue behaviour. Default it on for
-    // existing installs unless Crossfade was already enabled.
+    // Both transition modes are off unless the user explicitly enables one.
     private val _gaplessPlaybackEnabled = MutableStateFlow(
-        prefs.getBoolean(KEY_GAPLESS_PLAYBACK_ENABLED, !prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)) &&
+        prefs.getBoolean(KEY_GAPLESS_PLAYBACK_ENABLED, false) &&
             !prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)
     )
     val gaplessPlaybackEnabled: StateFlow<Boolean> = _gaplessPlaybackEnabled.asStateFlow()
@@ -1385,7 +1384,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _crossfadeDuration.value = prefs.getFloat(KEY_CROSSFADE_DURATION, 3f).coerceIn(1f, 12f)
         _gaplessPlaybackEnabled.value = prefs.getBoolean(
             KEY_GAPLESS_PLAYBACK_ENABLED,
-            !restoredCrossfadeEnabled
+            false
         ) && !restoredCrossfadeEnabled
         _mediaCacheEnabled.value = prefs.getBoolean(KEY_MEDIA_CACHE_ENABLED, true)
         _mediaCacheLimitGb.value = prefs.getInt(KEY_MEDIA_CACHE_LIMIT_GB, 1).coerceIn(1, 10)
