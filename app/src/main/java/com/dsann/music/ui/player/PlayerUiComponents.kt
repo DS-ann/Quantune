@@ -188,7 +188,9 @@ internal fun progressTrackContrastColor(
             low = alpha
         }
     }
-    return trackColor.copy(alpha = high)
+    // Retain the same contrast-derived track tint, but reduce its current
+    // rendered opacity by 25% so the unplayed portion is less prominent.
+    return trackColor.copy(alpha = high * 0.75f)
 }
 
 internal fun deriveArtworkSurfaceColor(
@@ -530,15 +532,15 @@ internal fun WavySliderWithLabels(
         // The full-player seek bar is rendered on the resolved player surface,
         // which can differ substantially from the raw album-art colour. Measure
         // contrast against the pixels' actual backing surface to avoid invisible Accent.
-        // Accent uses a stronger 7:1 target so it resolves to a distinctly dark tone
-        // on light surfaces (and a legible light fallback on genuinely dark surfaces).
+        // Keep the progressed portion at a 3:1 contrast target for a less aggressive
+        // accent while preserving clear separation from the player surface.
         val activeColor = ensureProgressContrastColor(
             foregroundColor = requestedActiveColor,
             backgroundColor = backgroundSurfaceColor,
-            minimumContrast = 7.0
+            minimumContrast = 3.0
         )
         val thickness = if (scrubberStyle == "Segmented Block") {
-            8.dp * responsiveScale
+            10.dp * responsiveScale
         } else {
             (if (scrubberStyle == "Hairline") 2.dp else 4.dp) *
                 scrubberThickness.coerceIn(0.6f, 2f) * responsiveScale
