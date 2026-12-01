@@ -764,11 +764,14 @@ internal fun SyncedLyricsCompose(
                     // endpoint. Playback clocks update on display frames, so a frame
                     // may land just after the end timestamp; removing the outgoing row
                     // on that first late frame would hide the fully-highlighted glyph.
-                    lyricClock.intValue.toLong() <= (
-                        finalKaraokeWordEndMs(line)
-                            ?.let { addLyricTimeOffset(it, item.wordTimeOffsetMs) }
-                            ?.let { addLyricTimeOffset(it, 120L) }
-                            ?: Long.MIN_VALUE
+                    (
+                        isPast ||
+                            lyricClock.intValue.toLong() <= (
+                                finalKaraokeWordEndMs(line)
+                                    ?.let { addLyricTimeOffset(it, item.wordTimeOffsetMs) }
+                                    ?.let { addLyricTimeOffset(it, 120L) }
+                                    ?: Long.MIN_VALUE
+                            )
                     )
 
                 Box(
