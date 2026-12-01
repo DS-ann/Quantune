@@ -112,6 +112,7 @@ private data class PreparedSyncedPageLine(
     val entry: LineSyncedLyricTimeline.Entry,
     val mainWordSpans: List<KaraokeWordSpan>,
     val backgroundWordSpans: List<KaraokeWordSpan>,
+    val scrollFirstWordStartMs: Long,
     val scrollFinalWordEndMs: Long?
 )
 
@@ -188,6 +189,7 @@ private fun SyncedLyricsPageContent(
                     entry = entry,
                     mainWordSpans = mainSpans,
                     backgroundWordSpans = backgroundSpans,
+                    scrollFirstWordStartMs = LineSyncedLyricTimeline.karaokeRowFirstWordStartMs(line),
                     scrollFinalWordEndMs = LineSyncedLyricTimeline.karaokeRowFinalWordEndMs(line)
                 )
             }
@@ -320,7 +322,7 @@ private fun SyncedLyricsPageContent(
                         entryStartTimeMs = entry.startTimeMs,
                         finalWordEndMs = preparedLines[index].scrollFinalWordEndMs
                             ?: entry.lastWordEndMs,
-                        nextStartTimeMs = timeline.getOrNull(index + 1)?.startTimeMs
+                        nextStartTimeMs = preparedLines.getOrNull(index + 1)?.scrollFirstWordStartMs
                     )
                 } else {
                     Long.MAX_VALUE
@@ -437,7 +439,8 @@ private fun SyncedLyricsPageContent(
             LineSyncedLyricTimeline.karaokeScrollFinishTimeMs(
                 finalWordEndMs = preparedLines.getOrNull(karaokeScrollTargetIndex - 1)
                     ?.scrollFinalWordEndMs ?: outgoingEntry.lastWordEndMs,
-                nextStartTimeMs = incomingEntry.startTimeMs
+                nextStartTimeMs = preparedLines.getOrNull(karaokeScrollTargetIndex)
+                    ?.scrollFirstWordStartMs ?: incomingEntry.startTimeMs
             )
         } else {
             incomingEntry?.startTimeMs ?: Long.MAX_VALUE
