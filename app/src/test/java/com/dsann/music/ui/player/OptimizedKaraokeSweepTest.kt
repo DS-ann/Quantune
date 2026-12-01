@@ -103,12 +103,12 @@ class OptimizedKaraokeSweepTest {
 
     @Test
     fun completesSupplementaryUnicodeFinalGlyph() {
-        val displayText = "Sing ✨ "
+        val displayText = "Sing 🚀 "
         val spans = buildKaraokeWordSpans(
             text = displayText,
             words = listOf(
                 LyricWord("Sing", 1_000L, 300L, 0..3),
-                LyricWord("✨", 1_400L, 400L, 5..6)
+                LyricWord("🚀", 1_400L, 400L, 5..6)
             )
         )
 
