@@ -1810,9 +1810,9 @@ fun PlayerBottomSheetCompose(
                     // narrower phone reserves less artwork height while its inline lyric
                     // preview is enabled, without moving the shared cover off its anchor.
                     val portraitArtHeightFactor = when {
-                        containerHeight < 680.dp -> if (compactPhoneLyricsArtwork) 0.26f else 0.30f
-                        containerHeight < 760.dp -> if (compactPhoneLyricsArtwork) 0.29f else 0.34f
-                        else -> if (compactPhoneLyricsArtwork) 0.34f else 0.40f
+                        containerHeight < 680.dp -> if (compactPhoneLyricsArtwork) 0.30f else 0.35f
+                        containerHeight < 760.dp -> if (compactPhoneLyricsArtwork) 0.33f else 0.39f
+                        else -> if (compactPhoneLyricsArtwork) 0.38f else 0.45f
                     }
                     val landscapeArtHeightFactor = when {
                         playerContentHeightDp < 520.dp -> 0.18f
