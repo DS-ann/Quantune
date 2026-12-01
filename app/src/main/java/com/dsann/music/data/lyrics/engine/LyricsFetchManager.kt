@@ -259,9 +259,14 @@ class LyricsFetchManager private constructor(context: Context) {
                             telemetry.logResult(deepResult, "DEEP_SEARCH_ACCEPT")
                             mainHandler.post { callback.onLyricsFound(deepResult) }
                         } else if (!cancelled.get()) {
-                            cacheManager.putNegative(track)
-                            telemetry.logFailure("All providers returned low confidence results")
-                            mainHandler.post { callback.onLyricsNotFound("No matching lyrics found") }
+                            // The full provider sweep did return usable lyric text, but its
+                            // confidence score fell below the automatic acceptance threshold.
+                            // The picker already exposes this as the best available provider,
+                            // and an explicit tap would fetch and display it. Keep that same
+                            // behavior for the automatic path instead of reporting a false
+                            // "no lyrics" failure. Do not persist a low-confidence match.
+                            telemetry.logResult(result, "LOW_CONFIDENCE_FALLBACK")
+                            mainHandler.post { callback.onLyricsFound(result) }
                         }
                     }
 
