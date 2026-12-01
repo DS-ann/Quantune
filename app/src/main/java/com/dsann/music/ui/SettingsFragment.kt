@@ -570,28 +570,25 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         prefs.edit { putFloat("player_artwork_scale", safe) }
     }
 
+    // "lyrics" was a legacy alias for the plain-text Lyrics action. Normalize it while
+    // reading old preferences so existing users keep the action in the same position,
+    // without exposing two sorting entries that render the exact same button.
     private val availablePlayerButtons = listOf(
-        "lyrics", "plain_lyrics", "video", "queue", "share", "download", "like", "dislike",
+        "plain_lyrics", "video", "queue", "share", "download", "like", "dislike",
         "sleep", "shuffle", "listen_together", "repeat", "visualizer"
     )
     private val defaultPlayerButtons = listOf(
-        "lyrics", "plain_lyrics", "video", "queue", "share", "download", "listen_together", "repeat", "visualizer"
+        "plain_lyrics", "video", "queue", "share", "download", "listen_together", "repeat", "visualizer"
     )
     private fun readPlayerButtons(): List<String> {
         val stored = prefs.getString("player_buttons", null)
-        val parsed = stored?.split(",")?.map { it.trim().lowercase() }
-            ?.filter { it in availablePlayerButtons }?.distinct().orEmpty()
+        val parsed = stored?.split(",")?.map { raw ->
+            raw.trim().lowercase().let { if (it == "lyrics") "plain_lyrics" else it }
+        }?.filter { it in availablePlayerButtons }?.distinct().orEmpty()
         val merged = if (parsed.isEmpty()) {
             defaultPlayerButtons.toMutableList()
         } else {
             parsed.toMutableList().apply {
-                // Existing installs previously had room for seven non-visualizer actions.
-                // Insert the new plain-text Lyrics action before filling other defaults so
-                // it remains visible after the expanded eight-action limit is applied.
-                if ("plain_lyrics" !in this) {
-                    val liveLyricsIndex = indexOf("lyrics")
-                    add(if (liveLyricsIndex >= 0) liveLyricsIndex + 1 else size, "plain_lyrics")
-                }
                 addAll(defaultPlayerButtons.filter { it !in this })
             }
         }
@@ -773,12 +770,14 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         prefs.edit { putString("player_button_style", safe) }
     }
 
-    // Progress thickness is fixed at 1.5×; legacy saved values no longer override it.
-    private val _scrubberThickness = MutableStateFlow(1.5f)
+    private val _scrubberThickness = MutableStateFlow(
+        prefs.getFloat("scrubber_thickness", 1.5f).coerceIn(0.6f, 2f)
+    )
     val scrubberThickness: StateFlow<Float> = _scrubberThickness.asStateFlow()
     fun setScrubberThickness(value: Float) {
-        _scrubberThickness.value = 1.5f
-        prefs.edit { putFloat("scrubber_thickness", 1.5f) }
+        val safe = value.coerceIn(0.6f, 2f)
+        _scrubberThickness.value = safe
+        prefs.edit { putFloat("scrubber_thickness", safe) }
     }
 
     private val _scrubberThumbStyle = MutableStateFlow(prefs.getString("scrubber_thumb_style", "Auto") ?: "Auto")
@@ -1428,7 +1427,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             "Round", "Pill", "None", "Square" -> prefs.getString("player_button_style", "Pill") ?: "Pill"
             else -> "Pill"
         }
-        _scrubberThickness.value = 1.5f
+        _scrubberThickness.value = prefs.getFloat("scrubber_thickness", 1.5f).coerceIn(0.6f, 2f)
         _scrubberThumbStyle.value = prefs.getString("scrubber_thumb_style", "Auto") ?: "Auto"
         _lyricsTextSize.value = normalizeLyricsTextSize(prefs.getString("lyrics_text_size", "Larger"))
         _lyricsCadenceEnabled.value = prefs.getBoolean("lyrics_cadence_enabled", false)
@@ -4424,7 +4423,6 @@ private fun SessionButtonsSettings(
 }
 
 private val playerButtonNames = linkedMapOf(
-    "lyrics" to "Live lyrics",
     "plain_lyrics" to "Lyrics",
     "video" to "Video",
     "queue" to "Up next",
