@@ -266,19 +266,12 @@ private fun PortraitSyncedLyricPreview(
 
     if (!activeLineText.isNullOrBlank()) {
         val baseFontSize = if (compact) 13f else 16f
-        // Use one text metric configuration on every Android version. Explicit line
-        // height gives the glyphs vertical room without adding API-specific font padding.
+        // Let Compose derive the line box from the selected font's real metrics.
+        // A manually constrained line height combined with disabled font padding can
+        // clip descenders and the lower edge of glyphs on some Android font renderers.
         val previewTextStyle = DsmusicTheme.typography.bodyLarge.copy(
             fontWeight = FontWeight.SemiBold,
             fontSize = baseFontSize.sp,
-            lineHeight = (baseFontSize * 1.5f).sp,
-            lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
-                alignment = androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
-                trim = androidx.compose.ui.text.style.LineHeightStyle.Trim.None
-            ),
-            platformStyle = androidx.compose.ui.text.PlatformTextStyle(
-                includeFontPadding = false
-            ),
             textAlign = previewTextAlign,
             brush = if (lyricsColorStyle == "Home Studio Gradient") {
                 dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
@@ -342,10 +335,7 @@ private fun PortraitSyncedLyricPreview(
                 var candidateSize = baseFontSize
                 fun measureAt(size: Float) = textMeasurer.measure(
                     text = activeLineText.orEmpty(),
-                    style = previewTextStyle.copy(
-                        fontSize = size.sp,
-                        lineHeight = (size * 1.5f).sp
-                    ),
+                    style = previewTextStyle.copy(fontSize = size.sp),
                     constraints = Constraints(
                         maxWidth = availableWidthPx,
                         maxHeight = availableHeightPx
@@ -377,10 +367,7 @@ private fun PortraitSyncedLyricPreview(
 
             if (fittedText.second) LyricsText(
                 text = activeLineText.orEmpty(),
-                style = previewTextStyle.copy(
-                    fontSize = fittedText.first.sp,
-                    lineHeight = (fittedText.first * 1.5f).sp
-                ),
+                style = previewTextStyle.copy(fontSize = fittedText.first.sp),
                 color = when (lyricsColorStyle) {
                     "Home Studio Gradient" -> Color.Unspecified
                     "UI Matching" -> ensureLyricsHighlightContrast(
@@ -1803,11 +1790,7 @@ fun FullPlayer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(titleToActionsSpacerWeight, fill = true)
-                        .heightIn(min = if (compactPhoneLyricsPreview) 32.dp else 28.dp)
-                        // Keep the lyric inside its measured slot on every Android version.
-                        // If its preferred height does not fit, the parent reallocates space
-                        // before the preview reduces its font size.
-                        .clipToBounds(),
+                        .heightIn(min = if (compactPhoneLyricsPreview) 32.dp else 28.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     PortraitSyncedLyricPreview(
