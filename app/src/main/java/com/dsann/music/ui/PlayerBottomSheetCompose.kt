@@ -2731,23 +2731,20 @@ private fun MiniPlayerArtworkProgressOverlay(
         initialValue = viewModel.currentPosition.value
     )
     val duration by viewModel.duration.collectAsStateWithLifecycle()
-    val contrastProgressColor = bestProgressContrastColor(backgroundColor)
     val requestedProgressColor = when (scrubberColor) {
         "White" -> Color.White
         "Cover" -> coverDerivedColor
         else -> DsmusicTheme.colorScheme.primary
     }
-    // Accent and White are explicit colour choices and must remain visible as
-    // selected. For Cover only, retain the requested cover-derived hue when it has
-    // enough contrast; otherwise use a contrasting neutral on the artwork-matched
-    // mini-player surface so the progress indicator does not disappear.
-    val coverProgressContrast = androidx.core.graphics.ColorUtils.calculateContrast(
-        requestedProgressColor.toArgb(),
-        backgroundColor.toArgb()
+    // The progress is drawn directly over the album artwork, not the mini-player
+    // surface. Judge contrast against the artwork-derived color for every setting,
+    // and preserve the requested hue only when it reaches WCAG's 4.5:1 text-level
+    // contrast target. Otherwise move it toward whichever neutral contrasts best.
+    val visibleAccentColor = com.dsann.music.ui.player.ensureProgressContrastColor(
+        foregroundColor = requestedProgressColor,
+        backgroundColor = coverDerivedColor,
+        minimumContrast = 4.5
     )
-    val visibleAccentColor = if (
-        scrubberColor == "Cover" && coverProgressContrast < 3.0
-    ) contrastProgressColor else requestedProgressColor
     val progressTrackColor = Color.Transparent
 
     // The frame timestamp is read inside Canvas so only the artwork-progress drawing
