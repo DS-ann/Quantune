@@ -58,7 +58,7 @@ import com.dsann.music.ui.theme.rememberModalBottomSheetState
 import com.dsann.music.ui.theme.rememberDsmusicModalSheetGeometry
 import com.dsann.music.ui.theme.observeKey
 import android.content.SharedPreferences
-import androidx.compose.material3.SnackbarHostState
+import com.dsann.music.ui.theme.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -185,7 +185,7 @@ internal fun LyricsProviderPickerSheet(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
-            androidx.compose.material3.SnackbarHost(
+            com.dsann.music.ui.theme.SnackbarHost(
                 hostState = providerSnackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
