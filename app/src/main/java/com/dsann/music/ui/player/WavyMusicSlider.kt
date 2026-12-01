@@ -57,7 +57,8 @@ fun WavyMusicSlider(
     hideInactiveTrackPortion: Boolean = true,
     isPlaying: Boolean = true,
     thumbLineHeightWhenInteracting: Dp = 20.dp,
-    thumbStyle: String = "Auto",
+    thumbStyle: String = "Dot",
+    trackStyle: String = "Waveform",
     isWaveEligible: Boolean = true,
     semanticsLabel: String? = null,
     semanticsProgressStep: Float = 0.01f,
@@ -198,8 +199,29 @@ fun WavyMusicSlider(
                         }
                         val currentProgressPxEndVisual = localTrackStart + localTrackWidth * renderNormalizedValue
                         
-                        // 1. Draw Inactive Track
-                        if (hideInactiveTrackPortion) {
+                        // 1. Draw the inactive track. Segmented Block uses discrete rounded
+                        // cells; all other styles retain the continuous track.
+                        val segmented = trackStyle == "Segmented Block"
+                        val segmentWidth = 5.dp.toPx()
+                        val segmentGap = 2.dp.toPx()
+                        val segmentStep = segmentWidth + segmentGap
+                        val segmentCount = if (segmented && segmentStep > 0f) {
+                            floor((localTrackWidth + segmentGap) / segmentStep).toInt().coerceAtLeast(1)
+                        } else 0
+                        if (segmented) {
+                            for (index in 0 until segmentCount) {
+                                val left = localTrackStart + index * segmentStep
+                                val width = min(segmentWidth, localTrackEnd - left).coerceAtLeast(0f)
+                                if (width > 0f) {
+                                    drawRoundRect(
+                                        color = inactiveTrackColor,
+                                        topLeft = Offset(left, localCenterY - trackHeightPx / 2f),
+                                        size = Size(width, trackHeightPx),
+                                        cornerRadius = CornerRadius(trackHeightPx / 2f)
+                                    )
+                                }
+                            }
+                        } else if (hideInactiveTrackPortion) {
                             if (currentProgressPxEndVisual < localTrackEnd) {
                                 drawLine(
                                     color = inactiveTrackColor,
@@ -219,11 +241,26 @@ fun WavyMusicSlider(
                             )
                         }
 
-                        // 2. Draw Active Track (Sinusoidal Wave / Line) with Spatial Gradient
+                        // 2. Draw Active Track (wave, segmented blocks or continuous line).
                         if (renderNormalizedValue > 0f) {
                             val activeTrackVisualEnd = currentProgressPxEndVisual - (thumbGapPx * thumbInteractionFraction)
 
-                            if (waveAmplitudePxInternal > 0.01f && waveFrequency > 0f) {
+                            if (segmented) {
+                                val progressEnd = activeTrackVisualEnd.coerceIn(localTrackStart, localTrackEnd)
+                                for (index in 0 until segmentCount) {
+                                    val left = localTrackStart + index * segmentStep
+                                    val width = min(segmentWidth, localTrackEnd - left).coerceAtLeast(0f)
+                                    val filledWidth = (progressEnd - left).coerceIn(0f, width)
+                                    if (filledWidth > 0f) {
+                                        drawRoundRect(
+                                            brush = activeTrackBrush,
+                                            topLeft = Offset(left, localCenterY - trackHeightPx / 2f),
+                                            size = Size(filledWidth, trackHeightPx),
+                                            cornerRadius = CornerRadius(trackHeightPx / 2f)
+                                        )
+                                    }
+                                }
+                            } else if (waveAmplitudePxInternal > 0.01f && waveFrequency > 0f) {
                                 wavePath.reset()
                                 val waveStartDrawX = localTrackStart
                                 val waveEndDrawX = activeTrackVisualEnd.coerceAtLeast(waveStartDrawX)
@@ -316,14 +353,10 @@ fun WavyMusicSlider(
                                 radius = thumbRadiusPx,
                                 center = Offset(currentThumbCenterX, localCenterY)
                             )
-                            else -> drawRoundRect(
+                            else -> drawCircle(
                                 color = thumbColor,
-                                topLeft = Offset(
-                                    currentThumbCenterX - thumbCurrentWidthPx / 2f,
-                                    localCenterY - thumbCurrentHeightPx / 2f
-                                ),
-                                size = Size(thumbCurrentWidthPx, thumbCurrentHeightPx),
-                                cornerRadius = CornerRadius(thumbCurrentWidthPx / 2f)
+                                radius = thumbRadiusPx,
+                                center = Offset(currentThumbCenterX, localCenterY)
                             )
                         }
                     }

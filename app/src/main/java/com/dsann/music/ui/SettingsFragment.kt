@@ -684,17 +684,20 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             ?.let {
                 when (it) {
                     "Wave" -> "Waveform"
-                    "Thumb" -> "Medium"
+                    "Thumb", "Medium", "Bold" -> "Line"
                     else -> it
                 }
             }
-            ?.takeIf { it in listOf("Hairline", "Bold", "Medium", "Waveform") }
+            ?.takeIf { it in listOf("Hairline", "Line", "Waveform", "Segmented Block") }
             ?: "Waveform"
     )
     val scrubberStyle: StateFlow<String> = _scrubberStyle.asStateFlow()
     fun setScrubberStyle(value: String) {
-        val normalized = if (value == "Thumb") "Medium" else value
-        val safe = normalized.takeIf { it in listOf("Hairline", "Bold", "Medium", "Waveform") } ?: "Waveform"
+        val normalized = when (value) {
+            "Thumb", "Medium", "Bold" -> "Line"
+            else -> value
+        }
+        val safe = normalized.takeIf { it in listOf("Hairline", "Line", "Waveform", "Segmented Block") } ?: "Waveform"
         _scrubberStyle.value = safe
         prefs.edit { putString("scrubber_style", safe) }
     }
@@ -780,10 +783,15 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         prefs.edit { putFloat("scrubber_thickness", safe) }
     }
 
-    private val _scrubberThumbStyle = MutableStateFlow(prefs.getString("scrubber_thumb_style", "Auto") ?: "Auto")
+    private val _scrubberThumbStyle = MutableStateFlow(
+        (prefs.getString("scrubber_thumb_style", "Dot") ?: "Dot").let {
+            if (it == "Auto") "Dot" else it
+        }.takeIf { it in listOf("Dot", "Line", "Ring", "None") } ?: "Dot"
+    )
     val scrubberThumbStyle: StateFlow<String> = _scrubberThumbStyle.asStateFlow()
     fun setScrubberThumbStyle(value: String) {
-        val safe = value.takeIf { it in listOf("Auto", "Dot", "Line", "Ring", "None") } ?: "Auto"
+        val normalized = if (value == "Auto") "Dot" else value
+        val safe = normalized.takeIf { it in listOf("Dot", "Line", "Ring", "None") } ?: "Dot"
         _scrubberThumbStyle.value = safe
         prefs.edit { putString("scrubber_thumb_style", safe) }
     }
@@ -3812,9 +3820,9 @@ private fun AppearanceScreen(
                 {
                     SettingsChoiceRow(
                         title = "Progress style",
-                        description = "Choose how song progress looks: a thin line, thick line, marker or moving wave.",
+                        description = "Choose a thin line, line, moving waveform or segmented blocks.",
                         selected = scrubberStyle,
-                        options = listOf("Hairline", "Bold", "Medium", "Waveform"),
+                        options = listOf("Hairline", "Line", "Waveform", "Segmented Block"),
                         onSelected = onScrubberStyleChange
                     )
                 },
@@ -3830,9 +3838,9 @@ private fun AppearanceScreen(
                 {
                     SettingsChoiceRow(
                         title = "Progress marker",
-                        description = "Choose the progress marker: dot, line, ring, automatic or none.",
+                        description = "Choose the progress marker: dot, line, ring or none.",
                         selected = scrubberThumbStyle,
-                        options = listOf("Auto", "Dot", "Line", "Ring", "None"),
+                        options = listOf("Dot", "Line", "Ring", "None"),
                         onSelected = onScrubberThumbStyleChange
                     )
                 },

@@ -412,7 +412,7 @@ internal fun WavySliderWithLabels(
     scrubberColor: String = "Accent",
     playerTimes: String = "Both",
     scrubberThickness: Float = 1.5f,
-    scrubberThumbStyle: String = "Auto",
+    scrubberThumbStyle: String = "Dot",
     coverDerivedColor: Color = dynamicAccentColor,
     backgroundSurfaceColor: Color = Color.Black,
     reduceAnimationLoad: Boolean = false,
@@ -535,7 +535,6 @@ internal fun WavySliderWithLabels(
         )
         val thickness = when (scrubberStyle) {
             "Hairline" -> 2.dp
-            "Bold" -> 6.dp
             else -> 4.dp
         } * scrubberThickness.coerceIn(0.6f, 2f) * responsiveScale
         val waveEnabled = !reduceAnimationLoad &&
@@ -567,7 +566,8 @@ internal fun WavySliderWithLabels(
             waveLength = 48.dp * responsiveScale,
             isWaveEligible = waveEnabled && isPlayerVisible,
             frameTimeNanos = sliderFrameTimeNanos,
-            liveProgressProvider = liveProgressProvider
+            liveProgressProvider = liveProgressProvider,
+            trackStyle = scrubberStyle
         )
 
         if (playerTimes != "None") {
