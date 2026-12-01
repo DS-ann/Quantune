@@ -1586,7 +1586,7 @@ fun FullPlayer(
         val topOffset = if (useWidePlayer || useSharedWideArtworkAnchor) minTopOffset
             else ((screenHeight - albumArtSlotSize) / 2f - 220.dp).coerceAtLeast(minTopOffset)
         val playerColumnTopPadding = (if (compactLandscape) 8.dp else 12.dp) * playerContentScale
-        val playerColumnBottomPadding = if (compactLandscape) 0.dp else 12.dp * playerContentScale
+        val playerColumnBottomPadding = if (compactLandscape) 0.dp else 2.dp * playerContentScale
 
         val playerControlsContent: @Composable ColumnScope.() -> Unit = {
             // Header Row (Nav controls + collapse) - Symmetric centering
