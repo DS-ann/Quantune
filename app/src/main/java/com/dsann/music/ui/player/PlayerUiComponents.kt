@@ -119,23 +119,16 @@ internal fun ensureProgressContrastColor(
             backgroundArgb
         )
     }
-    val sourceMeetsTarget = contrast(source) >= minimumContrast
-    val darkMeetsTarget = contrast(dark) >= minimumContrast
-    val lightMeetsTarget = contrast(light) >= minimumContrast
+    // Preserve the selected colour exactly whenever it already meets the
+    // requested contrast. Only shift its hue/lightness when readability requires it.
+    if (contrast(source) >= minimumContrast) return source
 
-    // When possible, move toward near-black and retain the darkest shade that
-    // still meets the contrast target. Use a light fallback only on dark artwork.
-    val target = when {
-        darkMeetsTarget -> dark
-        lightMeetsTarget -> light
-        contrast(dark) >= contrast(light) -> dark
-        else -> light
-    }
-    val targetMeetsTarget = contrast(target) >= minimumContrast
+    val darkContrast = contrast(dark)
+    val lightContrast = contrast(light)
+    val target = if (darkContrast >= lightContrast) dark else light
+    if (contrast(target) < minimumContrast) return target
 
-    if (!targetMeetsTarget) return target
-    if (source == target) return target
-
+    // Find the smallest change from the selected colour that reaches the target.
     var low = 0f
     var high = 1f
     repeat(18) {
@@ -146,20 +139,12 @@ internal fun ensureProgressContrastColor(
             blue = source.blue + (target.blue - source.blue) * fraction,
             alpha = 1f
         )
-        val meetsTarget = contrast(candidate) >= minimumContrast
-        if (sourceMeetsTarget) {
-            // Source is already readable: find the maximum darkening that remains readable.
-            if (meetsTarget) low = fraction else high = fraction
-        } else {
-            // Source is not readable: find the smallest adjustment that restores contrast.
-            if (meetsTarget) high = fraction else low = fraction
-        }
+        if (contrast(candidate) >= minimumContrast) high = fraction else low = fraction
     }
-    val fraction = if (sourceMeetsTarget) low else high
     return Color(
-        red = source.red + (target.red - source.red) * fraction,
-        green = source.green + (target.green - source.green) * fraction,
-        blue = source.blue + (target.blue - source.blue) * fraction,
+        red = source.red + (target.red - source.red) * high,
+        green = source.green + (target.green - source.green) * high,
+        blue = source.blue + (target.blue - source.blue) * high,
         alpha = 1f
     )
 }
@@ -527,18 +512,22 @@ internal fun WavySliderWithLabels(
         val inactiveTrackColor = progressTrackContrastColor(backgroundSurfaceColor)
         val requestedActiveColor = when (scrubberColor) {
             "White" -> Color.White
-            else -> DsmusicTheme.colorScheme.primary
+            else -> dynamicAccentColor
         }
         // The full-player seek bar is rendered on the resolved player surface,
         // which can differ substantially from the raw album-art colour. Measure
         // contrast against the pixels' actual backing surface to avoid invisible Accent.
         // Keep the progressed portion at a 3:1 contrast target for a less aggressive
         // accent while preserving clear separation from the player surface.
-        val activeColor = ensureProgressContrastColor(
-            foregroundColor = requestedActiveColor,
-            backgroundColor = backgroundSurfaceColor,
-            minimumContrast = 3.0
-        )
+        val activeColor = if (scrubberColor == "White") {
+            Color.White
+        } else {
+            ensureProgressContrastColor(
+                foregroundColor = requestedActiveColor,
+                backgroundColor = backgroundSurfaceColor,
+                minimumContrast = 3.0
+            )
+        }
         val thickness = if (scrubberStyle == "Segmented Block") {
             10.dp * responsiveScale
         } else {
