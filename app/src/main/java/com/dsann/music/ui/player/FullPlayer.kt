@@ -2272,7 +2272,9 @@ fun FullPlayer(
                         .graphicsLayer { rotationZ = 180f }
                 )
             }
-            Spacer(modifier = Modifier.weight(1f, fill = true))
+            if (!isPhysicalLandscapeWindow) {
+                Spacer(modifier = Modifier.weight(1f, fill = true))
+            }
         }
 
         if (isPhysicalLandscapeWindow) {

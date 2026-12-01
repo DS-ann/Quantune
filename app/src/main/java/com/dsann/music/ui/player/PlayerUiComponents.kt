@@ -528,13 +528,15 @@ internal fun WavySliderWithLabels(
             "Cover" -> coverDerivedColor
             else -> DsmusicTheme.colorScheme.primary
         }
-        // Match the mini-player: progress is judged against the artwork-derived
-        // colour, not the surrounding player surface. Use the same 4.5:1 target so
-        // Accent, White and Cover resolve to an identical visible colour in both views.
+        // The full-player seek bar is rendered on the resolved player surface,
+        // which can differ substantially from the raw album-art colour. Measure
+        // contrast against the pixels' actual backing surface to avoid invisible Accent.
+        // Accent uses a stronger 7:1 target so it resolves to a distinctly dark tone
+        // on light surfaces (and a legible light fallback on genuinely dark surfaces).
         val activeColor = ensureProgressContrastColor(
             foregroundColor = requestedActiveColor,
-            backgroundColor = coverDerivedColor,
-            minimumContrast = 4.5
+            backgroundColor = backgroundSurfaceColor,
+            minimumContrast = if (scrubberColor == "Accent") 7.0 else 4.5
         )
         val thickness = when (scrubberStyle) {
             "Hairline" -> 2.dp

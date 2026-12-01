@@ -723,14 +723,9 @@ onNavigateToLibrary = {
                                                 }
                                             },
                                             onLeaveSearchDestination = {
-                                                searchViewModel.clearSearch()
-                                                currentNavController.navigate("explore") {
-                                                    popUpTo(currentNavController.graph.findStartDestination().id) {
-                                                        saveState = true
-                                                    }
-                                                    launchSingleTop = true
-                                                    restoreState = true
-                                                }
+                                                // Use the same root-stack normalization as the tab dock.
+                                                // This avoids a saved/restored Search route swallowing Back.
+                                                navigateToRootTab("explore")
                                             }
                                         )
                                         "library" -> LibraryScreen(

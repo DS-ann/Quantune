@@ -2747,14 +2747,13 @@ private fun MiniPlayerArtworkProgressOverlay(
         "Cover" -> coverDerivedColor
         else -> DsmusicTheme.colorScheme.primary
     }
-    // The progress is drawn directly over the album artwork, not the mini-player
-    // surface. Judge contrast against the artwork-derived color for every setting,
-    // and preserve the requested hue only when it reaches WCAG's 4.5:1 text-level
-    // contrast target. Otherwise move it toward whichever neutral contrasts best.
+    // This overlay is painted over the artwork itself, so use the artwork-derived
+    // backing colour. Accent is held to a stronger 7:1 target; this drives it much
+    // darker on light covers and falls back to a readable light tone on dark covers.
     val visibleAccentColor = com.dsann.music.ui.player.ensureProgressContrastColor(
         foregroundColor = requestedProgressColor,
         backgroundColor = coverDerivedColor,
-        minimumContrast = 4.5
+        minimumContrast = if (scrubberColor == "Accent") 7.0 else 4.5
     )
     val progressTrackColor = Color.Transparent
 
