@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Dedicated launcher foreground. Keep ic_launcher_foreground separate because the system splash screen still uses it. -->
+    <item android:left="18dp" android:top="18dp" android:right="18dp" android:bottom="18dp">
+        <bitmap android:src="@drawable/ic_launcher_icon" android:gravity="fill" />
+    </item>
+</layer-list>
