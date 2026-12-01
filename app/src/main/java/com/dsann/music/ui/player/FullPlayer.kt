@@ -1496,7 +1496,12 @@ fun FullPlayer(
         // Move the title group down and reduce the gap before the action chips while
         // keeping their shared vertical anchor unchanged. Preserve landscape spacing.
         val titleToActionsSpacerWeight = when {
-            isPhysicalLandscapeWindow -> if (isLandscapeWindow || compactPortraitLyrics) 2.25f else 1.5f
+            // In the half-pane landscape layout, use the same fixed 8dp clearance
+            // below the title group as the action-row-to-progress-bar clearance.
+            // This removes the oversized flexible gap and lets the artwork/title
+            // composition fit the available pane height without moving lower controls.
+            isLandscapeWindow -> 0f
+            isPhysicalLandscapeWindow -> if (compactPortraitLyrics) 2.25f else 1.5f
             compactPortraitLyrics -> 1.35f
             else -> 1.0f
         }
