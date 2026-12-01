@@ -2762,7 +2762,7 @@ private fun MiniPlayerArtworkProgressOverlay(
     val duration by viewModel.duration.collectAsStateWithLifecycle()
     val requestedProgressColor = when (scrubberColor) {
         "White" -> Color.White
-        else -> DsmusicTheme.colorScheme.primary
+        else -> accentColor
     }
     // Resolve the same backing surface as FullPlayer so the mini and full-player
     // progress indicators use the exact same contrast-adjusted foreground colour.
@@ -2779,11 +2779,15 @@ private fun MiniPlayerArtworkProgressOverlay(
             lightSaturationRange = 0.30f..0.48f
         )
     }
-    val visibleAccentColor = com.dsann.music.ui.player.ensureProgressContrastColor(
-        foregroundColor = requestedProgressColor,
-        backgroundColor = progressBackgroundSurface,
-        minimumContrast = 3.0
-    )
+    val visibleAccentColor = if (scrubberColor == "White") {
+        Color.White
+    } else {
+        com.dsann.music.ui.player.ensureProgressContrastColor(
+            foregroundColor = requestedProgressColor,
+            backgroundColor = progressBackgroundSurface,
+            minimumContrast = 3.0
+        )
+    }
     val progressTrackColor = Color.Transparent
 
     // The frame timestamp is read inside Canvas so only the artwork-progress drawing
