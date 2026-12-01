@@ -167,7 +167,7 @@ fun WavyMusicSlider(
                     val taperDistancePx = 64.dp.toPx()
                     // The selected scrubber colour is rendered uniformly; do not
                     // fade or tint its leading edge with a second colour.
-                    val activeTrackBrush = Brush.solidColor(activeTrackColor)
+                    val activeTrackBrush = SolidColor(activeTrackColor)
                     val activeTrackStroke = Stroke(
                         width = trackHeightPx,
                         cap = StrokeCap.Round,
