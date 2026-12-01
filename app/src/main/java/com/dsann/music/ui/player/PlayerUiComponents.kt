@@ -525,7 +525,6 @@ internal fun WavySliderWithLabels(
         val inactiveTrackColor = progressTrackContrastColor(backgroundSurfaceColor)
         val requestedActiveColor = when (scrubberColor) {
             "White" -> Color.White
-            "Cover" -> coverDerivedColor
             else -> DsmusicTheme.colorScheme.primary
         }
         // The full-player seek bar is rendered on the resolved player surface,
@@ -536,7 +535,7 @@ internal fun WavySliderWithLabels(
         val activeColor = ensureProgressContrastColor(
             foregroundColor = requestedActiveColor,
             backgroundColor = backgroundSurfaceColor,
-            minimumContrast = if (scrubberColor == "Accent") 7.0 else 4.5
+            minimumContrast = 7.0
         )
         val thickness = when (scrubberStyle) {
             "Hairline" -> 2.dp
