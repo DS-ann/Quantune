@@ -146,6 +146,7 @@ private fun PortraitSyncedLyricPreview(
     currentPositionProvider: () -> Int,
     isPlaying: Boolean,
     contentColor: Color,
+    accentColor: Color,
     lyricsColorStyle: String,
     lyricsAlignment: String,
     compact: Boolean,
@@ -280,7 +281,7 @@ private fun PortraitSyncedLyricPreview(
             ),
             textAlign = previewTextAlign,
             brush = if (lyricsColorStyle == "Home Studio Gradient") {
-                lyricsHomeStudioGradientBrush()
+                dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
             } else {
                 null
             }
@@ -380,7 +381,17 @@ private fun PortraitSyncedLyricPreview(
                     fontSize = fittedText.first.sp,
                     lineHeight = (fittedText.first * 1.5f).sp
                 ),
-                color = if (lyricsColorStyle == "Home Studio Gradient") Color.Unspecified else contentColor,
+                color = when (lyricsColorStyle) {
+                    "Home Studio Gradient" -> Color.Unspecified
+                    "UI Matching" -> ensureLyricsHighlightContrast(
+                        accentColor,
+                        DsmusicTheme.colorScheme.background
+                    )
+                    "White" -> if (DsmusicTheme.colorScheme.background.luminance() >= 0.5f) {
+                        DsmusicTheme.colorScheme.onSurface
+                    } else Color.White
+                    else -> contentColor
+                },
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -1797,6 +1808,7 @@ fun FullPlayer(
                         currentPositionProvider = lyricsPositionProvider,
                         isPlaying = uiState.isPlaying,
                         contentColor = lyricsTextColor,
+                        accentColor = lyricsAccentColor,
                         lyricsColorStyle = lyricsColorStyle,
                         lyricsAlignment = lyricsAlignment,
                         compact = compactPortraitLyrics,

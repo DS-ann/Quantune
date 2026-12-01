@@ -1449,6 +1449,20 @@ internal fun PlainLyricsSideView(
     var showProviderPicker by remember { mutableStateOf(false) }
     var showSyncControls by remember(currentSong?.id) { mutableStateOf(false) }
     val hasValidatedInternet = rememberLyricsInternetAvailable()
+    val sideContext = androidx.compose.ui.platform.LocalContext.current
+    val sidePreferences = remember(sideContext) {
+        sideContext.applicationContext.getSharedPreferences(
+            "AppSettings", android.content.Context.MODE_PRIVATE
+        )
+    }
+    val sideLyricsTextSize by sidePreferences.observeKey("lyrics_text_size", "Larger")
+    val sideLyricsSizeScale = when (sideLyricsTextSize) {
+        "Smaller" -> 0.40f
+        "Small" -> 0.55f
+        "Medium" -> 0.70f
+        "Large" -> 0.85f
+        else -> 1f
+    }
     val landscapePlainLines = remember(plainLyrics) {
         plainLyrics.orEmpty()
             .replace("\r\n", "\n")
@@ -1463,18 +1477,20 @@ internal fun PlainLyricsSideView(
         ?: selectedProvider?.takeIf { it.isNotBlank() }
         ?: "Choose lyrics source"
     val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
-    val plainLyricsTextColor = when (lyricsColorStyle) {
-        "Home Studio Gradient", "White" -> if (isLightLyricsSurface) {
-            DsmusicTheme.colorScheme.onSurface
-        } else {
-            Color.White
-        }
+    val plainLyricsHighlightColor = when (lyricsColorStyle) {
         "UI Matching" -> ensureLyricsHighlightContrast(
             accentColor,
             DsmusicTheme.colorScheme.background
         )
+        "Home Studio Gradient", "White" -> if (isLightLyricsSurface) {
+            DsmusicTheme.colorScheme.onSurface
+        } else Color.White
         else -> contentColor
     }
+    val plainLyricsTextColor = plainLyricsHighlightColor.copy(alpha = 0.92f)
+    val plainLyricsBrush = if (lyricsColorStyle == "Home Studio Gradient") {
+        dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
+    } else null
     Column(
         modifier = modifier
             .background(backgroundBrush, RoundedCornerShape(22.dp))
@@ -1649,10 +1665,11 @@ internal fun PlainLyricsSideView(
                     } else {
                         Text(
                             text = line,
-                            color = plainLyricsTextColor,
+                            color = if (plainLyricsBrush != null) Color.Unspecified else plainLyricsTextColor,
                             style = DsmusicTheme.typography.bodyLarge.copy(
-                                fontSize = 44.sp,
-                                lineHeight = 58.sp,
+                                brush = plainLyricsBrush,
+                                fontSize = 44.sp * sideLyricsSizeScale,
+                                lineHeight = 58.sp * sideLyricsSizeScale,
                                 textAlign = when (lyricsAlignment) {
                                     "Left" -> TextAlign.Start
                                     "Center" -> TextAlign.Center

@@ -309,6 +309,7 @@ fun ExploreScreen(
                 val index = queue.indexOfFirst { it.videoId == item.song.videoId }.coerceAtLeast(0)
                 viewModel.playOnlineSongWithQueue(item.song, queue, index)
                 isSearchActive = false
+                viewModel.setSearchQuery("")
             }
             is SearchItem.Album -> {
                 isSearchActive = false
