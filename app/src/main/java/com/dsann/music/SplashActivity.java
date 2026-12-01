@@ -23,7 +23,7 @@ import dagger.hilt.android.AndroidEntryPoint;
 
 @AndroidEntryPoint
 @SuppressLint("CustomSplashScreen")
-public class SplashActivity extends android.app.Activity {
+public class SplashActivity extends androidx.activity.ComponentActivity {
 
     private static final long SPLASH_DURATION = 1050;
 
