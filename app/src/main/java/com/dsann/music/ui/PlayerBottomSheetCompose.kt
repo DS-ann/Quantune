@@ -2763,7 +2763,7 @@ private fun MiniPlayerArtworkProgressOverlay(
     val visibleAccentColor = com.dsann.music.ui.player.ensureProgressContrastColor(
         foregroundColor = requestedProgressColor,
         backgroundColor = progressBackgroundSurface,
-        minimumContrast = 7.0
+        minimumContrast = 3.0
     )
     val progressTrackColor = Color.Transparent
 
