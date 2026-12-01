@@ -172,6 +172,7 @@ class AudioPlaybackService : MediaSessionService() {
         const val ACTION_WIDGET_TOGGLE_PLAY_PAUSE = "com.dsann.music.ACTION_WIDGET_TOGGLE_PLAY_PAUSE"
 
         private const val PREFS_NAME = "AppSettings"
+        private const val KEY_CROSSFADE_ENABLED = "crossfade_enabled"
         private const val KEY_CROSSFADE_DURATION = "crossfade_duration"
         private const val KEY_AUDIO_FOCUS = "audio_focus"
 
@@ -2343,18 +2344,26 @@ class AudioPlaybackService : MediaSessionService() {
 
     fun refreshNativeQueue() {
         cancelQueuePreload()
-        // Clear out any currently preloaded next song
-        if (crossfadeDurationMs > 0) {
-            nextPlayer?.stop()
-            nextPlayer?.clearMediaItems()
-            nextPlayer = null
-        } else {
-            // Keep the currently playing item (index 0) but remove the next ones
-            while (player.mediaItemCount > 1) {
-                player.removeMediaItem(1)
-            }
+        // Do not tear down either player in the middle of an active handoff. The
+        // completed handoff schedules a fresh preload using the latest preferences.
+        if (isCrossfading) return
+
+        // Remove any native Media3 queue entries before switching between native
+        // gapless playback and the dedicated crossfade player.
+        while (player.mediaItemCount > 1) {
+            player.removeMediaItem(1)
         }
-        // Force a fresh proactive preload with the newly updated queue
+
+        // A preloaded crossfade player belongs to the previous queue/settings.
+        // Release it fully so disabling crossfade cannot leak a second player.
+        nextPlayer?.let { preloadedPlayer ->
+            preloadedPlayer.stop()
+            preloadedPlayer.clearMediaItems()
+            preloadedPlayer.release()
+        }
+        nextPlayer = null
+
+        // Rebuild the next-track preload using the current crossfade preferences.
         preloadNextSongIntoQueue()
     }
 
@@ -4816,7 +4825,13 @@ class AudioPlaybackService : MediaSessionService() {
 
     private fun loadAudioPreferences() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        crossfadeDurationMs = (prefs.getFloat(KEY_CROSSFADE_DURATION, 0f) * 1000).toInt()
+        val crossfadeEnabled = prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)
+        val configuredCrossfadeDurationMs =
+            (prefs.getFloat(KEY_CROSSFADE_DURATION, 3f) * 1000f).toInt().coerceIn(0, 12_000)
+        // The switch is authoritative. A saved slider value must never enable
+        // crossfade by itself when the user has turned Song transitions off.
+        crossfadeDurationMs =
+            if (crossfadeEnabled) configuredCrossfadeDurationMs else 0
         audioFocusEnabled = prefs.getBoolean(KEY_AUDIO_FOCUS, true)
         if (::player.isInitialized) configurePlayerAudio(player)
         nextPlayer?.let(::configurePlayerAudio)
@@ -4824,7 +4839,15 @@ class AudioPlaybackService : MediaSessionService() {
 
     private fun setupPreferenceListener() {
         prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (KEY_CROSSFADE_DURATION == key || KEY_AUDIO_FOCUS == key) loadAudioPreferences()
+            when (key) {
+                KEY_CROSSFADE_ENABLED, KEY_CROSSFADE_DURATION -> {
+                    loadAudioPreferences()
+                    // Rebuild the preload immediately so the next track uses the
+                    // newly selected transition mode/duration, not a stale player.
+                    if (isPlayerInitialized && !isCrossfading) refreshNativeQueue()
+                }
+                KEY_AUDIO_FOCUS -> loadAudioPreferences()
+            }
             if (com.dsann.music.ui.SettingsViewModel.KEY_VOLUME_NORMALIZATION_ENABLED == key || 
                 com.dsann.music.ui.SettingsViewModel.KEY_TARGET_LUFS == key) {
                 }
