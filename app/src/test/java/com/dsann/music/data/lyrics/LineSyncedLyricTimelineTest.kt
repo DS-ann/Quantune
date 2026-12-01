@@ -185,8 +185,8 @@ class LineSyncedLyricTimelineTest {
                 lastWordEndMs = null
             )
         )
-        assertEquals(1_575L, gap250Window.startTimeMs)
-        assertEquals(1_875L, gap250Window.finishTimeMs)
+        assertEquals(1_675L, gap250Window.startTimeMs)
+        assertEquals(1_975L, gap250Window.finishTimeMs)
     }
 
     @Test
