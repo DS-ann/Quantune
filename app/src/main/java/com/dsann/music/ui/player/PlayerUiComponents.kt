@@ -525,12 +525,13 @@ internal fun WavySliderWithLabels(
             "Cover" -> coverDerivedColor
             else -> DsmusicTheme.colorScheme.primary
         }
-        // Keep the selected accent/cover/white identity unless its contrast against
-        // this exact player surface is too low. In that case, preserve the hue while
-        // shifting only enough toward black or white to reach 3:1 contrast.
+        // Match the mini-player: progress is judged against the artwork-derived
+        // colour, not the surrounding player surface. Use the same 4.5:1 target so
+        // Accent, White and Cover resolve to an identical visible colour in both views.
         val activeColor = ensureProgressContrastColor(
             foregroundColor = requestedActiveColor,
-            backgroundColor = backgroundSurfaceColor
+            backgroundColor = coverDerivedColor,
+            minimumContrast = 4.5
         )
         val thickness = when (scrubberStyle) {
             "Hairline" -> 2.dp
