@@ -33,14 +33,14 @@ class LineSyncedLyricTimelineTest {
     }
 
     @Test
-    fun ordinaryLineSyncedScrollRunsFromStartTimeMidpointToNextLineStart() {
+    fun ordinaryLineSyncedScrollStartsOneThirdIntoTheGapAndFinishesAtNextLineStart() {
         assertEquals(
-            2_000L,
+            1_666L,
             LineSyncedLyricTimeline.lineSyncedScrollStartTimeMs(1_000L, 3_000L)
         )
-        // Odd intervals use the lower integer millisecond as the midpoint.
+        // Integer division rounds down to the lower millisecond.
         assertEquals(
-            2_000L,
+            1_667L,
             LineSyncedLyricTimeline.lineSyncedScrollStartTimeMs(1_001L, 3_000L)
         )
         assertEquals(
