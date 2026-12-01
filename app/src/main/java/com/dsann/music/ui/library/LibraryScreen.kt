@@ -730,10 +730,52 @@ fun LibraryScreen(
                         onLibrarySubpageChanged = { isLibrarySubpageOpen = it },
                         bottomContentPadding = bottomContentPadding
                     )
-                    "Podcasts" -> PodcastsTabContent(nestedScrollConnection, isOfflineError = libraryOfflineError)
-                    "Songs" -> SongsTabContent(nestedScrollConnection, viewModel, isOfflineError = libraryOfflineError)
-                    "Albums" -> AlbumsTabContent(nestedScrollConnection, albumsAsList, isOfflineError = libraryOfflineError)
-                    "Artists" -> ArtistsTabContent(nestedScrollConnection, artistsAsList, isOfflineError = libraryOfflineError)
+                    "Podcasts", "Songs", "Albums", "Artists" -> {
+                        // Give every primary Library collection the same pull-to-refresh
+                        // gesture. Refresh online account collections and rescan local media
+                        // so both sources stay current without changing the tab's scroll UI.
+                        val collectionRefreshState = rememberPullToRefreshState()
+                        PullToRefreshBox(
+                            isRefreshing = isRefreshing,
+                            onRefresh = {
+                                if (!isRefreshing) {
+                                    scope.launch {
+                                        isRefreshing = true
+                                        try {
+                                            scanLocalFiles(context, viewModel)
+                                            accountViewModel?.refreshAll()
+                                        } finally {
+                                            isRefreshing = false
+                                        }
+                                    }
+                                }
+                            },
+                            state = collectionRefreshState,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            when (tab) {
+                                "Podcasts" -> PodcastsTabContent(
+                                    nestedScrollConnection,
+                                    isOfflineError = libraryOfflineError
+                                )
+                                "Songs" -> SongsTabContent(
+                                    nestedScrollConnection,
+                                    viewModel,
+                                    isOfflineError = libraryOfflineError
+                                )
+                                "Albums" -> AlbumsTabContent(
+                                    nestedScrollConnection,
+                                    albumsAsList,
+                                    isOfflineError = libraryOfflineError
+                                )
+                                "Artists" -> ArtistsTabContent(
+                                    nestedScrollConnection,
+                                    artistsAsList,
+                                    isOfflineError = libraryOfflineError
+                                )
+                            }
+                        }
+                    }
                     "Recap" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         RecapTabContent(nestedScrollConnection, viewModel, onNavigateToExplore)
                     } else {
