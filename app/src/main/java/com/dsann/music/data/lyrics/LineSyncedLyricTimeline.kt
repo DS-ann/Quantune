@@ -13,6 +13,27 @@ object LineSyncedLyricTimeline {
         val lastWordEndMs: Long?
     )
 
+    /**
+     * Playback boundary for karaoke row-follow only. The outgoing line remains
+     * centred until its final timed word ends; untimed rows inside a karaoke payload
+     * use the previous inferred lead window. Ordinary line-synced pages must not call
+     * this helper.
+     */
+    fun karaokeScrollStartTimeMs(entry: Entry, nextEntry: Entry?): Long {
+        if (nextEntry == null) return Long.MAX_VALUE
+        entry.lastWordEndMs?.let { finalWordEnd ->
+            return finalWordEnd.coerceAtLeast(entry.startTimeMs)
+        }
+
+        val nextStart = nextEntry.startTimeMs
+        val interval = (nextStart - entry.startTimeMs).coerceAtLeast(0L)
+        val leadWindow = minOf(
+            interval,
+            (interval / 3L).coerceIn(120L, 500L)
+        )
+        return (nextStart - leadWindow).coerceAtLeast(entry.startTimeMs)
+    }
+
     fun build(lines: List<LyricLine>): List<Entry> {
         val sorted = lines.mapIndexedNotNull { index, line ->
             if (line.isInterlude || line.content.isBlank()) null
