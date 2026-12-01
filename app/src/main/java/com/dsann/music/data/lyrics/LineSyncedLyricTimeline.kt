@@ -14,15 +14,20 @@ object LineSyncedLyricTimeline {
     )
 
     /**
-     * Playback boundary for karaoke row-follow only. The outgoing line remains
-     * centred until its final timed word ends; untimed rows inside a karaoke payload
-     * use the previous inferred lead window. Ordinary line-synced pages must not call
-     * this helper.
+     * Playback boundary for karaoke row-follow only. When the silence between the
+     * outgoing final word and the next line is under 100ms, begin the row transition
+     * 150ms before the outgoing word ends. The matching finish boundary is 150ms
+     * after the incoming line starts. Ordinary line-synced pages never call this.
      */
     fun karaokeScrollStartTimeMs(entry: Entry, nextEntry: Entry?): Long {
         if (nextEntry == null) return Long.MAX_VALUE
         entry.lastWordEndMs?.let { finalWordEnd ->
-            return finalWordEnd.coerceAtLeast(entry.startTimeMs)
+            val gapMs = nextEntry.startTimeMs - finalWordEnd
+            return if (gapMs in 0L until 100L) {
+                (finalWordEnd - 150L).coerceAtLeast(entry.startTimeMs)
+            } else {
+                finalWordEnd.coerceAtLeast(entry.startTimeMs)
+            }
         }
 
         val nextStart = nextEntry.startTimeMs
@@ -32,6 +37,18 @@ object LineSyncedLyricTimeline {
             (interval / 3L).coerceIn(120L, 500L)
         )
         return (nextStart - leadWindow).coerceAtLeast(entry.startTimeMs)
+    }
+
+    /** Karaoke scroll completion; short gaps reserve 150ms after the next line starts. */
+    fun karaokeScrollFinishTimeMs(entry: Entry, nextEntry: Entry?): Long {
+        if (nextEntry == null) return Long.MAX_VALUE
+        val finalWordEnd = entry.lastWordEndMs ?: return nextEntry.startTimeMs
+        val gapMs = nextEntry.startTimeMs - finalWordEnd
+        return if (gapMs in 0L until 100L) {
+            nextEntry.startTimeMs + 150L
+        } else {
+            nextEntry.startTimeMs
+        }
     }
 
     fun build(lines: List<LyricLine>): List<Entry> {
