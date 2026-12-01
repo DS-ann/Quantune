@@ -1851,7 +1851,7 @@ fun PlayerBottomSheetCompose(
                     // In the half-pane player, use a modestly larger cover while keeping its
                     // center anchored to the measured artwork gap.
                     val albumArtSizeDp = albumArtSlotSizeDp * artworkScaleFactor *
-                        (if (isLandscapeWindow) 1.15f else 1f)
+                        (if (isLandscapeWindow) 1.4f else 1f)
                     // Keep the floating cover's top anchor synchronized with the scaled
                     // landscape header and the two equal 12dp artwork gaps in FullPlayer.
                     val landscapePlayerContentScale = minOf(
