@@ -381,7 +381,13 @@ private class SweptRows {
         // can sit just inside the previous italic/antialiased glyph's painted edge.
         // A tiny outward overlap prevents a thin strip of the final glyph remaining
         // in its unsung colour, without advancing a partially sung character.
-        val completedGlyphEdgeBleedPx = if (partialCharacter <= 0.0001f) 1.5f else 0f
+        val isWhitespaceBoundary = characterIndex < textLength && run {
+            val codePoint = layout.layoutInput.text.codePointAt(characterIndex)
+            Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)
+        }
+        val completedGlyphEdgeBleedPx = if (
+            partialCharacter <= 0.0001f && isWhitespaceBoundary
+        ) 1.5f else 0f
         val boundaryX = (
             rawBoundaryX + if (characterDirection == ResolvedTextDirection.Rtl) {
                 -completedGlyphEdgeBleedPx
