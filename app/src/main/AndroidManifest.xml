@@ -147,7 +147,7 @@
         <receiver
             android:name=".ui.widget.WidgetMediumProvider"
             android:exported="true"
-            android:label="Quantune Bridge (4x2)">
+            android:label="Quantune Lyrics (2x2, resizable to 2x1)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
@@ -159,7 +159,7 @@
         <receiver
             android:name=".ui.widget.WidgetLargeProvider"
             android:exported="true"
-            android:label="Quantune Dashboard (4x4)">
+            android:label="Quantune Dashboard (2x2)">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
