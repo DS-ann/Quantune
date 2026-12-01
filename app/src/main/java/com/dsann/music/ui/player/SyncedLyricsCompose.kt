@@ -491,7 +491,7 @@ internal fun SyncedLyricsCompose(
     }
 
     // Keep independent scroll boundaries for both timing modes. Karaoke follows
-    // word completion; ordinary synced lyrics begin halfway between line starts.
+    // word completion; ordinary synced lyrics begin one-third of the way through each line-start gap.
     val karaokeScrollBoundaries = remember(displayItems, isKaraokeMode) {
         LongArray(displayItems.size).also { boundaries ->
             var greatest = Long.MIN_VALUE
@@ -700,14 +700,14 @@ internal fun SyncedLyricsCompose(
                 "totalTextChars=${prepared?.totalTextCharacters ?: -1}; " +
                 "longestLineChars=${prepared?.longestLineCharacters ?: -1}; " +
                 "backgroundLines=${prepared?.linesWithBackground ?: -1}; " +
-                "activeIndex=$activeIndex; autoScroll=karaoke+line-synced-midpoint; " +
+                "activeIndex=$activeIndex; autoScroll=karaoke+line-synced-one-third; " +
                 "karaoke=$isKaraokeMode; playing=$isPlaying; frameRatePref=$frameRate; " +
                 "rowAlpha=colour modulation; offscreenRowLayers=disabled; karaokeBlur=disabled; " +
                 "outlineWidthDp=$gradientFontBorderWidth"
         )
     }
     // Both timing modes now follow playback: ordinary LRC transitions from the
-    // midpoint of consecutive line starts to the incoming line's exact start.
+    // one-third of the gap between line starts to the incoming line's exact start.
 
     // Avoid a full-screen offscreen composition on every karaoke frame.
     // The active-line emphasis and generous edge padding keep the reading focus clear.
