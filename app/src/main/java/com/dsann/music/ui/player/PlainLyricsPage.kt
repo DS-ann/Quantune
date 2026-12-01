@@ -223,7 +223,7 @@ private fun SyncedLyricsPageContent(
     // Do not inherit the global 20/30 FPS cap: fast syllables need display-vsync updates.
     val frameTimeNanos = rememberAppAnimationFrameTimeNanos(
         // Ordinary synced lyrics also need display-frame position updates so the
-        // one-third-triggered scroll begins and finishes on the intended timestamps.
+        // two-thirds-triggered scroll begins and finishes on the intended timestamps.
         active = isPlaying && (hasTimedWordSweep || timeline.isNotEmpty()),
         forceDisplayRefresh = true
     )
@@ -312,7 +312,7 @@ private fun SyncedLyricsPageContent(
     }
 
     // Karaoke follows the outgoing row's final word. Ordinary LRC follows a
-    // separate one-third-gap boundary between consecutive line-start timestamps.
+    // separate two-thirds-gap boundary between consecutive line-start timestamps.
     val karaokeScrollBoundaries = remember(timeline, hasKaraoke) {
         LongArray(timeline.size).also { boundaries ->
             var greatest = Long.MIN_VALUE
