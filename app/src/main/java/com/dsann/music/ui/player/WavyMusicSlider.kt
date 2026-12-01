@@ -213,8 +213,9 @@ fun WavyMusicSlider(
                             for (index in 0 until segmentCount) {
                                 val left = localTrackStart + index * segmentStep
                                 val width = min(segmentWidth, localTrackEnd - left).coerceAtLeast(0f)
-                                val heightStep = (index * 37 + index * index * 13 + 7) % 6
-                                val segmentHeightPx = (3 + heightStep).dp.toPx().coerceAtMost(trackHeightPx)
+                                // Keep the unplayed track visually quiet and uniform.
+                                // Only completed/in-progress bars get the fake equalizer profile.
+                                val segmentHeightPx = 3.dp.toPx().coerceAtMost(trackHeightPx)
                                 if (width > 0f) {
                                     drawRoundRect(
                                         color = inactiveTrackColor,
@@ -254,6 +255,8 @@ fun WavyMusicSlider(
                                     val left = localTrackStart + index * segmentStep
                                     val width = min(segmentWidth, localTrackEnd - left).coerceAtLeast(0f)
                                     val filledWidth = (progressEnd - left).coerceIn(0f, width)
+                                    // Deterministic pseudo-random heights create a static fake
+                                    // equalizer profile, applied only to the progressed segments.
                                     val heightStep = (index * 37 + index * index * 13 + 7) % 6
                                     val segmentHeightPx = (3 + heightStep).dp.toPx().coerceAtMost(trackHeightPx)
                                     if (filledWidth > 0f) {
