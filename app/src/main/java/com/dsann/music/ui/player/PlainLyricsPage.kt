@@ -386,8 +386,7 @@ private fun SyncedLyricsPageContent(
         val scrollDurationMs = if (isInitialOrSeek || scrollFinishTimeMs == Long.MAX_VALUE) {
             0
         } else {
-            val finishLeadMs = if (remainingPlaybackMs > 80L) 50L else 0L
-            ((remainingPlaybackMs - finishLeadMs).coerceAtLeast(16L) / speed)
+            (remainingPlaybackMs.coerceAtLeast(16L) / speed)
                 .roundToInt()
                 .coerceAtLeast(16)
         }
