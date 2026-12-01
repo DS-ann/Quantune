@@ -96,24 +96,8 @@ private fun addLyricTimeOffset(timeMs: Long, offsetMs: Long): Long {
     return if (timeMs > Long.MAX_VALUE - offsetMs) Long.MAX_VALUE else timeMs + offsetMs
 }
 
-private fun finalKaraokeWordEndMs(line: LyricLine): Long? {
-    // Backing-vocal words are independent timed content on the same display row.
-    // The row must not hand off its background/active state until BOTH the lead
-    // words and the backing-vocal words have reached their actual end timestamps.
-    val timedWords = buildList {
-        if (line.isWordByWord) addAll(line.words)
-        addAll(line.backgroundWords)
-    }
-    if (timedWords.isEmpty()) return null
-    return timedWords.asSequence()
-        .map { word ->
-            addLyricTimeOffset(
-                word.absoluteStartTimeMs.coerceAtLeast(0L),
-                word.durationMs.coerceAtLeast(1L)
-            )
-        }
-        .maxOrNull()
-}
+private fun finalKaraokeWordEndMs(line: LyricLine): Long? =
+    LineSyncedLyricTimeline.karaokeRowFinalWordEndMs(line)
 
 private fun shiftLyricsWordTimes(words: List<LyricWord>, offsetMs: Long): List<LyricWord> {
     if (offsetMs <= 0L || words.isEmpty()) return words
