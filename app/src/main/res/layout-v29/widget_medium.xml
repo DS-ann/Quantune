@@ -9,13 +9,13 @@
         android:background="@drawable/widget_scrim"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
         android:gravity="center_vertical" android:orientation="horizontal"
-        android:paddingStart="5dp" android:paddingEnd="5dp" android:paddingTop="4dp" android:paddingBottom="5dp">
-        <ImageView android:id="@+id/widget_album_art" android:layout_width="42dp"
-            android:layout_height="42dp" android:background="@drawable/shape_album_art_round"
+        android:paddingStart="4dp" android:paddingEnd="4dp" android:paddingTop="3dp" android:paddingBottom="5dp">
+        <ImageView android:id="@+id/widget_album_art" android:layout_width="36dp"
+            android:layout_height="36dp" android:background="@drawable/shape_album_art_round"
             android:scaleType="centerCrop" android:src="@drawable/widget_idle_art"/>
         <ViewFlipper android:id="@+id/widget_flipper" android:layout_width="0dp"
             android:layout_height="match_parent" android:layout_weight="1"
-            android:layout_marginStart="5dp" android:layout_marginEnd="3dp"
+            android:layout_marginStart="4dp" android:layout_marginEnd="3dp"
             android:autoStart="false" android:gravity="center_vertical">
             <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent"
                 android:gravity="center_vertical" android:orientation="vertical">
@@ -25,7 +25,7 @@
                 <TextView android:id="@+id/widget_song_title" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="2"
                     android:text="Song Title" android:textColor="@color/widget_on_background"
-                    android:textSize="12sp" android:textStyle="bold" android:includeFontPadding="false"/>
+                    android:textSize="11sp" android:textStyle="bold" android:includeFontPadding="false"/>
                 <TextView android:id="@+id/widget_artist_name" android:layout_width="match_parent"
                     android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="1"
                     android:text="Artist Name" android:textColor="#C7D5E9"
@@ -40,32 +40,30 @@
                     android:layout_height="wrap_content" android:ellipsize="end" android:maxLines="3"
                     android:fontFamily="sans-serif" android:gravity="start|center_vertical"
                     android:includeFontPadding="false" android:text="..."
-                    android:textColor="@color/widget_on_background" android:textSize="11sp"
+                    android:textColor="@color/widget_on_background" android:textSize="10sp"
                     android:textStyle="bold"/>
             </LinearLayout>
         </ViewFlipper>
         <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent"
-            android:gravity="center_vertical" android:orientation="vertical">
-            <ImageButton android:id="@+id/widget_toggle_lyrics" android:layout_width="25dp"
-                android:layout_height="25dp" android:background="@drawable/widget_control_active_background"
-                android:contentDescription="Toggle lyrics" android:padding="5dp"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageButton android:id="@+id/widget_prev" android:layout_width="20dp"
+                android:layout_height="22dp" android:background="@drawable/widget_control_background"
+                android:contentDescription="Previous" android:padding="4dp"
+                android:src="@drawable/widget_ic_previous" android:tint="#FFFFFFFF"/>
+            <ImageButton android:id="@+id/widget_play_pause" android:layout_width="23dp"
+                android:layout_height="25dp" android:layout_marginStart="2dp"
+                android:layout_marginEnd="2dp" android:background="@drawable/widget_control_active_background"
+                android:contentDescription="Play or Pause" android:padding="5dp"
+                android:src="@drawable/widget_ic_play" android:tint="#FFFFFFFF"/>
+            <ImageButton android:id="@+id/widget_next" android:layout_width="20dp"
+                android:layout_height="22dp" android:background="@drawable/widget_control_background"
+                android:contentDescription="Next" android:padding="4dp"
+                android:src="@drawable/widget_ic_next" android:tint="#FFFFFFFF"/>
+            <ImageButton android:id="@+id/widget_toggle_lyrics" android:layout_width="22dp"
+                android:layout_height="25dp" android:layout_marginStart="2dp"
+                android:background="@drawable/widget_control_active_background"
+                android:contentDescription="Toggle lyrics" android:padding="4dp"
                 android:src="@drawable/widget_ic_lyrics" android:tint="#FFFFFFFF"/>
-            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
-                android:layout_marginTop="3dp" android:gravity="center" android:orientation="horizontal">
-                <ImageButton android:id="@+id/widget_prev" android:layout_width="23dp"
-                    android:layout_height="23dp" android:background="@drawable/widget_control_background"
-                    android:contentDescription="Previous" android:padding="5dp"
-                    android:src="@drawable/widget_ic_previous" android:tint="#FFFFFFFF"/>
-                <ImageButton android:id="@+id/widget_play_pause" android:layout_width="27dp"
-                    android:layout_height="25dp" android:layout_marginStart="3dp"
-                    android:layout_marginEnd="3dp" android:background="@drawable/widget_control_active_background"
-                    android:contentDescription="Play or Pause" android:padding="5dp"
-                    android:src="@drawable/widget_ic_play" android:tint="#FFFFFFFF"/>
-                <ImageButton android:id="@+id/widget_next" android:layout_width="23dp"
-                    android:layout_height="23dp" android:background="@drawable/widget_control_background"
-                    android:contentDescription="Next" android:padding="5dp"
-                    android:src="@drawable/widget_ic_next" android:tint="#FFFFFFFF"/>
-            </LinearLayout>
         </LinearLayout>
     </LinearLayout>
     <ProgressBar android:id="@+id/widget_progress" style="?android:attr/progressBarStyleHorizontal"
