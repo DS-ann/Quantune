@@ -1855,13 +1855,16 @@ fun FullPlayer(
                         }
                     )
                 }
-            } else {
+            } else if (effectiveTitleToActionsSpacerWeight > 0f) {
                 Spacer(
                     modifier = Modifier.weight(
                         effectiveTitleToActionsSpacerWeight,
                         fill = true
                     )
                 )
+            } else {
+                // Compose rejects Modifier.weight(0f); zero means no flexible gap.
+                Spacer(modifier = Modifier.height(0.dp))
             }
             // Keep a consistent clearance between the clipped lyric slot and controls.
             Spacer(modifier = Modifier.height((if (isPhysicalLandscapeWindow || isLandscapeWindow) 8.dp else 5.dp) * playerContentScale))
