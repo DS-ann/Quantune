@@ -7,6 +7,15 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.util.Locale
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -1232,6 +1241,110 @@ internal fun LandscapeLyricsOpener(
     }
 }
 
+@Composable
+private fun LyricsSyncAdjustmentControl(
+    offsetMs: Int,
+    accentColor: Color,
+    contentColor: Color,
+    onAdjust: (Int) -> Unit,
+    onReset: () -> Unit
+) {
+    val offsetLabel = if (offsetMs == 0) {
+        "0.00 s"
+    } else {
+        String.format(Locale.US, "%+.2f s", offsetMs / 1000.0)
+    }
+    Row(
+        modifier = Modifier
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(contentColor.copy(alpha = 0.055f))
+            .border(1.dp, accentColor.copy(alpha = 0.42f), CircleShape)
+            .padding(horizontal = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        LyricsSyncStepButton("−", accentColor, contentColor) { onAdjust(-250) }
+        Text(
+            text = offsetLabel,
+            color = contentColor,
+            style = DsmusicTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold
+        )
+        LyricsSyncStepButton("+", accentColor, contentColor) { onAdjust(250) }
+        Box(
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable(onClick = onReset)
+                .padding(horizontal = 7.dp, vertical = 5.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "Reset",
+                color = accentColor,
+                style = DsmusicTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun LyricsSyncStepButton(
+    label: String,
+    accentColor: Color,
+    contentColor: Color,
+    onAdjust: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scope = rememberCoroutineScope()
+    var longPressActive by remember { mutableStateOf(false) }
+    var repeatJob by remember { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(isPressed) {
+        if (!isPressed) {
+            repeatJob?.cancel()
+            repeatJob = null
+            longPressActive = false
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(25.dp)
+            .clip(CircleShape)
+            .background(accentColor.copy(alpha = 0.14f))
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = { if (!longPressActive) onAdjust() },
+                onLongClick = {
+                    longPressActive = true
+                    onAdjust()
+                    repeatJob?.cancel()
+                    repeatJob = scope.launch {
+                        var intervalMs = 180L
+                        while (isPressed) {
+                            delay(intervalMs)
+                            if (isPressed) onAdjust()
+                            intervalMs = (intervalMs * 0.82f).toLong().coerceAtLeast(45L)
+                        }
+                    }
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = contentColor,
+            style = DsmusicTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
 /** Compact embedded variant of the standalone plain-lyrics page for landscape players. */
 @Composable
 internal fun PlainLyricsSideView(
@@ -1253,6 +1366,13 @@ internal fun PlainLyricsSideView(
     playbackSpeedProvider: () -> Float,
     isPlaying: Boolean,
     onSeekTo: (Int) -> Unit,
+    translationEnabled: Boolean,
+    showTranslatedLyrics: Boolean,
+    isTranslating: Boolean,
+    onTranslateLyrics: () -> Unit,
+    syncOffsetMs: Int,
+    onSyncOffsetStep: (Int) -> Unit,
+    onResetSyncOffset: () -> Unit,
     onZoom: () -> Unit,
     providerResults: Map<String, LyricsResult>,
     selectedProvider: String?,
@@ -1261,6 +1381,7 @@ internal fun PlainLyricsSideView(
     onFetchLyrics: () -> Unit
 ) {
     var showProviderPicker by remember { mutableStateOf(false) }
+    var showSyncControls by remember(currentSong?.id) { mutableStateOf(false) }
     val hasValidatedInternet = rememberLyricsInternetAvailable()
     val landscapePlainLines = remember(plainLyrics) {
         plainLyrics.orEmpty()
@@ -1327,6 +1448,54 @@ internal fun PlainLyricsSideView(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (!syncedLyrics.isNullOrEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (showSyncControls) accentColor.copy(alpha = 0.16f)
+                            else contentColor.copy(alpha = 0.055f)
+                        )
+                        .border(
+                            1.dp,
+                            accentColor.copy(alpha = if (showSyncControls) 0.72f else 0.28f),
+                            CircleShape
+                        )
+                        .clickable { showSyncControls = !showSyncControls }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Sync",
+                        color = if (showSyncControls) accentColor else contentColor,
+                        style = DsmusicTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+            if (translationEnabled) {
+                Spacer(Modifier.size(5.dp))
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(
+                            if (showTranslatedLyrics) accentColor.copy(alpha = 0.15f)
+                            else contentColor.copy(alpha = 0.055f)
+                        )
+                        .clickable(enabled = !isTranslating, onClick = onTranslateLyrics),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Translate,
+                        contentDescription = if (showTranslatedLyrics) "Show original lyrics" else "Translate lyrics",
+                        tint = if (showTranslatedLyrics) accentColor else contentColor,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.size(5.dp))
             Box(
                 modifier = Modifier
                     .size(34.dp)
@@ -1356,6 +1525,22 @@ internal fun PlainLyricsSideView(
                     contentDescription = "Choose lyrics provider",
                     tint = contentColor,
                     modifier = Modifier.size(19.dp)
+                )
+            }
+        }
+
+        if (showSyncControls) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LyricsSyncAdjustmentControl(
+                    offsetMs = syncOffsetMs,
+                    accentColor = accentColor,
+                    contentColor = contentColor,
+                    onAdjust = onSyncOffsetStep,
+                    onReset = onResetSyncOffset
                 )
             }
         }

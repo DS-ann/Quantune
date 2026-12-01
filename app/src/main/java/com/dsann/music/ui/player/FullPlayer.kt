@@ -1016,6 +1016,35 @@ fun FullPlayer(
     var selectedQueueSongForMenu by remember { mutableStateOf<SongItem?>(null) }
     val context = LocalContext.current
 
+    // Keep lyric timing corrections per track. A positive value delays lyric
+    // activation; a negative value advances it. Audio position and seeking remain untouched.
+    val lyricsSyncPreferences = remember(context) {
+        context.applicationContext.getSharedPreferences("lyrics_sync_offsets", Context.MODE_PRIVATE)
+    }
+    val lyricsSyncOffsetState = remember(currentSongId, lyricsSyncPreferences) {
+        mutableStateOf(currentSongId?.let { lyricsSyncPreferences.getInt(it.toString(), 0) } ?: 0)
+    }
+    val lyricsSyncOffsetMs by lyricsSyncOffsetState
+    val updateLyricsSyncOffset: (Int) -> Unit = { requested ->
+        val corrected = requested.coerceIn(-30_000, 30_000)
+        lyricsSyncOffsetState.value = corrected
+        currentSongId?.let { songId ->
+            lyricsSyncPreferences.edit().putInt(songId.toString(), corrected).apply()
+        }
+    }
+    // Read the state holder at invocation time so press-and-hold repeats accumulate
+    // instead of repeatedly applying a stale captured value.
+    val stepLyricsSyncOffset: (Int) -> Unit = { delta ->
+        updateLyricsSyncOffset(lyricsSyncOffsetState.value + delta)
+    }
+    val lyricsPositionProvider: () -> Int = remember(currentPositionProvider, lyricsSyncOffsetMs) {
+        {
+            (currentPositionProvider().toLong() - lyricsSyncOffsetMs.toLong())
+                .coerceIn(0L, Int.MAX_VALUE.toLong())
+                .toInt()
+        }
+    }
+
     // One translation controller is shared by the inline preview and full-screen page.
     val lyricsTranslationSettingsStore = remember(context) {
         AiLyricsTranslationSettingsStore(context)
@@ -1765,7 +1794,7 @@ fun FullPlayer(
                     PortraitSyncedLyricPreview(
                         lyrics = visibleSyncedLyrics.orEmpty(),
                         currentSong = uiState.currentSong,
-                        currentPositionProvider = currentPositionProvider,
+                        currentPositionProvider = lyricsPositionProvider,
                         isPlaying = uiState.isPlaying,
                         contentColor = lyricsTextColor,
                         lyricsColorStyle = lyricsColorStyle,
@@ -2266,10 +2295,17 @@ fun FullPlayer(
                     lyricsColorStyle = lyricsColorStyle,
                     lyricsFontFamily = lyricsFontFamily,
                     lyricsAlignment = lyricsAlignment,
-                    currentPositionProvider = currentPositionProvider,
+                    currentPositionProvider = lyricsPositionProvider,
                     playbackSpeedProvider = playbackSpeedProvider,
                     isPlaying = uiState.isPlaying,
                     onSeekTo = onSeekTo,
+                    translationEnabled = lyricsTranslationEnabled,
+                    showTranslatedLyrics = showTranslatedLyrics,
+                    isTranslating = translationBusy,
+                    onTranslateLyrics = requestLyricsTranslation,
+                    syncOffsetMs = lyricsSyncOffsetMs,
+                    onSyncOffsetStep = stepLyricsSyncOffset,
+                    onResetSyncOffset = { updateLyricsSyncOffset(0) },
                     onZoom = {
                         viewModel.setQueueExpanded(false)
                         showPlainLyricsPage = true
@@ -2330,7 +2366,7 @@ fun FullPlayer(
             PlainLyricsPage(
                 currentSong = uiState.currentSong,
                 syncedLyrics = visibleSyncedLyrics,
-                currentPositionProvider = currentPositionProvider,
+                currentPositionProvider = lyricsPositionProvider,
                 playbackSpeedProvider = playbackSpeedProvider,
                 isPlaying = uiState.isPlaying,
                 onSeekTo = onSeekTo,
