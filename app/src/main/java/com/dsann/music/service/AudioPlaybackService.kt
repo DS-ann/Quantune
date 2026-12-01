@@ -4849,9 +4849,9 @@ class AudioPlaybackService : MediaSessionService() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val crossfadeEnabled = prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)
         val configuredCrossfadeDurationMs =
-            (prefs.getFloat(KEY_CROSSFADE_DURATION, 3f) * 1000f).toInt().coerceIn(0, 12_000)
+            (prefs.getFloat(KEY_CROSSFADE_DURATION, 3f).coerceIn(1f, 12f) * 1000f).toInt()
         // The switch is authoritative. A saved slider value must never enable
-        // crossfade by itself when the user has turned Song transitions off.
+        // crossfade by itself when the user has turned Crossfade off.
         crossfadeDurationMs =
             if (crossfadeEnabled) configuredCrossfadeDurationMs else 0
         audioFocusEnabled = prefs.getBoolean(KEY_AUDIO_FOCUS, true)

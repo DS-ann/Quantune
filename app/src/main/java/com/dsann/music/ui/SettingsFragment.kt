@@ -303,7 +303,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val crossfadeEnabled: StateFlow<Boolean> = _crossfadeEnabled.asStateFlow()
 
     private val _crossfadeDuration =
-        MutableStateFlow(prefs.getFloat(KEY_CROSSFADE_DURATION, 3f))
+        MutableStateFlow(prefs.getFloat(KEY_CROSSFADE_DURATION, 3f).coerceIn(1f, 12f))
     val crossfadeDuration: StateFlow<Float> = _crossfadeDuration.asStateFlow()
 
     fun setCrossfadeEnabled(enabled: Boolean) {
@@ -312,8 +312,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setCrossfadeDuration(duration: Float) {
-        _crossfadeDuration.value = duration
-        prefs.edit {putFloat(KEY_CROSSFADE_DURATION, duration)}
+        _crossfadeDuration.value = duration.coerceIn(1f, 12f)
+        prefs.edit { putFloat(KEY_CROSSFADE_DURATION, duration.coerceIn(1f, 12f)) }
     }
 
     // ── Stream Audio Cache ───────────────────────────────────────────────────
@@ -1360,7 +1360,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         }
 
         _crossfadeEnabled.value = prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)
-        _crossfadeDuration.value = prefs.getFloat(KEY_CROSSFADE_DURATION, 3f)
+        _crossfadeDuration.value = prefs.getFloat(KEY_CROSSFADE_DURATION, 3f).coerceIn(1f, 12f)
         _mediaCacheEnabled.value = prefs.getBoolean(KEY_MEDIA_CACHE_ENABLED, true)
         _mediaCacheLimitGb.value = prefs.getInt(KEY_MEDIA_CACHE_LIMIT_GB, 1).coerceIn(1, 10)
         _audioFocus.value = prefs.getBoolean(KEY_AUDIO_FOCUS, true)
@@ -4795,7 +4795,7 @@ private fun PlaybackScreen(
 
             
             }
-            SettingsAccordionSection("Song transitions") {
+            SettingsAccordionSection("Crossfade") {
             SettingsGroupCard(listOf(
                 { CrossfadeRow(crossfadeEnabled, onCrossfadeToggle, crossfadeDuration, onCrossfadeDurationChange) }
             ))
@@ -5558,8 +5558,8 @@ private fun CrossfadeRow(
                         value = duration,
                         onValueChange = onDurationChange,
                         enabled = enabled,
-                        valueRange = 0f..12f,
-                        steps = 11,
+                        valueRange = 1f..12f,
+                        steps = 10,
                         modifier = Modifier.padding(vertical = 8.dp)
                     )
                 }
