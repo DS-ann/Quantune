@@ -242,6 +242,41 @@ class LineSyncedLyricTimelineTest {
     }
 
     @Test
+    fun karaokeScrollUsesEarliestIncomingLeadOrBackingWordStart() {
+        val outgoing = LineSyncedLyricTimeline.Entry(
+            line = LyricLine(
+                startTimeMs = 1_000L,
+                content = "Outgoing",
+                isWordByWord = true,
+                words = listOf(LyricWord("Outgoing", 1_200L, 1_000L))
+            ),
+            startTimeMs = 1_200L,
+            completionTimeMs = 2_200L,
+            lastWordEndMs = 2_200L
+        )
+        val incomingLine = LyricLine(
+            startTimeMs = 2_500L,
+            content = "Incoming lead",
+            isWordByWord = true,
+            words = listOf(LyricWord("Incoming", 2_700L, 300L)),
+            backgroundContent = "Incoming backing",
+            backgroundWords = listOf(LyricWord("Backing", 2_450L, 250L))
+        )
+        val incoming = LineSyncedLyricTimeline.Entry(
+            line = incomingLine,
+            startTimeMs = 2_700L,
+            completionTimeMs = 3_000L,
+            lastWordEndMs = 3_000L
+        )
+
+        assertEquals(2_450L, LineSyncedLyricTimeline.karaokeRowFirstWordStartMs(incomingLine))
+        val window = LineSyncedLyricTimeline.karaokeScrollWindow(outgoing, incoming)
+        assertEquals(2_175L, window.startTimeMs)
+        assertEquals(2_475L, window.finishTimeMs)
+        assertEquals(300L, window.finishTimeMs - window.startTimeMs)
+    }
+
+    @Test
     fun overlappingKaraokeCompletionsKeepTheHandoffSequential() {
         val lines = listOf(
             LyricLine(
