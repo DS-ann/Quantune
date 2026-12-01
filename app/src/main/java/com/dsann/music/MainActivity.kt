@@ -297,8 +297,10 @@ class MainActivity : AppCompatActivity() {
                 var showSongRecognizerShortcutOnSearch by remember { mutableStateOf(false) }
                 var showListenTogetherSubpage by remember { mutableStateOf(false) }
                 val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-                // Use the side rail whenever the available screen is portrait
-                // (height exceeds width); use the bottom navigation dock in landscape.
+                val isLandscapeLayout = configuration.orientation ==
+                    android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                // Use the side rail whenever the available screen height exceeds its width.
+                // Use the bottom navigation dock when width is greater than or equal to height.
                 val useNavigationRail = configuration.screenHeightDp > configuration.screenWidthDp
                 var rootTabSelectionVersion by remember { mutableStateOf(0) }
 
