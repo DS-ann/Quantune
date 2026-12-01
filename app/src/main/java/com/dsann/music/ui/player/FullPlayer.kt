@@ -1466,11 +1466,12 @@ fun FullPlayer(
             !isLandscapeWindow &&
             showSyncedLyricsInPlayer &&
             !isLyricsModeEnabled
-        // Landscape no longer renders an inline line-lyrics pane. Lyrics are
-        // fetched only for the portrait preview or an explicitly opened lyrics page.
+        // Keep lyrics active while the landscape details pane is visible.
+        val landscapeLyricsPaneVisible = isPlayerVisible && isPhysicalLandscapeWindow
         val lyricsSurfaceVisible = isLyricsModeEnabled ||
             portraitLyricsPreviewVisible ||
-            showPlainLyricsPage
+            showPlainLyricsPage ||
+            landscapeLyricsPaneVisible
         val hasValidatedLyricsInternet = rememberLyricsInternetAvailable()
         // Song-change fetching has one owner: PlayerSharedViewModel's lifecycle-scoped
         // currentSong observer. Do not start a second provider sweep from this composable;
@@ -2281,23 +2282,67 @@ fun FullPlayer(
         }
 
         if (isPhysicalLandscapeWindow) {
-            // With the inline lyrics pane removed, let the player controls use the
-            // complete inset-adjusted landscape width. The standalone lyrics page
-            // remains available through the existing explicit lyrics action.
-            Column(
+            // Keep controls and lyrics in balanced side-by-side panes. Apply system
+            // insets to the complete row so a right-edge navigation bar cannot clip
+            // the lyrics pane.
+            Row(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp * playerContentScale)
-                    .padding(
-                        top = playerColumnTopPadding,
-                        bottom = playerColumnBottomPadding
-                    )
-                    .clipToBounds(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                content = playerControlsContent
-            )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(0.5f)
+                        .padding(horizontal = 20.dp * playerContentScale)
+                        .padding(
+                            top = playerColumnTopPadding,
+                            bottom = playerColumnBottomPadding
+                        )
+                        .clipToBounds(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    content = playerControlsContent
+                )
+                PlainLyricsSideView(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(start = 8.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
+                    currentSong = uiState.currentSong,
+                    syncedLyrics = visibleSyncedLyrics,
+                    plainLyrics = visiblePlainLyrics,
+                    isLoading = isLyricsLoading,
+                    lyricsError = lyricsError,
+                    backgroundBrush = lyricsBackgroundBrush,
+                    contentColor = lyricsTextColor,
+                    secondaryColor = lyricsSecondaryColor,
+                    accentColor = lyricsAccentColor,
+                    lyricsColorStyle = lyricsColorStyle,
+                    lyricsFontFamily = lyricsFontFamily,
+                    lyricsAlignment = lyricsAlignment,
+                    currentPositionProvider = lyricsPositionProvider,
+                    playbackSpeedProvider = playbackSpeedProvider,
+                    isPlaying = uiState.isPlaying,
+                    onSeekTo = onSeekTo,
+                    translationEnabled = lyricsTranslationEnabled,
+                    showTranslatedLyrics = showTranslatedLyrics,
+                    isTranslating = translationBusy,
+                    onTranslateLyrics = requestLyricsTranslation,
+                    syncOffsetMs = lyricsSyncOffsetMs,
+                    onSyncOffsetStep = stepLyricsSyncOffset,
+                    onResetSyncOffset = { updateLyricsSyncOffset(0) },
+                    onZoom = {
+                        viewModel.setQueueExpanded(false)
+                        showPlainLyricsPage = true
+                    },
+                    providerResults = providerResults,
+                    selectedProvider = selectedProvider,
+                    onProviderSelected = onProviderSelected,
+                    onRetryLyrics = onRetryLyrics,
+                    onFetchLyrics = onFetchLyrics
+                )
+            }
         } else if (useWidePlayer && !isLandscapeWindow) {
             Row(
                 modifier = Modifier

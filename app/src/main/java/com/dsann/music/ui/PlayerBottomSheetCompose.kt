@@ -1908,16 +1908,15 @@ fun PlayerBottomSheetCompose(
                                         }
                                 }
                                 val xEndPx = if (isLandscapeWindow) {
-                                    // FullPlayer now uses the complete inset-adjusted width
-                                    // in landscape, so center the shared cover in that same pane.
+                                    // Center the shared cover in the left controls pane.
                                     val availableWidthPx = (
                                         with(density) { containerWidthDp.toPx() } -
                                             systemNavigationLeftPx -
                                             systemNavigationRightPx
                                         ).coerceAtLeast(0f)
-                                    val playerPaneCenterX =
-                                        systemNavigationLeftPx + availableWidthPx * 0.5f
-                                    playerPaneCenterX - fullSizePx / 2f
+                                    val controlsPaneCenterX =
+                                        systemNavigationLeftPx + availableWidthPx * 0.25f
+                                    controlsPaneCenterX - fullSizePx / 2f
                                 } else if (useWidePlayer) {
                                     with(density) {
                                         val remainingPlayerWidth = (containerWidthDp - 60.dp)
