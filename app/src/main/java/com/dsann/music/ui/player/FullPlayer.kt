@@ -1794,6 +1794,7 @@ fun FullPlayer(
             // only when the outgoing line's final timed word has completed.
             if (
                 showSyncedLyricsInPlayer &&
+                !isPhysicalLandscapeWindow &&
                 !isLandscapeWindow &&
                 !isLyricsModeEnabled &&
                 !visibleSyncedLyrics.isNullOrEmpty()
