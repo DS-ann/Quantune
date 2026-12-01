@@ -1504,7 +1504,7 @@ fun FullPlayer(
             // This removes the oversized flexible gap and lets the artwork/title
             // composition fit the available pane height without moving lower controls.
             isLandscapeWindow -> 0f
-            isPhysicalLandscapeWindow -> if (compactPortraitLyrics) 2.25f else 1.5f
+            isPhysicalLandscapeWindow -> 0f
             compactPortraitLyrics -> 1.35f
             else -> 1.0f
         }
@@ -1944,7 +1944,7 @@ fun FullPlayer(
                             accentColor = dynamicAccentColor,
                             isDark = isDark,
 
-                            sizeScale = playerContentScale
+                            sizeScale = playerContentScale * (if (isPhysicalLandscapeWindow) 1.2f else 1f)
                         )
                         "video" -> if (showVideoSwitch) {
                             PillChip(
