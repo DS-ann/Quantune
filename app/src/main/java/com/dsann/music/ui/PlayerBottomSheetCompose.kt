@@ -1816,16 +1816,16 @@ fun PlayerBottomSheetCompose(
                         else -> if (compactPhoneLyricsArtwork) 0.38f else 0.45f
                     }
                     val landscapeArtHeightFactor = when {
-                        playerContentHeightDp < 520.dp -> 0.18f
-                        playerContentHeightDp < 640.dp -> 0.22f
-                        else -> 0.28f
+                        playerContentHeightDp < 520.dp -> 0.22f
+                        playerContentHeightDp < 640.dp -> 0.27f
+                        else -> 0.34f
                     }
                     val widePortraitArtHeightFactor =
                         if (containerHeight < 760.dp) 0.34f else 0.50f
                     // Reserve a stable artwork slot for the controls column. The selected
                     // artwork scale changes only the floating cover's rendered size.
                     val albumArtSlotSizeDp = if (isLandscapeWindow) {
-                        minOf(playerContentHeightDp * landscapeArtHeightFactor, containerWidthDp * 0.30f) *
+                        minOf(playerContentHeightDp * landscapeArtHeightFactor, containerWidthDp * 0.36f) *
                             (albumArtScale / 0.9f)
                     } else if (useWidePlayer) {
                         minOf(containerHeight * widePortraitArtHeightFactor, containerWidthDp * 0.42f) *

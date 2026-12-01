@@ -1533,9 +1533,9 @@ fun FullPlayer(
             else -> if (compactPhoneLyricsPreview) 0.38f else 0.45f
         }
         val landscapeArtHeightFactor = when {
-            screenHeight < 520.dp -> 0.18f
-            screenHeight < 640.dp -> 0.22f
-            else -> 0.28f
+            screenHeight < 520.dp -> 0.22f
+            screenHeight < 640.dp -> 0.27f
+            else -> 0.34f
         }
         val widePortraitArtHeightFactor =
             if (screenHeight < 760.dp) 0.34f else 0.50f
@@ -1545,7 +1545,7 @@ fun FullPlayer(
             // controls-only slot lets the floating cover extend into the title row.
             // PlayerBottomSheetCompose sizes the shared cover against the full
             // landscape window width; use that same slot cap to keep the title below it.
-            minOf(screenHeight * landscapeArtHeightFactor, maxWidth * 0.30f) *
+            minOf(screenHeight * landscapeArtHeightFactor, maxWidth * 0.36f) *
                 (albumArtScale / 0.9f)
         } else if (isLandscapeWindow) {
             minOf(screenHeight * landscapeArtHeightFactor, screenWidth * 0.30f) *
