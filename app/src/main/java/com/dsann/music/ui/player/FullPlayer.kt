@@ -1495,15 +1495,19 @@ fun FullPlayer(
         } else 1f
         // Move the title group down and reduce the gap before the action chips while
         // keeping their shared vertical anchor unchanged. Preserve landscape spacing.
-        val titleToActionsSpacerWeight =
-            if (isLandscapeWindow || compactPortraitLyrics) 2.25f else 1.5f
+        val titleToActionsSpacerWeight = when {
+            isPhysicalLandscapeWindow -> if (isLandscapeWindow || compactPortraitLyrics) 2.25f else 1.5f
+            compactPortraitLyrics -> 1.35f
+            else -> 1.0f
+        }
         val titleGroupTopSpacerWeight = when {
             // The cover is already reserved directly below the Now Playing header.
             // Do not insert another weighted gap before the song title in physical
             // landscape; the post-art spacer now mirrors the header-to-art gap.
             isPhysicalLandscapeWindow -> 0f
-            isLandscapeWindow || compactPortraitLyrics -> 0.75f
-            else -> 1.5f
+            isLandscapeWindow -> 0.75f
+            compactPortraitLyrics -> 0.55f
+            else -> 0.75f
         }
         // When the inline lyric line is disabled, move 60% of the blank
         // visualizer-to-controls spacer above the title/visualizer group. Keeping
@@ -1524,9 +1528,9 @@ fun FullPlayer(
         // more real height by reducing only the reserved album-art slot. The shared
         // ArtworkPager uses the same responsive calculation.
         val portraitArtHeightFactor = when {
-            screenHeight < 680.dp -> if (compactPhoneLyricsPreview) 0.26f else 0.30f
-            screenHeight < 760.dp -> if (compactPhoneLyricsPreview) 0.29f else 0.34f
-            else -> if (compactPhoneLyricsPreview) 0.34f else 0.40f
+            screenHeight < 680.dp -> if (compactPhoneLyricsPreview) 0.30f else 0.35f
+            screenHeight < 760.dp -> if (compactPhoneLyricsPreview) 0.33f else 0.39f
+            else -> if (compactPhoneLyricsPreview) 0.38f else 0.45f
         }
         val landscapeArtHeightFactor = when {
             screenHeight < 520.dp -> 0.18f
@@ -1652,7 +1656,7 @@ fun FullPlayer(
 
             // Keep the visible artwork equally separated from the Now Playing
             // header and the title group's reserved region in physical landscape.
-            Spacer(modifier = Modifier.height((if (isPhysicalLandscapeWindow) 12.dp else if (compactLandscape) 6.dp else 12.dp) * playerContentScale))
+            Spacer(modifier = Modifier.height((if (isPhysicalLandscapeWindow) 12.dp else 6.dp) * playerContentScale))
             // Reallocate one quarter of the title/visualizer-to-action gap above the
             // title group. The total weighted space stays constant, so action buttons
             // retain their exact vertical position while the group moves down.
@@ -1773,7 +1777,7 @@ fun FullPlayer(
                 }
             }
 
-            Spacer(modifier = Modifier.height((if (compactLandscape) 8.dp else 16.dp) * playerContentScale))
+            Spacer(modifier = Modifier.height((if (isPhysicalLandscapeWindow || isLandscapeWindow) 8.dp else 10.dp) * playerContentScale))
 
 
             // Keep the action row at its existing vertical anchor. In portrait mode,
@@ -1824,7 +1828,7 @@ fun FullPlayer(
                 )
             }
             // Keep a consistent clearance between the clipped lyric slot and controls.
-            Spacer(modifier = Modifier.height(8.dp * playerContentScale))
+            Spacer(modifier = Modifier.height((if (isPhysicalLandscapeWindow || isLandscapeWindow) 8.dp else 5.dp) * playerContentScale))
 
             // Reorderable action chips. The selected order is saved by Customize.
             Row(
