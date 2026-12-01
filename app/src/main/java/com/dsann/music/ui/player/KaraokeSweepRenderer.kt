@@ -368,7 +368,7 @@ private class SweptRows {
         val characterBounds = layout.getBoundingBox(characterIndex)
         val characterDirection = layout.getBidiRunDirection(characterIndex)
 
-        val boundaryX = if (characterBounds.width > 0f) {
+        val rawBoundaryX = if (characterBounds.width > 0f) {
             if (characterDirection == ResolvedTextDirection.Rtl) {
                 characterBounds.right - characterBounds.width * partialCharacter
             } else {
@@ -376,7 +376,19 @@ private class SweptRows {
             }
         } else {
             layout.getCursorRect(characterIndex).left
-        }.coerceIn(0f, width)
+        }
+        // At an exact character boundary, the bounding box of the following glyph
+        // can sit just inside the previous italic/antialiased glyph's painted edge.
+        // A tiny outward overlap prevents a thin strip of the final glyph remaining
+        // in its unsung colour, without advancing a partially sung character.
+        val completedGlyphEdgeBleedPx = if (partialCharacter <= 0.0001f) 1.5f else 0f
+        val boundaryX = (
+            rawBoundaryX + if (characterDirection == ResolvedTextDirection.Rtl) {
+                -completedGlyphEdgeBleedPx
+            } else {
+                completedGlyphEdgeBleedPx
+            }
+        ).coerceIn(0f, width)
 
         for (index in 0..lineIndex) {
             val current = rows[index]
