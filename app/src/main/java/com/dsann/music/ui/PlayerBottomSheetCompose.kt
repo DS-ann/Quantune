@@ -2270,7 +2270,7 @@ fun PlayerBottomSheetCompose(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .then(
-                                        if (isFullPlayerVisible && !isLyricsModeEnabled && !isQueuePresentationActive) {
+                                        if (isPlayerFullyExpanded && !isLyricsModeEnabled && !isQueuePresentationActive) {
                                             Modifier.clickable(
                                                 interactionSource = remember { MutableInteractionSource() },
                                                 indication = null
