@@ -124,13 +124,10 @@ internal fun lyricsActivationTimeMs(
     // line timestamp. Word/backing-vocal metadata must never move activation.
     if (!isKaraokeMode) return line.startTimeMs
 
-    val leadStart = if (line.isWordByWord) {
-        line.words.minOfOrNull { it.absoluteStartTimeMs }
-    } else {
-        null
-    }
-    val backingStart = line.backgroundWords.minOfOrNull { it.absoluteStartTimeMs }
-    return listOfNotNull(leadStart, backingStart).minOrNull() ?: line.startTimeMs
+    // Share the exact same first timed word used by karaoke row-follow. This keeps
+    // the incoming row's transition boundary consistent when backing vocals begin
+    // before its lead vocal, without changing the word sweep's timestamp source.
+    return LineSyncedLyricTimeline.karaokeRowFirstWordStartMs(line)
 }
 
 internal fun shouldDisplayLyricLine(line: LyricLine, isKaraokeMode: Boolean): Boolean =
