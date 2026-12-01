@@ -1466,13 +1466,11 @@ fun FullPlayer(
             !isLandscapeWindow &&
             showSyncedLyricsInPlayer &&
             !isLyricsModeEnabled
-        // The physical-landscape player renders a live lyrics pane too. Include it in
-        // the fetch lifecycle instead of treating landscape as an opener-only surface.
-        val landscapeLyricsPaneVisible = isPlayerVisible && isPhysicalLandscapeWindow
+        // Landscape no longer renders an inline line-lyrics pane. Lyrics are
+        // fetched only for the portrait preview or an explicitly opened lyrics page.
         val lyricsSurfaceVisible = isLyricsModeEnabled ||
             portraitLyricsPreviewVisible ||
-            showPlainLyricsPage ||
-            landscapeLyricsPaneVisible
+            showPlainLyricsPage
         val hasValidatedLyricsInternet = rememberLyricsInternetAvailable()
         // Song-change fetching has one owner: PlayerSharedViewModel's lifecycle-scoped
         // currentSong observer. Do not start a second provider sweep from this composable;
@@ -2237,10 +2235,15 @@ fun FullPlayer(
                 }
             }
 
-            // Keep only one quarter of the former flexible gap between the controls
-            // and the queue opener. The 3f spacer above the action row preserves the
-            // original total weight above the opener, so its position does not move.
-            Spacer(modifier = Modifier.weight(1f, fill = true))
+            // In physical landscape, keep the action-row-to-queue-opener gap
+            // at one quarter of its former flexible allocation. The freed weight
+            // naturally joins the flexible space above the action row.
+            Spacer(
+                modifier = Modifier.weight(
+                    if (isPhysicalLandscapeWindow) 0.25f else 1f,
+                    fill = true
+                )
+            )
             Spacer(modifier = Modifier.height((if (compactLandscape) 4.dp else 8.dp) * playerContentScale))
 
             // Swipe Up / Click Chevron Up Indicator to expand Queue
@@ -2278,67 +2281,23 @@ fun FullPlayer(
         }
 
         if (isPhysicalLandscapeWindow) {
-            // Apply system-bar insets to the complete two-pane layout. In
-            // landscape the navigation bar can sit on the right edge, so applying
-            // its inset only to the left controls pane lets the lyrics pane be clipped.
-            Row(
+            // With the inline lyrics pane removed, let the player controls use the
+            // complete inset-adjusted landscape width. The standalone lyrics page
+            // remains available through the existing explicit lyrics action.
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(0.5f)
-                        .padding(horizontal = 20.dp * playerContentScale)
-                        .padding(
-                            top = playerColumnTopPadding,
-                            bottom = playerColumnBottomPadding
-                        )
-                        .clipToBounds(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    content = playerControlsContent
-                )
-                PlainLyricsSideView(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .padding(start = 8.dp, end = 14.dp, top = 12.dp, bottom = 12.dp),
-                    currentSong = uiState.currentSong,
-                    syncedLyrics = visibleSyncedLyrics,
-                    plainLyrics = visiblePlainLyrics,
-                    isLoading = isLyricsLoading,
-                    lyricsError = lyricsError,
-                    backgroundBrush = lyricsBackgroundBrush,
-                    contentColor = lyricsTextColor,
-                    secondaryColor = lyricsSecondaryColor,
-                    accentColor = lyricsAccentColor,
-                    lyricsColorStyle = lyricsColorStyle,
-                    lyricsFontFamily = lyricsFontFamily,
-                    lyricsAlignment = lyricsAlignment,
-                    currentPositionProvider = lyricsPositionProvider,
-                    playbackSpeedProvider = playbackSpeedProvider,
-                    isPlaying = uiState.isPlaying,
-                    onSeekTo = onSeekTo,
-                    translationEnabled = lyricsTranslationEnabled,
-                    showTranslatedLyrics = showTranslatedLyrics,
-                    isTranslating = translationBusy,
-                    onTranslateLyrics = requestLyricsTranslation,
-                    syncOffsetMs = lyricsSyncOffsetMs,
-                    onSyncOffsetStep = stepLyricsSyncOffset,
-                    onResetSyncOffset = { updateLyricsSyncOffset(0) },
-                    onZoom = {
-                        viewModel.setQueueExpanded(false)
-                        showPlainLyricsPage = true
-                    },
-                    providerResults = providerResults,
-                    selectedProvider = selectedProvider,
-                    onProviderSelected = onProviderSelected,
-                    onRetryLyrics = onRetryLyrics,
-                    onFetchLyrics = onFetchLyrics
-                )
-            }
+                    .padding(horizontal = 20.dp * playerContentScale)
+                    .padding(
+                        top = playerColumnTopPadding,
+                        bottom = playerColumnBottomPadding
+                    )
+                    .clipToBounds(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                content = playerControlsContent
+            )
         } else if (useWidePlayer && !isLandscapeWindow) {
             Row(
                 modifier = Modifier

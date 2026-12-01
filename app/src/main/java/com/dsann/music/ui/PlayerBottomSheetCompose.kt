@@ -1908,18 +1908,16 @@ fun PlayerBottomSheetCompose(
                                         }
                                 }
                                 val xEndPx = if (isLandscapeWindow) {
-                                    // FullPlayer applies navigationBarsPadding to the complete
-                                    // two-pane row. On tablets the navigation bar can occupy the
-                                    // right edge, so center the shared cover in the actual
-                                    // inset-adjusted left pane rather than 25% of the raw window.
+                                    // FullPlayer now uses the complete inset-adjusted width
+                                    // in landscape, so center the shared cover in that same pane.
                                     val availableWidthPx = (
                                         with(density) { containerWidthDp.toPx() } -
                                             systemNavigationLeftPx -
                                             systemNavigationRightPx
                                         ).coerceAtLeast(0f)
-                                    val controlsPaneCenterX =
-                                        systemNavigationLeftPx + availableWidthPx * 0.25f
-                                    controlsPaneCenterX - fullSizePx / 2f
+                                    val playerPaneCenterX =
+                                        systemNavigationLeftPx + availableWidthPx * 0.5f
+                                    playerPaneCenterX - fullSizePx / 2f
                                 } else if (useWidePlayer) {
                                     with(density) {
                                         val remainingPlayerWidth = (containerWidthDp - 60.dp)
