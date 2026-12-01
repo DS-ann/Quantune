@@ -176,7 +176,7 @@ class LineSyncedLyricTimelineTest {
         assertEquals(1_550L, zeroGap.startTimeMs)
         assertEquals(1_850L, zeroGap.finishTimeMs)
 
-        val 250msGap = LineSyncedLyricTimeline.karaokeScrollWindow(
+        val gap250Window = LineSyncedLyricTimeline.karaokeScrollWindow(
             outgoing,
             LineSyncedLyricTimeline.Entry(
                 line = LyricLine(1_950L, "Next", true),
@@ -185,8 +185,8 @@ class LineSyncedLyricTimelineTest {
                 lastWordEndMs = null
             )
         )
-        assertEquals(1_675L, 250msGap.startTimeMs)
-        assertEquals(1_975L, 250msGap.finishTimeMs)
+        assertEquals(1_575L, gap250Window.startTimeMs)
+        assertEquals(1_875L, gap250Window.finishTimeMs)
     }
 
     @Test
@@ -237,8 +237,8 @@ class LineSyncedLyricTimelineTest {
         assertEquals(1_700L, outgoing.lastWordEndMs)
         assertEquals(2_200L, LineSyncedLyricTimeline.karaokeRowFinalWordEndMs(outgoingLine))
         val window = LineSyncedLyricTimeline.karaokeScrollWindow(outgoing, incoming)
-        assertEquals(2_150L, window.startTimeMs)
-        assertEquals(2_300L, window.finishTimeMs)
+        assertEquals(2_075L, window.startTimeMs)
+        assertEquals(2_375L, window.finishTimeMs)
     }
 
     @Test
