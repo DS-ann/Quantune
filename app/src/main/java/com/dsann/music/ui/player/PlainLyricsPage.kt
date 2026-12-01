@@ -479,8 +479,8 @@ private fun SyncedLyricsPageContent(
     ) {
         if (
             hasKaraoke ||
-            !isPlaying ||
-            lineSyncedScrollTargetIndex !in timeline.indices
+            lineSyncedScrollTargetIndex !in timeline.indices ||
+            (!isPlaying && lastLineSyncedCenteredIndex.intValue >= 0)
         ) {
             return@LaunchedEffect
         }
@@ -491,7 +491,7 @@ private fun SyncedLyricsPageContent(
         val remainingPlaybackMs =
             (incomingLineStartMs - positionState.intValue.toLong()).coerceAtLeast(0L)
         val speed = playbackSpeedProvider().takeIf { it.isFinite() && it > 0f } ?: 1f
-        val scrollDurationMs = if (isInitialOrSeek) {
+        val scrollDurationMs = if (isInitialOrSeek || !isPlaying) {
             0
         } else {
             (remainingPlaybackMs.coerceAtLeast(16L) / speed)
@@ -759,6 +759,9 @@ internal fun PlainLyricsPage(
     isTranslating: Boolean,
     translationMessage: String,
     onTranslateLyrics: () -> Unit,
+    syncOffsetMs: Int,
+    onSyncOffsetStep: (Int) -> Unit,
+    onResetSyncOffset: () -> Unit,
     providerResults: Map<String, LyricsResult>,
     selectedProvider: String?,
     onProviderSelected: (String) -> Unit,
@@ -767,12 +770,21 @@ internal fun PlainLyricsPage(
     onDismiss: () -> Unit
 ) {
     var showProviderPicker by remember { mutableStateOf(false) }
+    var showSyncControls by remember(currentSong?.id) { mutableStateOf(false) }
     val hasValidatedInternet = rememberLyricsInternetAvailable()
     val pageContext = androidx.compose.ui.platform.LocalContext.current
     val pagePreferences = remember(pageContext) {
         pageContext.applicationContext.getSharedPreferences(
             "AppSettings", android.content.Context.MODE_PRIVATE
         )
+    }
+    val lyricsTextSize by pagePreferences.observeKey("lyrics_text_size", "Larger")
+    val lyricsSizeScale = when (lyricsTextSize) {
+        "Smaller" -> 0.40f
+        "Small" -> 0.55f
+        "Medium" -> 0.70f
+        "Large" -> 0.85f
+        else -> 1f
     }
     val lyricsVisualStyle = "Minimal"
     val plainStyleScale = when (lyricsVisualStyle) {
@@ -841,17 +853,18 @@ internal fun PlainLyricsPage(
     // The old 14%-white gradient-mode text disappeared almost completely on light
     // surfaces; use the theme foreground there and a fully opaque white on dark.
     val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
-    val plainLyricsTextColor = when (lyricsColorStyle) {
-        "Home Studio Gradient", "White" -> if (isLightLyricsSurface) {
-            DsmusicTheme.colorScheme.onSurface
-        } else {
-            Color.White
-        }
+    val plainLyricsBaseColor = when (lyricsColorStyle) {
         "UI Matching" -> ensureLyricsHighlightContrast(
             accentColor,
             DsmusicTheme.colorScheme.background
         )
+        "Home Studio Gradient", "White" -> Color.White
         else -> contentColor
+    }
+    val plainLyricsTextColor = if (isLightLyricsSurface) {
+        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.16f)
+    } else {
+        plainLyricsBaseColor.copy(alpha = 0.12f)
     }
 
     Dialog(
@@ -932,6 +945,31 @@ internal fun PlainLyricsPage(
                             letterSpacing = 1.15.sp
                         )
                     }
+                    Box(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (showSyncControls) accentColor.copy(alpha = 0.16f)
+                                else contentColor.copy(alpha = 0.055f)
+                            )
+                            .border(
+                                1.dp,
+                                accentColor.copy(alpha = if (showSyncControls) 0.72f else 0.28f),
+                                CircleShape
+                            )
+                            .clickable { showSyncControls = !showSyncControls }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Sync",
+                            color = if (showSyncControls) accentColor else contentColor,
+                            style = DsmusicTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(Modifier.size(7.dp))
                     Box(
                         modifier = Modifier
                             .size(36.dp)
@@ -1025,6 +1063,22 @@ internal fun PlainLyricsPage(
                     }
                 }
 
+                if (showSyncControls) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        LyricsSyncAdjustmentControl(
+                            offsetMs = syncOffsetMs,
+                            accentColor = accentColor,
+                            contentColor = contentColor,
+                            onAdjust = onSyncOffsetStep,
+                            onReset = onResetSyncOffset
+                        )
+                    }
+                }
+
                 if (!syncedLyrics.isNullOrEmpty()) {
                     SyncedLyricsPageContent(
                         lyrics = syncedLyrics,
@@ -1067,10 +1121,12 @@ internal fun PlainLyricsPage(
                             } else {
                                 Text(
                                     text = line,
-                                    color = plainLyricsTextColor,
+                                    color = if (lyricsColorStyle == "Home Studio Gradient") {
+                                        Color.Unspecified
+                                    } else plainLyricsTextColor,
                                     style = DsmusicTheme.typography.bodyLarge.copy(
-                                        fontSize = 44.sp * plainStyleScale,
-                                        lineHeight = 58.sp * plainStyleScale,
+                                        fontSize = 44.sp * lyricsSizeScale * plainStyleScale,
+                                        lineHeight = 58.sp * lyricsSizeScale * plainStyleScale,
                                         textAlign = when (lyricsAlignment) {
                                             "Left" -> TextAlign.Start
                                             "Center" -> TextAlign.Center
@@ -1090,7 +1146,9 @@ internal fun PlainLyricsPage(
                                                 blurRadius = 12f
                                             )
                                         } else null,
-                                        brush = null,
+                                        brush = if (lyricsColorStyle == "Home Studio Gradient") {
+                                            lyricsHomeStudioGradientBrush()
+                                        } else null,
                                         platformStyle = androidx.compose.ui.text.PlatformTextStyle(
                                             includeFontPadding = false
                                         )
