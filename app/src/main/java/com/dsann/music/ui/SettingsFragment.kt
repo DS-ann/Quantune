@@ -722,10 +722,10 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         prefs.edit { putString("scrubber_style", safe) }
     }
 
-    private val _scrubberColor = MutableStateFlow(prefs.getString("scrubber_color", "Accent") ?: "Accent")
+    private val _scrubberColor = MutableStateFlow((prefs.getString("scrubber_color", "Accent") ?: "Accent").let { if (it == "Cover") "Accent" else it })
     val scrubberColor: StateFlow<String> = _scrubberColor.asStateFlow()
     fun setScrubberColor(value: String) {
-        val safe = value.takeIf { it in listOf("Accent", "White", "Cover") } ?: "Accent"
+        val safe = value.takeIf { it in listOf("Accent", "White") } ?: "Accent"
         _scrubberColor.value = safe
         prefs.edit { putString("scrubber_color", safe) }
     }
@@ -1440,7 +1440,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             ?.takeIf { it in listOf("Hairline", "Bold", "Medium", "Waveform") } ?: "Waveform"
-        _scrubberColor.value = prefs.getString("scrubber_color", "Accent") ?: "Accent"
+        _scrubberColor.value = (prefs.getString("scrubber_color", "Accent") ?: "Accent").let { if (it == "Cover") "Accent" else it }
         _visualizerStyle.value = (prefs.getString("player_visualizer", "Bars (16)") ?: "Bars (16)")
             .let { stored ->
                 when (stored) {
@@ -3858,9 +3858,9 @@ private fun AppearanceScreen(
                 {
                     SettingsChoiceRow(
                         title = "Progress color",
-                        description = "Use the app's main colour, white, or a colour from the album cover.",
+                        description = "Use the app accent or white, automatically adjusted for strong contrast.",
                         selected = scrubberColor,
-                        options = listOf("Accent", "White", "Cover"),
+                        options = listOf("Accent", "White"),
                         onSelected = onScrubberColorChange
                     )
                 },
