@@ -297,10 +297,11 @@ class MainActivity : AppCompatActivity() {
                 var showSongRecognizerShortcutOnSearch by remember { mutableStateOf(false) }
                 var showListenTogetherSubpage by remember { mutableStateOf(false) }
                 val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-                // Use a wide-window breakpoint: phones in landscape and tablets use a side rail.
-                val useNavigationRail = configuration.screenWidthDp >= 600
+                // Use a side rail only for wide landscape layouts. Wide portrait tablets
+                // retain the bottom navigation dock so it does not disappear on app launch.
                 val isLandscapeLayout = configuration.orientation ==
                     android.content.res.Configuration.ORIENTATION_LANDSCAPE
+                val useNavigationRail = configuration.screenWidthDp >= 600 && isLandscapeLayout
                 var rootTabSelectionVersion by remember { mutableStateOf(0) }
 
                 SideEffect {
