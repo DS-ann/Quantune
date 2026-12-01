@@ -19,35 +19,58 @@ object LineSyncedLyricTimeline {
      * 150ms before the outgoing word ends. The matching finish boundary is 150ms
      * after the incoming line starts. Ordinary line-synced pages never call this.
      */
-    fun karaokeScrollStartTimeMs(entry: Entry, nextEntry: Entry?): Long {
-        if (nextEntry == null) return Long.MAX_VALUE
-        entry.lastWordEndMs?.let { finalWordEnd ->
-            val gapMs = nextEntry.startTimeMs - finalWordEnd
+    fun karaokeScrollStartTimeMs(entry: Entry, nextEntry: Entry?): Long =
+        karaokeScrollStartTimeMs(
+            entryStartTimeMs = entry.startTimeMs,
+            finalWordEndMs = entry.lastWordEndMs,
+            nextStartTimeMs = nextEntry?.startTimeMs
+        )
+
+    /**
+     * Shared timing overload for karaoke renderers whose displayed rows include
+     * additional timed backing vocals and therefore build their own row timeline.
+     */
+    fun karaokeScrollStartTimeMs(
+        entryStartTimeMs: Long,
+        finalWordEndMs: Long?,
+        nextStartTimeMs: Long?
+    ): Long {
+        if (nextStartTimeMs == null) return Long.MAX_VALUE
+        finalWordEndMs?.let { finalWordEnd ->
+            val gapMs = nextStartTimeMs - finalWordEnd
             return if (gapMs in 0L until 100L) {
-                (finalWordEnd - 150L).coerceAtLeast(entry.startTimeMs)
+                (finalWordEnd - 150L).coerceAtLeast(entryStartTimeMs)
             } else {
-                finalWordEnd.coerceAtLeast(entry.startTimeMs)
+                finalWordEnd.coerceAtLeast(entryStartTimeMs)
             }
         }
 
-        val nextStart = nextEntry.startTimeMs
-        val interval = (nextStart - entry.startTimeMs).coerceAtLeast(0L)
+        val interval = (nextStartTimeMs - entryStartTimeMs).coerceAtLeast(0L)
         val leadWindow = minOf(
             interval,
             (interval / 3L).coerceIn(120L, 500L)
         )
-        return (nextStart - leadWindow).coerceAtLeast(entry.startTimeMs)
+        return (nextStartTimeMs - leadWindow).coerceAtLeast(entryStartTimeMs)
     }
 
     /** Karaoke scroll completion; short gaps reserve 150ms after the next line starts. */
-    fun karaokeScrollFinishTimeMs(entry: Entry, nextEntry: Entry?): Long {
-        if (nextEntry == null) return Long.MAX_VALUE
-        val finalWordEnd = entry.lastWordEndMs ?: return nextEntry.startTimeMs
-        val gapMs = nextEntry.startTimeMs - finalWordEnd
+    fun karaokeScrollFinishTimeMs(entry: Entry, nextEntry: Entry?): Long =
+        karaokeScrollFinishTimeMs(
+            finalWordEndMs = entry.lastWordEndMs,
+            nextStartTimeMs = nextEntry?.startTimeMs
+        )
+
+    fun karaokeScrollFinishTimeMs(
+        finalWordEndMs: Long?,
+        nextStartTimeMs: Long?
+    ): Long {
+        if (nextStartTimeMs == null) return Long.MAX_VALUE
+        val finalEnd = finalWordEndMs ?: return nextStartTimeMs
+        val gapMs = nextStartTimeMs - finalEnd
         return if (gapMs in 0L until 100L) {
-            nextEntry.startTimeMs + 150L
+            nextStartTimeMs + 150L
         } else {
-            nextEntry.startTimeMs
+            nextStartTimeMs
         }
     }
 
