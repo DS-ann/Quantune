@@ -58,6 +58,7 @@ import com.dsann.music.ui.theme.rememberModalBottomSheetState
 import com.dsann.music.ui.theme.rememberDsmusicModalSheetGeometry
 import com.dsann.music.ui.theme.observeKey
 import android.content.SharedPreferences
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -126,6 +127,8 @@ internal fun LyricsProviderPickerSheet(
     onDismissRequest: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val providerSnackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
+    val providerSnackbarScope = rememberCoroutineScope()
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation ==
         android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -160,7 +163,20 @@ internal fun LyricsProviderPickerSheet(
                 ProvidersSelector(
                     providerResults = providerResults,
                     selectedProvider = selectedProvider,
-                    onProviderSelected = onProviderSelected,
+                    onProviderSelected = { provider ->
+                        val result = providerResults[provider]
+                        onProviderSelected(provider)
+                        if (result?.hasLyrics() == true || result?.payloadClearedForMemory == true) {
+                            val message = if (result.payloadClearedForMemory) {
+                                "Fetching lyrics from $provider…"
+                            } else {
+                                "Lyrics from $provider selected"
+                            }
+                            providerSnackbarScope.launch {
+                                providerSnackbarHostState.showSnackbar(message)
+                            }
+                        }
+                    },
                     onRefindClick = onRefindClick,
                     accentColor = accentColor,
                     contentColor = contentColor,
@@ -169,6 +185,12 @@ internal fun LyricsProviderPickerSheet(
                         .padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
+            androidx.compose.material3.SnackbarHost(
+                hostState = providerSnackbarHostState,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = 16.dp, vertical = 20.dp)
+            )
         }
     }
 }

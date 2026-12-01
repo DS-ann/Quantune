@@ -38,6 +38,7 @@ class PlayerLyricsStateController(private val logTag: String) {
     }
 
     @Volatile private var activeLyricsSongId: Long? = null
+    @Volatile private var providerResultsSongId: Long? = null
     @Volatile private var providerSelectionGeneration: Long = 0L
     @Volatile private var lyricsRequestGeneration: Long = 0L
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -93,6 +94,7 @@ class PlayerLyricsStateController(private val logTag: String) {
     fun clearForSongChange(song: SongItem? = null) {
         beginLyricsRequest()
         activeLyricsSongId = song?.id
+        providerResultsSongId = song?.id
         providerSelectionGeneration += 1L
         _syncedLyrics.value = null
         _plainLyrics.value = null
@@ -113,6 +115,7 @@ class PlayerLyricsStateController(private val logTag: String) {
 
         val requestGeneration = beginLyricsRequest()
         activeLyricsSongId = song.id
+        providerResultsSongId = song.id
         providerSelectionGeneration += 1L
 
         // Reset and expose the loading state immediately. Repository initialization is
@@ -232,7 +235,13 @@ class PlayerLyricsStateController(private val logTag: String) {
 
     fun selectProvider(context: Context, song: SongItem?, providerName: String) {
         if (song == null || providerName.isBlank()) return
-        val result = _providerResults.value[providerName]
+        // Never apply a provider payload that belongs to a different track. The
+        // picker can briefly outlive a queue transition while Compose is recomposing.
+        val result = if (providerResultsSongId == song.id) {
+            _providerResults.value[providerName]
+        } else {
+            null
+        }
 
         // Reuse an in-memory result only when its payload is still present. Results marked as
         // payloadClearedForMemory deliberately go through the single-provider fetch below.

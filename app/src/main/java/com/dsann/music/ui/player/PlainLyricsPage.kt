@@ -784,7 +784,7 @@ internal fun PlainLyricsPage(
     onFetchLyrics: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    var showProviderPicker by remember { mutableStateOf(false) }
+    var showProviderPicker by remember(currentSong?.id) { mutableStateOf(false) }
     var showSyncControls by remember(currentSong?.id) { mutableStateOf(false) }
     val hasValidatedInternet = rememberLyricsInternetAvailable()
     val pageContext = androidx.compose.ui.platform.LocalContext.current
@@ -1290,8 +1290,11 @@ internal fun PlainLyricsPage(
                 selectedProvider = selectedProvider,
                 onProviderSelected = { provider ->
                     linesLocked = false
+                    val result = providerResults[provider]
                     onProviderSelected(provider)
-                    showProviderPicker = false
+                    if (result?.hasLyrics() != true && result?.payloadClearedForMemory != true) {
+                        showProviderPicker = false
+                    }
                 },
                 onRefindClick = retryAndRefreshLyrics,
                 accentColor = accentColor,
@@ -1808,8 +1811,11 @@ internal fun PlainLyricsSideView(
             providerResults = providerResults,
             selectedProvider = selectedProvider,
             onProviderSelected = { provider ->
+                val result = providerResults[provider]
                 onProviderSelected(provider)
-                showProviderPicker = false
+                if (result?.hasLyrics() != true && result?.payloadClearedForMemory != true) {
+                    showProviderPicker = false
+                }
             },
             onRefindClick = onRetryLyrics,
             accentColor = accentColor,
