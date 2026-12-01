@@ -2,7 +2,7 @@
 
 <p align="center">
   <img
-    src="app/src/main/res/drawable-nodpi/ic_launcher_art.webp"
+    src="app/src/main/res/drawable-nodpi/ic_launcher_art.jpg"
     alt="Quantune Android app icon"
     width="156"
   />
