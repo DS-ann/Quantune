@@ -14,8 +14,8 @@ object LineSyncedLyricTimeline {
     )
 
     /**
-     * Normal line-synced row-follow begins one-third of the way through the gap
-     * between consecutive line-start timestamps and completes at the incoming start.
+     * Normal line-synced row-follow begins two-thirds of the way through the gap
+     * between consecutive line-start timestamps, leaving the final third for scrolling.
      * The final row has no outgoing transition.
      */
     fun lineSyncedScrollStartTimeMs(
@@ -26,8 +26,9 @@ object LineSyncedLyricTimeline {
         if (nextLineStartTimeMs <= currentLineStartTimeMs) {
             return currentLineStartTimeMs
         }
-        return currentLineStartTimeMs +
-            (nextLineStartTimeMs - currentLineStartTimeMs) / 3L
+        val gapMs = nextLineStartTimeMs - currentLineStartTimeMs
+        val twoThirdsGapMs = (gapMs / 3L) * 2L + ((gapMs % 3L) * 2L) / 3L
+        return currentLineStartTimeMs + twoThirdsGapMs
     }
 
     /** Total playback-time duration used for short karaoke row transitions. */
