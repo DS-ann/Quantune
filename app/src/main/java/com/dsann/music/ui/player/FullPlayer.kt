@@ -2311,15 +2311,13 @@ fun FullPlayer(
                 }
             }
 
-            // Remove the flexible blank region above the queue opener in the
-            // physical-landscape controls pane. Other layouts retain their spacing.
+            // Keep the queue opener at a predictable distance from the
+            // surrounding controls on every portrait screen size.
             if (!isPhysicalLandscapeWindow) {
-                Spacer(modifier = Modifier.weight(1f, fill = true))
+                Spacer(modifier = Modifier.height(8.dp))
+            } else {
+                Spacer(modifier = Modifier.height(4.dp * playerContentScale))
             }
-            Spacer(modifier = Modifier.height(
-                (if (compactLandscape) 4.dp else 8.dp) *
-                    playerContentScale * verticalGapScale
-            ))
 
             // Swipe Up / Click Chevron Up Indicator to expand Queue
             Box(
@@ -2351,7 +2349,7 @@ fun FullPlayer(
                 )
             }
             if (!isPhysicalLandscapeWindow) {
-                Spacer(modifier = Modifier.weight(1f, fill = true))
+                Spacer(modifier = Modifier.height(8.dp))
             }
         }
 
