@@ -299,8 +299,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     // ── Crossfade ────────────────────────────────────────────────────────────
-    private val _crossfadeEnabled =
-        MutableStateFlow(prefs.getBoolean(KEY_CROSSFADE_ENABLED, false))
+    // Crossfade is retired; keep its legacy preference disabled for older backups.
+    private val _crossfadeEnabled = MutableStateFlow(false)
     val crossfadeEnabled: StateFlow<Boolean> = _crossfadeEnabled.asStateFlow()
 
     private val _crossfadeDuration =
@@ -315,20 +315,17 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     val gaplessPlaybackEnabled: StateFlow<Boolean> = _gaplessPlaybackEnabled.asStateFlow()
 
     fun setCrossfadeEnabled(enabled: Boolean) {
-        _crossfadeEnabled.value = enabled
-        if (enabled) _gaplessPlaybackEnabled.value = false
-        prefs.edit {
-            putBoolean(KEY_CROSSFADE_ENABLED, enabled)
-            if (enabled) putBoolean(KEY_GAPLESS_PLAYBACK_ENABLED, false)
-        }
+        // Compatibility shim for older callers: crossfade is no longer configurable.
+        _crossfadeEnabled.value = false
+        prefs.edit { putBoolean(KEY_CROSSFADE_ENABLED, false) }
     }
 
     fun setGaplessPlaybackEnabled(enabled: Boolean) {
         _gaplessPlaybackEnabled.value = enabled
-        if (enabled) _crossfadeEnabled.value = false
+        _crossfadeEnabled.value = false
         prefs.edit {
             putBoolean(KEY_GAPLESS_PLAYBACK_ENABLED, enabled)
-            if (enabled) putBoolean(KEY_CROSSFADE_ENABLED, false)
+            putBoolean(KEY_CROSSFADE_ENABLED, false)
         }
     }
 
@@ -1380,13 +1377,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             themeMode == "dark"
         }
 
-        val restoredCrossfadeEnabled = prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)
-        _crossfadeEnabled.value = restoredCrossfadeEnabled
+        _crossfadeEnabled.value = false
         _crossfadeDuration.value = prefs.getFloat(KEY_CROSSFADE_DURATION, 3f).coerceIn(1f, 12f)
-        _gaplessPlaybackEnabled.value = prefs.getBoolean(
-            KEY_GAPLESS_PLAYBACK_ENABLED,
-            false
-        ) && !restoredCrossfadeEnabled
+        _gaplessPlaybackEnabled.value = prefs.getBoolean(KEY_GAPLESS_PLAYBACK_ENABLED, false)
+        if (prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)) {
+            prefs.edit { putBoolean(KEY_CROSSFADE_ENABLED, false) }
+        }
         _mediaCacheEnabled.value = prefs.getBoolean(KEY_MEDIA_CACHE_ENABLED, true)
         _mediaCacheLimitGb.value = prefs.getInt(KEY_MEDIA_CACHE_LIMIT_GB, 1).coerceIn(1, 10)
         _audioFocus.value = prefs.getBoolean(KEY_AUDIO_FOCUS, true)
@@ -1909,8 +1905,6 @@ fun SettingsScreenContent(
     val navLabelsMode by viewModel.navLabelsMode.collectAsStateWithLifecycle()
     val navBarStyle by viewModel.navBarStyle.collectAsStateWithLifecycle()
     val navBarSize by viewModel.navBarSize.collectAsStateWithLifecycle()
-    val crossfadeEnabled by viewModel.crossfadeEnabled.collectAsStateWithLifecycle()
-    val crossfadeDuration by viewModel.crossfadeDuration.collectAsStateWithLifecycle()
     val gaplessPlaybackEnabled by viewModel.gaplessPlaybackEnabled.collectAsStateWithLifecycle()
     val audioFocus by viewModel.audioFocus.collectAsStateWithLifecycle()
     val sleepTimerEndTime by playerSharedViewModel.sleepTimerEndTime.collectAsStateWithLifecycle()
@@ -2307,10 +2301,6 @@ fun SettingsScreenContent(
         composable(SettingsRoute.Playback.route) {
             PlaybackScreen(
                 navController = navController,
-                crossfadeEnabled = crossfadeEnabled,
-                onCrossfadeToggle = { viewModel.setCrossfadeEnabled(it) },
-                crossfadeDuration = crossfadeDuration,
-                onCrossfadeDurationChange = { viewModel.setCrossfadeDuration(it) },
                 gaplessPlaybackEnabled = gaplessPlaybackEnabled,
                 onGaplessPlaybackToggle = { viewModel.setGaplessPlaybackEnabled(it) },
                 audioFocus = audioFocus,
@@ -4780,10 +4770,6 @@ private fun AmoledBlackRow(checked: Boolean, onToggle: (Boolean) -> Unit) {
 @Composable
 private fun PlaybackScreen(
     navController: androidx.navigation.NavController,
-    crossfadeEnabled: Boolean,
-    onCrossfadeToggle: (Boolean) -> Unit,
-    crossfadeDuration: Float,
-    onCrossfadeDurationChange: (Float) -> Unit,
     gaplessPlaybackEnabled: Boolean,
     onGaplessPlaybackToggle: (Boolean) -> Unit,
     audioFocus: Boolean,
@@ -4827,13 +4813,10 @@ private fun PlaybackScreen(
 
             
             }
-            SettingsAccordionSection("Crossfade") {
-            SettingsGroupCard(listOf(
-                { CrossfadeRow(crossfadeEnabled, onCrossfadeToggle, crossfadeDuration, onCrossfadeDurationChange) },
-                { GaplessPlaybackRow(gaplessPlaybackEnabled, onGaplessPlaybackToggle) }
-            ))
-
-            
+            SettingsAccordionSection("Gapless playback") {
+                SettingsGroupCard(listOf {
+                    GaplessPlaybackRow(gaplessPlaybackEnabled, onGaplessPlaybackToggle)
+                })
             }
             SettingsAccordionSection("Animation smoothness") {
             SettingsGroupCard(listOf {
@@ -5542,66 +5525,6 @@ private fun ThemeDsmusicSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> 
 
 
 // ── Wavy Divider ────────────────────────────────────────────────────────────
-
-// ── Crossfade ───────────────────────────────────────────────────────────────
-
-
-@Composable
-private fun CrossfadeRow(
-    enabled: Boolean,
-    onToggle: (Boolean) -> Unit,
-    duration: Float,
-    onDurationChange: (Float) -> Unit
-) {
-    DsmusicListItem(
-        onClick = { onToggle(!enabled) },
-        verticalAlignment = Alignment.CenterVertically,
-        content = {
-            Column {
-                Text(
-                    text = stringResource(R.string.setting_crossfade),
-                    style = DsmusicTheme.typography.bodyLarge
-                )
-                Text(
-                    text = "Blend the end of one song into the start of the next.",
-                    style = DsmusicTheme.typography.bodyMedium,
-                    color = DsmusicTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        },
-        supportingContent = {
-            Column {
-                AnimatedContent(
-                    targetState = if (enabled) "${duration.toInt()}s" else "Off",
-                    transitionSpec = {
-                        fadeIn(spring(stiffness = Spring.StiffnessMedium)) togetherWith
-                            fadeOut(spring(stiffness = Spring.StiffnessMedium))
-                    },
-                    label = "crossfade_label"
-                ) { label ->
-                    Text(
-                        text = label,
-                        style = DsmusicTheme.typography.bodyMedium,
-                        color = DsmusicTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
-                AnimatedVisibility(visible = enabled) {
-                    Slider(
-                        value = duration,
-                        onValueChange = onDurationChange,
-                        enabled = enabled,
-                        valueRange = 1f..12f,
-                        steps = 10,
-                        modifier = Modifier.padding(vertical = 8.dp)
-                    )
-                }
-            }
-        },
-        trailingContent = { DsmusicSwitch(checked = enabled, onCheckedChange = onToggle) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-    )
-}
 
 @Composable
 private fun GaplessPlaybackRow(
