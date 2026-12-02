@@ -1553,9 +1553,9 @@ fun FullPlayer(
             !useWidePlayer &&
             screenWidth < 480.dp
         val portraitArtHeightFactor = when {
-            screenHeight < 680.dp -> if (compactPhoneLyricsArtwork) 0.30f else 0.35f
-            screenHeight < 760.dp -> if (compactPhoneLyricsArtwork) 0.33f else 0.39f
-            else -> if (compactPhoneLyricsArtwork) 0.43f else 0.52f
+            screenHeight < 680.dp -> if (compactPhoneLyricsArtwork) 0.34f else 0.40f
+            screenHeight < 760.dp -> if (compactPhoneLyricsArtwork) 0.38f else 0.46f
+            else -> if (compactPhoneLyricsArtwork) 0.48f else 0.60f
         }
         val landscapeArtHeightFactor = when {
             screenHeight < 520.dp -> 0.22f
@@ -2212,6 +2212,12 @@ fun FullPlayer(
                 sizeScale = playerContentScale
             )
 
+            // Keep the transport row anchored near the queue opener in portrait.
+            // The flexible vertical space belongs above the transport controls, not
+            // between Play/Pause and the queue opener.
+            if (!isPhysicalLandscapeWindow) {
+                Spacer(modifier = Modifier.weight(1f, fill = true))
+            }
             Spacer(modifier = Modifier.height(
                 (if (compactLandscape) 6.dp else 16.dp) *
                     playerContentScale * verticalGapScale
@@ -2311,12 +2317,10 @@ fun FullPlayer(
                 }
             }
 
-            // In portrait, absorb all remaining height above the queue opener.
-            // This pins the opener to the bottom of the inset-safe player area instead
-            // of allowing the unused bottom gap to grow on taller screens.
+            // Keep Play/Pause exactly 10dp clear of the queue opener in portrait.
+            // The remaining flexible height is consumed above the transport row.
             if (!isPhysicalLandscapeWindow) {
-                Spacer(modifier = Modifier.weight(1f, fill = true))
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             } else {
                 Spacer(modifier = Modifier.height(4.dp * playerContentScale))
             }
