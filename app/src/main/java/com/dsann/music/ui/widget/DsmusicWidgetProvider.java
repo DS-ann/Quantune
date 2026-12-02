@@ -766,7 +766,10 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 if (song != null) {
                     Bitmap retainedArtwork = getRetainedWidgetArtwork(context, id);
                     if (retainedArtwork != null) {
-                        fallback.setImageViewBitmap(R.id.widget_album_art, retainedArtwork);
+                        fallback.setImageViewBitmap(R.id.widget_album_art,
+                                layoutId == R.layout.widget_small
+                                        ? createCircularWidgetArtwork(retainedArtwork)
+                                        : retainedArtwork);
                     }
                 }
                 manager.updateAppWidget(id, fallback);
