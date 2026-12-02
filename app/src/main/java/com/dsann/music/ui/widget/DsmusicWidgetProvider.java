@@ -11,6 +11,9 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.content.res.Configuration;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -273,6 +276,40 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             appContext.startService(refreshIntent);
         } catch (Exception e) {
             Log.w(TAG, "Could not refresh widget state after adding a widget", e);
+        }
+    }
+
+    @Override
+    public void onAppWidgetOptionsChanged(
+            Context context,
+            AppWidgetManager appWidgetManager,
+            int appWidgetId,
+            Bundle newOptions
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                this instanceof WidgetSmallProvider) {
+            // The 2x2 artwork-only widget fills its viewport and uses centerInside, so it
+            // already scales to the largest undistorted circle on pre-31 and modern hosts.
+            return;
+        }
+
+        final Context appContext = context.getApplicationContext();
+        final int layoutId = this instanceof WidgetLargeProvider
+                ? R.layout.widget_large : R.layout.widget_medium;
+        try {
+            PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
+                try {
+                    RemoteViews sizing = new RemoteViews(appContext.getPackageName(), layoutId);
+                    applyResponsiveArtworkSizing(
+                            appContext, appWidgetManager, appWidgetId, sizing, layoutId);
+                    appWidgetManager.partiallyUpdateAppWidget(appWidgetId, sizing);
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "Could not resize widget artwork for " + appWidgetId, error);
+                }
+            });
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not schedule widget artwork resize", error);
         }
     }
 
@@ -617,6 +654,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     ) {
         try {
             RemoteViews views = hideSkeleton(context, layoutId);
+            applyResponsiveArtworkSizing(context, manager, id, views, layoutId);
 
             if (layoutId != R.layout.widget_small) {
                 views.setTextViewText(
@@ -738,6 +776,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             Log.e(TAG, "Failed to update widget " + id, error);
             try {
                 RemoteViews fallback = new RemoteViews(context.getPackageName(), layoutId);
+                applyResponsiveArtworkSizing(context, manager, id, fallback, layoutId);
                 if (layoutId != R.layout.widget_small) {
                     fallback.setTextViewText(
                             R.id.widget_song_title,
@@ -810,6 +849,60 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
         if (current != null) return current.content;
         return first != null ? first.content : null;
+    }
+
+    /**
+     * On Android 12+, size the square album-art view to the largest safe square inside
+     * the widget's artwork column and the available vertical content area. Older Android
+     * versions use the weighted artwork column in XML, which expands with the widget bounds.
+     */
+    private static void applyResponsiveArtworkSizing(
+            Context context,
+            AppWidgetManager manager,
+            int widgetId,
+            RemoteViews views,
+            int layoutId
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+                layoutId == R.layout.widget_small) return;
+
+        Bundle options;
+        try {
+            options = manager.getAppWidgetOptions(widgetId);
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not read widget dimensions for " + widgetId, error);
+            return;
+        }
+        if (options == null) return;
+
+        boolean landscape = context.getResources().getConfiguration().orientation
+                == Configuration.ORIENTATION_LANDSCAPE;
+        int widthDp = options.getInt(
+                landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+                        : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        int heightDp = options.getInt(
+                landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+                        : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+        if (widthDp <= 0) {
+            widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110);
+        }
+        if (heightDp <= 0) {
+            heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110);
+        }
+        if (widthDp <= 0 || heightDp <= 0) return;
+
+        float reservedHeightDp = layoutId == R.layout.widget_medium ? 43f : 68f;
+        float maxByHeight = Math.max(30f, heightDp - reservedHeightDp);
+        float widthRatio = layoutId == R.layout.widget_medium ? 0.38f : 0.40f;
+        float maxByWidth = Math.max(30f, (widthDp - 10f) * widthRatio);
+        float artworkSizeDp = Math.min(maxByHeight, maxByWidth);
+
+        // The ImageView sits centered inside a weighted FrameLayout column. The column
+        // remains responsive on every version; this API 31+ override keeps the cover square.
+        views.setViewLayoutWidth(
+                R.id.widget_album_art, artworkSizeDp, TypedValue.COMPLEX_UNIT_DIP);
+        views.setViewLayoutHeight(
+                R.id.widget_album_art, artworkSizeDp, TypedValue.COMPLEX_UNIT_DIP);
     }
 
     private static RemoteViews hideSkeleton(Context context, int layoutId) {
@@ -1594,7 +1687,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         PendingIntent piLaunch = PendingIntent.getActivity(context, 0, launchIntent,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
-        views.setOnClickPendingIntent(R.id.widget_album_art, piLaunch);
+        int artworkClickViewId = layoutId == R.layout.widget_small
+                ? R.id.widget_album_art : R.id.widget_art_container;
+        views.setOnClickPendingIntent(artworkClickViewId, piLaunch);
 
         // Lyrics Toggle (Medium Widget only)
         if (layoutId == R.layout.widget_medium) {
