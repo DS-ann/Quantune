@@ -4120,6 +4120,13 @@ class AudioPlaybackService : MediaSessionService() {
             "widget_lyrics_dynamic_accent",
             android.graphics.Color.rgb(124, 156, 255)
         )
+        // Keep the widget's Home Studio gradient in lockstep with
+        // dsmusicKaraokeHighlightBrush() used by the full-screen lyrics page.
+        val isDarkSurface = (resources.configuration.uiMode and
+            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        val adjustment = if (isDarkSurface) 0.42f else 0.34f
+        val target = if (isDarkSurface) 255 else 0
         val gradientStops = intArrayOf(
             android.graphics.Color.rgb(83, 246, 255),
             android.graphics.Color.rgb(105, 157, 255),
@@ -4127,8 +4134,15 @@ class AudioPlaybackService : MediaSessionService() {
             android.graphics.Color.rgb(255, 112, 205),
             android.graphics.Color.rgb(255, 207, 127)
         ).map { stop ->
+            val red = android.graphics.Color.red(stop) +
+                (target - android.graphics.Color.red(stop)) * adjustment
+            val green = android.graphics.Color.green(stop) +
+                (target - android.graphics.Color.green(stop)) * adjustment
+            val blue = android.graphics.Color.blue(stop) +
+                (target - android.graphics.Color.blue(stop)) * adjustment
+            val adjusted = android.graphics.Color.rgb(red.toInt(), green.toInt(), blue.toInt())
             val hsv = FloatArray(3)
-            android.graphics.Color.colorToHSV(stop, hsv)
+            android.graphics.Color.colorToHSV(adjusted, hsv)
             hsv[1] = (hsv[1] * 1.32f).coerceAtMost(1f)
             android.graphics.Color.HSVToColor(hsv)
         }.toIntArray()
