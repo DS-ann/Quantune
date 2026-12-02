@@ -2060,10 +2060,16 @@ fun PlayerBottomSheetCompose(
                                     artTransitionProgress
                                 )
 
-                                val appBarThumbSizePx = 44.dp.toPx()
-                                val appBarScale = appBarThumbSizePx / fullSizePx
-                                val appBarX = 22.dp.toPx()
-                                val appBarY = statusBarTopPx + 18.dp.toPx()
+                                // Match the actual artwork slot in PlainLyricsPage:
+                                // 18dp outer row inset + 10dp inner inset, then the
+                                // 58dp title bar and the centered 46dp cover in the
+                                // following row (8dp vertical padding around 62dp row).
+                                val lyricsPageArtworkSizePx = 46.dp.toPx()
+                                val appBarScale = lyricsPageArtworkSizePx / fullSizePx
+                                val appBarX = 28.dp.toPx()
+                                val lyricsArtworkTopOffset = 58.dp + 8.dp + (62.dp - 46.dp) / 2f
+                                val appBarY = statusBarTopPx +
+                                    with(density) { lyricsArtworkTopOffset.toPx() }
 
                                 val dismissOffsetPx = offsetAnimatable.value * (1f - t)
 
