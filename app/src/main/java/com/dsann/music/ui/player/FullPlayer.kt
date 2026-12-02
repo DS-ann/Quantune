@@ -2274,14 +2274,7 @@ fun FullPlayer(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // In the physical-landscape left pane, use the remaining height
-                    // below the controls for the queue opener's touch area. This fills
-                    // the otherwise empty lower region without moving the arrow itself
-                    // away from the center of the expanded area.
-                    .then(
-                        if (isPhysicalLandscapeWindow) Modifier.weight(1f)
-                        else Modifier.height(if (compactLandscape) 36.dp else 48.dp)
-                    )
+                    .height(if (isPhysicalLandscapeWindow) 24.dp * playerContentScale else if (compactLandscape) 36.dp else 48.dp)
                     .pointerInput(Unit) {
                         detectVerticalDragGestures { _, dragAmount ->
                             if (dragAmount < -10f && !queueExpandedForUi && !isLyricsModeEnabled) {
