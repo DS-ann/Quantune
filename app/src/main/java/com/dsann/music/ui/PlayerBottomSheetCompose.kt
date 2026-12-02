@@ -563,8 +563,15 @@ fun computeSheetVerticalDragFrame(
     // mini-player as from the expanded sheet. The expansion fraction remains clamped
     // at zero; only the sheet frame and its shared artwork follow this extra distance.
     val maxDragY = collapsedY + miniHeightPx * 0.2f
-    val newY = (initialYOnDragStart + accumulatedDragY)
-        .coerceIn(expandedY, maxDragY)
+    val requestedY = initialYOnDragStart + accumulatedDragY
+    val newY = if (initialFractionOnDragStart <= 0.001f && requestedY > collapsedY) {
+        // Dampen the pull once the capsule reaches its dock position. The cover and
+        // frame still follow the gesture, but at 35% gain and within the overscroll cap.
+        collapsedY + ((requestedY - collapsedY) * 0.35f)
+            .coerceAtMost(miniHeightPx * 0.2f)
+    } else {
+        requestedY.coerceIn(expandedY, maxDragY)
+    }
     val denominator = (collapsedY - expandedY).coerceAtLeast(1f)
     val dragRatio = (initialYOnDragStart - newY) / denominator
     val newFraction = (initialFractionOnDragStart + dragRatio).coerceIn(0f, 1f)
