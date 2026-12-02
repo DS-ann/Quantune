@@ -1615,11 +1615,10 @@ fun FullPlayer(
         // landscape player reserves a fixed left-side controls pane.
         val useSharedWideArtworkAnchor = isPhysicalLandscapeWindow && maxWidth >= 600.dp
         val topOffset = when {
-            isLandscapeWindow -> minTopOffset
-            useWidePlayer || useSharedWideArtworkAnchor -> minTopOffset
-            // In standard portrait, anchor the reserved artwork position to height
-            // only. A narrower width may reduce the cover size, but must not move
-            // the vertical layout's anchor or change the gaps below it.
+            isLandscapeWindow || useSharedWideArtworkAnchor -> minTopOffset
+            // All portrait widths use the same height-derived artwork anchor.
+            // Width can reduce the square cover size, but cannot move the vertical
+            // position of the artwork or any content group below it.
             else -> ((screenHeight - portraitArtHeightLimit) / 2f - 220.dp)
                 .coerceAtLeast(minTopOffset)
         }
