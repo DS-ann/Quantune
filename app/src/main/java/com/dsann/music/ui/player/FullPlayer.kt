@@ -1660,7 +1660,7 @@ fun FullPlayer(
 
             // In half-pane mode, measure the actual free region between the header
             // and title. The shared artwork layer uses these bounds instead of a ratio.
-            if (isLandscapeWindow) {
+            if (isLandscapeWindow || isPhysicalLandscapeWindow) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
