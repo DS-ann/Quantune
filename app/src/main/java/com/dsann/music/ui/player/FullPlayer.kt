@@ -2311,9 +2311,11 @@ fun FullPlayer(
                 }
             }
 
-            // Keep the queue opener at a predictable distance from the
-            // surrounding controls on every portrait screen size.
+            // In portrait, absorb all remaining height above the queue opener.
+            // This pins the opener to the bottom of the inset-safe player area instead
+            // of allowing the unused bottom gap to grow on taller screens.
             if (!isPhysicalLandscapeWindow) {
+                Spacer(modifier = Modifier.weight(1f, fill = true))
                 Spacer(modifier = Modifier.height(8.dp))
             } else {
                 Spacer(modifier = Modifier.height(4.dp * playerContentScale))
@@ -2454,7 +2456,9 @@ fun FullPlayer(
                     .padding(horizontal = 20.dp)
                     .padding(
                         top = (if (compactLandscape) 8.dp else 12.dp) * verticalGapScale,
-                        bottom = (if (compactLandscape) 0.dp else 12.dp) * verticalGapScale
+                        // The queue opener owns the final 8dp clearance; do not add
+                        // another height-dependent bottom inset beneath it.
+                        bottom = 0.dp
                     ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 content = playerControlsContent
