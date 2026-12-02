@@ -332,7 +332,14 @@ private fun PortraitSyncedLyricPreview(
                 compact,
                 previewTextAlign
             ) {
-                var candidateSize = baseFontSize
+                // Start from the normal preview size, then adapt to the actual
+                // measured slot height. This handles short windows and unusual font/
+                // display scaling without allowing the lyric to extend into controls.
+                val heightFitSize = (baseFontSize *
+                    (availableHeightPx.toFloat() /
+                        with(density) { baseFontSize.sp.toPx() }.coerceAtLeast(1f))
+                    .coerceAtMost(1f)).coerceIn(9f, baseFontSize)
+                var candidateSize = heightFitSize
                 fun measureAt(size: Float) = textMeasurer.measure(
                     text = activeLineText.orEmpty(),
                     style = previewTextStyle.copy(fontSize = size.sp),
@@ -345,12 +352,10 @@ private fun PortraitSyncedLyricPreview(
                     overflow = TextOverflow.Ellipsis
                 )
                 var measured = measureAt(candidateSize)
-                // A long lyric may not fit in one line even at the smallest type size.
-                // On phones, the old Clip + hasVisualOverflow gate discarded that entire
-                // line, while the wider tablet could render it. Shrink only to a readable
-                // floor, then let the single-line ellipsis preserve a visible preview.
-                while (measured.hasVisualOverflow && candidateSize > 11f) {
-                    candidateSize = (candidateSize - 0.5f).coerceAtLeast(11f)
+                // Long text is kept on one line; reduce the font progressively
+                // before relying on ellipsis, while preserving a readable lower bound.
+                while (measured.hasVisualOverflow && candidateSize > 9f) {
+                    candidateSize = (candidateSize - 0.5f).coerceAtLeast(9f)
                     measured = measureAt(candidateSize)
                 }
                 candidateSize to (availableWidthPx > 0 && availableHeightPx > 0)
@@ -1829,8 +1834,7 @@ fun FullPlayer(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(titleToActionsSpacerWeight, fill = true)
-                        .heightIn(min = if (compactPhoneLyricsPreview) 32.dp else 28.dp),
+                        .weight(titleToActionsSpacerWeight, fill = true),
                     contentAlignment = Alignment.Center
                 ) {
                     PortraitSyncedLyricPreview(
