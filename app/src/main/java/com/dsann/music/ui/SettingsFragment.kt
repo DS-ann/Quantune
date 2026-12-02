@@ -70,6 +70,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NightsStay
 import androidx.compose.material.icons.rounded.Refresh
@@ -2624,7 +2625,7 @@ private fun GestureSettingRow(
                         onSelect(action)
                     },
                     trailingIcon = if (action == selected) {
-                        { Icon(Icons.Rounded.Refresh, contentDescription = "Selected") }
+                        { Icon(Icons.Rounded.Check, contentDescription = "Selected") }
                     } else null
                 )
             }
