@@ -1541,10 +1541,13 @@ fun FullPlayer(
         // When a narrow phone displays the inline lyric, give the lyric/control area
         // more real height by reducing only the reserved album-art slot. The shared
         // ArtworkPager uses the same responsive calculation.
+        // Reserve the same portrait artwork height for a given window height,
+        // regardless of device width. The cover itself may become narrower, but
+        // title and control anchors must not shift on same-height screens.
         val portraitArtHeightFactor = when {
-            screenHeight < 680.dp -> if (compactPhoneLyricsPreview) 0.30f else 0.35f
-            screenHeight < 760.dp -> if (compactPhoneLyricsPreview) 0.33f else 0.39f
-            else -> if (compactPhoneLyricsPreview) 0.43f else 0.52f
+            screenHeight < 680.dp -> 0.35f
+            screenHeight < 760.dp -> 0.39f
+            else -> 0.52f
         }
         val landscapeArtHeightFactor = when {
             screenHeight < 520.dp -> 0.22f
@@ -1606,8 +1609,9 @@ fun FullPlayer(
         }
         // Portrait gaps are fixed from the available window height, never from
         // remaining Column space (which changes when artwork is width-constrained).
-        val portraitTitleTopGap = (screenHeight *
-            if (compactPortraitLyrics) 0.025f else 0.035f).coerceIn(16.dp, 32.dp)
+        // Keep portrait vertical spacing width-independent. A narrower display
+        // changes available artwork width, not the vertical distance between groups.
+        val portraitTitleTopGap = (screenHeight * 0.035f).coerceIn(16.dp, 32.dp)
         val portraitTitleActionsGap = (screenHeight *
             if (showSyncedLyricsInPlayer) 0.065f else 0.045f).coerceIn(28.dp, 56.dp)
         val playerColumnTopPadding = (if (compactLandscape) 8.dp else 12.dp) * playerContentScale
