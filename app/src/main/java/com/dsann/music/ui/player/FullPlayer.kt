@@ -1510,8 +1510,8 @@ fun FullPlayer(
             // composition fit the available pane height without moving lower controls.
             isLandscapeWindow -> 0f
             isPhysicalLandscapeWindow -> 0f
-            compactPortraitLyrics -> 1.35f
-            else -> 1.0f
+            compactPortraitLyrics -> 0.9f
+            else -> 0.6f
         }
         val titleGroupTopSpacerWeight = when {
             // The cover is already reserved directly below the Now Playing header.
@@ -1519,8 +1519,8 @@ fun FullPlayer(
             // landscape; the post-art spacer now mirrors the header-to-art gap.
             isPhysicalLandscapeWindow -> 0f
             isLandscapeWindow -> 0.75f
-            compactPortraitLyrics -> 0.55f
-            else -> 0.75f
+            compactPortraitLyrics -> 0.3f
+            else -> 0.35f
         }
         // When the inline lyric line is disabled, move 60% of the blank
         // visualizer-to-controls spacer above the title/visualizer group. Keeping
@@ -1543,7 +1543,7 @@ fun FullPlayer(
         val portraitArtHeightFactor = when {
             screenHeight < 680.dp -> if (compactPhoneLyricsPreview) 0.30f else 0.35f
             screenHeight < 760.dp -> if (compactPhoneLyricsPreview) 0.33f else 0.39f
-            else -> if (compactPhoneLyricsPreview) 0.38f else 0.45f
+            else -> if (compactPhoneLyricsPreview) 0.43f else 0.52f
         }
         val landscapeArtHeightFactor = when {
             screenHeight < 520.dp -> 0.22f
@@ -1567,7 +1567,7 @@ fun FullPlayer(
             minOf(screenHeight * widePortraitArtHeightFactor, screenWidth * 0.42f) *
                 (albumArtScale / 0.9f)
         } else {
-            minOf(screenWidth * albumArtScale, portraitArtHeightLimit)
+            minOf(screenWidth * (albumArtScale / 0.9f) * 0.98f, portraitArtHeightLimit)
         }
 
         val density = androidx.compose.ui.platform.LocalDensity.current
