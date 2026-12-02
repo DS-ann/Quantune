@@ -559,11 +559,10 @@ fun computeSheetVerticalDragFrame(
     // A drag that starts with the mini-player fully collapsed may open it upward,
     // but must never pull the capsule below its normal dock position.
     // Keep the small downward overscroll only for a drag that starts from the full player.
-    val maxDragY = if (initialFractionOnDragStart <= 0.001f) {
-        collapsedY
-    } else {
-        collapsedY + miniHeightPx * 0.2f
-    }
+    // Permit the same small downward rubber-band overscroll from the collapsed
+    // mini-player as from the expanded sheet. The expansion fraction remains clamped
+    // at zero; only the sheet frame and its shared artwork follow this extra distance.
+    val maxDragY = collapsedY + miniHeightPx * 0.2f
     val newY = (initialYOnDragStart + accumulatedDragY)
         .coerceIn(expandedY, maxDragY)
     val denominator = (collapsedY - expandedY).coerceAtLeast(1f)
@@ -1679,16 +1678,25 @@ fun PlayerBottomSheetCompose(
                     dragY += amount.y
                     if (!isLyricsModeEnabled && !isQueueExpanded &&
                         !isExpandingWithFinger &&
-                        dragY < 0f &&
                         kotlin.math.abs(dragY) > kotlin.math.abs(dragX)
                     ) {
-                        // Begin the same sheet drag state machine used by the expanded
-                        // player. Expansion fraction and sheet position now follow the
-                        // pointer instead of waiting for the gesture to finish.
-                        isExpandingWithFinger = true
-                        sheetVerticalDragGestureHandler.onDragStart()
-                    }
-                    if (isExpandingWithFinger) {
+                        val startsExpansion = dragY < 0f
+                        // Keep the configured mini-swipe-down action for ordinary swipes.
+                        // A deliberate pull beyond most of the capsule height becomes a
+                        // resisted overscroll, allowing the shared cover to follow the finger.
+                        val startsOverscroll = dragY > size.height * 0.65f
+                        if (startsExpansion || startsOverscroll) {
+                            isExpandingWithFinger = true
+                            sheetVerticalDragGestureHandler.onDragStart()
+                            // Include the full accumulated movement when the overscroll
+                            // threshold is crossed so the cover never jumps to the finger.
+                            sheetVerticalDragGestureHandler.onVerticalDrag(
+                                uptimeMillis = change.uptimeMillis,
+                                position = change.position,
+                                dragAmount = if (startsOverscroll) dragY else amount.y
+                            )
+                        }
+                    } else if (isExpandingWithFinger) {
                         sheetVerticalDragGestureHandler.onVerticalDrag(
                             uptimeMillis = change.uptimeMillis,
                             position = change.position,
@@ -2055,8 +2063,15 @@ fun PlayerBottomSheetCompose(
                                 scaleX = androidx.compose.ui.util.lerp(normalScaleX, appBarScale, lyricsT)
                                 scaleY = androidx.compose.ui.util.lerp(normalScaleY, appBarScale, lyricsT)
                                 translationX = androidx.compose.ui.util.lerp(normalX, appBarX, lyricsT) + dismissOffsetPx
+                                // The normal shared-element calculation cancels the
+                                // sheet's translation so artwork stays anchored during the
+                                // mini-to-full morph. Re-apply only the collapsed downward
+                                // overscroll so the cover visibly follows the extra pull.
+                                val miniPlayerOverscrollY = (
+                                    currentSheetTranslationY.value - sheetCollapsedTargetYState.value
+                                ).coerceAtLeast(0f)
                                 translationY = androidx.compose.ui.util.lerp(normalY, appBarY, lyricsT) -
-                                    currentSheetTranslationY.value
+                                    currentSheetTranslationY.value + miniPlayerOverscrollY
                                 transformOrigin = TransformOrigin(0f, 0f)
 
                                 // Keep the selected artwork outline on the shared cover;
