@@ -14,7 +14,7 @@
         android:background="@drawable/widget_art_circle_clip"
         android:clipToOutline="true"
         android:contentDescription="Tap to play or pause; double-tap left for previous or right for next"
-        android:scaleType="centerInside"
+        android:scaleType="centerCrop"
         android:src="@drawable/widget_idle_art" />
 
     <LinearLayout
