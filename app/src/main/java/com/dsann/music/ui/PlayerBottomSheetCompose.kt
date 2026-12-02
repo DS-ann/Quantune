@@ -435,6 +435,14 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
     // Keep the gesture/hit-test layer full-width inside its collapsed frame. The visible
     // capsule is a separate inset child, so the left/right gutters stay genuinely transparent
     // instead of being painted by the capsule surface or its shadow.
+    // Use a restrained neutral edge that contrasts with the resolved mini-player
+    // surface in either theme, without introducing an accent-coloured border.
+    val miniPlayerOutlineColor = if (miniPlayerBackgroundColor.luminance() >= 0.5f) {
+        Color.Black.copy(alpha = 0.42f)
+    } else {
+        Color.White.copy(alpha = 0.42f)
+    }
+
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
@@ -460,6 +468,7 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     miniPlayerBackgroundColor.copy(alpha = miniPlayerSurfaceAlpha.coerceIn(0f, 1f)),
                     miniPlayerShape
                 )
+                .border(1.dp, miniPlayerOutlineColor, miniPlayerShape)
         ) {
             MiniPlayerContentInternal(
                 viewModel = viewModel,
