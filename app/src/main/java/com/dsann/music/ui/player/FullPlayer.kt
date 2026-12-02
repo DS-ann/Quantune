@@ -1598,8 +1598,18 @@ fun FullPlayer(
         val topOffset = when {
             isLandscapeWindow -> minTopOffset
             useWidePlayer || useSharedWideArtworkAnchor -> minTopOffset
-            else -> ((screenHeight - albumArtSlotSize) / 2f - 220.dp).coerceAtLeast(minTopOffset)
+            // In standard portrait, anchor the reserved artwork position to height
+            // only. A narrower width may reduce the cover size, but must not move
+            // the vertical layout's anchor or change the gaps below it.
+            else -> ((screenHeight - portraitArtHeightLimit) / 2f - 220.dp)
+                .coerceAtLeast(minTopOffset)
         }
+        // Portrait gaps are fixed from the available window height, never from
+        // remaining Column space (which changes when artwork is width-constrained).
+        val portraitTitleTopGap = (screenHeight *
+            if (compactPortraitLyrics) 0.025f else 0.035f).coerceIn(16.dp, 32.dp)
+        val portraitTitleActionsGap = (screenHeight *
+            if (showSyncedLyricsInPlayer) 0.065f else 0.045f).coerceIn(28.dp, 56.dp)
         val playerColumnTopPadding = (if (compactLandscape) 8.dp else 12.dp) * playerContentScale
         val playerColumnBottomPadding = if (compactLandscape) 0.dp else 2.dp * playerContentScale
 
@@ -1694,13 +1704,17 @@ fun FullPlayer(
             // Reallocate one quarter of the title/visualizer-to-action gap above the
             // title group. The total weighted space stays constant, so action buttons
             // retain their exact vertical position while the group moves down.
-            if (effectiveTitleGroupTopSpacerWeight > 0f) {
-                Spacer(
-                    modifier = Modifier.weight(
-                        effectiveTitleGroupTopSpacerWeight,
-                        fill = true
+            if (isLandscapeWindow || isPhysicalLandscapeWindow) {
+                if (effectiveTitleGroupTopSpacerWeight > 0f) {
+                    Spacer(
+                        modifier = Modifier.weight(
+                            effectiveTitleGroupTopSpacerWeight,
+                            fill = true
+                        )
                     )
-                )
+                }
+            } else {
+                Spacer(modifier = Modifier.height(portraitTitleTopGap))
             }
 
             // Keep the title block symmetric around the player while respecting the saved
@@ -1835,7 +1849,7 @@ fun FullPlayer(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(titleToActionsSpacerWeight, fill = true),
+                        .height(portraitTitleActionsGap),
                     contentAlignment = Alignment.Center
                 ) {
                     PortraitSyncedLyricPreview(
@@ -1860,16 +1874,19 @@ fun FullPlayer(
                         }
                     )
                 }
-            } else if (effectiveTitleToActionsSpacerWeight > 0f) {
-                Spacer(
-                    modifier = Modifier.weight(
-                        effectiveTitleToActionsSpacerWeight,
-                        fill = true
+            } else if (isLandscapeWindow || isPhysicalLandscapeWindow) {
+                if (effectiveTitleToActionsSpacerWeight > 0f) {
+                    Spacer(
+                        modifier = Modifier.weight(
+                            effectiveTitleToActionsSpacerWeight,
+                            fill = true
+                        )
                     )
-                )
+                } else {
+                    Spacer(modifier = Modifier.height(0.dp))
+                }
             } else {
-                // Compose rejects Modifier.weight(0f); zero means no flexible gap.
-                Spacer(modifier = Modifier.height(0.dp))
+                Spacer(modifier = Modifier.height(portraitTitleActionsGap))
             }
             // Keep a consistent clearance between the clipped lyric slot and controls.
             Spacer(modifier = Modifier.height((if (isPhysicalLandscapeWindow || isLandscapeWindow) 8.dp else 5.dp) * playerContentScale))
