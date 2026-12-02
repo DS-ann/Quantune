@@ -132,6 +132,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
     private var homeContinuationToken: String? = null
     private var exploreContinuationToken: String? = null
     private var homeLoaded = false
+    private var homeFeedRefreshPending = false
     private var explorePageActive = false
     private var genresLoaded = false
     private var genresJob: Job? = null
@@ -141,8 +142,14 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
     fun setMood(mood: String?) {
         if (_uiState.value.currentMood == mood) return
         _uiState.update { it.copy(currentMood = mood) }
-        homeLoaded = false // Force reload
-        loadHomeFeed()
+        // A changed mood is an intentional feed refresh. Keep the current shelves visible
+        // until the new mood feed is ready instead of treating them as an empty first load.
+        if (explorePageActive) {
+            refreshHomeFeed()
+        } else {
+            homeLoaded = false
+            homeFeedRefreshPending = true
+        }
     }
 
     // ========== Search History ==========
@@ -268,12 +275,14 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
      */
     fun setExplorePageActive(active: Boolean, loadHomeOnActivate: Boolean = true) {
         if (explorePageActive == active) {
-            if (active && loadHomeOnActivate && !homeLoaded) loadHomeFeed()
+            if (active && homeFeedRefreshPending) refreshHomeFeed()
+            else if (active && loadHomeOnActivate && !homeLoaded) loadHomeFeed()
             return
         }
         explorePageActive = active
         if (active) {
-            if (loadHomeOnActivate && !homeLoaded) loadHomeFeed()
+            if (homeFeedRefreshPending) refreshHomeFeed()
+            else if (loadHomeOnActivate && !homeLoaded) loadHomeFeed()
             return
         }
 
@@ -772,7 +781,11 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         if (cookieSyncInitialized && diskCookie == lastSyncedCookie) return
         syncCookieFromDisk()
         homeLoaded = false
-        if (explorePageActive) loadHomeFeed()
+        if (explorePageActive) {
+            refreshHomeFeed()
+        } else {
+            homeFeedRefreshPending = true
+        }
     }
 
     private suspend fun fetchMergedHomeFeed(): List<HomeSection> = coroutineScope {
@@ -937,6 +950,16 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
     fun loadHomeFeed() {
         if (!explorePageActive || homeLoaded || _uiState.value.isLoadingHome) return
 
+        // A feed can already be present in memory after returning from another tab,
+        // or after restoring preferences. Never replace those visible cached shelves
+        // with a loading/re-fetch cycle. Explicit refreshes and mood/cookie changes use
+        // refreshHomeFeed() instead.
+        if (_uiState.value.homeSections.isNotEmpty()) {
+            homeLoaded = true
+            persistHomeFeedCache()
+            return
+        }
+
         syncCookieFromDisk()
         _uiState.update {
             it.copy(
@@ -982,7 +1005,11 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun refreshHomeFeed() {
-        if (!explorePageActive) return
+        if (!explorePageActive) {
+            homeFeedRefreshPending = true
+            return
+        }
+        homeFeedRefreshPending = false
         syncCookieFromDisk()
         homeLoaded = false
         _uiState.update {
