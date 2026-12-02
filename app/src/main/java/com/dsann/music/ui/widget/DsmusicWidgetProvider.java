@@ -891,9 +891,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
         if (widthDp <= 0 || heightDp <= 0) return;
 
-        float reservedHeightDp = layoutId == R.layout.widget_medium ? 43f : 68f;
+        float reservedHeightDp = layoutId == R.layout.widget_medium ? 43f : 70f;
         float maxByHeight = Math.max(30f, heightDp - reservedHeightDp);
-        float widthRatio = layoutId == R.layout.widget_medium ? 0.38f : 0.40f;
+        float widthRatio = layoutId == R.layout.widget_medium ? 0.43f : 0.45f;
         float maxByWidth = Math.max(30f, (widthDp - 10f) * widthRatio);
         float artworkSizeDp = Math.min(maxByHeight, maxByWidth);
 
