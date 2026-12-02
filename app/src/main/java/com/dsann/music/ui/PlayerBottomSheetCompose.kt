@@ -1821,7 +1821,7 @@ fun PlayerBottomSheetCompose(
                     val portraitArtHeightFactor = when {
                         containerHeight < 680.dp -> if (compactPhoneLyricsArtwork) 0.30f else 0.35f
                         containerHeight < 760.dp -> if (compactPhoneLyricsArtwork) 0.33f else 0.39f
-                        else -> if (compactPhoneLyricsArtwork) 0.38f else 0.45f
+                        else -> if (compactPhoneLyricsArtwork) 0.43f else 0.52f
                     }
                     val landscapeArtHeightFactor = when {
                         playerContentHeightDp < 520.dp -> 0.22f
@@ -1844,7 +1844,7 @@ fun PlayerBottomSheetCompose(
                             (albumArtScale / 0.9f)
                     } else {
                         minOf(
-                            containerWidthDp * albumArtScale,
+                            containerWidthDp * (albumArtScale / 0.9f) * 0.98f,
                             containerHeight * portraitArtHeightFactor
                         )
                     }
