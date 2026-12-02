@@ -2791,7 +2791,10 @@ class AudioPlaybackService : MediaSessionService() {
 
     fun playNext() {
         val vm = viewModel
-        if (vm != null) vm.playNextSong() else moveRestoredWidgetQueue(1)
+        // A notification/media-session skip is an explicit user navigation action.
+        // It must not be intercepted by END_OF_SONG / END_OF_QUEUE sleep-timer
+        // completion handling, which is reserved for automatic track completion.
+        if (vm != null) vm.playNextSong(force = true) else moveRestoredWidgetQueue(1)
     }
 
     private fun loadRestoredWidgetSnapshot(): Boolean {
