@@ -8,8 +8,7 @@
         android:id="@+id/widget_aura"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:alpha="0.4"
-        android:background="@drawable/widget_background"
+        android:alpha="0.28"
         android:scaleType="centerCrop" />
 
     <ImageView
@@ -21,12 +20,46 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
-        android:padding="4dp">
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="9dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="18dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Q U A N T U N E"
+                android:textColor="#A9F5E9"
+                android:textSize="8sp"
+                android:textStyle="bold"
+                android:includeFontPadding="false" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="YOUR SOUNDSPACE"
+                android:textColor="#AAB3C8"
+                android:textSize="7sp"
+                android:textStyle="bold"
+                android:includeFontPadding="false" />
+        </LinearLayout>
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
+            android:layout_marginTop="7dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -34,36 +67,34 @@
                 android:id="@+id/widget_art_container"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1.3"
-                android:layout_marginEnd="6dp"
+                android:layout_weight="1.1"
+                android:layout_marginEnd="13dp"
                 android:background="@drawable/shape_album_art_round"
-                android:clipToOutline="true"
-                android:padding="1dp">
+                android:clipToOutline="true">
 
                 <ImageView
                     android:id="@+id/widget_album_art"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:layout_gravity="center"
                     android:background="@drawable/shape_album_art_round"
                     android:clipToOutline="true"
                     android:scaleType="centerCrop"
-                    android:src="@drawable/widget_idle_art" />
+                    android:src="@drawable/widget_default_art" />
             </FrameLayout>
 
             <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1.05"
-                android:orientation="vertical"
-                android:gravity="center_vertical">
+                android:layout_height="match_parent"
+                android:layout_weight="1.35"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="QUANTUNE · NOW PLAYING"
-                    android:textColor="#D5E5FF"
-                    android:textSize="7sp"
+                    android:text="NOW IN YOUR MIX"
+                    android:textColor="#A9F5E9"
+                    android:textSize="8sp"
                     android:textStyle="bold"
                     android:includeFontPadding="false" />
 
@@ -71,12 +102,12 @@
                     android:id="@+id/widget_song_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="6dp"
                     android:ellipsize="end"
                     android:maxLines="2"
                     android:text="Song Title"
-                    android:textColor="@color/widget_on_background"
-                    android:textSize="13sp"
+                    android:textColor="#FFF9F2"
+                    android:textSize="20sp"
                     android:textStyle="bold"
                     android:includeFontPadding="false" />
 
@@ -84,12 +115,12 @@
                     android:id="@+id/widget_artist_name"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="4dp"
                     android:ellipsize="end"
                     android:maxLines="1"
                     android:text="Artist Name"
-                    android:textColor="#D5E5FF"
-                    android:textSize="9sp"
+                    android:textColor="#B9C2D4"
+                    android:textSize="12sp"
                     android:includeFontPadding="false" />
             </LinearLayout>
         </LinearLayout>
@@ -98,115 +129,112 @@
             android:id="@+id/widget_lyrics_text"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:minHeight="38dp"
-            android:layout_marginTop="3dp"
+            android:minHeight="52dp"
+            android:layout_marginTop="9dp"
             android:background="@drawable/widget_control_background"
             android:ellipsize="end"
             android:fontFamily="sans-serif"
             android:gravity="center_vertical"
             android:includeFontPadding="false"
             android:maxLines="2"
-            android:paddingStart="9dp"
-            android:paddingEnd="9dp"
-            android:paddingTop="7dp"
-            android:paddingBottom="7dp"
+            android:paddingStart="13dp"
+            android:paddingEnd="13dp"
+            android:paddingTop="10dp"
+            android:paddingBottom="10dp"
             android:text="..."
-            android:textColor="@color/widget_on_background"
-            android:textSize="10sp"
+            android:textColor="#FFF9F2"
+            android:textSize="13sp"
             android:textStyle="bold" />
 
         <ProgressBar
             android:id="@+id/widget_progress"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="2dp"
-            android:layout_marginTop="3dp"
+            android:layout_height="3dp"
+            android:layout_marginTop="8dp"
             android:progress="0"
             android:progressDrawable="@drawable/widget_progress_bar" />
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="40dp"
-            android:layout_marginTop="3dp"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
             android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingStart="2dp"
-            android:paddingEnd="2dp">
+            android:orientation="horizontal">
 
             <ImageButton
                 android:id="@+id/widget_favorite"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="40dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_control_background"
                 android:contentDescription="Favorite"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:padding="5dp"
+                android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_ic_favorite"
-                android:tint="#FFFFFFFF" />
+                android:tint="#E9F1FF" />
 
             <ImageButton
                 android:id="@+id/widget_prev"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="40dp"
                 android:layout_weight="1"
-                android:layout_marginStart="2dp"
+                android:layout_marginStart="5dp"
                 android:background="@drawable/widget_control_background"
                 android:contentDescription="Previous"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:padding="3dp"
+                android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_ic_previous"
-                android:tint="#FFFFFFFF" />
+                android:tint="#E9F1FF" />
 
             <ImageButton
                 android:id="@+id/widget_play_pause"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
-                android:layout_weight="1.25"
-                android:layout_marginStart="2dp"
-                android:layout_marginEnd="2dp"
+                android:layout_height="42dp"
+                android:layout_weight="1.3"
+                android:layout_marginStart="7dp"
+                android:layout_marginEnd="7dp"
                 android:background="@drawable/widget_control_active_background"
                 android:contentDescription="Play or Pause"
-                android:elevation="1dp"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:padding="3dp"
+                android:padding="7dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_ic_play"
-                android:tint="#FFFFFFFF" />
+                android:tint="#101321" />
 
             <ImageButton
                 android:id="@+id/widget_next"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="40dp"
                 android:layout_weight="1"
-                android:layout_marginEnd="2dp"
+                android:layout_marginEnd="5dp"
                 android:background="@drawable/widget_control_background"
                 android:contentDescription="Next"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:padding="3dp"
+                android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_ic_next"
-                android:tint="#FFFFFFFF" />
+                android:tint="#E9F1FF" />
 
             <ImageButton
                 android:id="@+id/widget_repeat"
                 android:layout_width="0dp"
-                android:layout_height="36dp"
+                android:layout_height="40dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_control_background"
                 android:contentDescription="Repeat"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:padding="3dp"
+                android:padding="8dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/ic_notification_repeat_off"
-                android:tint="#FFFFFFFF" />
+                android:tint="#A9F5E9" />
         </LinearLayout>
     </LinearLayout>
 </FrameLayout>
