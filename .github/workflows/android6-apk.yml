@@ -73,11 +73,6 @@ jobs:
           test -s "$BUILD_DIR/app-armeabi-v7a-release-unsigned.apk"
           test -s "$BUILD_DIR/app-arm64-v8a-release-unsigned.apk"
 
-      - name: Run release lint after compilation
-        run: |
-          set -euo pipefail
-          gradle --no-daemon --build-cache lintVitalRelease
-
       - name: Sign and verify both ARM APKs
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.BATTERYPULSE_KEYSTORE_BASE64 }}
@@ -152,3 +147,8 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
+
+      - name: Run release lint after artifact uploads
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --build-cache lintVitalRelease
