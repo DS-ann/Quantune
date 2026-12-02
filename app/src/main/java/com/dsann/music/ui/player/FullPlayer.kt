@@ -978,7 +978,8 @@ fun FullPlayer(
         else -> dynamicAccentColor
     }
 
-    val themePlayerBackground = DsmusicTheme.colorScheme.background
+    // Matching Theme mode uses a neutral grey player surface in both theme variants.
+    val themePlayerBackground = if (isDark) Color(0xFF383838) else Color(0xFFE8E8E8)
     val backgroundBrush = remember(
         uiState.playerBackgroundColor,
         isDark,
