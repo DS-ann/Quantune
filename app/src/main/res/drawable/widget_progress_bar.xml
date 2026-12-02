@@ -2,15 +2,15 @@
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@android:id/background">
         <shape>
-            <corners android:radius="10dp" />
-            <solid android:color="@color/widget_progress_track" />
+            <corners android:radius="8dp" />
+            <solid android:color="#665E7894" />
         </shape>
     </item>
     <item android:id="@android:id/progress">
         <clip>
             <shape>
-                <corners android:radius="10dp" />
-                <solid android:color="@color/widget_accent_default" />
+                <corners android:radius="8dp" />
+                <gradient android:angle="0" android:startColor="#5BDAD1" android:endColor="#559BFF" />
             </shape>
         </clip>
     </item>
