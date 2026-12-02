@@ -4861,19 +4861,13 @@ class AudioPlaybackService : MediaSessionService() {
 
     private fun loadAudioPreferences() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val crossfadeEnabled = prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)
-        val configuredCrossfadeDurationMs =
-            (prefs.getFloat(KEY_CROSSFADE_DURATION, 3f).coerceIn(1f, 12f) * 1000f).toInt()
-        // Crossfade takes precedence if preferences were restored from an older or
-        // externally edited backup containing both flags.
-        gaplessPlaybackEnabled = prefs.getBoolean(
-            KEY_GAPLESS_PLAYBACK_ENABLED,
-            false
-        ) && !crossfadeEnabled
-        // The switch is authoritative. A saved slider value must never enable
-        // crossfade by itself when the user has turned Crossfade off.
-        crossfadeDurationMs =
-            if (crossfadeEnabled) configuredCrossfadeDurationMs else 0
+        // Crossfade has been removed from Playback settings. Clear legacy values so
+        // older backups cannot silently re-enable song transitions.
+        if (prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)) {
+            prefs.edit { putBoolean(KEY_CROSSFADE_ENABLED, false) }
+        }
+        gaplessPlaybackEnabled = prefs.getBoolean(KEY_GAPLESS_PLAYBACK_ENABLED, false)
+        crossfadeDurationMs = 0
         audioFocusEnabled = prefs.getBoolean(KEY_AUDIO_FOCUS, true)
         if (::player.isInitialized) configurePlayerAudio(player)
         nextPlayer?.let(::configurePlayerAudio)
