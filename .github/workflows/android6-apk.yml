@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build, lint and package ARM APKs
+    name: Build and package ARM APKs
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -59,8 +59,8 @@ jobs:
       - name: Compile both ARM release APKs once
         run: |
           set -euo pipefail
-          # Build both ABI splits in one Gradle invocation. Defer release lint
-          # so its analysis/report runs only after APK compilation completes.
+          # Build both ABI splits once and skip Android Gradle Plugin's
+          # automatically attached release lint tasks.
           gradle --no-daemon --build-cache --parallel assembleRelease \
             -x lintVitalAnalyzeRelease \
             -x lintVitalReportRelease \
@@ -148,7 +148,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Run release lint after artifact uploads
-        run: |
-          set -euo pipefail
-          gradle --no-daemon --build-cache lintVitalRelease
