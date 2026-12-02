@@ -21,22 +21,9 @@ concurrency:
 
 jobs:
   build:
-    name: Build ${{ matrix.label }} APK
+    name: Build, lint and package ARM APKs
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        # Declare the ABI dimension directly so GitHub always expands two jobs.
-        abi:
-          - armeabi-v7a
-          - arm64-v8a
-        include:
-          - abi: armeabi-v7a
-            label: ARMv7a
-          - abi: arm64-v8a
-            label: ARM64
 
     steps:
       - name: Checkout source
@@ -69,21 +56,30 @@ jobs:
             "cmake;3.22.1" \
             "ndk;27.2.12479018"
 
-      - name: Compile ${{ matrix.label }} release APK
-        env:
-          TARGET_ABI: ${{ matrix.abi }}
+      - name: Compile both ARM release APKs once
         run: |
           set -euo pipefail
-          # Match the proven release build: generate the standard ABI-split APK set.
-          gradle --no-daemon --build-cache --parallel assembleRelease
+          # Build both ABI splits in one Gradle invocation. Defer release lint
+          # so its analysis/report runs only after APK compilation completes.
+          gradle --no-daemon --build-cache --parallel assembleRelease \
+            -x lintVitalAnalyzeRelease \
+            -x lintVitalReportRelease \
+            -x lintVitalRelease
 
           BUILD_DIR="app/build/outputs/apk/release"
           echo "Generated APK outputs:"
-          find "$BUILD_DIR" -maxdepth 1 -type f -name '*.apk' -printf '%f (%s bytes)\n' | sort
+          find "$BUILD_DIR" -maxdepth 1 -type f -name '*.apk' -printf '%f (%s bytes)\\n' | sort
 
-      - name: Sign and verify ${{ matrix.label }} APK
+          test -s "$BUILD_DIR/app-armeabi-v7a-release-unsigned.apk"
+          test -s "$BUILD_DIR/app-arm64-v8a-release-unsigned.apk"
+
+      - name: Run release lint after compilation
+        run: |
+          set -euo pipefail
+          gradle --no-daemon --build-cache lintVitalRelease
+
+      - name: Sign and verify both ARM APKs
         env:
-          TARGET_ABI: ${{ matrix.abi }}
           SIGNING_KEYSTORE_BASE64: ${{ secrets.BATTERYPULSE_KEYSTORE_BASE64 }}
           SIGNING_KEYSTORE_PASSWORD: ${{ secrets.BATTERYPULSE_STORE_PASSWORD }}
           SIGNING_KEY_ALIAS: ${{ secrets.BATTERYPULSE_KEY_ALIAS }}
@@ -97,18 +93,8 @@ jobs:
           : "${SIGNING_KEY_PASSWORD:?Missing the release key password secret}"
 
           BUILD_DIR="app/build/outputs/apk/release"
-          SOURCE_APK="$BUILD_DIR/app-${TARGET_ABI}-release-unsigned.apk"
           KEYSTORE="$RUNNER_TEMP/quantune-release-keystore.p12"
-          ALIGNED_APK="$RUNNER_TEMP/Quantune-${TARGET_ABI}-aligned.apk"
-          OUTPUT_APK="$BUILD_DIR/Quantune-${TARGET_ABI}.apk"
           BUILD_TOOLS="$ANDROID_HOME/build-tools/37.0.0"
-
-          if [[ ! -s "$SOURCE_APK" ]]; then
-            echo "::error::Expected split APK not found: $SOURCE_APK"
-            echo "Available APK outputs:"
-            find "$BUILD_DIR" -maxdepth 1 -type f -name '*.apk' -printf '%f (%s bytes)\n' | sort || true
-            exit 1
-          fi
 
           printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
           chmod 600 "$KEYSTORE"
@@ -118,26 +104,51 @@ jobs:
             -storepass "$SIGNING_KEYSTORE_PASSWORD" \
             -alias "$SIGNING_KEY_ALIAS" >/dev/null
 
-          "$BUILD_TOOLS/zipalign" -f -p 4 "$SOURCE_APK" "$ALIGNED_APK"
-          "$BUILD_TOOLS/apksigner" sign \
-            --ks "$KEYSTORE" \
-            --ks-type "$SIGNING_KEYSTORE_TYPE" \
-            --ks-key-alias "$SIGNING_KEY_ALIAS" \
-            --ks-pass env:SIGNING_KEYSTORE_PASSWORD \
-            --key-pass env:SIGNING_KEY_PASSWORD \
-            --out "$OUTPUT_APK" "$ALIGNED_APK"
+          sign_variant() {
+            local abi="$1"
+            local source_apk="$BUILD_DIR/app-${abi}-release-unsigned.apk"
+            local aligned_apk="$RUNNER_TEMP/Quantune-${abi}-aligned.apk"
+            local output_apk="$BUILD_DIR/Quantune-${abi}.apk"
 
-          "$BUILD_TOOLS/apksigner" verify --verbose "$OUTPUT_APK"
-          "$BUILD_TOOLS/zipalign" -c -p 4 "$OUTPUT_APK"
+            if [[ ! -s "$source_apk" ]]; then
+              echo "::error::Expected split APK not found: $source_apk"
+              exit 1
+            fi
 
-          rm -f "$KEYSTORE" "$ALIGNED_APK"
-          test -s "$OUTPUT_APK"
+            "$BUILD_TOOLS/zipalign" -f -p 4 "$source_apk" "$aligned_apk"
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks "$KEYSTORE" \
+              --ks-type "$SIGNING_KEYSTORE_TYPE" \
+              --ks-key-alias "$SIGNING_KEY_ALIAS" \
+              --ks-pass env:SIGNING_KEYSTORE_PASSWORD \
+              --key-pass env:SIGNING_KEY_PASSWORD \
+              --out "$output_apk" "$aligned_apk"
 
-      - name: Upload ${{ matrix.label }} APK artifact
+            "$BUILD_TOOLS/apksigner" verify --verbose "$output_apk"
+            "$BUILD_TOOLS/zipalign" -c -p 4 "$output_apk"
+            rm -f "$aligned_apk"
+            test -s "$output_apk"
+            echo "Signed and verified: $output_apk"
+          }
+
+          sign_variant "armeabi-v7a"
+          sign_variant "arm64-v8a"
+          rm -f "$KEYSTORE"
+
+      - name: Upload ARMv7a APK artifact
         uses: actions/upload-artifact@v7
         with:
-          name: Quantune-Android-6-${{ matrix.abi }}
-          path: app/build/outputs/apk/release/Quantune-${{ matrix.abi }}.apk
+          name: Quantune-Android-6-armeabi-v7a
+          path: app/build/outputs/apk/release/Quantune-armeabi-v7a.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ARM64 APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: Quantune-Android-6-arm64-v8a
+          path: app/build/outputs/apk/release/Quantune-arm64-v8a.apk
           archive: false
           if-no-files-found: error
           retention-days: 14
