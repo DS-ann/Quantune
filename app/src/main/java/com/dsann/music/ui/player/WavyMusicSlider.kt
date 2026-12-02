@@ -160,7 +160,9 @@ fun WavyMusicSlider(
                 thumbColor = Color.Transparent,
                 activeTrackColor = Color.Transparent,
                 inactiveTrackColor = Color.Transparent
-            )
+            ),
+            // Match touch-to-progress mapping to the custom track's inset endpoints.
+            touchTrackInset = thumbRadius
         )
 
         Spacer(
