@@ -1514,7 +1514,6 @@ fun FullPlayer(
             // composition fit the available pane height without moving lower controls.
             isLandscapeWindow -> 0f
             isPhysicalLandscapeWindow -> 0f
-            compactPortraitLyrics -> 0.9f
             else -> 0.6f
         }
         val titleGroupTopSpacerWeight = when {
@@ -1523,7 +1522,6 @@ fun FullPlayer(
             // landscape; the post-art spacer now mirrors the header-to-art gap.
             isPhysicalLandscapeWindow -> 0f
             isLandscapeWindow -> 0.75f
-            compactPortraitLyrics -> 0.3f
             else -> 0.35f
         }
         // When the inline lyric line is disabled, move 60% of the blank
@@ -1547,15 +1545,12 @@ fun FullPlayer(
         // Reserve the same portrait artwork height for a given window height,
         // regardless of device width. The cover itself may become narrower, but
         // title and control anchors must not shift on same-height screens.
-        val compactPhoneLyricsArtwork = showSyncedLyricsInPlayer &&
-            !isPhysicalLandscapeWindow &&
-            !isLandscapeWindow &&
-            !useWidePlayer &&
-            screenWidth < 480.dp
+        // Portrait artwork height is determined by window height only. Width may
+        // constrain the cover's square dimensions, but never changes vertical spacing.
         val portraitArtHeightFactor = when {
-            screenHeight < 680.dp -> if (compactPhoneLyricsArtwork) 0.34f else 0.40f
-            screenHeight < 760.dp -> if (compactPhoneLyricsArtwork) 0.38f else 0.46f
-            else -> if (compactPhoneLyricsArtwork) 0.48f else 0.60f
+            screenHeight < 680.dp -> 0.40f
+            screenHeight < 760.dp -> 0.46f
+            else -> 0.60f
         }
         val landscapeArtHeightFactor = when {
             screenHeight < 520.dp -> 0.22f
@@ -1592,10 +1587,11 @@ fun FullPlayer(
         // The width and former responsive height factor remain upper bounds only.
         val portraitArtworkSpace = (
             screenHeight -
-                topOffset -
+                minTopOffset -
                 8.dp -
                 84.dp -
-                portraitTitleActionsGap -
+                (screenHeight * if (showSyncedLyricsInPlayer) 0.065f else 0.045f)
+                    .coerceIn(28.dp, 56.dp) * verticalGapScale -
                 260.dp
             ).coerceAtLeast(0.dp)
         val albumArtSlotSize = if (isPhysicalLandscapeWindow) {
