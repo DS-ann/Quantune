@@ -343,94 +343,8 @@ class MainActivity : AppCompatActivity() {
                     // The portrait dock floats above the screen. Keep the host behind
                     // its outline transparent so no full-width slab appears around it.
                     containerColor = androidx.compose.ui.graphics.Color.Transparent,
-                    bottomBarOverlay = true,
-                    bottomBar = {
-                        if (!useNavigationRail) {
-                        val navBackStackEntry by currentNavController.currentBackStackEntryAsState()
-                        val currentDestination = navBackStackEntry?.destination
+                    bottomBar = {}
 
-                        val showBottomBar = currentDestination?.route in bottomNavigationRoutes
-
-                        val density = LocalDensity.current
-                        val reportedBottomPadding = WindowInsets.navigationBars
-                            .asPaddingValues()
-                            .calculateBottomPadding()
-                        // Respect the actual system inset. A fixed 24dp minimum left
-                        // an artificial gap below the app dock when Android's navigation bar
-                        // was hidden or the window reported no bottom inset.
-                        val bottomPadding = reportedBottomPadding
-                        val navigationBarsHeightPx = with(density) { bottomPadding.toPx() }
-                        val configuredNavHeight = when (navBarSize) {
-                            "Compact" -> 56.dp
-                            "Tall" -> 76.dp
-                            else -> 68.dp
-                        }
-                        val bottomNavHeight = configuredNavHeight
-                        val bottomNavHeightPx = with(density) { bottomNavHeight.toPx() }
-                        val totalSlideDistPx = bottomNavHeightPx + navigationBarsHeightPx
-
-                        // Keep the app dock in place while the full player expands.
-                        // PlayerBottomSheetCompose is drawn later and overlays the dock.
-                        val baseTargetTranslation =
-                            if (showBottomBar) 0f else totalSlideDistPx
-
-                        val animatedBaseTranslationState = animateFloatAsState(
-                            targetValue = baseTargetTranslation,
-                            animationSpec = if (isLegacyAndroid6) snap() else spring(
-                                dampingRatio = 0.85f,
-                                stiffness = Spring.StiffnessLow
-                            ),
-                            label = "BottomNavTranslationY"
-                        )
-
-                        val navBarHeight by animateDpAsState(
-                            bottomNavHeight,
-                            animationSpec = if (isLegacyAndroid6) snap() else spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "navBarHeight"
-                        )
-                        val configuredIconSize = when (navBarSize) {
-                            "Compact" -> 22.dp
-                            "Tall" -> 30.dp
-                            else -> 26.dp
-                        }
-                        val navIconSize by animateDpAsState(
-                            configuredIconSize,
-                            animationSpec = if (isLegacyAndroid6) snap() else spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "navIconSize"
-                        )
-                        DsmusicNavigationBar(
-                            destinations = listOf(
-                                DsmusicNavigationDestination("explore", "Explore", R.drawable.ic_explore),
-                                DsmusicNavigationDestination("search", "Search", R.drawable.ic_search),
-                                DsmusicNavigationDestination("library", "Library", R.drawable.ic_library_music),
-                                DsmusicNavigationDestination("local_music", "Local Music", R.drawable.ic_music_note),
-                                DsmusicNavigationDestination("settings", "Settings", R.drawable.ic_settings)
-                            ),
-                            currentRoute = currentDestination?.route,
-                            labelsMode = navLabelsMode,
-                            iconSize = navIconSize,
-                            bottomInset = bottomPadding,
-                            barStyle = navBarStyle,
-                            modifier = Modifier
-                                .graphicsLayer {
-                                    val baseTranslation = animatedBaseTranslationState.value
-                                        .coerceIn(0f, totalSlideDistPx)
-                                    // The dock overlays tab content, but is hidden as soon as the
-                                    // full player starts opening so it cannot cover the player surface.
-                                    this.translationY = baseTranslation
-                                    this.alpha = if (
-                                        !showBottomBar ||
-                                        baseTranslation >= totalSlideDistPx - 1f
-                                    ) 0f else 1f
-                                }
-                                .height(navBarHeight + bottomPadding)
-                                .onGloballyPositioned { coordinates ->
-                                    playerViewModel.setBottomNavHeight(coordinates.size.height.toFloat())
-                                },
-                            onNavigate = { route -> navigateToRootTab(route) }
-                        )
-                        }
-                    }
                 ) { paddingValues ->
                     androidx.compose.runtime.CompositionLocalProvider(
                         LocalPageTransitionDurationMillis provides pageTransitionDurationMillis
@@ -1057,6 +971,83 @@ onNavigateToLibrary = {
                                         }
                                     }
                             }
+                        }
+
+                        // Render the app dock in the same overlay parent as the player.
+                        // This gives the player a real higher drawing layer while keeping
+                        // the dock visible behind it during the expansion animation.
+                        if (!useNavigationRail) {
+                            val density = LocalDensity.current
+                            val bottomPadding = WindowInsets.navigationBars
+                                .asPaddingValues()
+                                .calculateBottomPadding()
+                            val navigationBarsHeightPx = with(density) { bottomPadding.toPx() }
+                            val configuredNavHeight = when (navBarSize) {
+                                "Compact" -> 56.dp
+                                "Tall" -> 76.dp
+                                else -> 68.dp
+                            }
+                            val bottomNavHeightPx = with(density) { configuredNavHeight.toPx() }
+                            val totalSlideDistPx = bottomNavHeightPx + navigationBarsHeightPx
+                            val baseTargetTranslation = if (showBottomBar) 0f else totalSlideDistPx
+                            val animatedBaseTranslationState = animateFloatAsState(
+                                targetValue = baseTargetTranslation,
+                                animationSpec = if (isLegacyAndroid6) snap() else spring(
+                                    dampingRatio = 0.85f,
+                                    stiffness = Spring.Stiffness.Low
+                                ),
+                                label = "BottomNavTranslationY"
+                            )
+                            val navBarHeight by animateDpAsState(
+                                configuredNavHeight,
+                                animationSpec = if (isLegacyAndroid6) snap() else spring(
+                                    stiffness = Spring.Stiffness.MediumLow
+                                ),
+                                label = "navBarHeight"
+                            )
+                            val configuredIconSize = when (navBarSize) {
+                                "Compact" -> 22.dp
+                                "Tall" -> 30.dp
+                                else -> 26.dp
+                            }
+                            val navIconSize by animateDpAsState(
+                                configuredIconSize,
+                                animationSpec = if (isLegacyAndroid6) snap() else spring(
+                                    stiffness = Spring.Stiffness.MediumLow
+                                ),
+                                label = "navIconSize"
+                            )
+                            DsmusicNavigationBar(
+                                destinations = listOf(
+                                    DsmusicNavigationDestination("explore", "Explore", R.drawable.ic_explore),
+                                    DsmusicNavigationDestination("search", "Search", R.drawable.ic_search),
+                                    DsmusicNavigationDestination("library", "Library", R.drawable.ic_library_music),
+                                    DsmusicNavigationDestination("local_music", "Local Music", R.drawable.ic_music_note),
+                                    DsmusicNavigationDestination("settings", "Settings", R.drawable.ic_settings)
+                                ),
+                                currentRoute = currentDestination?.route,
+                                labelsMode = navLabelsMode,
+                                iconSize = navIconSize,
+                                bottomInset = bottomPadding,
+                                barStyle = navBarStyle,
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .graphicsLayer {
+                                        val baseTranslation = animatedBaseTranslationState.value
+                                            .coerceIn(0f, totalSlideDistPx)
+                                        this.translationY = baseTranslation
+                                        this.alpha = if (
+                                            !showBottomBar ||
+                                            baseTranslation >= totalSlideDistPx - 1f
+                                        ) 0f else 1f
+                                    }
+                                    .height(navBarHeight + bottomPadding)
+                                    .onGloballyPositioned { coordinates ->
+                                        playerViewModel.setBottomNavHeight(coordinates.size.height.toFloat())
+                                    }
+                                    .zIndex(10f),
+                                onNavigate = { route -> navigateToRootTab(route) }
+                            )
                         }
 
                         PlayerBottomSheetCompose(
