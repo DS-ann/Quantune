@@ -151,7 +151,7 @@
                 android:contentDescription="Previous"
                 android:minWidth="0dp"
                 android:minHeight="0dp"
-                android:padding="4dp"
+                android:padding="6dp"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_ic_previous"
                 android:tint="#FFFFFFFF" />
@@ -161,8 +161,8 @@
                 android:layout_width="0dp"
                 android:layout_height="34dp"
                 android:layout_weight="1.2"
-                android:layout_marginStart="3dp"
-                android:layout_marginEnd="3dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
                 android:background="@drawable/widget_control_active_background"
                 android:contentDescription="Play or Pause"
                 android:elevation="1dp"
@@ -176,7 +176,7 @@
             <ImageButton
                 android:id="@+id/widget_next"
                 android:layout_width="0dp"
-                android:layout_height="27dp"
+                android:layout_height="32dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_control_background"
                 android:contentDescription="Next"
@@ -190,7 +190,7 @@
             <ImageButton
                 android:id="@+id/widget_toggle_lyrics"
                 android:layout_width="0dp"
-                android:layout_height="27dp"
+                android:layout_height="32dp"
                 android:layout_weight="1"
                 android:layout_marginStart="3dp"
                 android:background="@drawable/widget_control_active_background"
