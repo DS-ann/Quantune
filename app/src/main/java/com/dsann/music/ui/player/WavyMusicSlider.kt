@@ -67,7 +67,11 @@ fun WavyMusicSlider(
 ) {
     val isDragged by interactionSource.collectIsDraggedAsState()
     val isPressed by interactionSource.collectIsPressedAsState()
-    val isInteracting = isDragged || isPressed
+    // The app's lightweight Slider implementation does not emit interaction events.
+    // Track its callbacks directly so live Media3 progress cannot overwrite a user's
+    // requested seek position while the finger is moving.
+    var isUserScrubbing by remember(interactionSource) { mutableStateOf(false) }
+    val isInteracting = isDragged || isPressed || isUserScrubbing
 
     val thumbInteractionFractionState = animateFloatAsState(
         targetValue = if (isInteracting) 1f else 0f,
@@ -120,6 +124,7 @@ fun WavyMusicSlider(
         Slider(
             value = clampedValue,
             onValueChange = { newValue ->
+                isUserScrubbing = true
                 onValueChange(newValue)
             },
             modifier = Modifier
@@ -145,7 +150,10 @@ fun WavyMusicSlider(
                 },
             enabled = enabled,
             valueRange = valueRange,
-            onValueChangeFinished = onValueChangeFinished,
+            onValueChangeFinished = {
+                onValueChangeFinished?.invoke()
+                isUserScrubbing = false
+            },
             interactionSource = interactionSource,
             colors = SliderDefaults.colors(
                 thumbColor = Color.Transparent,
@@ -209,7 +217,7 @@ fun WavyMusicSlider(
                         // slider moves every selected frame without recomposing its parent.
                         val frameNanos = activeFrameTimeNanos.value
                         val liveProgress = if (
-                            isPlaying && !isInteracting && frameNanos > 0L
+                            isPlaying && !isInteracting && !isUserScrubbing && frameNanos > 0L
                         ) liveProgressProvider?.invoke()?.takeIf { it.isFinite() } else null
                         val renderNormalizedValue = (liveProgress ?: normalizedValue).coerceIn(0f, 1f)
                         val thumbInteractionFraction = thumbInteractionFractionState.value
