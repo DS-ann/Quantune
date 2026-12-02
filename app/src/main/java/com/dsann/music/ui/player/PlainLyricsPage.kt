@@ -1289,12 +1289,13 @@ internal fun PlainLyricsPage(
                 providerResults = providerResults,
                 selectedProvider = selectedProvider,
                 onProviderSelected = { provider ->
-                    linesLocked = false
                     val result = providerResults[provider]
-                    onProviderSelected(provider)
-                    if (result?.hasLyrics() != true && result?.payloadClearedForMemory != true) {
-                        showProviderPicker = false
+                    if (result?.hasLyrics() == true || result?.payloadClearedForMemory == true) {
+                        linesLocked = false
+                        onProviderSelected(provider)
                     }
+                    // Missing/empty results are handled as a retry by the sheet itself.
+                    // Do not select the provider or dismiss the picker.
                 },
                 onRefindClick = retryAndRefreshLyrics,
                 accentColor = accentColor,
@@ -1812,10 +1813,10 @@ internal fun PlainLyricsSideView(
             selectedProvider = selectedProvider,
             onProviderSelected = { provider ->
                 val result = providerResults[provider]
-                onProviderSelected(provider)
-                if (result?.hasLyrics() != true && result?.payloadClearedForMemory != true) {
-                    showProviderPicker = false
+                if (result?.hasLyrics() == true || result?.payloadClearedForMemory == true) {
+                    onProviderSelected(provider)
                 }
+                // Missing/empty results are retried without selecting or closing the picker.
             },
             onRefindClick = onRetryLyrics,
             accentColor = accentColor,
