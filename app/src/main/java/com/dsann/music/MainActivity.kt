@@ -994,14 +994,14 @@ onNavigateToLibrary = {
                                 targetValue = baseTargetTranslation,
                                 animationSpec = if (isLegacyAndroid6) snap() else spring(
                                     dampingRatio = 0.85f,
-                                    stiffness = Spring.Stiffness.Low
+                                    stiffness = Spring.StiffnessLow
                                 ),
                                 label = "BottomNavTranslationY"
                             )
                             val navBarHeight by animateDpAsState(
                                 configuredNavHeight,
                                 animationSpec = if (isLegacyAndroid6) snap() else spring(
-                                    stiffness = Spring.Stiffness.MediumLow
+                                    stiffness = Spring.StiffnessMediumLow
                                 ),
                                 label = "navBarHeight"
                             )
@@ -1013,7 +1013,7 @@ onNavigateToLibrary = {
                             val navIconSize by animateDpAsState(
                                 configuredIconSize,
                                 animationSpec = if (isLegacyAndroid6) snap() else spring(
-                                    stiffness = Spring.Stiffness.MediumLow
+                                    stiffness = Spring.StiffnessMediumLow
                                 ),
                                 label = "navIconSize"
                             )
