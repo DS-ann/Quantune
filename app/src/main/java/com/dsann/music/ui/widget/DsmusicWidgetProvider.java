@@ -693,7 +693,10 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 Bitmap retainedArtwork = getWidgetArtworkForSnapshot(
                         context, id, String.valueOf(song.id), artworkKey);
                 if (retainedArtwork != null) {
-                    views.setImageViewBitmap(R.id.widget_album_art, retainedArtwork);
+                    views.setImageViewBitmap(R.id.widget_album_art,
+                            layoutId == R.layout.widget_small
+                                    ? createCircularWidgetArtwork(retainedArtwork)
+                                    : retainedArtwork);
                 } else if (layoutId == R.layout.widget_small) {
                     views.setImageViewResource(R.id.widget_album_art, R.drawable.widget_idle_art);
                 } else {
@@ -1118,16 +1121,22 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 if (!isWidgetArtworkCurrent(appContext, widgetId, expectedArtworkKey)) return;
                 clearActiveWidgetArtworkRequest(widgetId, expectedArtworkKey);
                 cancelWidgetArtworkRetry(widgetId);
-                rememberWidgetArtwork(widgetId, expectedArtworkKey, resource);
+                // RemoteViews outline clipping is inconsistent across Android 12 launchers.
+                // Bake the circular alpha mask into the small-widget bitmap itself so the
+                // artwork remains circular regardless of the host launcher implementation.
+                Bitmap displayResource = smallWidget
+                        ? createCircularWidgetArtwork(resource)
+                        : resource;
+                rememberWidgetArtwork(widgetId, expectedArtworkKey, displayResource);
 
                 if (smallWidget) {
                     if (animateSmallCover) {
                         animateSmallArtworkArrival(
-                                appContext, widgetId, resource, direction, expectedArtworkKey);
+                                appContext, widgetId, displayResource, direction, expectedArtworkKey);
                     } else {
                         RemoteViews cover = new RemoteViews(
                                 appContext.getPackageName(), R.layout.widget_small);
-                        cover.setImageViewBitmap(R.id.widget_album_art, resource);
+                        cover.setImageViewBitmap(R.id.widget_album_art, displayResource);
                         AppWidgetManager.getInstance(appContext)
                                 .partiallyUpdateAppWidget(widgetId, cover);
                     }
@@ -1141,7 +1150,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 try {
                     PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() ->
                             persistWidgetArtwork(appContext, widgetId, songId,
-                                    expectedArtworkKey, resource));
+                                    expectedArtworkKey, displayResource));
                 } catch (RuntimeException persistError) {
                     Log.w(TAG, "Could not schedule widget artwork persistence", persistError);
                 }
@@ -1180,6 +1189,33 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                     layoutId, expectedArtworkKey, retryAttempt + 1);
             Log.w(TAG, "Widget artwork load failed to start", loadError);
         }
+    }
+
+    /**
+     * Applies a real alpha mask to widget artwork. Android 12 launchers do not all honor
+     * ImageView outline clipping consistently when rendering RemoteViews.
+     */
+    private static Bitmap createCircularWidgetArtwork(Bitmap source) {
+        if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
+            return source;
+        }
+        int width = source.getWidth();
+        int height = source.getHeight();
+        Bitmap circular = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(circular);
+        android.graphics.Paint bitmapPaint = new android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
+        canvas.drawBitmap(source, 0f, 0f, bitmapPaint);
+
+        android.graphics.Paint maskPaint = new android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG);
+        maskPaint.setColor(Color.BLACK);
+        maskPaint.setXfermode(new android.graphics.PorterDuffXfermode(
+                android.graphics.PorterDuff.Mode.DST_IN));
+        float radius = Math.min(width, height) / 2f;
+        canvas.drawCircle(width / 2f, height / 2f, radius, maskPaint);
+        maskPaint.setXfermode(null);
+        return circular;
     }
 
     private static void animateSmallArtworkArrival(
