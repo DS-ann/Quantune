@@ -617,7 +617,7 @@ class PlayerSharedViewModel @Inject constructor(
 
         val requestGeneration = autoplayQueueGeneration
         lateinit var requestJob: Job
-        requestJob = viewModelScope.launch(start = CoroutineStart.LAZY) {
+        requestJob = bgScope.launch(start = CoroutineStart.LAZY) {
             try {
                 if (!isAutoplayEnabled() || requestGeneration != autoplayQueueGeneration) return@launch
 
@@ -2178,7 +2178,7 @@ class PlayerSharedViewModel @Inject constructor(
         pendingRapidNavigationJob?.cancel()
         pendingRapidNavigationSongId = song.id
         pendingRapidNavigationPreserveRepeatOnce = preserveRepeatOnceCycle
-        pendingRapidNavigationJob = viewModelScope.launch {
+        pendingRapidNavigationJob = bgScope.launch {
             delay(RAPID_NAVIGATION_SETTLE_MS)
             val targetId = pendingRapidNavigationSongId ?: return@launch
             val preserveRepeatOnce = pendingRapidNavigationPreserveRepeatOnce
@@ -2309,7 +2309,7 @@ class PlayerSharedViewModel @Inject constructor(
                     if (alreadyQueuedIndex >= 0) playSongAtIndex(alreadyQueuedIndex)
                     else audioService?.pause()
                 } else {
-                    viewModelScope.launch {
+                    bgScope.launch {
                         job.join()
                         // Track identity, not videoId, guards against a manual change when
                         // the currently playing cache/download copy has no resolver URI.
@@ -2548,10 +2548,10 @@ class PlayerSharedViewModel @Inject constructor(
 
 
     override fun onCleared() {
-        // Stop history tracking and stateIn collectors owned by this ViewModel.
-        cleanupBgScope()
+        // The playback service can outlive the Activity task. Keep the service-owned
+        // scope and service reference alive while that service still holds this ViewModel;
+        // AudioPlaybackService.onDestroy() performs the final scope cleanup. A newly
+        // attached Activity ViewModel replaces this instance through restoreStateFrom().
         super.onCleared()
-        audioService = null
-        _audioServiceState.value = null
     }
 }
