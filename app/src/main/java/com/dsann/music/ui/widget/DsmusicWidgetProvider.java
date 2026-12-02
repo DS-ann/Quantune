@@ -287,30 +287,11 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             Bundle newOptions
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                this instanceof WidgetSmallProvider) {
-            // The 2x2 artwork-only widget fills its viewport and uses centerInside, so it
-            // already scales to the largest undistorted circle on pre-31 and modern hosts.
-            return;
-        }
-
-        final Context appContext = context.getApplicationContext();
-        final int layoutId = this instanceof WidgetLargeProvider
-                ? R.layout.widget_large : R.layout.widget_medium;
-        try {
-            PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
-                try {
-                    RemoteViews sizing = new RemoteViews(appContext.getPackageName(), layoutId);
-                    applyResponsiveArtworkSizing(
-                            appContext, appWidgetManager, appWidgetId, sizing, layoutId);
-                    appWidgetManager.partiallyUpdateAppWidget(appWidgetId, sizing);
-                } catch (RuntimeException error) {
-                    Log.w(TAG, "Could not resize widget artwork for " + appWidgetId, error);
-                }
-            });
-        } catch (RuntimeException error) {
-            Log.w(TAG, "Could not schedule widget artwork resize", error);
-        }
+        // Keep resize handling declarative. The widget layouts already use weighted
+        // columns and match_parent artwork, so the host can resize them without injecting
+        // API-31-only RemoteViews layout-parameter actions. Some launcher hosts fail to
+        // reapply those actions and show "Couldn't load widget" for the whole RemoteViews.
+        // A normal provider refresh is unnecessary because the XML layout is size-aware.
     }
 
     @Override
@@ -863,46 +844,11 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             RemoteViews views,
             int layoutId
     ) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
-                layoutId == R.layout.widget_small) return;
-
-        Bundle options;
-        try {
-            options = manager.getAppWidgetOptions(widgetId);
-        } catch (RuntimeException error) {
-            Log.w(TAG, "Could not read widget dimensions for " + widgetId, error);
-            return;
-        }
-        if (options == null) return;
-
-        boolean landscape = context.getResources().getConfiguration().orientation
-                == Configuration.ORIENTATION_LANDSCAPE;
-        int widthDp = options.getInt(
-                landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
-                        : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-        int heightDp = options.getInt(
-                landscape ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
-                        : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-        if (widthDp <= 0) {
-            widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110);
-        }
-        if (heightDp <= 0) {
-            heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110);
-        }
-        if (widthDp <= 0 || heightDp <= 0) return;
-
-        float reservedHeightDp = layoutId == R.layout.widget_medium ? 43f : 70f;
-        float maxByHeight = Math.max(30f, heightDp - reservedHeightDp);
-        float widthRatio = layoutId == R.layout.widget_medium ? 0.43f : 0.45f;
-        float maxByWidth = Math.max(30f, (widthDp - 10f) * widthRatio);
-        float artworkSizeDp = Math.min(maxByHeight, maxByWidth);
-
-        // The ImageView sits centered inside a weighted FrameLayout column. The column
-        // remains responsive on every version; this API 31+ override keeps the cover square.
-        views.setViewLayoutWidth(
-                R.id.widget_album_art, artworkSizeDp, TypedValue.COMPLEX_UNIT_DIP);
-        views.setViewLayoutHeight(
-                R.id.widget_album_art, artworkSizeDp, TypedValue.COMPLEX_UNIT_DIP);
+        // Artwork is match_parent inside a weighted FrameLayout column in XML. Let
+        // the AppWidgetHost measure it from the current widget bounds on every API level.
+        // Do not add RemoteViews.setViewLayoutWidth/Height actions here: the image already
+        // fills the available artwork column, and host-side layout-param overrides are not
+        // consistently reapplied by all Android 12+ launchers.
     }
 
     private static RemoteViews hideSkeleton(Context context, int layoutId) {
