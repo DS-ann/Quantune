@@ -1663,21 +1663,45 @@ fun PlayerBottomSheetCompose(
         )
 
         val miniSwipeGestureModifier = Modifier.pointerInput(
-            gestureSettings, isLyricsModeEnabled, isQueueExpanded
+            gestureSettings, isLyricsModeEnabled, isQueueExpanded, sheetVerticalDragGestureHandler
         ) {
             var dragX = 0f
             var dragY = 0f
+            var isExpandingWithFinger = false
             detectDragGestures(
                 onDragStart = {
                     dragX = 0f
                     dragY = 0f
+                    isExpandingWithFinger = false
                 },
                 onDrag = { change, amount ->
                     dragX += amount.x
                     dragY += amount.y
+                    if (!isLyricsModeEnabled && !isQueueExpanded &&
+                        !isExpandingWithFinger &&
+                        dragY < 0f &&
+                        kotlin.math.abs(dragY) > kotlin.math.abs(dragX)
+                    ) {
+                        // Begin the same sheet drag state machine used by the expanded
+                        // player. Expansion fraction and sheet position now follow the
+                        // pointer instead of waiting for the gesture to finish.
+                        isExpandingWithFinger = true
+                        sheetVerticalDragGestureHandler.onDragStart()
+                    }
+                    if (isExpandingWithFinger) {
+                        sheetVerticalDragGestureHandler.onVerticalDrag(
+                            uptimeMillis = change.uptimeMillis,
+                            position = change.position,
+                            dragAmount = amount.y
+                        )
+                    }
                     change.consume()
                 },
                 onDragEnd = {
+                    if (isExpandingWithFinger) {
+                        sheetVerticalDragGestureHandler.onDragEnd()
+                        return@detectDragGestures
+                    }
                     if (isLyricsModeEnabled || isQueueExpanded) return@detectDragGestures
                     if (kotlin.math.max(kotlin.math.abs(dragX), kotlin.math.abs(dragY)) < 24.dp.toPx()) {
                         return@detectDragGestures
@@ -1687,11 +1711,13 @@ fun PlayerBottomSheetCompose(
                             performPlayerGesture(gestureSettings.miniSwipeLeft)
                         kotlin.math.abs(dragX) >= kotlin.math.abs(dragY) && dragX > 0 ->
                             performPlayerGesture(gestureSettings.miniSwipeRight)
-                        // Swipe up is the fixed mini-player expand gesture; it is no
-                        // longer a configurable action in Controls & Gestures.
-                        dragY < 0 -> performPlayerGesture(PlayerGestureAction.OPEN)
-                        // Pull down always executes the selected miniSwipeDown action.
+                        // Downward swipe keeps its configured mini-player action.
                         else -> performPlayerGesture(gestureSettings.miniSwipeDown)
+                    }
+                },
+                onDragCancel = {
+                    if (isExpandingWithFinger) {
+                        sheetVerticalDragGestureHandler.onDragEnd()
                     }
                 }
             )
