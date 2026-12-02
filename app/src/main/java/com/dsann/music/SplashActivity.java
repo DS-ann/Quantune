@@ -32,13 +32,7 @@ public class SplashActivity extends androidx.activity.ComponentActivity {
         DynamicColors.applyToActivityIfAvailable(this);
         super.onCreate(savedInstanceState);
 
-        // Android 12+ already renders the system splash. Avoid stacking a second one.
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            openMainActivity();
-            return;
-        }
-
-        // Older Android versions use this lightweight, animated compatibility splash.
+        // Use the same custom animated splash on every Android version.
         setupFullScreen();
         setContentView(R.layout.activity_splash);
         View logo = findViewById(R.id.splash_logo);
