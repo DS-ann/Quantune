@@ -1064,7 +1064,8 @@ fun PlayerBottomSheetCompose(
         val playerBackgroundColor by viewModel.playerBackgroundColor.collectAsStateWithLifecycle()
         val likesCount by viewModel.likesCountFlow.collectAsStateWithLifecycle()
         val isDark = DsmusicTheme.colorScheme.background.luminance() < 0.5f
-        val themePlayerSurface = DsmusicTheme.colorScheme.surface
+        // Keep mini-player and expanded-player Theme surfaces on the same neutral grey.
+        val themePlayerSurface = if (isDark) Color(0xFF383838) else Color(0xFFE8E8E8)
         val dynamicBgColor = remember(playerBackgroundColor, isDark, playerBackgroundStyle, themePlayerSurface) {
             if (playerBackgroundStyle == "Theme") {
                 themePlayerSurface
@@ -1086,8 +1087,11 @@ fun PlayerBottomSheetCompose(
         }
         // Dark mode mini-player lightness is reduced by 20% from its previous 0.49 value.
         // Light mode retains its existing bright artwork-tinted surface.
-        val miniPlayerBackgroundColor = remember(dynamicBgColor, isDark) {
-            if (isDark) {
+        val miniPlayerBackgroundColor = remember(dynamicBgColor, isDark, playerBackgroundStyle) {
+            if (playerBackgroundStyle == "Theme") {
+                // Match the full-screen player's light/dark neutral grey exactly.
+                dynamicBgColor
+            } else if (isDark) {
                 val hsl = FloatArray(3)
                 androidx.core.graphics.ColorUtils.colorToHSL(dynamicBgColor.toArgb(), hsl)
                 hsl[2] = 0.49f * 0.8f
