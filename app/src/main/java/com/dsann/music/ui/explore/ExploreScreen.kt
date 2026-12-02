@@ -395,6 +395,10 @@ fun ExploreScreen(
         } else if (
             !state.isLoadingHome &&
             !state.isRefreshing &&
+            // Keep a restored Explore snapshot on screen across app launches. An earlier
+            // transient network error must not trigger an automatic full-feed reload when
+            // cached shelves are already available; users can still pull to refresh.
+            state.homeSections.isEmpty() &&
             (state.homeFeedOfflineError || state.homeFeedError != null || state.homeSections.isEmpty())
         ) {
             viewModel.refreshHomeFeed()
