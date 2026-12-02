@@ -37,7 +37,7 @@
                 android:id="@+id/widget_art_container"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1.1"
+                android:layout_weight="1.35"
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/shape_album_art_round"
                 android:clipToOutline="true"
@@ -46,9 +46,8 @@
                 <ImageView
                     android:id="@+id/widget_album_art"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="match_parent"
                     android:layout_gravity="center"
-                    android:adjustViewBounds="true"
                     android:background="@drawable/shape_album_art_round"
                     android:clipToOutline="true"
                     android:scaleType="centerCrop"
@@ -59,7 +58,7 @@
                 android:id="@+id/widget_flipper"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1.3"
+                android:layout_weight="1.15"
                 android:autoStart="false"
                 android:gravity="center_vertical">
 
@@ -86,7 +85,7 @@
                         android:maxLines="2"
                         android:text="Song Title"
                         android:textColor="@color/widget_on_background"
-                        android:textSize="10sp"
+                        android:textSize="11sp"
                         android:textStyle="bold"
                         android:includeFontPadding="false" />
 
@@ -128,7 +127,7 @@
                         android:includeFontPadding="false"
                         android:text="..."
                         android:textColor="@color/widget_on_background"
-                        android:textSize="9sp"
+                        android:textSize="10sp"
                         android:textStyle="bold" />
                 </LinearLayout>
             </ViewFlipper>
@@ -136,8 +135,8 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="31dp"
-            android:layout_marginTop="2dp"
+            android:layout_height="36dp"
+            android:layout_marginTop="3dp"
             android:gravity="center"
             android:orientation="horizontal"
             android:paddingStart="2dp"
@@ -146,7 +145,7 @@
             <ImageButton
                 android:id="@+id/widget_prev"
                 android:layout_width="0dp"
-                android:layout_height="27dp"
+                android:layout_height="32dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_control_background"
                 android:contentDescription="Previous"
@@ -160,7 +159,7 @@
             <ImageButton
                 android:id="@+id/widget_play_pause"
                 android:layout_width="0dp"
-                android:layout_height="30dp"
+                android:layout_height="34dp"
                 android:layout_weight="1.2"
                 android:layout_marginStart="3dp"
                 android:layout_marginEnd="3dp"
