@@ -4864,7 +4864,7 @@ class AudioPlaybackService : MediaSessionService() {
         // Crossfade has been removed from Playback settings. Clear legacy values so
         // older backups cannot silently re-enable song transitions.
         if (prefs.getBoolean(KEY_CROSSFADE_ENABLED, false)) {
-            prefs.edit { putBoolean(KEY_CROSSFADE_ENABLED, false) }
+            prefs.edit().putBoolean(KEY_CROSSFADE_ENABLED, false).apply()
         }
         gaplessPlaybackEnabled = prefs.getBoolean(KEY_GAPLESS_PLAYBACK_ENABLED, false)
         crossfadeDurationMs = 0
