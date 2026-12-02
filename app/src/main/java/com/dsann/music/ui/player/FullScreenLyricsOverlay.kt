@@ -165,8 +165,8 @@ internal fun LyricsProviderPickerSheet(
                     selectedProvider = selectedProvider,
                     onProviderSelected = { provider ->
                         val result = providerResults[provider]
-                        onProviderSelected(provider)
-                        if (result != null && (result.hasLyrics() || result.payloadClearedForMemory)) {
+                        if (result?.hasLyrics() == true || result?.payloadClearedForMemory == true) {
+                            onProviderSelected(provider)
                             val message = if (result.payloadClearedForMemory) {
                                 "Fetching lyrics from $provider…"
                             } else {
@@ -174,6 +174,15 @@ internal fun LyricsProviderPickerSheet(
                             }
                             providerSnackbarScope.launch {
                                 providerSnackbarHostState.showSnackbar(message)
+                            }
+                        } else {
+                            // A failed or not-yet-fetched source is a retry action, not
+                            // a selection. Keep the picker open and retain the current source.
+                            onRefindClick()
+                            providerSnackbarScope.launch {
+                                providerSnackbarHostState.showSnackbar(
+                                    "Searching for lyrics again…"
+                                )
                             }
                         }
                     },
