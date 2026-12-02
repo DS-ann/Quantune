@@ -369,10 +369,10 @@ class MainActivity : AppCompatActivity() {
                         val bottomNavHeightPx = with(density) { bottomNavHeight.toPx() }
                         val totalSlideDistPx = bottomNavHeightPx + navigationBarsHeightPx
 
-                        // The dock overlays the tab viewport. Hide it immediately while the
-                        // full player is opening so the dock never paints over the player surface.
+                        // Keep the app dock in place while the full player expands.
+                        // PlayerBottomSheetCompose is drawn later and overlays the dock.
                         val baseTargetTranslation =
-                            if (showBottomBar && !isPlayerBackActive) 0f else totalSlideDistPx
+                            if (showBottomBar) 0f else totalSlideDistPx
 
                         val animatedBaseTranslationState = animateFloatAsState(
                             targetValue = baseTargetTranslation,
@@ -419,7 +419,7 @@ class MainActivity : AppCompatActivity() {
                                     // full player starts opening so it cannot cover the player surface.
                                     this.translationY = baseTranslation
                                     this.alpha = if (
-                                        !showBottomBar || isPlayerBackActive ||
+                                        !showBottomBar ||
                                         baseTranslation >= totalSlideDistPx - 1f
                                     ) 0f else 1f
                                 }
