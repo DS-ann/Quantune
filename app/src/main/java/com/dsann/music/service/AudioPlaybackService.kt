@@ -5445,7 +5445,7 @@ class AudioPlaybackService : MediaSessionService() {
 
             val vm = viewModel
             val queueSize = vm?.songList?.value?.size ?: widgetRestoredQueue.size
-            val currentQueueIndex = vm?.currentSongIndex?.value ?: widgetRestoredIndex
+            val currentQueueIndex = vm?.getCurrentSongQueueIndex()?.takeIf { it >= 0 } ?: widgetRestoredIndex
             val hasPreviousSong = if (vm != null) {
                 (vm.isShuffleEnabled.value && queueSize > 1) || currentQueueIndex > 0
             } else {
