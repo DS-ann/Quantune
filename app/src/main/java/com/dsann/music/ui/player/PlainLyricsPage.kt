@@ -3,6 +3,7 @@ package com.dsann.music.ui.player
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.scrollBy
@@ -17,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -785,6 +787,17 @@ internal fun PlainLyricsPage(
     onDismiss: () -> Unit
 ) {
     var showProviderPicker by remember(currentSong?.id) { mutableStateOf(false) }
+    // Reveal the lyrics-page cover as the shared player artwork arrives in the lyrics header.
+    var lyricsArtworkVisible by remember(currentSong?.id) { mutableStateOf(false) }
+    val lyricsArtworkReveal by animateFloatAsState(
+        targetValue = if (lyricsArtworkVisible) 1f else 0f,
+        animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+        label = "LyricsPageArtworkReveal"
+    )
+    LaunchedEffect(currentSong?.id) {
+        lyricsArtworkVisible = false
+        lyricsArtworkVisible = true
+    }
     var showSyncControls by remember(currentSong?.id) { mutableStateOf(false) }
     val hasValidatedInternet = rememberLyricsInternetAvailable()
     val pageContext = androidx.compose.ui.platform.LocalContext.current
@@ -1052,6 +1065,11 @@ internal fun PlainLyricsPage(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(46.dp)
+                            .graphicsLayer {
+                                alpha = lyricsArtworkReveal
+                                scaleX = 0.82f + 0.18f * lyricsArtworkReveal
+                                scaleY = 0.82f + 0.18f * lyricsArtworkReveal
+                            }
                             .clip(artworkShape)
                             .background(contentColor.copy(alpha = 0.08f))
                     )
