@@ -174,6 +174,34 @@ fun WavyMusicSlider(
                         join = StrokeJoin.Round,
                         miter = 1f
                     )
+                    // Build the static inactive segment geometry once per size/style cache.
+                    // A single path draw avoids issuing one GPU draw operation per segment.
+                    val segmented = trackStyle == "Segmented Block"
+                    val segmentWidth = 1.25.dp.toPx()
+                    val segmentGap = 0.5.dp.toPx()
+                    val segmentStep = segmentWidth + segmentGap
+                    val segmentCount = if (segmented && segmentStep > 0f) {
+                        floor((localTrackWidth + segmentGap) / segmentStep).toInt().coerceAtLeast(1)
+                    } else 0
+                    val inactiveSegmentsPath = Path()
+                    if (segmented) {
+                        val inactiveHeight = 3.dp.toPx().coerceAtMost(trackHeightPx)
+                        for (index in 0 until segmentCount) {
+                            val left = localTrackStart + index * segmentStep
+                            val right = min(left + segmentWidth, localTrackEnd)
+                            if (right > left) {
+                                inactiveSegmentsPath.addRoundRect(
+                                    RoundRect(
+                                        left, localCenterY - inactiveHeight / 2f,
+                                        right, localCenterY + inactiveHeight / 2f,
+                                        CornerRadius(inactiveHeight / 2f)
+                                    )
+                                )
+                            }
+                        }
+                    }
+                    // Reused each frame; only its geometry changes with playback progress.
+                    val activeSegmentsPath = Path()
 
                     onDrawWithContent {
                         // Read the shared frame timestamp in draw, not composition. While
@@ -196,30 +224,8 @@ fun WavyMusicSlider(
                         
                         // 1. Draw the inactive track. Segmented Block uses discrete rounded
                         // cells; all other styles retain the continuous track.
-                        val segmented = trackStyle == "Segmented Block"
-                        // Half the current pitch again, doubling the segment count.
-                        val segmentWidth = 1.25.dp.toPx()
-                        val segmentGap = 0.5.dp.toPx()
-                        val segmentStep = segmentWidth + segmentGap
-                        val segmentCount = if (segmented && segmentStep > 0f) {
-                            floor((localTrackWidth + segmentGap) / segmentStep).toInt().coerceAtLeast(1)
-                        } else 0
                         if (segmented) {
-                            for (index in 0 until segmentCount) {
-                                val left = localTrackStart + index * segmentStep
-                                val width = min(segmentWidth, localTrackEnd - left).coerceAtLeast(0f)
-                                // Keep the unplayed track visually quiet and uniform.
-                                // Only completed/in-progress bars get the fake equalizer profile.
-                                val segmentHeightPx = 3.dp.toPx().coerceAtMost(trackHeightPx)
-                                if (width > 0f) {
-                                    drawRoundRect(
-                                        color = inactiveTrackColor,
-                                        topLeft = Offset(left, localCenterY - segmentHeightPx / 2f),
-                                        size = Size(width, segmentHeightPx),
-                                        cornerRadius = CornerRadius(segmentHeightPx / 2f)
-                                    )
-                                }
-                            }
+                            drawPath(inactiveSegmentsPath, color = inactiveTrackColor)
                         } else if (hideInactiveTrackPortion) {
                             if (currentProgressPxEndVisual < localTrackEnd) {
                                 drawLine(
@@ -242,34 +248,43 @@ fun WavyMusicSlider(
 
                         // 2. Draw Active Track (wave, segmented blocks or continuous line).
                         if (renderNormalizedValue > 0f) {
-                            val activeTrackVisualEnd = currentProgressPxEndVisual - (thumbGapPx * thumbInteractionFraction)
+                            val activeTrackVisualEnd = if (segmented) {
+                                currentProgressPxEndVisual
+                            } else {
+                                currentProgressPxEndVisual - (thumbGapPx * thumbInteractionFraction)
+                            }
 
                             if (segmented) {
+                                activeSegmentsPath.reset()
                                 val progressEnd = activeTrackVisualEnd.coerceIn(localTrackStart, localTrackEnd)
+                                val animationSeconds = frameNanos / 1_000_000_000f
                                 for (index in 0 until segmentCount) {
                                     val left = localTrackStart + index * segmentStep
-                                    val width = min(segmentWidth, localTrackEnd - left).coerceAtLeast(0f)
-                                    val filledWidth = (progressEnd - left).coerceIn(0f, width)
-                                    // Each progressed segment follows a distinct smooth, pseudo-random
-                                    // equalizer cycle. The profile is animated from the shared frame clock.
-                                    val animationSeconds = frameNanos / 1_000_000_000f
-                                    val phase = ((index * 37 + index * index * 13 + 7) % 101) / 101f *
-                                        (2f * PI.toFloat())
-                                    val motion = (
-                                        0.58f +
-                                            0.27f * sin(animationSeconds * 5.2f + phase) +
-                                            0.15f * sin(animationSeconds * 8.1f + phase * 1.73f)
-                                        ).coerceIn(0.08f, 1f)
-                                    val segmentHeightPx = (2.5f + 7.5f * motion).dp.toPx()
-                                        .coerceAtMost(10.dp.toPx())
+                                    val right = min(left + segmentWidth, localTrackEnd)
+                                    val filledWidth = (progressEnd - left).coerceIn(0f, (right - left).coerceAtLeast(0f))
                                     if (filledWidth > 0f) {
-                                        drawRoundRect(
-                                            brush = activeTrackBrush,
-                                            topLeft = Offset(left, localCenterY - segmentHeightPx / 2f),
-                                            size = Size(filledWidth, segmentHeightPx),
-                                            cornerRadius = CornerRadius(segmentHeightPx / 2f)
+                                        // Keep the original per-segment animated height profile,
+                                        // but batch all rounded cells into one path draw.
+                                        val phase = ((index * 37 + index * index * 13 + 7) % 101) / 101f *
+                                            (2f * PI.toFloat())
+                                        val motion = (
+                                            0.58f +
+                                                0.27f * sin(animationSeconds * 5.2f + phase) +
+                                                0.15f * sin(animationSeconds * 8.1f + phase * 1.73f)
+                                            ).coerceIn(0.08f, 1f)
+                                        val segmentHeightPx = (2.5f + 7.5f * motion).dp.toPx()
+                                            .coerceAtMost(10.dp.toPx())
+                                        activeSegmentsPath.addRoundRect(
+                                            RoundRect(
+                                                left, localCenterY - segmentHeightPx / 2f,
+                                                left + filledWidth, localCenterY + segmentHeightPx / 2f,
+                                                CornerRadius(min(segmentHeightPx / 2f, filledWidth / 2f))
+                                            )
                                         )
                                     }
+                                }
+                                if (!activeSegmentsPath.isEmpty) {
+                                    drawPath(activeSegmentsPath, brush = activeTrackBrush)
                                 }
                             } else if (waveAmplitudePxInternal > 0.01f && waveFrequency > 0f) {
                                 wavePath.reset()
@@ -342,7 +357,9 @@ fun WavyMusicSlider(
                         val thumbCurrentWidthPx = fastLerp(thumbRadiusPx * 2f, trackHeightPx * 1.2f, thumbInteractionFraction)
                         val thumbCurrentHeightPx = fastLerp(thumbRadiusPx * 2f, thumbLineHeightPxInternal, thumbInteractionFraction)
 
-                        when (thumbStyle) {
+                        // Segmented Block has no progress marker by design. The Slider
+                        // underneath remains interactive for seeking.
+                        if (!segmented) when (thumbStyle) {
                             "None" -> Unit
                             "Ring" -> drawCircle(
                                 color = thumbColor,
