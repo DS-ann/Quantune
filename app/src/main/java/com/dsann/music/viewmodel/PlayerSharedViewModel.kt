@@ -2227,10 +2227,25 @@ class PlayerSharedViewModel @Inject constructor(
         return findSongIndexById(targetId).takeIf { it >= 0 }
     }
 
+    /**
+     * Resolve the active queue position from the current song identity first.
+     * The cached index can briefly lag after queue edits or media transitions,
+     * which makes notification transport controls appear unavailable or target
+     * the wrong neighbour.
+     */
+    fun getCurrentSongQueueIndex(): Int {
+        val songs = _songList.value
+        val activeId = _currentSong.value?.id
+        val resolved = activeId?.let(::findSongIndexById) ?: -1
+        return resolved.takeIf { it in songs.indices }
+            ?: _currentSongIndex.value.takeIf { it in songs.indices }
+            ?: -1
+    }
+
     fun playNextSong(force: Boolean = false) {
         if (listenTogetherQueueAuthoritative || isListenTogetherGuest) return
         val songs = _songList.value
-        val navigationBaseIndex = pendingRapidNavigationIndex() ?: _currentSongIndex.value
+        val navigationBaseIndex = pendingRapidNavigationIndex() ?: getCurrentSongQueueIndex()
 
         if (!force) {
             if (_sleepTimerMode.value == SleepTimerMode.END_OF_SONG) {
@@ -2322,7 +2337,8 @@ class PlayerSharedViewModel @Inject constructor(
         if (songs.isEmpty()) return
 
         // Base subsequent taps on the pending destination, not the still-playing song.
-        val currentIdx = pendingRapidNavigationIndex() ?: _currentSongIndex.value
+        val currentIdx = pendingRapidNavigationIndex() ?: getCurrentSongQueueIndex()
+        if (currentIdx !in songs.indices) return
         val shuffle = _isShuffleEnabled.value
 
         if (shuffle && songs.size > 1) {
@@ -2341,7 +2357,7 @@ class PlayerSharedViewModel @Inject constructor(
         }
     }
 
-    fun getNextSongIndex(): Int = getNextSongIndexFrom(_currentSongIndex.value)
+    fun getNextSongIndex(): Int = getNextSongIndexFrom(getCurrentSongQueueIndex())
 
     private fun getNextSongIndexFrom(currentIdx: Int): Int {
         val songs = _songList.value
