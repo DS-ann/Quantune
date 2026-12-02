@@ -1114,6 +1114,8 @@ onNavigateToLibrary = {
                                     placeable.placeRelative(startInsetPx, 0)
                                 }
                             }.fillMaxSize()
+                                // Keep the player sheet above Scaffold's overlaid app navigation dock.
+                                .zIndex(20f)
                         )
                         AudioFormatChoiceDialogHost()
 
