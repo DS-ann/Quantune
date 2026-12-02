@@ -1848,7 +1848,7 @@ fun FullPlayer(
                         isLandscapeWindow -> 0.dp
                         isPhysicalLandscapeWindow -> 8.dp
                         else -> 10.dp
-                    }) * playerContentScale
+                    }) * playerContentScale * verticalGapScale
                 )
             )
 
@@ -1906,7 +1906,10 @@ fun FullPlayer(
                 Spacer(modifier = Modifier.height(portraitTitleActionsGap))
             }
             // Keep a consistent clearance between the clipped lyric slot and controls.
-            Spacer(modifier = Modifier.height((if (isPhysicalLandscapeWindow || isLandscapeWindow) 8.dp else 5.dp) * playerContentScale))
+            Spacer(modifier = Modifier.height(
+                (if (isPhysicalLandscapeWindow || isLandscapeWindow) 8.dp else 5.dp) *
+                    playerContentScale * verticalGapScale
+            ))
 
             // Reorderable action chips. The selected order is saved by Customize.
             Row(
