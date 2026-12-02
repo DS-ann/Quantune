@@ -11,9 +11,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.content.res.Configuration;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -635,7 +633,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     ) {
         try {
             RemoteViews views = hideSkeleton(context, layoutId);
-            applyResponsiveArtworkSizing(context, manager, id, views, layoutId);
 
             if (layoutId != R.layout.widget_small) {
                 views.setTextViewText(
@@ -757,7 +754,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             Log.e(TAG, "Failed to update widget " + id, error);
             try {
                 RemoteViews fallback = new RemoteViews(context.getPackageName(), layoutId);
-                applyResponsiveArtworkSizing(context, manager, id, fallback, layoutId);
                 if (layoutId != R.layout.widget_small) {
                     fallback.setTextViewText(
                             R.id.widget_song_title,
@@ -830,25 +826,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
         if (current != null) return current.content;
         return first != null ? first.content : null;
-    }
-
-    /**
-     * On Android 12+, size the square album-art view to the largest safe square inside
-     * the widget's artwork column and the available vertical content area. Older Android
-     * versions use the weighted artwork column in XML, which expands with the widget bounds.
-     */
-    private static void applyResponsiveArtworkSizing(
-            Context context,
-            AppWidgetManager manager,
-            int widgetId,
-            RemoteViews views,
-            int layoutId
-    ) {
-        // Artwork is match_parent inside a weighted FrameLayout column in XML. Let
-        // the AppWidgetHost measure it from the current widget bounds on every API level.
-        // Do not add RemoteViews.setViewLayoutWidth/Height actions here: the image already
-        // fills the available artwork column, and host-side layout-param overrides are not
-        // consistently reapplied by all Android 12+ launchers.
     }
 
     private static RemoteViews hideSkeleton(Context context, int layoutId) {
