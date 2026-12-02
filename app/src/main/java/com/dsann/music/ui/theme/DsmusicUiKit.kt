@@ -1481,24 +1481,29 @@ fun Slider(
     steps: Int = 0,
     onValueChangeFinished: (() -> Unit)? = null,
     interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
-    colors: DsmusicSliderColors = SliderDefaults.colors()
+    colors: DsmusicSliderColors = SliderDefaults.colors(),
+    touchTrackInset: Dp = 4.dp
 ) {
     val density = LocalDensity.current
     val fraction = if (valueRange.endInclusive <= valueRange.start) 0f else ((value - valueRange.start) / (valueRange.endInclusive - valueRange.start)).coerceIn(0f, 1f)
     Box(
-        modifier = modifier.height(34.dp).pointerInput(enabled, valueRange) {
+        modifier = modifier.height(34.dp).pointerInput(enabled, valueRange, touchTrackInset) {
             if (enabled) {
                 detectTapGestures { point ->
-                    val f = (point.x / size.width).coerceIn(0f, 1f)
+                    val inset = touchTrackInset.toPx().coerceAtMost(size.width / 2f)
+                    val trackWidth = (size.width - inset * 2f).coerceAtLeast(1f)
+                    val f = ((point.x - inset) / trackWidth).coerceIn(0f, 1f)
                     onValueChange(valueRange.start + f * (valueRange.endInclusive - valueRange.start))
                     onValueChangeFinished?.invoke()
                 }
             }
-        }.pointerInput(enabled, valueRange) {
+        }.pointerInput(enabled, valueRange, touchTrackInset) {
             if (enabled) detectDragGestures(
                 onDrag = { change, _ ->
                     change.consume()
-                    val f = (change.position.x / size.width).coerceIn(0f, 1f)
+                    val inset = touchTrackInset.toPx().coerceAtMost(size.width / 2f)
+                    val trackWidth = (size.width - inset * 2f).coerceAtLeast(1f)
+                    val f = ((change.position.x - inset) / trackWidth).coerceIn(0f, 1f)
                     onValueChange(valueRange.start + f * (valueRange.endInclusive - valueRange.start))
                 },
                 onDragEnd = { onValueChangeFinished?.invoke() }
