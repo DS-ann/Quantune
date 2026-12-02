@@ -1565,22 +1565,6 @@ fun FullPlayer(
         val widePortraitArtHeightFactor =
             if (screenHeight < 760.dp) 0.34f else 0.50f
         val portraitArtHeightLimit = screenHeight * portraitArtHeightFactor
-        val albumArtSlotSize = if (isPhysicalLandscapeWindow) {
-            // Match the shared ArtworkPager's landscape reservation. A smaller
-            // controls-only slot lets the floating cover extend into the title row.
-            // PlayerBottomSheetCompose sizes the shared cover against the full
-            // landscape window width; use that same slot cap to keep the title below it.
-            minOf(screenHeight * landscapeArtHeightFactor, maxWidth * 0.36f) *
-                (albumArtScale / 0.9f)
-        } else if (isLandscapeWindow) {
-            minOf(screenHeight * landscapeArtHeightFactor, screenWidth * 0.30f) *
-                (albumArtScale / 0.9f)
-        } else if (useWidePlayer) {
-            minOf(screenHeight * widePortraitArtHeightFactor, screenWidth * 0.42f) *
-                (albumArtScale / 0.9f)
-        } else {
-            minOf(screenWidth * (albumArtScale / 0.9f) * 0.98f, portraitArtHeightLimit)
-        }
 
         val density = androidx.compose.ui.platform.LocalDensity.current
         val statusBarTopDp = with(density) { androidx.compose.foundation.layout.WindowInsets.statusBars.getTop(this).toDp() }
@@ -1603,6 +1587,34 @@ fun FullPlayer(
             else -> 68.dp
         }
 
+        // Calculate portrait artwork from the actual player-window height after
+        // reserving the title, its 8dp clearance, lyric preview and lower controls.
+        // The width and former responsive height factor remain upper bounds only.
+        val portraitArtworkSpace = (
+            screenHeight -
+                topOffset -
+                8.dp -
+                84.dp -
+                portraitTitleActionsGap -
+                260.dp
+            ).coerceAtLeast(0.dp)
+        val albumArtSlotSize = if (isPhysicalLandscapeWindow) {
+            minOf(screenHeight * landscapeArtHeightFactor, maxWidth * 0.36f) *
+                (albumArtScale / 0.9f)
+        } else if (isLandscapeWindow) {
+            minOf(screenHeight * landscapeArtHeightFactor, screenWidth * 0.30f) *
+                (albumArtScale / 0.9f)
+        } else if (useWidePlayer) {
+            minOf(screenHeight * widePortraitArtHeightFactor, screenWidth * 0.42f) *
+                (albumArtScale / 0.9f)
+        } else {
+            minOf(
+                screenWidth * (albumArtScale / 0.9f) * 0.98f,
+                portraitArtHeightLimit,
+                portraitArtworkSpace
+            )
+        }
+
         // Use the same wide-landscape anchor as the shared ArtworkPager. The physical
         // landscape player reserves a fixed left-side controls pane.
         val useSharedWideArtworkAnchor = isPhysicalLandscapeWindow && maxWidth >= 600.dp
@@ -1619,8 +1631,9 @@ fun FullPlayer(
         // remaining Column space (which changes when artwork is width-constrained).
         // Keep portrait vertical spacing width-independent. A narrower display
         // changes available artwork width, not the vertical distance between groups.
-        val portraitTitleTopGap = (screenHeight * 0.035f)
-            .coerceIn(16.dp, 32.dp) * verticalGapScale
+        // Artwork-to-title spacing is a fixed 8dp in portrait, independent of
+        // screen size, window resizing and display density.
+        val portraitTitleTopGap = 8.dp
         val portraitTitleActionsGap = (screenHeight *
             if (showSyncedLyricsInPlayer) 0.065f else 0.045f)
             .coerceIn(28.dp, 56.dp) * verticalGapScale
@@ -1715,7 +1728,7 @@ fun FullPlayer(
             // Keep the visible artwork equally separated from the Now Playing
             // header and the title group's reserved region in physical landscape.
             Spacer(modifier = Modifier.height(
-                (if (isPhysicalLandscapeWindow) 12.dp else 6.dp) *
+                (if (isPhysicalLandscapeWindow) 12.dp else 0.dp) *
                     playerContentScale * verticalGapScale
             ))
             // Reallocate one quarter of the title/visualizer-to-action gap above the
