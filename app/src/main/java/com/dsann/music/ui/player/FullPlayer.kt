@@ -1502,6 +1502,9 @@ fun FullPlayer(
                 (screenWidth.value / 320f).coerceIn(0.76f, 1f)
             )
         } else 1f
+        // Compact vertical gaps against the actual resizable player-window height.
+        // Artwork, typography, controls and the queue opener retain their dimensions.
+        val verticalGapScale = ((screenHeight.value - 480f) / 280f).coerceIn(0.58f, 1f)
         // Move the title group down and reduce the gap before the action chips while
         // keeping their shared vertical anchor unchanged. Preserve landscape spacing.
         val titleToActionsSpacerWeight = when {
@@ -1544,10 +1547,15 @@ fun FullPlayer(
         // Reserve the same portrait artwork height for a given window height,
         // regardless of device width. The cover itself may become narrower, but
         // title and control anchors must not shift on same-height screens.
+        val compactPhoneLyricsArtwork = showSyncedLyricsInPlayer &&
+            !isPhysicalLandscapeWindow &&
+            !isLandscapeWindow &&
+            !useWidePlayer &&
+            screenWidth < 480.dp
         val portraitArtHeightFactor = when {
-            screenHeight < 680.dp -> 0.35f
-            screenHeight < 760.dp -> 0.39f
-            else -> 0.52f
+            screenHeight < 680.dp -> if (compactPhoneLyricsArtwork) 0.30f else 0.35f
+            screenHeight < 760.dp -> if (compactPhoneLyricsArtwork) 0.33f else 0.39f
+            else -> if (compactPhoneLyricsArtwork) 0.43f else 0.52f
         }
         val landscapeArtHeightFactor = when {
             screenHeight < 520.dp -> 0.22f
@@ -1611,9 +1619,11 @@ fun FullPlayer(
         // remaining Column space (which changes when artwork is width-constrained).
         // Keep portrait vertical spacing width-independent. A narrower display
         // changes available artwork width, not the vertical distance between groups.
-        val portraitTitleTopGap = (screenHeight * 0.035f).coerceIn(16.dp, 32.dp)
+        val portraitTitleTopGap = (screenHeight * 0.035f)
+            .coerceIn(16.dp, 32.dp) * verticalGapScale
         val portraitTitleActionsGap = (screenHeight *
-            if (showSyncedLyricsInPlayer) 0.065f else 0.045f).coerceIn(28.dp, 56.dp)
+            if (showSyncedLyricsInPlayer) 0.065f else 0.045f)
+            .coerceIn(28.dp, 56.dp) * verticalGapScale
         val playerColumnTopPadding = (if (compactLandscape) 8.dp else 12.dp) * playerContentScale
         val playerColumnBottomPadding = if (compactLandscape) 0.dp else 2.dp * playerContentScale
 
@@ -1704,7 +1714,10 @@ fun FullPlayer(
 
             // Keep the visible artwork equally separated from the Now Playing
             // header and the title group's reserved region in physical landscape.
-            Spacer(modifier = Modifier.height((if (isPhysicalLandscapeWindow) 12.dp else 6.dp) * playerContentScale))
+            Spacer(modifier = Modifier.height(
+                (if (isPhysicalLandscapeWindow) 12.dp else 6.dp) *
+                    playerContentScale * verticalGapScale
+            ))
             // Reallocate one quarter of the title/visualizer-to-action gap above the
             // title group. The total weighted space stays constant, so action buttons
             // retain their exact vertical position while the group moves down.
@@ -2167,7 +2180,10 @@ fun FullPlayer(
                 Spacer(modifier = Modifier.width(12.dp))
             }
 
-            Spacer(modifier = Modifier.height((if (compactLandscape) 8.dp else 24.dp) * playerContentScale))
+            Spacer(modifier = Modifier.height(
+                (if (compactLandscape) 8.dp else 24.dp) *
+                    playerContentScale * verticalGapScale
+            ))
 
             // Premium Wavy Seek Bar (Isolated)
             WavySliderWithLabels(
@@ -2193,7 +2209,10 @@ fun FullPlayer(
                 sizeScale = playerContentScale
             )
 
-            Spacer(modifier = Modifier.height((if (compactLandscape) 6.dp else 16.dp) * playerContentScale))
+            Spacer(modifier = Modifier.height(
+                (if (compactLandscape) 6.dp else 16.dp) *
+                    playerContentScale * verticalGapScale
+            ))
 
             val noTransportBackground = playerButtonStyle == "None"
             val roundTransport = playerButtonStyle == "Round"
@@ -2294,7 +2313,10 @@ fun FullPlayer(
             if (!isPhysicalLandscapeWindow) {
                 Spacer(modifier = Modifier.weight(1f, fill = true))
             }
-            Spacer(modifier = Modifier.height((if (compactLandscape) 4.dp else 8.dp) * playerContentScale))
+            Spacer(modifier = Modifier.height(
+                (if (compactLandscape) 4.dp else 8.dp) *
+                    playerContentScale * verticalGapScale
+            ))
 
             // Swipe Up / Click Chevron Up Indicator to expand Queue
             Box(
@@ -2429,7 +2451,10 @@ fun FullPlayer(
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp)
-                    .padding(top = if (compactLandscape) 8.dp else 12.dp, bottom = if (compactLandscape) 0.dp else 12.dp),
+                    .padding(
+                        top = (if (compactLandscape) 8.dp else 12.dp) * verticalGapScale,
+                        bottom = (if (compactLandscape) 0.dp else 12.dp) * verticalGapScale
+                    ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 content = playerControlsContent
             )
