@@ -1800,7 +1800,7 @@ internal fun PlainLyricsSideView(
             FloatingLyricsOverlayLauncher(
                 accentColor = accentColor,
                 contentColor = contentColor,
-                backgroundColor = backgroundColor
+                backgroundColor = DsmusicTheme.colorScheme.background
             )
             Spacer(Modifier.size(5.dp))
             if (!syncedLyrics.isNullOrEmpty()) {
