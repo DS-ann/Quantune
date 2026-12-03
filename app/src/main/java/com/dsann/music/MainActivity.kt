@@ -353,7 +353,12 @@ class MainActivity : AppCompatActivity() {
                     ) {
                     val navBackStackEntry by currentNavController.currentBackStackEntryAsState()
                     val currentDestination = navBackStackEntry?.destination
+                    // Resolve the NavHost start route synchronously on the first composition.
+                    // Before Navigation publishes its first back-stack entry, a null route
+                    // incorrectly hides the dock while the restored mini-player is positioned.
+                    // Using the known start destination keeps both layers aligned from frame one.
                     val currentRoute = currentDestination?.route
+                        ?: if (hasSeenOnboarding) "explore" else "onboarding"
                     LaunchedEffect(currentRoute) {
                         if (currentRoute != null && currentRoute != "explore") {
                             showListenTogetherSubpage = false
