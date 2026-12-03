@@ -1452,7 +1452,24 @@ class AudioPlaybackService : MediaSessionService() {
                 if (isPlayerInitialized) updateWidgetState(player.isPlaying)
             }
             action == ACTION_CYCLE_PLAYBACK_MODE -> cycleNotificationPlaybackMode()
-            action == ACTION_TOGGLE_FAV -> viewModel?.toggleFavorite()
+            action == ACTION_TOGGLE_FAV -> {
+                val activeSongId = player.currentMediaItem?.mediaId?.toLongOrNull()
+                val vm = viewModel
+                if (vm != null) {
+                    vm.toggleFavorite()
+                    DsmusicWidgetProvider.updateFavoriteState(
+                        applicationContext, vm.isCurrentSongFavorite.value
+                    )
+                } else if (activeSongId != null) {
+                    // The playback service can be started directly by a widget while the
+                    // Activity/ViewModel is not bound. Update the same persistent favorites
+                    // store so the widget action still works in that cold-service state.
+                    val favorites = com.dsann.music.util.FavoritesManager(applicationContext)
+                    val nowFavorite = !favorites.isFavorite(activeSongId)
+                    favorites.setFavorite(activeSongId, nowFavorite)
+                    DsmusicWidgetProvider.updateFavoriteState(applicationContext, nowFavorite)
+                }
+            }
             action.startsWith(ACTION_SESSION_CUSTOM_PREFIX) ->
                 handleSessionAction(action.removePrefix(ACTION_SESSION_CUSTOM_PREFIX))
             action == ACTION_WIDGET_FETCH_LYRICS -> requestWidgetLyrics()
