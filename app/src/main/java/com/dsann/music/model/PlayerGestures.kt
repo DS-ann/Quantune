@@ -36,10 +36,9 @@ enum class PlayerGestureAction(val label: String) {
 }
 
 data class PlayerGestureSettings(
-    val coverSwipeLeft: PlayerGestureAction = PlayerGestureAction.NEXT,
-    val coverSwipeRight: PlayerGestureAction = PlayerGestureAction.PREVIOUS,
     val coverSwipeUp: PlayerGestureAction = PlayerGestureAction.QUEUE,
-    val coverDoubleTap: PlayerGestureAction = PlayerGestureAction.SEEK_SIDES,
+    val coverDoubleTapLeft: PlayerGestureAction = PlayerGestureAction.SEEK_SIDES,
+    val coverDoubleTapRight: PlayerGestureAction = PlayerGestureAction.SEEK_SIDES,
     val coverLongPress: PlayerGestureAction = PlayerGestureAction.NONE,
     val miniSwipeLeft: PlayerGestureAction = PlayerGestureAction.NEXT,
     val miniSwipeRight: PlayerGestureAction = PlayerGestureAction.PREVIOUS,
@@ -51,10 +50,17 @@ data class PlayerGestureSettings(
 
         fun fromPreferences(prefs: android.content.SharedPreferences): PlayerGestureSettings =
             PlayerGestureSettings(
-                coverSwipeLeft = PlayerGestureAction.fromStored(prefs.getString("cover_swipe_left", null), PlayerGestureAction.NEXT),
-                coverSwipeRight = PlayerGestureAction.fromStored(prefs.getString("cover_swipe_right", null), PlayerGestureAction.PREVIOUS),
                 coverSwipeUp = PlayerGestureAction.fromStored(prefs.getString("cover_swipe_up", null), PlayerGestureAction.QUEUE),
-                coverDoubleTap = PlayerGestureAction.fromStored(prefs.getString("cover_double_tap", null), PlayerGestureAction.SEEK_SIDES),
+                // Migrate the previous single double-tap choice to both sides unless a
+                // side-specific choice has already been saved.
+                coverDoubleTapLeft = PlayerGestureAction.fromStored(
+                    prefs.getString("cover_double_tap_left", prefs.getString("cover_double_tap", null)),
+                    PlayerGestureAction.SEEK_SIDES
+                ),
+                coverDoubleTapRight = PlayerGestureAction.fromStored(
+                    prefs.getString("cover_double_tap_right", prefs.getString("cover_double_tap", null)),
+                    PlayerGestureAction.SEEK_SIDES
+                ),
                 coverLongPress = PlayerGestureAction.fromStored(prefs.getString("cover_long_press", null), PlayerGestureAction.NONE),
                 miniSwipeLeft = PlayerGestureAction.fromStored(prefs.getString("mini_swipe_left", null), PlayerGestureAction.NEXT),
                 miniSwipeRight = PlayerGestureAction.fromStored(prefs.getString("mini_swipe_right", null), PlayerGestureAction.PREVIOUS),
