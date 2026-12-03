@@ -32,7 +32,7 @@ class ProviderRouter(
 
     companion object {
         private const val TAG = "ProviderRouter"
-        private const val TIMEOUT_SECONDS = 12L
+        private const val TIMEOUT_SECONDS = 24L
     }
 
     init {
