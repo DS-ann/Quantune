@@ -1231,22 +1231,39 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
             return source;
         }
-        int width = source.getWidth();
-        int height = source.getHeight();
-        Bitmap circular = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+
+        // Always publish a square bitmap. Some Android 12 widget hosts apply centerCrop
+        // differently from newer launchers, which stretches/crops a masked rectangle
+        // and makes the circular cover appear square or clipped.
+        int side = Math.min(source.getWidth(), source.getHeight());
+        Bitmap circular = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
         android.graphics.Canvas canvas = new android.graphics.Canvas(circular);
         android.graphics.Paint bitmapPaint = new android.graphics.Paint(
                 android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
-        canvas.drawBitmap(source, 0f, 0f, bitmapPaint);
+        android.graphics.Rect sourceRect = new android.graphics.Rect(
+                (source.getWidth() - side) / 2,
+                (source.getHeight() - side) / 2,
+                (source.getWidth() + side) / 2,
+                (source.getHeight() + side) / 2);
+        android.graphics.RectF destinationRect = new android.graphics.RectF(0f, 0f, side, side);
+        canvas.drawBitmap(source, sourceRect, destinationRect, bitmapPaint);
 
         android.graphics.Paint maskPaint = new android.graphics.Paint(
                 android.graphics.Paint.ANTI_ALIAS_FLAG);
         maskPaint.setColor(Color.BLACK);
         maskPaint.setXfermode(new android.graphics.PorterDuffXfermode(
                 android.graphics.PorterDuff.Mode.DST_IN));
-        float radius = Math.min(width, height) / 2f;
-        canvas.drawCircle(width / 2f, height / 2f, radius, maskPaint);
+        float radius = side / 2f;
+        canvas.drawCircle(radius, radius, radius, maskPaint);
         maskPaint.setXfermode(null);
+
+        android.graphics.Paint borderPaint = new android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG);
+        borderPaint.setStyle(android.graphics.Paint.Style.STROKE);
+        borderPaint.setStrokeWidth(Math.max(1f, side / 180f));
+        borderPaint.setColor(Color.argb(105, 143, 181, 210));
+        canvas.drawCircle(radius, radius, Math.max(0f, radius - borderPaint.getStrokeWidth() / 2f),
+                borderPaint);
         return circular;
     }
 
