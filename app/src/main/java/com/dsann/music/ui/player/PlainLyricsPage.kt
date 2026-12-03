@@ -175,14 +175,6 @@ internal fun FloatingLyricsPopupContent(
             "AppSettings", android.content.Context.MODE_PRIVATE
         )
     }
-    val lyricsTextSize by preferences.observeKey("lyrics_text_size", "Larger")
-    val sizeScale = when (lyricsTextSize) {
-        "Smaller" -> 0.40f
-        "Small" -> 0.55f
-        "Medium" -> 0.70f
-        "Large" -> 0.85f
-        else -> 1f
-    }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -202,7 +194,8 @@ internal fun FloatingLyricsPopupContent(
                 lyricsAlignment = lyricsAlignment,
                 sourceLabel = sourceLabel,
                 secondaryColor = secondaryColor,
-                onSeekTo = onSeekTo
+                onSeekTo = onSeekTo,
+                textSizeScaleOverride = 1f
             )
             !plainLyrics.isNullOrBlank() -> {
                 val fontFamily = when (lyricsFontFamily) {
@@ -236,8 +229,8 @@ internal fun FloatingLyricsPopupContent(
                                 contentColor
                             },
                             style = DsmusicTheme.typography.bodyLarge.copy(
-                                fontSize = 44.sp * sizeScale,
-                                lineHeight = 58.sp * sizeScale,
+                                fontSize = 44.sp,
+                                lineHeight = 58.sp,
                                 fontFamily = fontFamily,
                                 fontWeight = FontWeight.ExtraBold,
                                 textAlign = textAlign
@@ -283,7 +276,8 @@ internal fun SyncedLyricsPageContent(
     lyricsAlignment: String,
     sourceLabel: String,
     secondaryColor: Color,
-    onSeekTo: (Int) -> Unit
+    onSeekTo: (Int) -> Unit,
+    textSizeScaleOverride: Float? = null
 ) {
     val lyricsContext = androidx.compose.ui.platform.LocalContext.current
     val lyricsPreferences = remember(lyricsContext) {
@@ -711,7 +705,7 @@ internal fun SyncedLyricsPageContent(
                 "Center" -> TextAlign.Center
                 else -> if (line.isRightAligned) TextAlign.End else TextAlign.Start
             }
-            val lyricsSizeScale = when (lyricsTextSize) {
+            val lyricsSizeScale = textSizeScaleOverride ?: when (lyricsTextSize) {
                 "Smaller" -> 0.40f
                 "Small" -> 0.55f
                 "Medium" -> 0.70f
