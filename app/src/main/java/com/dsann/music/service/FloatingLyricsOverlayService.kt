@@ -373,8 +373,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val widthDp = widthPx / density
         val heightDp = heightPx / density
         val rawScale = min(widthDp / 320f, heightDp / 250f)
-        val scale = (0.48f + ((rawScale - 0.68f) / 0.32f).coerceIn(0f, 1f) * 0.52f)
-            .coerceIn(0.48f, 1.25f)
+        // Allow the compact preset to shrink typography further while keeping
+        // the resize grip on the exact same scale curve as the overlay content.
+        val scale = (0.32f + ((rawScale - 0.58f) / 0.42f).coerceIn(0f, 1f) * 0.93f)
+            .coerceIn(0.32f, 1.25f)
         overlayFontScale.value = scale
         artwork?.layoutParams = artwork?.layoutParams?.apply {
             width = dp((46f * scale).toInt().coerceIn(24, 54))
@@ -392,10 +394,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             val inset = dp((8f * scale).toInt().coerceAtLeast(3))
             button.setPadding(inset, inset, inset, inset)
         }
-        sizeLabel?.textSize = (12f * scale).coerceIn(8f, 12f)
+        sizeLabel?.textSize = (12f * scale).coerceIn(4f, 12f)
         sizeLabel?.layoutParams = sizeLabel?.layoutParams?.apply {
-            width = dp((24f * scale).toInt().coerceIn(18, 28))
-            height = dp((28f * scale).toInt().coerceIn(20, 32))
+            width = dp((24f * scale).toInt().coerceIn(14, 28))
+            height = dp((28f * scale).toInt().coerceIn(16, 32))
         }
         controlsRow?.layoutParams = controlsRow?.layoutParams?.apply {
             height = dp((40f * scale).toInt().coerceIn(28, 42))
