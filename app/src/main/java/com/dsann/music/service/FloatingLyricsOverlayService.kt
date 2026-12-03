@@ -22,7 +22,9 @@ import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView\nimport android.widget.ScrollView\nimport android.widget.FrameLayout
+import android.widget.TextView
+import android.widget.ScrollView
+import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
 import com.dsann.music.MainActivity
 import com.dsann.music.R
@@ -167,7 +169,11 @@ class FloatingLyricsOverlayService : Service() {
             setPadding(dp(6), dp(10), dp(6), dp(8))
             maxLines = 1000
         }
-        val lyricScroll = ScrollView(this).apply {\n            isFillViewport = true\n            addView(lyrics, FrameLayout.LayoutParams(-1, -2))\n        }\n        root.addView(lyricScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        val lyricScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(lyrics, FrameLayout.LayoutParams(-1, -2))
+        }
+        root.addView(lyricScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -344,7 +350,8 @@ class FloatingLyricsOverlayService : Service() {
             if (plainLines.isEmpty()) {
                 lyrics?.text = if (song == null) "Start playing a song" else "Lyrics not available"
             } else {
-                val upcoming = plainLines.take(4).joinToString("\n")
+                val upcoming = plainLines.take(4).joinToString("
+")
                 lyrics?.text = upcoming
             }
         }
