@@ -1588,7 +1588,7 @@ fun FullPlayer(
         val portraitArtworkSpace = (
             screenHeight -
                 minTopOffset -
-                8.dp -
+                10.dp -
                 84.dp -
                 (if (showSyncedLyricsInPlayer) 32.dp else 4.dp) -
                 180.dp
@@ -1953,7 +1953,7 @@ fun FullPlayer(
                         horizontal = if (playerButtonsPill) 8.dp * playerContentScale else 0.dp,
                         vertical = if (playerButtonsPill) 5.dp * playerContentScale else 0.dp
                     ),
-                horizontalArrangement = Arrangement.spacedBy(8.dp * playerContentScale),
+                horizontalArrangement = Arrangement.spacedBy(10.dp * playerContentScale),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Spacer(modifier = Modifier.width(12.dp * playerContentScale))
@@ -2234,7 +2234,7 @@ fun FullPlayer(
                     (if (compactLandscape) 6.dp else 16.dp) *
                         playerContentScale * verticalGapScale
                 } else {
-                    8.dp
+                    10.dp
                 }
             ))
 
@@ -2370,7 +2370,7 @@ fun FullPlayer(
                 )
             }
             if (!isPhysicalLandscapeWindow) {
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
 
