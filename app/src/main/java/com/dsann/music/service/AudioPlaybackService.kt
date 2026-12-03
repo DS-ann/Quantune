@@ -4154,8 +4154,7 @@ class AudioPlaybackService : MediaSessionService() {
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .take(4)
-            .joinToString("
-")
+            .joinToString("\n")
     }
 
     private fun currentWidgetLyricText(positionMs: Long, playbackDurationMs: Long): CharSequence {
