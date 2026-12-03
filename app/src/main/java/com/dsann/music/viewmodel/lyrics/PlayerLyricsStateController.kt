@@ -85,6 +85,11 @@ class PlayerLyricsStateController(private val logTag: String) {
     private val _selectedProvider = MutableStateFlow<String?>(null)
     val selectedProvider: StateFlow<String?> = _selectedProvider.asStateFlow()
 
+    // Provider whose payload is currently rendered. Kept separate from the user's
+    // explicit provider selection so automatic upgrades do not stop provider ranking.
+    private val _displayedProvider = MutableStateFlow<String?>(null)
+    val displayedProvider: StateFlow<String?> = _displayedProvider.asStateFlow()
+
     val shouldShowLyrics: Boolean get() = _isLyricsModeEnabled.value
 
     fun setLyricsModeEnabled(enabled: Boolean) {
@@ -104,6 +109,7 @@ class PlayerLyricsStateController(private val logTag: String) {
         _statusMessage.value = null
         _providerResults.value = emptyMap()
         _selectedProvider.value = null
+        _displayedProvider.value = null
     }
 
     fun fetchLyrics(
@@ -455,6 +461,7 @@ class PlayerLyricsStateController(private val logTag: String) {
                         requestGeneration = requestGeneration
                     ) { lines ->
                         if (!lines.isNullOrEmpty()) {
+                            _displayedProvider.value = betterResult.providerName
                             _syncedLyrics.value = lines
                             _plainLyrics.value = null
                             _lyricsState.value = LyricsState.SUCCESS
@@ -661,6 +668,7 @@ class PlayerLyricsStateController(private val logTag: String) {
                     )
                 ) return@post
 
+                _displayedProvider.value = result.providerName
                 if (!parsedLines.isNullOrEmpty()) {
                     _syncedLyrics.value = parsedLines
                     _plainLyrics.value = null
