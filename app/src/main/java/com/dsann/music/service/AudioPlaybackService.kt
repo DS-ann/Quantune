@@ -2849,7 +2849,10 @@ class AudioPlaybackService : MediaSessionService() {
             playing = if (isPlayerInitialized) player.isPlaying || player.playWhenReady else false,
             positionMs = getCurrentPositionForLyrics() ?: 0,
             synced = vm?.syncedLyrics?.value.orEmpty(),
-            plain = vm?.plainLyrics?.value
+            plain = vm?.plainLyrics?.value,
+            loading = vm?.isLyricsLoading?.value ?: false,
+            selectedProvider = vm?.selectedProvider?.value,
+            providerResults = vm?.providerResults?.value.orEmpty()
         )
     }
 
