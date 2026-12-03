@@ -23,12 +23,21 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.ScrollView
-import android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
 import com.dsann.music.MainActivity
 import com.dsann.music.R
 import com.dsann.music.data.lyrics.LyricLine
+import com.dsann.music.data.lyrics.LyricsResult
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.Color
+import com.dsann.music.ui.theme.DsmusicAppThemeFromPreferences
+import com.dsann.music.ui.theme.DsmusicTheme
+import com.dsann.music.ui.player.FloatingLyricsPopupContent
 import com.dsann.music.model.SongItem
 import com.bumptech.glide.Glide
 import java.util.Locale
@@ -40,7 +49,10 @@ data class FloatingLyricsSnapshot(
     val playing: Boolean,
     val positionMs: Int,
     val synced: List<LyricLine>,
-    val plain: String?
+    val plain: String?,
+    val loading: Boolean = false,
+    val selectedProvider: String? = null,
+    val providerResults: Map<String, LyricsResult> = emptyMap()
 )
 
 /**
@@ -61,7 +73,8 @@ class FloatingLyricsOverlayService : Service() {
     private var artwork: ImageView? = null
     private var title: TextView? = null
     private var artist: TextView? = null
-    private var lyrics: TextView? = null
+    private var lyricsComposeView: ComposeView? = null
+    private var overlaySnapshotState: MutableState<FloatingLyricsSnapshot>? = null
     private var playButton: ImageButton? = null
     private var sizeLabel: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -162,19 +175,60 @@ class FloatingLyricsOverlayService : Service() {
         header.setOnTouchListener(DragTouchListener())
         root.addView(header)
 
-        lyrics = TextView(this).apply {
-            setTextColor(0xFFDCE5F4.toInt())
-            textSize = 16f
-            gravity = Gravity.CENTER
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            setPadding(dp(6), dp(10), dp(6), dp(8))
-            maxLines = 1000
+        val initialSnapshot = AudioPlaybackService.getActiveService()
+            ?.floatingLyricsSnapshot()
+            ?: FloatingLyricsSnapshot(null, false, 0, emptyList(), null)
+        val snapshotState = mutableStateOf(initialSnapshot)
+        overlaySnapshotState = snapshotState
+        lyricsComposeView = ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent {
+                val snapshot = snapshotState.value
+                DsmusicAppThemeFromPreferences {
+                    val colors = DsmusicTheme.colorScheme
+                    val appPreferences = androidx.compose.ui.platform.LocalContext.current
+                        .getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+                    val lyricsStyle = when (
+                        appPreferences.getString("lyrics_color_style", "Home Studio Gradient")
+                    ) {
+                        "Dynamic (Gradient)" -> "Home Studio Gradient"
+                        "UI Matching" -> "UI Matching"
+                        "White" -> "White"
+                        else -> "Home Studio Gradient"
+                    }
+                    val fontFamily = appPreferences.getString("lyrics_font_family", "Sans")
+                        ?: "Sans"
+                    val alignment = appPreferences.getString("lyrics_alignment", "Original")
+                        ?: "Original"
+                    FloatingLyricsPopupContent(
+                        lyrics = snapshot.synced,
+                        plainLyrics = snapshot.plain,
+                        currentSong = snapshot.song,
+                        currentPositionProvider = {
+                            AudioPlaybackService.getActiveService()
+                                ?.getCurrentPositionForLyrics() ?: snapshot.positionMs
+                        },
+                        playbackSpeedProvider = {
+                            AudioPlaybackService.getActiveService()
+                                ?.getPlaybackSpeedForLyrics() ?: 1f
+                        },
+                        isPlaying = snapshot.playing,
+                        isLoading = snapshot.loading,
+                        contentColor = colors.onSurface,
+                        accentColor = colors.primary,
+                        secondaryColor = colors.onSurfaceVariant,
+                        lyricsColorStyle = lyricsStyle,
+                        lyricsFontFamily = fontFamily,
+                        lyricsAlignment = alignment,
+                        sourceLabel = snapshot.selectedProvider ?: "Quantune",
+                        onSeekTo = { position ->
+                            AudioPlaybackService.getActiveService()?.seekTo(position)
+                        }
+                    )
+                }
+            }
         }
-        val lyricScroll = ScrollView(this).apply {
-            isFillViewport = true
-            addView(lyrics, FrameLayout.LayoutParams(-1, -2))
-        }
-        root.addView(lyricScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(lyricsComposeView, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -317,45 +371,20 @@ class FloatingLyricsOverlayService : Service() {
         } else {
             artwork?.setImageDrawable(null)
         }
-        val lines = state.synced
-        if (lines.isNotEmpty()) {
-            val position = state.positionMs.toLong()
-            val index = lines.indexOfLast { it.startTimeMs <= position }.coerceAtLeast(0)
-            val line = lines[index]
-            val text = android.text.SpannableString(line.content)
-            if (line.isWordByWord && line.words.isNotEmpty()) {
-                line.words.forEach { word ->
-                    val start = word.charRange.first.coerceIn(0, text.length)
-                    val end = (word.charRange.last + 1).coerceIn(start, text.length)
-                    if (end > start) {
-                        val active = position >= word.absoluteStartTimeMs &&
-                            position < word.absoluteStartTimeMs + max(1L, word.durationMs)
-                        text.setSpan(
-                            android.text.style.ForegroundColorSpan(
-                                if (active) 0xFF8DE6D4.toInt() else 0xFFB8C3D5.toInt()
-                            ), start, end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                        )
-                        if (active) text.setSpan(
-                            android.text.style.StyleSpan(Typeface.BOLD), start, end,
-                            android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                        )
-                    }
-                }
-            } else {
-                text.setSpan(
-                    android.text.style.ForegroundColorSpan(0xFF8DE6D4.toInt()),
-                    0, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
-                )
-            }
-            lyrics?.text = text
-        } else {
-            val plainLines = state.plain.orEmpty().lineSequence().filter { it.isNotBlank() }.toList()
-            if (plainLines.isEmpty()) {
-                lyrics?.text = if (song == null) "Start playing a song" else "Lyrics not available"
-            } else {
-                val upcoming = plainLines.take(4).joinToString("\n")
-                lyrics?.text = upcoming
-            }
+        val previous = overlaySnapshotState?.value
+        // Keep the renderer mounted while playback advances. It reads the authoritative
+        // service clock on display frames; only payload/track/loading changes recompose it.
+        if (
+            previous == null ||
+            previous.song?.id != state.song?.id ||
+            previous.playing != state.playing ||
+            previous.synced != state.synced ||
+            previous.plain != state.plain ||
+            previous.loading != state.loading ||
+            previous.selectedProvider != state.selectedProvider ||
+            previous.providerResults != state.providerResults
+        ) {
+            overlaySnapshotState?.value = state
         }
     }
 
@@ -388,6 +417,8 @@ class FloatingLyricsOverlayService : Service() {
         handler.removeCallbacks(refresh)
         panel?.let { runCatching { windowManager.removeView(it) } }
         panel = null
+        lyricsComposeView = null
+        overlaySnapshotState = null
         saveGeometry()
     }
 
