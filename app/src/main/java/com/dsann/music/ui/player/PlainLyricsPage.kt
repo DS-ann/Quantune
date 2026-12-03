@@ -882,7 +882,8 @@ internal fun SyncedLyricsPageContent(
 @Composable
 private fun FloatingLyricsOverlayLauncher(
     accentColor: Color,
-    contentColor: Color
+    contentColor: Color,
+    backgroundColor: Color
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     Box(
@@ -915,6 +916,9 @@ private fun FloatingLyricsOverlayLauncher(
                     ).putExtra(
                         com.dsann.music.service.FloatingLyricsOverlayService.EXTRA_CONTENT_COLOR,
                         contentColor.toArgb()
+                    ).putExtra(
+                        com.dsann.music.service.FloatingLyricsOverlayService.EXTRA_BACKGROUND_COLOR,
+                        backgroundColor.toArgb()
                     )
                     runCatching {
                         androidx.core.content.ContextCompat.startForegroundService(
@@ -1175,7 +1179,8 @@ internal fun PlainLyricsPage(
                     }
                     FloatingLyricsOverlayLauncher(
                         accentColor = accentColor,
-                        contentColor = contentColor
+                        contentColor = contentColor,
+                        backgroundColor = DsmusicTheme.colorScheme.background
                     )
                     Spacer(Modifier.size(6.dp))
                     Box(
@@ -1793,7 +1798,8 @@ internal fun PlainLyricsSideView(
             }
             FloatingLyricsOverlayLauncher(
                 accentColor = accentColor,
-                contentColor = contentColor
+                contentColor = contentColor,
+                backgroundColor = DsmusicTheme.colorScheme.background
             )
             Spacer(Modifier.size(5.dp))
             if (!syncedLyrics.isNullOrEmpty()) {
