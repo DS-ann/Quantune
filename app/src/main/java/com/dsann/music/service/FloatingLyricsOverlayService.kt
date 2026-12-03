@@ -32,9 +32,13 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.platform.setContent
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewTreeLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.graphics.Color
 import com.dsann.music.ui.theme.DsmusicAppThemeFromPreferences
 import com.dsann.music.ui.theme.DsmusicTheme
 import com.dsann.music.ui.player.FloatingLyricsPopupContent
@@ -59,7 +63,9 @@ data class FloatingLyricsSnapshot(
  * A small, independent WindowManager surface. It reads the live player clock and lyric
  * state from AudioPlaybackService; it never creates a second player or lyric fetcher.
  */
-class FloatingLyricsOverlayService : Service() {
+class FloatingLyricsOverlayService : Service(), LifecycleOwner {
+    private val serviceLifecycle = LifecycleRegistry(this)
+    override val lifecycle: Lifecycle get() = serviceLifecycle
     companion object {
         const val ACTION_SHOW = "com.dsann.music.FLOATING_LYRICS_SHOW"
         const val ACTION_HIDE = "com.dsann.music.FLOATING_LYRICS_HIDE"
@@ -87,12 +93,16 @@ class FloatingLyricsOverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        serviceLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (serviceLifecycle.currentState == Lifecycle.State.CREATED) {
+            serviceLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        }
         when (intent?.action) {
             ACTION_HIDE -> {
                 removePanel()
@@ -181,6 +191,7 @@ class FloatingLyricsOverlayService : Service() {
         val snapshotState = mutableStateOf(initialSnapshot)
         overlaySnapshotState = snapshotState
         lyricsComposeView = ComposeView(this).apply {
+            ViewTreeLifecycleOwner.set(this, this@FloatingLyricsOverlayService)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 val snapshot = snapshotState.value
@@ -424,6 +435,10 @@ class FloatingLyricsOverlayService : Service() {
 
     override fun onDestroy() {
         removePanel()
+        if (serviceLifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            serviceLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        }
+        serviceLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
         else @Suppress("DEPRECATION") stopForeground(true)
         super.onDestroy()
