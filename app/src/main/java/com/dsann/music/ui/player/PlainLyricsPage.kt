@@ -718,7 +718,8 @@ internal fun SyncedLyricsPageContent(
             // rapid handoff. A playback sample can jump over the pre-handoff frame;
             // retaining this row ensures the last glyph is still visibly completed.
             val karaokeSweepVisible = active || (
-                index < activeIndex &&
+                manuallySelectedKaraokeLine == null &&
+                    index < activeIndex &&
                     linePositionMs >= entry.startTimeMs &&
                     linePositionMs <= entry.completionTimeMs + 120L
                 )
