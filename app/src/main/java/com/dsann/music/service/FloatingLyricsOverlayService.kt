@@ -32,6 +32,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
@@ -236,7 +237,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     val colors = DsmusicTheme.colorScheme
                     val density = LocalDensity.current
                     CompositionLocalProvider(
-                        LocalDensity provides density.copy(
+                        LocalDensity provides Density(
+                            density = density.density,
                             fontScale = density.fontScale * overlayFontScale.value
                         )
                     ) {
