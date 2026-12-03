@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -52,6 +53,10 @@ import com.dsann.music.ui.theme.DsmusicTheme
 import com.dsann.music.ui.player.FloatingLyricsPopupContent
 import com.dsann.music.model.SongItem
 import com.bumptech.glide.Glide
+import com.bumptech.glide.request.target.CustomTarget
+import com.bumptech.glide.request.transition.Transition
+import androidx.palette.graphics.Palette
+import androidx.core.graphics.ColorUtils
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
@@ -97,6 +102,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var accentColorOverride: Int? = null
     private var contentColorOverride: Int? = null
     private var backgroundColorOverride: Int? = null
+    private var panelBackground: View? = null
+    private var artworkDerivedBackground: Int? = null
+    private var artworkRequest: CustomTarget<Bitmap>? = null
     private var closeButton: TextView? = null
     private val controlButtons = mutableListOf<ImageButton>()
     private var controlsRow: View? = null
@@ -174,12 +182,13 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(7), dp(8), dp(6))
             background = GradientDrawable().apply {
-                setColor(backgroundColorOverride ?: 0xFF171B25.toInt())
+                setColor(resolveMinimizerThemeBackground())
                 cornerRadius = dp(18).toFloat()
                 setStroke(dp(1), 0x33FFFFFF)
             }
             elevation = dp(12).toFloat()
         }
+        panelBackground = root
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -425,6 +434,31 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         root.requestLayout()
     }
 
+    private fun resolveMinimizerThemeBackground(): Int {
+        val prefs = getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+        val mode = prefs.getString("theme_mode", "system") ?: "system"
+        val isDark = when (mode) {
+            "dark" -> true
+            "light" -> false
+            else -> (resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        return if (isDark) 0xFF242528.toInt() else 0xFFE7E7E7.toInt()
+    }
+
+    private fun applyMinimizerBackground() {
+        val style = getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+            .getString("minimizer_background_style", "Theme")
+        val color = if (style == "Artwork") {
+            artworkDerivedBackground ?: resolveMinimizerThemeBackground()
+        } else {
+            resolveMinimizerThemeBackground()
+        }
+        (panelBackground?.background as? GradientDrawable)?.setColor(color)
+        panelBackground?.invalidate()
+    }
+
     private fun playerControlButtonBackground() = GradientDrawable().apply {
         setColor(0x22FFFFFF)
         cornerRadius = dp(50).toFloat()
@@ -541,11 +575,30 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             val uri = song.getAlbumArtUri()
             if (uri != null && artwork?.tag != uri.toString()) {
                 artwork?.tag = uri.toString()
-                runCatching { artwork?.let { Glide.with(applicationContext).load(uri).centerCrop().into(it) } }
+                artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
+                val target = object : CustomTarget<Bitmap>() {
+                    override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
+                        artwork?.setImageBitmap(resource)
+                        val dominant = runCatching {
+                            Palette.from(resource).maximumColorCount(16).generate()
+                                .getDominantColor(0xFF343434.toInt())
+                        }.getOrDefault(0xFF343434.toInt())
+                        // Keep the artwork hue, but lower its luminance for a subdued panel surface.
+                        artworkDerivedBackground = ColorUtils.blendARGB(dominant, Color.BLACK, 0.24f)
+                        applyMinimizerBackground()
+                    }
+                    override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
+                        artwork?.setImageDrawable(placeholder)
+                    }
+                }
+                artworkRequest = target
+                runCatching { Glide.with(applicationContext).asBitmap().load(uri).into(target) }
             }
         } else {
             artwork?.setImageDrawable(null)
+            artworkDerivedBackground = null
         }
+        applyMinimizerBackground()
         val previous = overlaySnapshotState?.value
         // Keep the renderer mounted while playback advances. It reads the authoritative
         // service clock on display frames; only payload/track/loading changes recompose it.
@@ -592,6 +645,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         handler.removeCallbacks(refresh)
         panel?.let { runCatching { windowManager.removeView(it) } }
         panel = null
+        artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
+        artworkRequest = null
+        panelBackground = null
         lyricsComposeView = null
         closeButton = null
         controlsRow = null
