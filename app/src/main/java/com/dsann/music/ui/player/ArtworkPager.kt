@@ -112,9 +112,15 @@ fun ArtworkPager(
     }
 
     // Sync Pager Page with VM when active song changes externally
-    LaunchedEffect(currentSongIndex) {
-        if (currentSongIndex >= 0 && currentSongIndex < pagerState.pageCount && pagerState.currentPage != currentSongIndex) {
-            pagerState.animateScrollToPage(currentSongIndex)
+    LaunchedEffect(currentSong.id, currentSongIndex, pagerState.pageCount) {
+        if (currentSongIndex >= 0 &&
+            currentSongIndex < pagerState.pageCount &&
+            pagerState.currentPage != currentSongIndex
+        ) {
+            // Track identity and queue index can update in adjacent StateFlow emissions.
+            // Retarget the animation when either changes so an interrupted skip cannot
+            // leave the pager between pages with part of the outgoing cover visible.
+            pagerState.animateScrollToPage(page = currentSongIndex, pageOffsetFraction = 0f)
         }
     }
 
@@ -131,7 +137,8 @@ fun ArtworkPager(
     ) {
         HorizontalPager(
             state = pagerState,
-            key = { page -> "${songList.getOrNull(page)?.id ?: currentSong.id}:$page" },
+            // Keep page identity stable when queue positions change during a skip.
+            key = { page -> songList.getOrNull(page)?.id ?: currentSong.id },
             userScrollEnabled = userScrollEnabled,
             // Neighbour covers are already prefetched into Coil; compose only the visible page.
             beyondViewportPageCount = 0,
@@ -163,10 +170,10 @@ fun ArtworkPager(
                         .data(it)
                         .size(artworkTargetSizePx, artworkTargetSizePx)
                         .precision(Precision.INEXACT)
-                        // Crossfade the decoded incoming cover over the current frame.
-                        // Without this, rapid song changes can look like a frozen cover
-                        // followed by a late one-frame replacement on slower devices.
-                        .crossfade(180)
+                        // The pager provides the smooth track transition. A second
+                        // image crossfade inside each moving page can layer the outgoing
+                        // bitmap over the incoming cover and leave a remnant after a skip.
+                        .crossfade(false)
                         .build()
                 }
             }
