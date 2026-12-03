@@ -504,13 +504,22 @@ internal fun SyncedLyricsCompose(
         LineSyncedLyricTimeline.buildActiveSwitchTimes(karaokeActiveTimeline)
     }
     val activeIndex by remember(
-        displayItems, lineStartTimes, lineSyncClock, currentSong?.duration,
+        displayItems, lineStartTimes, lineSyncClock, lyricClock, currentSong?.duration,
         isKaraokeMode, karaokeActiveTimeline, karaokeActiveSwitchTimes
     ) {
         derivedStateOf {
-            val currentPos = lineSyncClock.intValue.toLong()
+            // The karaoke background and its painted word frontier must share one clock.
+            // Otherwise the raw Media3 sample can switch rows a frame before the final
+            // glyph is visibly filled by the interpolated sweep renderer.
+            val currentPos = if (isKaraokeMode) {
+                lyricClock.intValue.toLong()
+            } else {
+                lineSyncClock.intValue.toLong()
+            }
+            val actualPlaybackPosition = lineSyncClock.intValue.toLong()
             val songDurationMs = currentSong?.duration?.takeIf { it > 0L }
-            val hasPassedSongEnd = songDurationMs != null && currentPos >= songDurationMs
+            val hasPassedSongEnd = songDurationMs != null &&
+                actualPlaybackPosition >= songDurationMs
 
             if (!isLyricsPrepared || displayItems.isEmpty() || hasPassedSongEnd) {
                 -1
