@@ -178,7 +178,23 @@ private fun findNormalizedKaraokeTokenStart(
             }
             sourceIndex++
         }
-        if (matched == wanted.length) return start
+        if (matched == wanted.length) {
+            // The provider may omit leading punctuation (for example, "dont"
+            // for the displayed "don't"). Attach adjacent punctuation to this
+            // timed token, but never cross whitespace or consume a prior word.
+            var visibleStart = start
+            while (visibleStart > fromIndex) {
+                val previousIndex = Character.offsetByCodePoints(text, visibleStart, -1)
+                val previousCodePoint = text.codePointAt(previousIndex)
+                if (
+                    Character.isWhitespace(previousCodePoint) ||
+                    Character.isSpaceChar(previousCodePoint) ||
+                    Character.isLetterOrDigit(previousCodePoint)
+                ) break
+                visibleStart = previousIndex
+            }
+            return visibleStart
+        }
         start++
     }
     return -1
