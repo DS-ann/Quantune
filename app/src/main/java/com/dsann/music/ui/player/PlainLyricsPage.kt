@@ -143,6 +143,122 @@ private data class PreparedSyncedPageLyrics(
  * player surfaces. Karaoke retains its separate word-sweep brush and timing.
  */
 
+
+/**
+ * Floating-window body that reuses the standalone lyrics page's exact synced/karaoke
+ * renderer. The popup changes only the viewport; timing, word spans, line-follow,
+ * typography and lyric colour logic remain owned by SyncedLyricsPageContent.
+ */
+@Composable
+internal fun FloatingLyricsPopupContent(
+    lyrics: List<LyricLine>,
+    plainLyrics: String?,
+    currentSong: SongItem?,
+    currentPositionProvider: () -> Int,
+    playbackSpeedProvider: () -> Float,
+    isPlaying: Boolean,
+    isLoading: Boolean,
+    contentColor: Color,
+    accentColor: Color,
+    secondaryColor: Color,
+    lyricsColorStyle: String,
+    lyricsFontFamily: String,
+    lyricsAlignment: String,
+    sourceLabel: String,
+    onSeekTo: (Int) -> Unit
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember(context) {
+        context.applicationContext.getSharedPreferences(
+            "AppSettings", android.content.Context.MODE_PRIVATE
+        )
+    }
+    val lyricsTextSize by preferences.observeKey("lyrics_text_size", "Larger")
+    val sizeScale = when (lyricsTextSize) {
+        "Smaller" -> 0.40f
+        "Small" -> 0.55f
+        "Medium" -> 0.70f
+        "Large" -> 0.85f
+        else -> 1f
+    }
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(DsmusicTheme.colorScheme.background)
+    ) {
+        when {
+            lyrics.isNotEmpty() -> SyncedLyricsPageContent(
+                lyrics = lyrics,
+                currentSong = currentSong,
+                currentPositionProvider = currentPositionProvider,
+                playbackSpeedProvider = playbackSpeedProvider,
+                isPlaying = isPlaying,
+                contentColor = contentColor,
+                accentColor = accentColor,
+                lyricsColorStyle = lyricsColorStyle,
+                lyricsFontFamily = lyricsFontFamily,
+                lyricsAlignment = lyricsAlignment,
+                sourceLabel = sourceLabel,
+                secondaryColor = secondaryColor,
+                onSeekTo = onSeekTo
+            )
+            !plainLyrics.isNullOrBlank() -> {
+                val fontFamily = when (lyricsFontFamily) {
+                    "Serif" -> FontFamily.Serif
+                    "Mono" -> FontFamily.Monospace
+                    else -> GoogleSansFlexNonRounded
+                }
+                val textAlign = when (lyricsAlignment) {
+                    "Left" -> TextAlign.Start
+                    "Center" -> TextAlign.Center
+                    else -> TextAlign.Start
+                }
+                val lines = remember(plainLyrics) { plainLyrics.lineSequence().toList() }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 24.dp, end = 24.dp, top = 12.dp, bottom = 36.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    itemsIndexed(lines, key = { index, _ -> "floating-plain-$index" }) { _, line ->
+                        Text(
+                            text = line.ifEmpty { " " },
+                            color = if (lyricsColorStyle == "Home Studio Gradient") {
+                                Color.White
+                            } else if (lyricsColorStyle == "UI Matching") {
+                                accentColor
+                            } else if (lyricsColorStyle == "White") {
+                                Color.White
+                            } else {
+                                contentColor
+                            },
+                            style = DsmusicTheme.typography.bodyLarge.copy(
+                                fontSize = 44.sp * sizeScale,
+                                lineHeight = 58.sp * sizeScale,
+                                fontFamily = fontFamily,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = textAlign
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+            isLoading -> LoadingIndicator(
+                modifier = Modifier.align(Alignment.Center).size(32.dp),
+                color = accentColor
+            )
+            else -> Text(
+                text = "Lyrics not available",
+                color = secondaryColor,
+                style = DsmusicTheme.typography.bodyLarge,
+                modifier = Modifier.align(Alignment.Center)
+            )
+        }
+    }
+}
+
 /**
  * Lightweight playback-synced lyrics surface for the standalone page.
  *
@@ -152,7 +268,7 @@ private data class PreparedSyncedPageLyrics(
  * Media3 after seeks, pauses, stalls and track changes.
  */
 @Composable
-private fun SyncedLyricsPageContent(
+internal fun SyncedLyricsPageContent(
     lyrics: List<LyricLine>,
     currentSong: SongItem?,
     currentPositionProvider: () -> Int,
