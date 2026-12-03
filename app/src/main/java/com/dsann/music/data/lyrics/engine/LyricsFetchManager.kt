@@ -506,9 +506,9 @@ class LyricsFetchManager private constructor(context: Context) {
             .build()
             .create(com.dsann.music.data.lyrics.PaxsenixApi::class.java)
 
+        // Keep Apple Music's Paxsenix source; Spotify and YouTube (Paxsenix)
+        // have been removed from automatic searches and manual source selection.
         providers.add(com.dsann.music.data.lyrics.providers.paxsenix.PaxsenixAppleMusicProvider(paxsenixApi))
-        providers.add(com.dsann.music.data.lyrics.providers.paxsenix.PaxsenixSpotifyProvider(paxsenixApi))
-        providers.add(com.dsann.music.data.lyrics.providers.paxsenix.PaxsenixYoutubeProvider(paxsenixApi))
 
         // LiriQo aggregates additional catalogues and preserves normalized word timing.
         providers.add(com.dsann.music.data.lyrics.providers.LiriQoLyricsProvider(client))
