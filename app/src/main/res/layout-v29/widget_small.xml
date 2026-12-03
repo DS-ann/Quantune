@@ -11,10 +11,10 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:layout_gravity="center"
-        android:background="@drawable/widget_art_circle_clip"
-        android:clipToOutline="true"
+        android:background="@android:color/transparent"
+        android:clipToOutline="false"
         android:contentDescription="Tap to play or pause; double-tap left for previous or right for next"
-        android:scaleType="centerCrop"
+        android:scaleType="centerInside"
         android:src="@drawable/widget_idle_art" />
 
     <LinearLayout
