@@ -159,6 +159,7 @@ internal fun FloatingLyricsPopupContent(
     playbackSpeedProvider: () -> Float,
     isPlaying: Boolean,
     isLoading: Boolean,
+    backgroundColor: Color,
     contentColor: Color,
     accentColor: Color,
     secondaryColor: Color,
@@ -185,7 +186,7 @@ internal fun FloatingLyricsPopupContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DsmusicTheme.colorScheme.background)
+            .background(backgroundColor)
     ) {
         when {
             lyrics.isNotEmpty() -> SyncedLyricsPageContent(
