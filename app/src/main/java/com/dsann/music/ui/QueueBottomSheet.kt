@@ -1158,10 +1158,17 @@ class DragDropState(
             bottomProximity > 0f -> 1f
             else -> 0f
         }
-        val intensity = when {
-            topProximity > 0f -> 0.12f + 0.88f * topProximity
-            bottomProximity > 0f -> 0.12f + 0.88f * bottomProximity
+        val proximity = when {
+            topProximity > 0f -> topProximity
+            bottomProximity > 0f -> bottomProximity
             else -> 0f
+        }
+        // Ease in near the edge instead of immediately accelerating the list away
+        // from the dragged row; full speed is reached only at the viewport boundary.
+        val intensity = if (proximity > 0f) {
+            0.08f + 0.92f * proximity * proximity
+        } else {
+            0f
         }
 
         if (direction == 0f || currentIndexOfDraggedItem == null) {
@@ -1232,8 +1239,11 @@ fun rememberDragDropState(
 ): DragDropState {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val edgeScrollThresholdPx = with(density) { 104.dp.toPx() }
-    val maxAutoScrollSpeedPxPerSecond = with(density) { 620.dp.toPx() }
+    // Keep the drop slot close to the dragged row during long-distance moves.
+    // A very wide edge zone and high scroll speed let the placeholder race far ahead
+    // of the finger, especially when moving a song several screens upward.
+    val edgeScrollThresholdPx = with(density) { 80.dp.toPx() }
+    val maxAutoScrollSpeedPxPerSecond = with(density) { 360.dp.toPx() }
     val currentOnDragFinished = rememberUpdatedState(onDragFinished)
     return remember(lazyListState, edgeScrollThresholdPx, maxAutoScrollSpeedPxPerSecond) {
         DragDropState(
