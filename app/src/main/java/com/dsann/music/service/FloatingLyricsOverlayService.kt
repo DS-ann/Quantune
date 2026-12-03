@@ -269,7 +269,6 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     androidx.compose.runtime.SideEffect {
                         updateMinimizerNativeColors(
                             colors.onSurface.toArgb(),
-                            colors.primary.toArgb(),
                             colors.onSurfaceVariant.toArgb()
                         )
                     }
@@ -493,7 +492,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         panelBackground?.invalidate()
     }
 
-    private fun updateMinimizerNativeColors(contentColor: Int, accentColor: Int, secondaryColor: Int) {
+    private fun updateMinimizerNativeColors(contentColor: Int, secondaryColor: Int) {
         title?.setTextColor(contentColor)
         artist?.setTextColor(Color.argb(
             190, Color.red(secondaryColor), Color.green(secondaryColor), Color.blue(secondaryColor)
