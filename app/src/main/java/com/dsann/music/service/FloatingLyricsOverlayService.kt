@@ -187,10 +187,14 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner {
             setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
             setColorFilter(Color.WHITE)
             background = transparentButton()
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            minimumWidth = 0
+            minimumHeight = 0
             contentDescription = "Close floating lyrics"
             setOnClickListener { stopSelf() }
         }
-        header.addView(close, LinearLayout.LayoutParams(dp(34), dp(38)))
+        // Keep a usable tap target while reducing the visible cancel control by ~60%.
+        header.addView(close, LinearLayout.LayoutParams(dp(24), dp(24)))
         header.setOnTouchListener(DragTouchListener())
         root.addView(header)
 
@@ -280,15 +284,19 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner {
         controls.addView(control(android.R.drawable.ic_media_next, "Next", {
             AudioPlaybackService.getActiveService()?.playNext()
         }), LinearLayout.LayoutParams(dp(48), dp(42)))
+        controls.addView(
+            View(this),
+            LinearLayout.LayoutParams(0, dp(1), 1f)
+        )
         sizeLabel = TextView(this).apply {
             text = "↘"
-            textSize = 20f
+            textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(0xFFB7C1D2.toInt())
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
-        controls.addView(sizeLabel, LinearLayout.LayoutParams(dp(42), dp(42)))
+        controls.addView(sizeLabel, LinearLayout.LayoutParams(dp(28), dp(28)))
         root.addView(controls)
 
         panel = root
