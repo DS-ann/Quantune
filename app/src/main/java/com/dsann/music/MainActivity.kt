@@ -299,9 +299,11 @@ class MainActivity : AppCompatActivity() {
                 val configuration = androidx.compose.ui.platform.LocalConfiguration.current
                 val isLandscapeLayout = configuration.orientation ==
                     android.content.res.Configuration.ORIENTATION_LANDSCAPE
-                // Use the side rail in landscape, when width exceeds height.
-                // Use the bottom navigation dock in portrait and square layouts.
-                val useNavigationRail = configuration.screenWidthDp > configuration.screenHeightDp
+                // Use a side rail in landscape and on tablet-sized displays (600dp+),
+                // including portrait tablets. Keep the bottom dock on portrait phones.
+                val useNavigationRail =
+                    configuration.screenWidthDp > configuration.screenHeightDp ||
+                        configuration.screenWidthDp >= 600
                 var rootTabSelectionVersion by remember { mutableStateOf(0) }
 
                 SideEffect {
@@ -1054,7 +1056,7 @@ onNavigateToLibrary = {
                             activity = this@MainActivity,
                             viewModel = playerViewModel,
                             bottomNavigationVisible = showBottomBar && !useNavigationRail,
-                            navigationRailInset = if (useNavigationRail && isLandscapeLayout) railInset else 0.dp,
+                            navigationRailInset = if (useNavigationRail) railInset else 0.dp,
                             onNavigateToListenTogether = {
                                 showListenTogetherSubpage = true
                                 if (currentRoute != "explore") {
