@@ -1584,6 +1584,7 @@ class PlayerSharedViewModel @Inject constructor(
     val isLyricsModeEnabled get() = lyricsController.isLyricsModeEnabled
     val providerResults get() = lyricsController.providerResults
     val selectedProvider get() = lyricsController.selectedProvider
+    val displayedLyricsProvider get() = lyricsController.displayedProvider
 
     // ========== PLAYBACK CONTROLS ==========
 
