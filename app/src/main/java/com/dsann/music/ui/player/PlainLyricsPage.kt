@@ -236,7 +236,7 @@ internal fun FloatingLyricsPopupContent(
                                 fontWeight = FontWeight.ExtraBold,
                                 textAlign = textAlign,
                                 brush = if (lyricsColorStyle == "Home Studio Gradient") {
-                                    dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
+                                    lyricsHomeStudioGradientBrush()
                                 } else null
                             ),
                             modifier = Modifier.fillMaxWidth()
