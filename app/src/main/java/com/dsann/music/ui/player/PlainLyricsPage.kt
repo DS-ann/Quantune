@@ -195,7 +195,8 @@ internal fun FloatingLyricsPopupContent(
                 sourceLabel = sourceLabel,
                 secondaryColor = secondaryColor,
                 onSeekTo = onSeekTo,
-                textSizeScaleOverride = 1f
+                textSizeScaleOverride = 1f,
+                surfaceColorOverride = backgroundColor
             )
             !plainLyrics.isNullOrBlank() -> {
                 val fontFamily = when (lyricsFontFamily) {
@@ -233,7 +234,10 @@ internal fun FloatingLyricsPopupContent(
                                 lineHeight = 58.sp,
                                 fontFamily = fontFamily,
                                 fontWeight = FontWeight.ExtraBold,
-                                textAlign = textAlign
+                                textAlign = textAlign,
+                                brush = if (lyricsColorStyle == "Home Studio Gradient") {
+                                    dsmusicKaraokeHighlightBrush(backgroundColor)
+                                } else null
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -277,7 +281,8 @@ internal fun SyncedLyricsPageContent(
     sourceLabel: String,
     secondaryColor: Color,
     onSeekTo: (Int) -> Unit,
-    textSizeScaleOverride: Float? = null
+    textSizeScaleOverride: Float? = null,
+    surfaceColorOverride: Color? = null
 ) {
     val lyricsContext = androidx.compose.ui.platform.LocalContext.current
     val lyricsPreferences = remember(lyricsContext) {
@@ -663,7 +668,7 @@ internal fun SyncedLyricsPageContent(
     // Resolve the surface once. Each active row creates its own gradient shader;
     // sharing one Brush instance between LazyColumn rows can leave recycled text
     // nodes drawing with the shader bounds of the row that was active first.
-    val lyricsSurfaceColor = DsmusicTheme.colorScheme.background
+    val lyricsSurfaceColor = surfaceColorOverride ?: DsmusicTheme.colorScheme.background
 
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
