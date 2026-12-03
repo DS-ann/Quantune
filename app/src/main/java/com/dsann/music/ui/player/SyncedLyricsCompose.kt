@@ -501,9 +501,46 @@ internal fun SyncedLyricsCompose(
     val karaokeActiveSwitchTimes = remember(karaokeActiveTimeline) {
         LineSyncedLyricTimeline.buildActiveSwitchTimes(karaokeActiveTimeline)
     }
+    // A manually tapped karaoke row takes visual ownership immediately instead of
+    // waiting for the previous row's completion/midpoint handoff.
+    var manuallySelectedKaraokeLine by remember(lyricTrackKey) {
+        mutableIntStateOf(-1)
+    }
+    var manualKaraokeSelectionReachedStart by remember(lyricTrackKey) {
+        mutableStateOf(false)
+    }
+    LaunchedEffect(
+        manuallySelectedKaraokeLine,
+        lyricClock.intValue,
+        karaokeActiveTimeline
+    ) {
+        val selectedIndex = manuallySelectedKaraokeLine
+        if (selectedIndex < 0) return@LaunchedEffect
+        val selectedEntry = karaokeActiveTimeline.getOrNull(selectedIndex) ?: run {
+            manuallySelectedKaraokeLine = -1
+            manualKaraokeSelectionReachedStart = false
+            return@LaunchedEffect
+        }
+        val position = lyricClock.intValue.toLong()
+        val selectedStart = addLyricTimeOffset(
+            selectedEntry.startTimeMs,
+            DEFAULT_KARAOKE_TIMING_BASE_OFFSET_MS
+        )
+        val selectedEnd = addLyricTimeOffset(
+            selectedEntry.completionTimeMs,
+            DEFAULT_KARAOKE_TIMING_BASE_OFFSET_MS
+        )
+        if (position in selectedStart..selectedEnd) {
+            manualKaraokeSelectionReachedStart = true
+        } else if (manualKaraokeSelectionReachedStart && position > selectedEnd) {
+            manuallySelectedKaraokeLine = -1
+            manualKaraokeSelectionReachedStart = false
+        }
+    }
     val activeIndex by remember(
         displayItems, lineStartTimes, lineSyncClock, lyricClock, currentSong?.duration,
-        isKaraokeMode, karaokeActiveTimeline, karaokeActiveSwitchTimes
+        isKaraokeMode, karaokeActiveTimeline, karaokeActiveSwitchTimes,
+        manuallySelectedKaraokeLine
     ) {
         derivedStateOf {
             // The karaoke background and its painted word frontier must share one clock.
@@ -522,11 +559,12 @@ internal fun SyncedLyricsCompose(
             if (!isLyricsPrepared || displayItems.isEmpty() || hasPassedSongEnd) {
                 -1
             } else if (isKaraokeMode) {
-                LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
-                    timeline = karaokeActiveTimeline,
-                    activeSwitchTimes = karaokeActiveSwitchTimes,
-                    positionMs = currentPos
-                )
+                manuallySelectedKaraokeLine.takeIf { it >= 0 } ?: 
+                    LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
+                        timeline = karaokeActiveTimeline,
+                        activeSwitchTimes = karaokeActiveSwitchTimes,
+                        positionMs = currentPos
+                    )
             } else {
                 binarySearchLineStartIndex(lineStartTimes, currentPos)
             }
@@ -810,7 +848,7 @@ internal fun SyncedLyricsCompose(
                     // may land just after the end timestamp; removing the outgoing row
                     // on that first late frame would hide the fully-highlighted glyph.
                     (
-                        isPast ||
+                        (isPast && manuallySelectedKaraokeLine < 0) ||
                             lyricClock.intValue.toLong() <= (
                                 finalKaraokeWordEndMs(line)
                                     ?.let { addLyricTimeOffset(it, item.wordTimeOffsetMs) }
@@ -859,12 +897,13 @@ internal fun SyncedLyricsCompose(
                             fontFamilyChoice = lyricsFontFamily,
                             lowCostRendering = useLowCostLyricsRendering,
                             onClick = {
-                                // In karaoke mode, the active-row handoff can occur
-                                // after the incoming row's raw line timestamp when the
-                                // outgoing row still has timed words. Seeking to the raw
-                                // timestamp therefore briefly (or for the whole overlap)
-                                // leaves the previous row highlighted. Seek to the exact
-                                // same handoff boundary used by activeIndex instead.
+                                if (isKaraokeMode) {
+                                    manuallySelectedKaraokeLine = displayIndex
+                                    manualKaraokeSelectionReachedStart = false
+                                }
+                                // In karaoke mode, seek to the active-row handoff boundary,
+                                // while the tapped row is highlighted immediately by the
+                                // manual selection override above.
                                 val karaokeHandoffMs = if (isKaraokeMode) {
                                     val previousRowHandoff = karaokeActiveSwitchTimes
                                         .getOrNull(displayIndex - 1)
