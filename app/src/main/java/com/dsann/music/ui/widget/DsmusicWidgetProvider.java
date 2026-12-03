@@ -1583,6 +1583,27 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         return (bitmap);
     }
 
+    /** Refreshes the large-widget like state without rebuilding artwork or playback controls. */
+    public static void updateFavoriteState(Context context, boolean isFavorite) {
+        final Context appContext = context.getApplicationContext();
+        try {
+            PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
+                AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
+                int[] ids = manager.getAppWidgetIds(
+                        new ComponentName(appContext, WidgetLargeProvider.class));
+                for (int id : ids) {
+                    RemoteViews views = new RemoteViews(
+                            appContext.getPackageName(), R.layout.widget_large);
+                    views.setInt(R.id.widget_favorite, "setColorFilter",
+                            isFavorite ? Color.rgb(255, 92, 122) : Color.rgb(233, 241, 255));
+                    manager.partiallyUpdateAppWidget(id, views);
+                }
+            });
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not refresh widget favorite state", error);
+        }
+    }
+
     private static void setupPendingIntents(Context context, RemoteViews views, boolean isPlaying, int layoutId, Class<?> providerClass, int widgetId) {
         if (layoutId == R.layout.widget_small) {
             Intent leftTap = new Intent(context, providerClass);
@@ -1679,6 +1700,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 // Toggle the saved page without replacing the current RemoteViews layout.
                 RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_medium);
                 views.setDisplayedChild(R.id.widget_flipper, !currentMode ? 1 : 0);
+                views.setInt(R.id.widget_toggle_lyrics, "setColorFilter",
+                        !currentMode ? Color.rgb(70, 190, 170) : Color.rgb(233, 241, 255));
                 manager.partiallyUpdateAppWidget(id, views);
             }
 
