@@ -655,7 +655,8 @@ private fun SyncedLyricsPageContent(
                         style = lineTextStyle,
                         baseColor = karaokeBaseColor,
                         highlightBrush = highlightBrush,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        lineCompletionTimeMs = prepared.entry.completionTimeMs
                     )
                 } else {
                     androidx.compose.runtime.key(active, gradientEnabled) {
@@ -693,6 +694,9 @@ private fun SyncedLyricsPageContent(
                             baseColor = inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.24f else 0.12f),
                             highlightBrush = highlightBrush,
                             modifier = Modifier.fillMaxWidth().then(
+                                if (true) Modifier else Modifier
+                            ),
+                            lineCompletionTimeMs = prepared.entry.completionTimeMs
                                 if (lyricsVisualStyle == "__removed__") {
                                     Modifier
                                         .background(
