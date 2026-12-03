@@ -1893,23 +1893,27 @@ fun PlayerBottomSheetCompose(
                         measuredHalfPaneSlotSizeDp?.takeIf { it > 0.dp }
                             ?: (minOf(playerContentHeightDp * landscapeArtHeightFactor, containerWidthDp * 0.36f) *
                                 (albumArtScale / 0.9f))
-                    } else if (useWidePlayer) {
-                        minOf(containerHeight * widePortraitArtHeightFactor, containerWidthDp * 0.42f) *
-                            (albumArtScale / 0.9f)
                     } else {
-                        minOf(
-                            containerWidthDp * (albumArtScale / 0.9f) * 0.98f,
-                            containerHeight * portraitArtHeightFactor
-                        )
+                        // Portrait uses the measured region between the two fixed 10dp
+                        // clearances. This makes the cover consume the largest square
+                        // that actually fits instead of relying on a screen-height ratio.
+                        measuredHalfPaneSlotSizeDp?.takeIf { it > 0.dp }
+                            ?: if (useWidePlayer) {
+                                minOf(containerHeight * widePortraitArtHeightFactor, containerWidthDp * 0.42f) *
+                                    (albumArtScale / 0.9f)
+                            } else {
+                                minOf(
+                                    containerWidthDp * (albumArtScale / 0.9f) * 0.98f,
+                                    containerHeight * portraitArtHeightFactor
+                                )
+                            }
                     }
-                    // Fit the half-pane cover entirely inside the measured free
-                    // region between the Now Playing header and song title. Do not
-                    // enlarge beyond that slot: the cover must never intrude into the header.
-                    val albumArtSizeDp = if (isLandscapeWindow) {
-                        minOf(albumArtSlotSizeDp * artworkScaleFactor, albumArtSlotSizeDp)
-                    } else {
-                        albumArtSlotSizeDp * artworkScaleFactor
-                    }
+                    // Keep the floating cover inside the measured artwork region in both
+                    // portrait and landscape; artwork scaling cannot spill into either gap.
+                    val albumArtSizeDp = minOf(
+                        albumArtSlotSizeDp * artworkScaleFactor,
+                        albumArtSlotSizeDp
+                    )
                     // Keep the floating cover's top anchor synchronized with the scaled
                     // landscape header and the two equal 12dp artwork gaps in FullPlayer.
                     val landscapePlayerContentScale = minOf(
