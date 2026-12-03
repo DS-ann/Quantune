@@ -293,6 +293,13 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         ?: "Sans"
                     val alignment = appPreferences.getString("lyrics_alignment", "Original")
                         ?: "Original"
+                    // Recreate track-scoped lyric timing/highlight state whenever the
+                    // actual media identity changes, even if a provider reuses SongItem.id.
+                    androidx.compose.runtime.key(
+                        snapshot.song?.id,
+                        snapshot.song?.videoId,
+                        snapshot.song?.path
+                    ) {
                     FloatingLyricsPopupContent(
                         lyrics = snapshot.synced,
                         plainLyrics = snapshot.plain,
@@ -319,6 +326,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                             AudioPlaybackService.getActiveService()?.seekTo(position)
                         }
                     )
+                    }
                     }
                 }
             }
@@ -656,6 +664,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         if (
             previous == null ||
             previous.song?.id != state.song?.id ||
+            previous.song?.videoId != state.song?.videoId ||
+            previous.song?.path != state.song?.path ||
+            previous.song?.title != state.song?.title ||
+            previous.song?.artist != state.song?.artist ||
             previous.playing != state.playing ||
             previous.synced != state.synced ||
             previous.plain != state.plain ||
