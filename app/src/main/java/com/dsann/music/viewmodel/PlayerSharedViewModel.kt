@@ -527,8 +527,8 @@ class PlayerSharedViewModel @Inject constructor(
 
     fun setPlayerGesture(key: String, action: PlayerGestureAction) {
         val allowed = setOf(
-            "cover_swipe_left", "cover_swipe_right", "cover_swipe_up",
-            "cover_double_tap", "cover_long_press",
+            "cover_swipe_up", "cover_double_tap_left", "cover_double_tap_right",
+            "cover_long_press",
             "mini_swipe_left", "mini_swipe_right", "mini_swipe_down"
         )
         if (key !in allowed) return
