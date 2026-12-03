@@ -40,6 +40,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.PictureInPictureAlt
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Pause
@@ -758,6 +759,59 @@ private fun SyncedLyricsPageContent(
 }
 
 /**
+ * Small icon-only entry point for the resizable floating lyrics/player overlay.
+ * The system permission screen is shown only when the user has not granted overlay access.
+ */
+@Composable
+private fun FloatingLyricsOverlayLauncher(
+    accentColor: Color,
+    contentColor: Color
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(contentColor.copy(alpha = 0.055f))
+            .clickable {
+                if (
+                    android.os.Build.VERSION.SDK_INT >= 23 &&
+                    !android.provider.Settings.canDrawOverlays(context)
+                ) {
+                    runCatching {
+                        context.startActivity(
+                            android.content.Intent(
+                                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                android.net.Uri.parse("package:${context.packageName}")
+                            ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    }
+                } else {
+                    val overlayIntent = android.content.Intent(
+                        context,
+                        com.dsann.music.service.FloatingLyricsOverlayService::class.java
+                    ).setAction(
+                        com.dsann.music.service.FloatingLyricsOverlayService.ACTION_SHOW
+                    )
+                    runCatching {
+                        androidx.core.content.ContextCompat.startForegroundService(
+                            context, overlayIntent
+                        )
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.PictureInPictureAlt,
+            contentDescription = "Open floating lyrics player",
+            tint = accentColor,
+            modifier = Modifier.size(19.dp)
+        )
+    }
+}
+
+/**
  * A separate lyrics surface. Unsynced text remains static; timed sources use a
  * lightweight active-line and active-word renderer scoped to the visible page.
  */
@@ -996,6 +1050,11 @@ internal fun PlainLyricsPage(
                             letterSpacing = 1.15.sp
                         )
                     }
+                    FloatingLyricsOverlayLauncher(
+                        accentColor = accentColor,
+                        contentColor = contentColor
+                    )
+                    Spacer(Modifier.size(6.dp))
                     Box(
                         modifier = Modifier
                             .height(34.dp)
@@ -1609,6 +1668,11 @@ internal fun PlainLyricsSideView(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            FloatingLyricsOverlayLauncher(
+                accentColor = accentColor,
+                contentColor = contentColor
+            )
+            Spacer(Modifier.size(5.dp))
             if (!syncedLyrics.isNullOrEmpty()) {
                 Box(
                     modifier = Modifier
