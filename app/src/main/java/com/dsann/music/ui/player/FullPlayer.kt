@@ -1687,17 +1687,15 @@ fun FullPlayer(
                 Spacer(modifier = Modifier.size(48.dp * playerContentScale))
             }
 
-            // Parent adds status-bar inset and 12dp vertical padding before this column.
-            // Align the placeholder with the shared artwork layer's root-space Y position.
-            Spacer(
-                modifier = Modifier.height(
-                    (topOffset - (statusBarTopDp + playerColumnTopPadding + headerHeight)).coerceAtLeast(0.dp)
-                )
-            )
-
-            // In half-pane mode, measure the actual free region between the header
-            // and title. The shared artwork layer uses these bounds instead of a ratio.
+            // Portrait artwork gets the real flexible region between the header
+            // and title. The two fixed 10dp gaps define its exact vertical bounds.
+            // Landscape keeps its existing measured half-pane anchor.
             if (isLandscapeWindow || isPhysicalLandscapeWindow) {
+                Spacer(
+                    modifier = Modifier.height(
+                        (topOffset - (statusBarTopDp + playerColumnTopPadding + headerHeight)).coerceAtLeast(0.dp)
+                    )
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1715,13 +1713,26 @@ fun FullPlayer(
                         }
                 )
             } else {
-                Box(modifier = Modifier.size(albumArtSlotSize))
-                onHalfPaneArtworkBoundsChanged(null)
+                Spacer(modifier = Modifier.height(10.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .onGloballyPositioned { coordinates ->
+                            val position = coordinates.positionInRoot()
+                            onHalfPaneArtworkBoundsChanged(
+                                Rect(
+                                    position.x,
+                                    position.y,
+                                    position.x + coordinates.size.width,
+                                    position.y + coordinates.size.height
+                                )
+                            )
+                        }
+                )
             }
 
-            // Portrait artwork occupies the available region directly; keep the
-            // title at its existing lower anchor without a flexible artwork/title gap.
-            // Its square size is calculated from the available height and width above.
+            // The portrait title's 10dp top gap below is the lower artwork clearance.
 
             // Keep the visible artwork equally separated from the Now Playing
             // header and the title group's reserved region in physical landscape.
@@ -2332,45 +2343,38 @@ fun FullPlayer(
                 }
             }
 
-            // Keep Play/Pause exactly 10dp clear of the queue opener in portrait.
-            // The remaining flexible height is consumed above the transport row.
-            if (!isPhysicalLandscapeWindow) {
-                Spacer(modifier = Modifier.height(10.dp))
-            } else {
+            if (isPhysicalLandscapeWindow) {
                 Spacer(modifier = Modifier.height(4.dp * playerContentScale))
-            }
 
-            // Swipe Up / Click Chevron Up Indicator to expand Queue
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isPhysicalLandscapeWindow) 24.dp * playerContentScale else if (compactLandscape) 36.dp else 48.dp)
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures { _, dragAmount ->
-                            if (dragAmount < -10f && !queueExpandedForUi && !isLyricsModeEnabled) {
-                                viewModel.setQueueExpanded(true)
+                // Landscape keeps the queue opener in the controls column.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(24.dp * playerContentScale)
+                        .pointerInput(Unit) {
+                            detectVerticalDragGestures { _, dragAmount ->
+                                if (dragAmount < -10f && !queueExpandedForUi && !isLyricsModeEnabled) {
+                                    viewModel.setQueueExpanded(true)
+                                }
                             }
                         }
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        viewModel.setQueueExpanded(!queueExpandedForUi)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
-                    contentDescription = "Open Queue",
-                    tint = contentColor.copy(alpha = 0.5f),
-                    modifier = Modifier
-                        .size(if (isPhysicalLandscapeWindow) 20.dp * playerContentScale else if (compactLandscape) 27.dp else 32.dp)
-                        .graphicsLayer { rotationZ = 180f }
-                )
-            }
-            if (!isPhysicalLandscapeWindow) {
-                Spacer(modifier = Modifier.height(10.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            viewModel.setQueueExpanded(!queueExpandedForUi)
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
+                        contentDescription = "Open Queue",
+                        tint = contentColor.copy(alpha = 0.5f),
+                        modifier = Modifier
+                            .size(20.dp * playerContentScale)
+                            .graphicsLayer { rotationZ = 180f }
+                    )
+                }
             }
         }
 
@@ -2467,21 +2471,62 @@ fun FullPlayer(
                 )
             }
         } else {
-            Column(
+            // Keep the queue opener pinned inside the navigation-bar-safe bottom edge.
+            // The controls column reserves its 48dp touch area plus a fixed 10dp gap.
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp)
-                    .padding(
-                        top = (if (compactLandscape) 8.dp else 12.dp) * verticalGapScale,
-                        // The queue opener owns the final 8dp clearance; do not add
-                        // another height-dependent bottom inset beneath it.
-                        bottom = 0.dp
-                    ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                content = playerControlsContent
-            )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 20.dp)
+                        .padding(
+                            top = (if (compactLandscape) 8.dp else 12.dp) * verticalGapScale,
+                            bottom = 58.dp
+                        ),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    content = playerControlsContent
+                )
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(58.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .pointerInput(Unit) {
+                                detectVerticalDragGestures { _, dragAmount ->
+                                    if (dragAmount < -10f && !queueExpandedForUi && !isLyricsModeEnabled) {
+                                        viewModel.setQueueExpanded(true)
+                                    }
+                                }
+                            }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                viewModel.setQueueExpanded(!queueExpandedForUi)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_keyboard_arrow_down),
+                            contentDescription = "Open Queue",
+                            tint = contentColor.copy(alpha = 0.5f),
+                            modifier = Modifier
+                                .size(32.dp)
+                                .graphicsLayer { rotationZ = 180f }
+                        )
+                    }
+                }
+            }
         }
         // The same immersive lyrics dialog must be available in landscape too.
         // The dialog requests MATCH_PARENT width/height, so it can use the full
