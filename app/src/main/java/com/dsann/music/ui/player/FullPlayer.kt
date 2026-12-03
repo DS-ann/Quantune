@@ -2194,14 +2194,17 @@ fun FullPlayer(
                 Spacer(modifier = Modifier.width(12.dp))
             }
 
-            Spacer(modifier = Modifier.height(
-                if (isPhysicalLandscapeWindow || isLandscapeWindow) {
+            if (!isPhysicalLandscapeWindow && !isLandscapeWindow) {
+                // Move the portrait flexible spacer above the progress bar. This keeps
+                // Play/Pause at its existing vertical anchor while closing the oversized
+                // gap below the progress bar.
+                Spacer(modifier = Modifier.weight(1f, fill = true))
+            } else {
+                Spacer(modifier = Modifier.height(
                     (if (compactLandscape) 8.dp else 24.dp) *
                         playerContentScale * verticalGapScale
-                } else {
-                    0.dp
-                }
-            ))
+                ))
+            }
 
             // Premium Wavy Seek Bar (Isolated)
             WavySliderWithLabels(
@@ -2227,12 +2230,7 @@ fun FullPlayer(
                 sizeScale = playerContentScale
             )
 
-            // Keep the transport row anchored near the queue opener in portrait.
-            // The flexible vertical space belongs above the transport controls, not
-            // between Play/Pause and the queue opener.
-            if (!isPhysicalLandscapeWindow) {
-                Spacer(modifier = Modifier.weight(1f, fill = true))
-            }
+            // Portrait uses the fixed 8dp clearance below the progress bar.
             Spacer(modifier = Modifier.height(
                 if (isPhysicalLandscapeWindow || isLandscapeWindow) {
                     (if (compactLandscape) 6.dp else 16.dp) *
