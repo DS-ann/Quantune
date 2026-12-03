@@ -392,10 +392,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         // progress clamp, which made font growth feel uneven while resizing.
         val minLyricsScale = 0.4f
         val maxLyricsScale = 1.25f
-        val minOverlayScale = min(240f / 320f, 170f / 250f)
-        val maxOverlayScale = min(520f / 320f, 600f / 250f)
-        val lyricsProgress = ((rawScale - minOverlayScale) /
-            (maxOverlayScale - minOverlayScale)).coerceIn(0f, 1f)
+        // Lyrics font size follows horizontal resizing only. Changing overlay height
+        // must not alter the font scale; width maps linearly across the supported range.
+        val lyricsProgress = ((widthDp - 240f) / (520f - 240f)).coerceIn(0f, 1f)
         val lyricsScale = minLyricsScale +
             (maxLyricsScale - minLyricsScale) * lyricsProgress
         overlayFontScale.value = lyricsScale
