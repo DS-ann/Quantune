@@ -368,7 +368,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val density = resources.displayMetrics.density
         val widthDp = widthPx / density
         val heightDp = heightPx / density
-        val scale = min(widthDp / 320f, heightDp / 250f).coerceIn(0.48f, 1.25f)
+        val rawScale = min(widthDp / 320f, heightDp / 250f)
+        val scale = (0.48f + ((rawScale - 0.68f) / 0.32f).coerceIn(0f, 1f) * 0.52f)
+            .coerceIn(0.48f, 1.25f)
         overlayFontScale.value = scale
         artwork?.layoutParams = artwork?.layoutParams?.apply {
             width = dp((46f * scale).toInt().coerceIn(24, 54))
