@@ -378,7 +378,7 @@ fun QueueBottomSheetContent(
                                     fadeOutSpec = null,
                                     placementSpec = spring(
                                         dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessMedium
+                                        stiffness = Spring.StiffnessVeryHigh
                                     )
                                 )
                                 QueueDisplayRow(
@@ -1163,13 +1163,8 @@ class DragDropState(
             bottomProximity > 0f -> bottomProximity
             else -> 0f
         }
-        // Ease in near the edge instead of immediately accelerating the list away
-        // from the dragged row; full speed is reached only at the viewport boundary.
-        val intensity = if (proximity > 0f) {
-            0.08f + 0.92f * proximity * proximity
-        } else {
-            0f
-        }
+        // Preserve the original linear edge-scroll response and full scroll speed.
+        val intensity = proximity
 
         if (direction == 0f || currentIndexOfDraggedItem == null) {
             stopAutoScroll()
@@ -1239,11 +1234,10 @@ fun rememberDragDropState(
 ): DragDropState {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    // Keep the drop slot close to the dragged row during long-distance moves.
-    // A very wide edge zone and high scroll speed let the placeholder race far ahead
-    // of the finger, especially when moving a song several screens upward.
-    val edgeScrollThresholdPx = with(density) { 80.dp.toPx() }
-    val maxAutoScrollSpeedPxPerSecond = with(density) { 360.dp.toPx() }
+    // Preserve the original edge zone and auto-scroll speed. The drop-slot
+    // placement animation is accelerated separately so the gap keeps pace.
+    val edgeScrollThresholdPx = with(density) { 104.dp.toPx() }
+    val maxAutoScrollSpeedPxPerSecond = with(density) { 620.dp.toPx() }
     val currentOnDragFinished = rememberUpdatedState(onDragFinished)
     return remember(lazyListState, edgeScrollThresholdPx, maxAutoScrollSpeedPxPerSecond) {
         DragDropState(
