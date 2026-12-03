@@ -163,7 +163,10 @@ fun ArtworkPager(
                         .data(it)
                         .size(artworkTargetSizePx, artworkTargetSizePx)
                         .precision(Precision.INEXACT)
-                        .crossfade(false)
+                        // Crossfade the decoded incoming cover over the current frame.
+                        // Without this, rapid song changes can look like a frozen cover
+                        // followed by a late one-frame replacement on slower devices.
+                        .crossfade(180)
                         .build()
                 }
             }
