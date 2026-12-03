@@ -232,7 +232,7 @@ internal fun ensureLyricsHighlightContrast(
  * highlight stops slightly on dark surfaces so the sung sweep remains distinct
  * from the dim, unsung text without changing the selected gradient hue sequence.
  */
-internal fun dsmusicKaraokeHighlightBrush(surfaceColor: Color): Brush {
+internal fun dsmusicKaraokeHighlightColors(surfaceColor: Color): List<Color> {
     val baseColors = listOf(
         Color(0xFF53F6FF),
         Color(0xFF699DFF),
@@ -240,15 +240,11 @@ internal fun dsmusicKaraokeHighlightBrush(surfaceColor: Color): Brush {
         Color(0xFFFF70CD),
         Color(0xFFFFCF7F)
     )
-    // The palette is pastel by design, but its raw stops lose contrast when
-    // swept over light lyric surfaces. Strengthen the sung paint in both themes:
-    // lift toward white on dark surfaces and deepen toward black on light ones.
-    // This affects only the synced-karaoke overlay; inactive lyrics keep their
-    // existing dim treatment and the selected gradient hue order is unchanged.
+    // Shared contrast-adjusted stops for fullscreen lyrics, minimizer and widgets.
     val isDarkSurface = surfaceColor.luminance() < 0.5f
     val adjustment = if (isDarkSurface) 0.42f else 0.34f
     val target = if (isDarkSurface) Color.White else Color.Black
-    val highlightColors = baseColors.map { color ->
+    return baseColors.map { color ->
         increaseLyricsGradientSaturation(
             Color(
                 red = color.red + (target.red - color.red) * adjustment,
@@ -258,8 +254,10 @@ internal fun dsmusicKaraokeHighlightBrush(surfaceColor: Color): Brush {
             )
         )
     }
-    return Brush.horizontalGradient(highlightColors)
 }
+
+internal fun dsmusicKaraokeHighlightBrush(surfaceColor: Color): Brush =
+    Brush.horizontalGradient(dsmusicKaraokeHighlightColors(surfaceColor))
 
 // ════════════════════════════════════════════════════════════════════════════════
 // ─ Main Synced Lyrics Composable
