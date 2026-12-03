@@ -3644,6 +3644,13 @@ private fun AppearanceScreen(
     scrubberThumbStyle: String,
     onScrubberThumbStyleChange: (String) -> Unit
 ) {
+    val minimizerPrefs = LocalContext.current.getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+    var minimizerBackgroundStyle by remember {
+        mutableStateOf(
+            minimizerPrefs.getString("minimizer_background_style", "Theme")
+                ?.takeIf { it in listOf("Theme", "Artwork") } ?: "Theme"
+        )
+    }
     Scaffold(
         topBar = { SettingsDetailTopBar("Customize") { navController.popBackStack() } }
     ) { paddingValues ->
@@ -3713,6 +3720,21 @@ private fun AppearanceScreen(
                     onSelected = onGenreGradientStyleChange
                 )
             })
+            }
+
+            SettingsAccordionSection("Minimizer") {
+                SettingsGroupCard(listOf {
+                    SettingsChoiceRow(
+                        title = "Background colour",
+                        description = "Theme uses soft grey-white in light mode and grey-black in dark mode. Artwork uses a slightly darkened colour extracted from the current album cover.",
+                        selected = minimizerBackgroundStyle,
+                        options = listOf("Theme", "Artwork"),
+                        onSelected = { style ->
+                            minimizerBackgroundStyle = style
+                            minimizerPrefs.edit { putString("minimizer_background_style", style) }
+                        }
+                    )
+                })
             }
 
             SettingsAccordionSection("Full screen player") {
