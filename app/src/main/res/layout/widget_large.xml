@@ -148,7 +148,7 @@
                 android:fontFamily="sans-serif"
                 android:gravity="center_vertical"
                 android:includeFontPadding="false"
-                android:maxLines="2"
+                android:maxLines="3"
                 android:ellipsize="end"
                 android:paddingStart="14dp"
                 android:paddingEnd="14dp"
