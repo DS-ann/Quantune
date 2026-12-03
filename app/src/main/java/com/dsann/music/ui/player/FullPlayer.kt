@@ -1272,17 +1272,18 @@ fun FullPlayer(
     val sleepTimerMode by viewModel.sleepTimerMode.collectAsStateWithLifecycle()
     val sleepTimerEndTime by viewModel.sleepTimerEndTime.collectAsStateWithLifecycle()
     
-    val lyricsBackgroundBrush = remember(uiState.playerBackgroundColor, isDark) {
-        val playerColor = Color(uiState.playerBackgroundColor)
-        val finalColor = deriveArtworkSurfaceColor(
-            sourceColor = playerColor,
+    val lyricsBackgroundColor = remember(uiState.playerBackgroundColor, isDark) {
+        deriveArtworkSurfaceColor(
+            sourceColor = Color(uiState.playerBackgroundColor),
             isDark = isDark,
             darkLightness = 0.145f,
             lightLightness = 0.825f,
             darkSaturationRange = 0.32f..0.54f,
             lightSaturationRange = 0.30f..0.48f
         )
-        androidx.compose.ui.graphics.SolidColor(finalColor)
+    }
+    val lyricsBackgroundBrush = remember(lyricsBackgroundColor) {
+        androidx.compose.ui.graphics.SolidColor(lyricsBackgroundColor)
     }
 
     if (!showFullScreenVisualizer && showArtistPicker && artistOptions.size > 1) {
@@ -2547,6 +2548,7 @@ fun FullPlayer(
                 isLoading = isLyricsLoading,
                 lyricsError = lyricsError,
                 backgroundBrush = lyricsBackgroundBrush,
+                backgroundColor = lyricsBackgroundColor,
                 contentColor = lyricsTextColor,
                 secondaryColor = lyricsSecondaryColor,
                 accentColor = lyricsAccentColor,
