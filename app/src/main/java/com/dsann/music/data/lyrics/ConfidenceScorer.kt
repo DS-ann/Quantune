@@ -123,10 +123,10 @@ class ConfidenceScorer {
     private fun scoreProviderTrust(providerName: String?): Float {
         return when (providerName) {
             "LRCLIB", "SyncLRC" -> 0.95f
-            "EmbeddedID3", "LocalLrc" -> 0.90f
             "YouTube Music" -> 0.85f
             "Apple Music (Better Lyrics)", "Bini", "QQ Music", "NetEase Music", "KuGou" -> 0.78f
             "LyricsPlus", "Unison" -> 0.72f
+            "LiriQo" -> 0.80f
             "Genius" -> 0.60f
             "OVH" -> 0.70f
             "SomeRandom" -> 0.60f
