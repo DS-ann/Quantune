@@ -416,7 +416,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
         String lyricString = displayedLyrics.toString().trim();
         int explicitLines = lyricString.isEmpty() ? 1 : lyricString.split("\\n").length;
-        int lyricLines = Math.max(1, Math.min(2, explicitLines));
         int horizontalPadding = Math.round((minHeight <= 110 ? 2f : 9f)
                 * context.getResources().getDisplayMetrics().density);
         views.setViewPadding(R.id.widget_lyrics_text, horizontalPadding, 0, horizontalPadding, 0);
@@ -428,15 +427,24 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         if ("Small".equals(size)) textSize -= 1.5f;
         else if ("Large".equals(size)) textSize += 1.5f;
 
+        // The medium widget's lyrics occupy only the right half beside the artwork.
+        // Estimate wrapped lines using that real width, then size the panel to the
+        // rendered font instead of imposing a fixed two-line-height slot.
+        float availableWidthDp = layoutId == R.layout.widget_large
+                ? Math.max(24f, minWidth - 32f)
+                : Math.max(24f, (minWidth * 0.5f) - 20f);
+        float charsPerLine = Math.max(4f, availableWidthDp / Math.max(1f, textSize * 0.54f));
+        int estimatedWrappedLines = Math.max(1,
+                (int) Math.ceil(Math.max(1, lyricString.length()) / charsPerLine));
+        int maxVisibleLines = minHeight <= 110 ? 2 : 3;
+        int lyricLines = Math.max(1, Math.min(maxVisibleLines,
+                Math.max(explicitLines, estimatedWrappedLines)));
+
         if (minHeight <= 110) {
             textSize = Math.min(textSize, lyricLines == 1 ? 7f : 6f);
-            // Estimate wrapping against the actual widget width and shrink the
-            // font until the supplied line(s) fit the narrow 2x2 lyric area.
-            float availableWidthDp = Math.max(24f, minWidth - (layoutId == R.layout.widget_large ? 32f : 12f));
-            float charsPerLine = Math.max(4f, availableWidthDp / Math.max(1f, textSize * 0.54f));
-            float estimatedLines = Math.max(1f, (float) Math.ceil(lyricString.length() / charsPerLine));
-            if (estimatedLines > lyricLines) {
-                textSize *= lyricLines / estimatedLines;
+            // Keep compact widgets legible by shrinking text to fit their short slot.
+            if (estimatedWrappedLines > lyricLines) {
+                textSize *= lyricLines / (float) estimatedWrappedLines;
             }
         }
         float minTextSize = minHeight <= 110 ? 4.5f
@@ -453,12 +461,12 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 TypedValue.COMPLEX_UNIT_SP, finalTextSize,
                 context.getResources().getDisplayMetrics())
                 / context.getResources().getDisplayMetrics().density;
-        float contentHeightDp = (fontHeightDp * 1.3f * lyricLines) + 2f;
+        float contentHeightDp = (fontHeightDp * 1.4f * lyricLines) + 4f;
         float compactMinimumDp = minHeight <= 110
                 ? (lyricLines == 1 ? 10f : 16f) : 0f;
         float lyricHeightDp = Math.max(compactMinimumDp, contentHeightDp);
         if (minHeight > 110) {
-            lyricHeightDp = Math.min(64f, lyricHeightDp);
+            lyricHeightDp = Math.min(layoutId == R.layout.widget_medium ? 84f : 88f, lyricHeightDp);
         }
         int lyricHeightPx = Math.round(lyricHeightDp
                 * context.getResources().getDisplayMetrics().density);
