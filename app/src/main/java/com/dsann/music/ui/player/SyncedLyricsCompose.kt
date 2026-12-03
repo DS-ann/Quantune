@@ -474,7 +474,39 @@ internal fun SyncedLyricsCompose(
     val lineStartTimes = remember(displayItems) {
         LongArray(displayItems.size) { index -> displayItems[index].line.startTimeMs }
     }
-    val activeIndex by remember(displayItems, lineStartTimes, lineSyncClock, currentSong?.duration) {
+    // Karaoke row emphasis must not advance just because the next line has begun.
+    // Build the same end-of-word / silent-gap handoff used by the shared lyric timeline,
+    // but use this screen's full row timing (including any backing-vocal words).
+    val karaokeActiveTimeline = remember(displayItems, isKaraokeMode) {
+        if (!isKaraokeMode) {
+            emptyList()
+        } else {
+            displayItems.mapIndexed { index, item ->
+                val nextStart = displayItems.getOrNull(index + 1)?.activeStartTimeMs
+                val finalWordEnd = item.finalWordEndTimeMs
+                val completionTime = when {
+                    finalWordEnd == null -> nextStart ?: Long.MAX_VALUE
+                    nextStart == null -> finalWordEnd
+                    nextStart > finalWordEnd ->
+                        finalWordEnd + ((nextStart - finalWordEnd) / 2L)
+                    else -> finalWordEnd
+                }
+                LineSyncedLyricTimeline.Entry(
+                    line = item.line,
+                    startTimeMs = item.activeStartTimeMs,
+                    completionTimeMs = completionTime,
+                    lastWordEndMs = finalWordEnd
+                )
+            }
+        }
+    }
+    val karaokeActiveSwitchTimes = remember(karaokeActiveTimeline) {
+        LineSyncedLyricTimeline.buildActiveSwitchTimes(karaokeActiveTimeline)
+    }
+    val activeIndex by remember(
+        displayItems, lineStartTimes, lineSyncClock, currentSong?.duration,
+        isKaraokeMode, karaokeActiveTimeline, karaokeActiveSwitchTimes
+    ) {
         derivedStateOf {
             val currentPos = lineSyncClock.intValue.toLong()
             val songDurationMs = currentSong?.duration?.takeIf { it > 0L }
@@ -482,6 +514,12 @@ internal fun SyncedLyricsCompose(
 
             if (!isLyricsPrepared || displayItems.isEmpty() || hasPassedSongEnd) {
                 -1
+            } else if (isKaraokeMode) {
+                LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
+                    timeline = karaokeActiveTimeline,
+                    activeSwitchTimes = karaokeActiveSwitchTimes,
+                    positionMs = currentPos
+                )
             } else {
                 binarySearchLineStartIndex(lineStartTimes, currentPos)
             }
@@ -1274,7 +1312,10 @@ private fun LyricLineItem(
                         baseColor = dimColor,
                         highlightBrush = karaokeHighlightBrush ?: SolidColor(litColor),
                         modifier = Modifier.fillMaxWidth(),
-                        maxLines = 1,
+                        // Keep long ad-lib/parenthesized phrases fully laid out so
+                        // every timed word can participate in the sweep instead of
+                        // clipping the smaller-font tail at the first visual line.
+                        maxLines = Int.MAX_VALUE,
                         outlineWidthPx = if (lyricsBrush != null) gradientOutlineWidthPx else 0f
                     )
                 } else {
@@ -1284,7 +1325,7 @@ private fun LyricLineItem(
                             style = if (isKaraoke || !isActive) bracketTextStyle.copy(brush = null) else bracketTextStyle,
                             color = if (isKaraoke) dimColor else if (isActive && lyricsBrush != null) Color.Unspecified
                                 else if (isActive) renderedColor else syncedInactiveColor,
-                            maxLines = 1,
+                            maxLines = Int.MAX_VALUE,
                             outlineWidth = lineSyncedGradientBorderWidth,
                             textAlign = lineAlignment,
                             fillTextWidth = true
