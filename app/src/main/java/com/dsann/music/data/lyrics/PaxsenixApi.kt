@@ -27,19 +27,6 @@ interface PaxsenixApi {
 
     @GET("youtube/lyrics")
     fun getYouTubeLyrics(@Query("id") id: String): Call<ResponseBody>
-    
-    // Apple Music AMP
-    @GET("https://amp-api.music.apple.com/v1/catalog/{storefront}/search")
-    fun searchAppleMusic(
-        @retrofit2.http.Path("storefront") storefront: String,
-        @retrofit2.http.Header("Authorization") auth: String,
-        @retrofit2.http.Header("Origin") origin: String,
-        @retrofit2.http.Header("Referer") referer: String,
-        @retrofit2.http.Header("User-Agent") userAgent: String,
-        @Query("term") term: String,
-        @Query("types") types: String = "songs",
-        @Query("limit") limit: Int = 10
-    ): Call<JsonElement>
 
     @GET("apple-music/lyrics")
     fun getAppleMusicLyrics(
