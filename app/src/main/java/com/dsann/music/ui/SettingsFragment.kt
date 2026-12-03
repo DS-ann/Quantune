@@ -2438,28 +2438,12 @@ private fun ControlsAndGesturesScreen(
         ) {
             SettingsAccordionSection("Player cover") {
             Text(
-                "Choose what happens when you swipe, double-tap or press and hold the album cover in the full player. Swiping down still closes the full player.",
+                "Configure vertical swipe, left/right double-tap and long-press actions on the album cover. Swiping down still closes the full player.",
                 style = DsmusicTheme.typography.bodySmall,
                 color = DsmusicTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
             SettingsGroupCard(listOf(
-                {
-                    GestureSettingRow(
-                        "Swipe left",
-                        gestures.coverSwipeLeft,
-                        PlayerGestureAction.choices(),
-                        onSelect = { playerViewModel.setPlayerGesture("cover_swipe_left", it) }
-                    )
-                },
-                {
-                    GestureSettingRow(
-                        "Swipe right",
-                        gestures.coverSwipeRight,
-                        PlayerGestureAction.choices(),
-                        onSelect = { playerViewModel.setPlayerGesture("cover_swipe_right", it) }
-                    )
-                },
                 {
                     GestureSettingRow(
                         "Swipe up",
@@ -2470,11 +2454,24 @@ private fun ControlsAndGesturesScreen(
                 },
                 {
                     GestureSettingRow(
-                        "Double tap",
-                        gestures.coverDoubleTap,
+                        "Double tap left",
+                        gestures.coverDoubleTapLeft,
                         PlayerGestureAction.choices(doubleTap = true),
                         onSelect = {
-                            playerViewModel.setPlayerGesture("cover_double_tap", it)
+                            playerViewModel.setPlayerGesture("cover_double_tap_left", it)
+                            if (it == PlayerGestureAction.SEEK_SIDES && gestures.doubleTapSeekSeconds < 3) {
+                                playerViewModel.setDoubleTapSeekSeconds(10)
+                            }
+                        }
+                    )
+                },
+                {
+                    GestureSettingRow(
+                        "Double tap right",
+                        gestures.coverDoubleTapRight,
+                        PlayerGestureAction.choices(doubleTap = true),
+                        onSelect = {
+                            playerViewModel.setPlayerGesture("cover_double_tap_right", it)
                             if (it == PlayerGestureAction.SEEK_SIDES && gestures.doubleTapSeekSeconds < 3) {
                                 playerViewModel.setDoubleTapSeekSeconds(10)
                             }
@@ -2492,7 +2489,8 @@ private fun ControlsAndGesturesScreen(
             ))
             }
             
-            if (gestures.coverDoubleTap == PlayerGestureAction.SEEK_SIDES) {
+            if (gestures.coverDoubleTapLeft == PlayerGestureAction.SEEK_SIDES ||
+                gestures.coverDoubleTapRight == PlayerGestureAction.SEEK_SIDES) {
                 SettingsAccordionSection("Double-tap seek") {
                 SettingsGroupCard(listOf {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
