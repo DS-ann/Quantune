@@ -4,7 +4,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/ic_launcher_background">
+    android:background="@color/dsmusic_splash_system_background">
 
     <ImageView
         android:id="@+id/splash_logo"
@@ -16,7 +16,7 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintVertical_bias="0.43" />
+        app:layout_constraintVertical_chainStyle="packed" />
 
     <TextView
         android:id="@+id/splash_wordmark"
@@ -35,6 +35,7 @@
         android:shadowRadius="8"
         app:layout_constraintEnd_toEndOf="@id/splash_logo"
         app:layout_constraintStart_toStartOf="@id/splash_logo"
-        app:layout_constraintTop_toBottomOf="@id/splash_logo" />
+        app:layout_constraintTop_toBottomOf="@id/splash_logo"
+        app:layout_constraintBottom_toBottomOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>
