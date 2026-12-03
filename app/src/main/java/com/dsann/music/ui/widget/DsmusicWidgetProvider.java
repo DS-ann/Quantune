@@ -668,6 +668,11 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                         .getBoolean(PREF_LYRICS_MODE + id, false);
                 views.setInt(R.id.widget_toggle_lyrics, "setColorFilter",
                         lyricsMode ? Color.rgb(70, 190, 170) : Color.rgb(233, 241, 255));
+            } else if (layoutId == R.layout.widget_large && song != null) {
+                boolean isFavorite = new com.dsann.music.util.FavoritesManager(context)
+                        .isFavorite(song.id);
+                views.setInt(R.id.widget_favorite, "setColorFilter",
+                        isFavorite ? Color.rgb(255, 92, 122) : Color.rgb(233, 241, 255));
             }
             setupPendingIntents(context, views, isPlaying, layoutId, providerClass, id);
             Uri artworkUri = null;
