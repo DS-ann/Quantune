@@ -285,20 +285,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             Bundle newOptions
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
-        // Recalculate lyric typography and cover-derived tint whenever the host resizes
-        // a lyrics-capable widget. This is a partial update, so the current lyric remains.
-        int layoutId = this instanceof WidgetLargeProvider
-                ? R.layout.widget_large
-                : this instanceof WidgetMediumProvider ? R.layout.widget_medium : 0;
-        if (layoutId != 0) {
-            try {
-                RemoteViews style = new RemoteViews(context.getPackageName(), layoutId);
-                applyLyricsStyle(context, style, layoutId, appWidgetId);
-                appWidgetManager.partiallyUpdateAppWidget(appWidgetId, style);
-            } catch (RuntimeException error) {
-                Log.w(TAG, "Could not adapt lyrics styling after widget resize", error);
-            }
-        }
+        // Android 6 launchers are inconsistent about partial RemoteViews resize updates.
+        // The XML uses match-parent and weighted content, so resizing remains declarative.
     }
 
     @Override
@@ -384,11 +372,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     private static void applyLyricsPresentation(
             Context context, RemoteViews views, CharSequence lyrics, int layoutId, int widgetId) {
         views.setTextViewText(R.id.widget_lyrics_text, lyrics != null ? lyrics : "...");
-        applyLyricsStyle(context, views, layoutId, widgetId);
-    }
-
-    private static void applyLyricsStyle(
-            Context context, RemoteViews views, int layoutId, int widgetId) {
         SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
         Bundle options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
         int minWidth = options != null
@@ -398,23 +381,13 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         float textSize = 12f + (widthProgress * 4f);
         if ("Small".equals(size)) textSize -= 1.5f;
         else if ("Large".equals(size)) textSize += 1.5f;
-        textSize = Math.max(10.5f, Math.min(17.5f, textSize));
         views.setTextViewTextSize(
-                R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, textSize);
-
-        SharedPreferences widgetPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        int accent = widgetPrefs.getInt("widget_lyrics_dynamic_accent", Color.rgb(116, 178, 174));
-        int pastel = Color.rgb(
-                Math.min(255, Math.round(Color.red(accent) * 0.28f + 255f * 0.72f)),
-                Math.min(255, Math.round(Color.green(accent) * 0.28f + 255f * 0.72f)),
-                Math.min(255, Math.round(Color.blue(accent) * 0.28f + 255f * 0.72f)));
-        views.setImageViewResource(R.id.widget_lyrics_backdrop, R.drawable.widget_lyrics_background);
-        views.setInt(R.id.widget_lyrics_backdrop, "setColorFilter", pastel);
-
+                R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP,
+                Math.max(10.5f, Math.min(17.5f, textSize)));
         String alignment = appearance.getString("lyrics_alignment", "Original");
-        int horizontalGravity = "Center".equals(alignment) ? Gravity.CENTER_HORIZONTAL : Gravity.START;
-        views.setInt(
-                R.id.widget_lyrics_text, "setGravity",
+        int horizontalGravity = "Center".equals(alignment)
+                ? Gravity.CENTER_HORIZONTAL : Gravity.START;
+        views.setInt(R.id.widget_lyrics_text, "setGravity",
                 horizontalGravity | Gravity.CENTER_VERTICAL);
     }
 
@@ -1342,9 +1315,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 if (!isWidgetArtworkCurrent(appContext, widgetId, expectedArtworkKey)) return;
                 RemoteViews aura = new RemoteViews(appContext.getPackageName(), layoutId);
                 aura.setImageViewBitmap(R.id.widget_aura, resource);
-                if (layoutId == R.layout.widget_medium || layoutId == R.layout.widget_large) {
-                    applyLyricsStyle(appContext, aura, layoutId, widgetId);
-                }
                 AppWidgetManager.getInstance(appContext)
                         .partiallyUpdateAppWidget(widgetId, aura);
             }
