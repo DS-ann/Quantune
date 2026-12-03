@@ -861,8 +861,22 @@ internal fun SyncedLyricsCompose(
                             fontFamilyChoice = lyricsFontFamily,
                             lowCostRendering = useLowCostLyricsRendering,
                             onClick = {
+                                // In karaoke mode, the active-row handoff can occur
+                                // after the incoming row's raw line timestamp when the
+                                // outgoing row still has timed words. Seeking to the raw
+                                // timestamp therefore briefly (or for the whole overlap)
+                                // leaves the previous row highlighted. Seek to the exact
+                                // same handoff boundary used by activeIndex instead.
+                                val karaokeHandoffMs = if (isKaraokeMode) {
+                                    val previousRowHandoff = karaokeActiveSwitchTimes
+                                        .getOrNull(displayIndex - 1)
+                                        ?: Long.MIN_VALUE
+                                    maxOf(item.activeStartTimeMs, previousRowHandoff)
+                                } else {
+                                    line.startTimeMs
+                                }
                                 onSeekTo(
-                                    line.startTimeMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                                    karaokeHandoffMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
                                 )
                             }
                         )
