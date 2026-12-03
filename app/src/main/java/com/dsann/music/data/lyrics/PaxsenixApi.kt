@@ -13,15 +13,6 @@ interface PaxsenixApi {
     @GET("spotify/lyrics")
     fun getSpotifyLyrics(@Query("id") id: String): Call<ResponseBody>
 
-    @GET("musixmatch/lyrics")
-    fun getMusixmatchLyrics(
-        @Query("q") query: String,
-        @Query("t") trackTitle: String? = null,
-        @Query("a") artistName: String? = null,
-        @Query("duration") duration: String? = null,
-        @Query("type") type: String = "word"
-    ): Call<ResponseBody>
-
     @GET("youtube/search")
     fun searchYouTube(@Query("q") query: String): Call<JsonElement>
 
