@@ -104,6 +104,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var backgroundColorOverride: Int? = null
     private var panelBackground: View? = null
     private var artworkDerivedBackground: Int? = null
+    private val minimizerBackgroundColor = mutableStateOf(0xFF242528.toInt())
     private var artworkRequest: CustomTarget<Bitmap>? = null
     private var closeButton: TextView? = null
     private val controlButtons = mutableListOf<ImageButton>()
@@ -292,9 +293,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         },
                         isPlaying = snapshot.playing,
                         isLoading = snapshot.loading,
-                        backgroundColor = androidx.compose.ui.graphics.Color(
-                            backgroundColorOverride ?: colors.background.toArgb()
-                        ),
+                        backgroundColor = androidx.compose.ui.graphics.Color(minimizerBackgroundColor.value),
                         contentColor = contentColorOverride?.let {
                             androidx.compose.ui.graphics.Color(it)
                         } ?: colors.onSurface,
@@ -463,7 +462,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         } else {
             resolveMinimizerThemeBackground()
         }
-        (panelBackground?.background as? GradientDrawable)?.setColor(color)
+        // The native shell and Compose lyrics surface intentionally share one exact
+        // color so there is no visible seam between the outside panel and lyrics area.
+        minimizerBackgroundColor.value = backgroundColorOverride ?: color
+        (panelBackground?.background as? GradientDrawable)?.setColor(minimizerBackgroundColor.value)
         panelBackground?.invalidate()
     }
 
@@ -587,12 +589,17 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 val target = object : CustomTarget<Bitmap>() {
                     override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
                         artwork?.setImageBitmap(resource)
-                        val dominant = runCatching {
-                            Palette.from(resource).maximumColorCount(16).generate()
-                                .getDominantColor(0xFF343434.toInt())
+                        val extracted = runCatching {
+                            val palette = Palette.from(resource).maximumColorCount(24).generate()
+                            palette.getDarkVibrantColor(
+                                palette.getDarkMutedColor(
+                                    palette.getDominantColor(0xFF343434.toInt())
+                                )
+                            )
                         }.getOrDefault(0xFF343434.toInt())
-                        // Keep the artwork hue, but lower its luminance for a subdued panel surface.
-                        artworkDerivedBackground = ColorUtils.blendARGB(dominant, Color.BLACK, 0.24f)
+                        // Use the same dark-vibrant -> dark-muted -> dominant extraction
+                        // fallback used by the app's artwork palette surfaces.
+                        artworkDerivedBackground = ColorUtils.blendARGB(extracted, Color.BLACK, 0.24f)
                         applyMinimizerBackground()
                     }
                     override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
