@@ -70,8 +70,8 @@
                 android:id="@+id/widget_art_container"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1.05"
-                android:layout_marginEnd="9dp"
+                android:layout_weight="0.775"
+                android:layout_marginEnd="7dp"
                 android:background="@drawable/shape_album_art_round"
                 android:clipToOutline="true">
 
@@ -152,8 +152,7 @@
                     <TextView
                         android:id="@+id/widget_lyrics_text"
                         android:layout_width="match_parent"
-                        android:layout_height="0dp"
-                        android:layout_weight="1"
+                        android:layout_height="wrap_content"
                         android:layout_marginTop="4dp"
                         android:background="@drawable/widget_lyrics_background"
                         android:paddingStart="9dp"
@@ -164,9 +163,9 @@
                         android:fontFamily="sans-serif"
                         android:gravity="start|center_vertical"
                         android:includeFontPadding="false"
-                        android:maxLines="3"
+                        android:maxLines="2"
                         android:text="..."
-                        android:textColor="#182235"
+                        android:textColor="#F0F5FA"
                         android:textSize="12sp"
                         android:textStyle="bold" />
                 </LinearLayout>
