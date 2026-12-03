@@ -552,7 +552,11 @@ class MainActivity : AppCompatActivity() {
                                 .fillMaxSize()
                                 .padding(
                                     start = railInset.coerceAtLeast(0.dp),
-                                    end = landscapeNavigationEndInset
+                                    end = landscapeNavigationEndInset,
+                                    // Floating/freeform tablet windows can expose a bottom
+                                    // system-navigation strip even while the app is edge-to-edge.
+                                    // Keep every root tab above it, not just scrollable pages.
+                                    bottom = if (useNavigationRail) systemBottomInset else 0.dp
                                 )
                                 // Keep the viewport beneath the floating controls so the page
                                 // remains visible through the mini-player and dock outer gutters.
