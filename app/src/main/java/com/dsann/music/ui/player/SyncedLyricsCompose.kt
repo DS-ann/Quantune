@@ -192,6 +192,21 @@ private object AppleMusicEasing {
  * The adjustment only moves low-contrast colours toward the surface-opposite tone;
  * colours that already have sufficient contrast are left unchanged.
  */
+internal fun uiMatchingLyricsColor(
+    accentColor: Color,
+    surfaceColor: Color
+): Color {
+    // Slightly deepen the artwork/theme accent before applying the existing
+    // contrast safeguard, keeping the same hue family for lyrics and karaoke.
+    val darkerAccent = Color(
+        red = accentColor.red * 0.78f,
+        green = accentColor.green * 0.78f,
+        blue = accentColor.blue * 0.78f,
+        alpha = 1f
+    )
+    return ensureLyricsHighlightContrast(darkerAccent, surfaceColor)
+}
+
 internal fun ensureLyricsHighlightContrast(
     highlightColor: Color,
     surfaceColor: Color,
@@ -986,7 +1001,9 @@ private fun LyricLineItem(
             }
         }
         val lowCostColor = when (lyricsColorStyle) {
-            "UI Matching" -> accentColor
+            "UI Matching" -> uiMatchingLyricsColor(
+                accentColor, DsmusicTheme.colorScheme.background
+            )
             "White", "Home Studio Gradient" -> Color.White
             else -> contentColor
         }
@@ -1237,7 +1254,7 @@ private fun LyricLineItem(
     val dimColor = if (lyricsColorStyle == "UI Matching") {
         // Keep unsung and surrounding rows readable; the active word sweep still
         // uses the selected accent, while the base text uses the theme foreground.
-        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.78f)
     } else if (isLightLyricsSurface) {
         DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.42f * alpha)
     } else {
