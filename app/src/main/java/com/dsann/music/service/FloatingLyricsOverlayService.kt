@@ -36,6 +36,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import com.dsann.music.ui.theme.DsmusicAppThemeFromPreferences
@@ -62,9 +66,11 @@ data class FloatingLyricsSnapshot(
  * A small, independent WindowManager surface. It reads the live player clock and lyric
  * state from AudioPlaybackService; it never creates a second player or lyric fetcher.
  */
-class FloatingLyricsOverlayService : Service(), LifecycleOwner {
+class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegistryOwner {
     private val serviceLifecycle = LifecycleRegistry(this)
+    private val savedStateController = SavedStateRegistryController.create(this)
     override val lifecycle: Lifecycle get() = serviceLifecycle
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
     companion object {
         const val ACTION_SHOW = "com.dsann.music.FLOATING_LYRICS_SHOW"
         const val ACTION_HIDE = "com.dsann.music.FLOATING_LYRICS_HIDE"
@@ -96,6 +102,11 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner {
 
     override fun onCreate() {
         super.onCreate()
+        // A WindowManager overlay is not attached to an Activity decor view, so
+        // Compose cannot inherit the Activity's saved-state owner. Give the service
+        // its own registry and propagate it from the overlay root before attachment.
+        savedStateController.performAttach()
+        savedStateController.performRestore(null)
         serviceLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         createNotificationChannel()
@@ -145,6 +156,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner {
             // internal AndroidComposeView. Put the owner on the actual window root
             // before any child is attached (required on older Android releases).
             setViewTreeLifecycleOwner(this@FloatingLyricsOverlayService)
+            setViewTreeSavedStateRegistryOwner(this@FloatingLyricsOverlayService)
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(8))
             background = GradientDrawable(
@@ -209,6 +221,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner {
         overlaySnapshotState = snapshotState
         lyricsComposeView = ComposeView(this).apply {
             setViewTreeLifecycleOwner(this@FloatingLyricsOverlayService)
+            setViewTreeSavedStateRegistryOwner(this@FloatingLyricsOverlayService)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 val snapshot = snapshotState.value
