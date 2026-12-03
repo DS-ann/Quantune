@@ -4194,14 +4194,24 @@ class AudioPlaybackService : MediaSessionService() {
             "widget_lyrics_dynamic_accent",
             android.graphics.Color.rgb(124, 156, 255)
         )
-        // Reuse the exact contrast-adjusted palette used by the lyrics page.
-        val isDarkSurface = (resources.configuration.uiMode and
-            android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-            android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val gradientStops = dsmusicKaraokeHighlightColors(
-            if (isDarkSurface) androidx.compose.ui.graphics.Color(0xFF171B25)
-            else androidx.compose.ui.graphics.Color.White
-        ).map { it.toArgb() }.toIntArray()
+        // Match the lyrics page's actual theme background before resolving
+        // its contrast-adjusted Home Studio gradient stops.
+        val themeMode = appearance.getString("theme_mode", "system")
+        val isDarkSurface = when (themeMode) {
+            "dark" -> true
+            "light" -> false
+            else -> (resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+        }
+        val amoledEnabled = appearance.getBoolean("amoled_black", false)
+        val lyricsPageSurface = when {
+            !isDarkSurface -> androidx.compose.ui.graphics.Color(0xFFF3F6FA)
+            amoledEnabled -> androidx.compose.ui.graphics.Color.Black
+            else -> androidx.compose.ui.graphics.Color(0xFF080B1B)
+        }
+        val gradientStops = dsmusicKaraokeHighlightColors(lyricsPageSurface)
+            .map { it.toArgb() }.toIntArray()
         for (index in value.indices) {
             val fraction = if (value.length <= 1) 0f else index.toFloat() / (value.length - 1)
             val scaled = fraction * (gradientStops.size - 1)
