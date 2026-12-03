@@ -407,10 +407,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_lyrics_text, displayedLyrics);
         int artworkAccent = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getInt("widget_lyrics_dynamic_accent", Color.rgb(124, 156, 255));
-        if (layoutId == R.layout.widget_large) {
-            views.setImageViewBitmap(R.id.widget_lyrics_panel_bg,
-                    createWidgetLyricsPanel(artworkAccent));
-        }
         SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
         Bundle options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
         int minWidth = options != null
@@ -607,8 +603,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         try {
             int[] mediumIds = manager.getAppWidgetIds(
                     new ComponentName(appContext, WidgetMediumProvider.class));
-            int[] largeIds = manager.getAppWidgetIds(
-                    new ComponentName(appContext, WidgetLargeProvider.class));
             if (mediumIds.length == 0 && largeIds.length == 0) {
                 return;
             }
@@ -660,10 +654,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             for (int id : mediumIds) {
                 updateWidgetLyrics(
                         appContext, manager, id, update.currentLyric, R.layout.widget_medium);
-            }
-            for (int id : largeIds) {
-                updateWidgetLyrics(
-                        appContext, manager, id, update.currentLyric, R.layout.widget_large);
             }
         } catch (Exception error) {
             Log.w(TAG, "Widget lyric-boundary update failed", error);
@@ -758,8 +748,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 boolean isLyricsMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .getBoolean(PREF_LYRICS_MODE + id, false);
                 views.setDisplayedChild(R.id.widget_flipper, isLyricsMode ? 1 : 0);
-            } else if (layoutId == R.layout.widget_large) {
-                applyLyricsPresentation(context, views, currentLyric, layoutId, id);
+            }
             }
 
             // Apply icon resources, tint, and click actions on every full refresh,
