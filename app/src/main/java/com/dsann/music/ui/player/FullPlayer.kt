@@ -1582,16 +1582,16 @@ fun FullPlayer(
             else -> 68.dp
         }
 
-        // Calculate portrait artwork from the actual player-window height after
-        // reserving the title, its 8dp clearance, lyric preview and lower controls.
-        // The width and former responsive height factor remain upper bounds only.
+        // Reserve less fixed space for lower controls so portrait artwork can
+        // grow into the vertical room reclaimed from the old action-to-progress gap.
+        // Any remaining flexible space is placed above the title, not below the actions.
         val portraitArtworkSpace = (
             screenHeight -
                 minTopOffset -
                 8.dp -
                 84.dp -
                 (if (showSyncedLyricsInPlayer) 32.dp else 4.dp) -
-                260.dp
+                180.dp
             ).coerceAtLeast(0.dp)
         val albumArtSlotSize = if (isPhysicalLandscapeWindow) {
             minOf(screenHeight * landscapeArtHeightFactor, maxWidth * 0.36f) *
@@ -1718,6 +1718,13 @@ fun FullPlayer(
             } else {
                 Box(modifier = Modifier.size(albumArtSlotSize))
                 onHalfPaneArtworkBoundsChanged(null)
+            }
+
+            // Keep portrait Play/Pause anchored at the bottom while relocating the
+            // reclaimed flexible space above the title. The artwork height cap above
+            // is increased so the cover grows automatically when vertical room allows.
+            if (!isPhysicalLandscapeWindow && !isLandscapeWindow) {
+                Spacer(modifier = Modifier.weight(1f, fill = true))
             }
 
             // Keep the visible artwork equally separated from the Now Playing
@@ -2194,12 +2201,7 @@ fun FullPlayer(
                 Spacer(modifier = Modifier.width(12.dp))
             }
 
-            if (!isPhysicalLandscapeWindow && !isLandscapeWindow) {
-                // Move the portrait flexible spacer above the progress bar. This keeps
-                // Play/Pause at its existing vertical anchor while closing the oversized
-                // gap below the progress bar.
-                Spacer(modifier = Modifier.weight(1f, fill = true))
-            } else {
+            if (isPhysicalLandscapeWindow || isLandscapeWindow) {
                 Spacer(modifier = Modifier.height(
                     (if (compactLandscape) 8.dp else 24.dp) *
                         playerContentScale * verticalGapScale
