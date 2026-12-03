@@ -464,7 +464,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         }
         // The native shell and Compose lyrics surface intentionally share one exact
         // color so there is no visible seam between the outside panel and lyrics area.
-        minimizerBackgroundColor.value = backgroundColorOverride ?: color
+        minimizerBackgroundColor.value = color
         (panelBackground?.background as? GradientDrawable)?.setColor(minimizerBackgroundColor.value)
         panelBackground?.invalidate()
     }
