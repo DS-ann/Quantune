@@ -70,7 +70,7 @@
                 android:id="@+id/widget_art_container"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="0.775"
+                android:layout_weight="1"
                 android:layout_marginEnd="7dp"
                 android:background="@drawable/shape_album_art_round"
                 android:clipToOutline="true">
@@ -89,7 +89,7 @@
                 android:id="@+id/widget_flipper"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1.55"
+                android:layout_weight="1"
                 android:autoStart="false"
                 android:gravity="center_vertical">
 
@@ -153,12 +153,13 @@
                         android:id="@+id/widget_lyrics_text"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:minHeight="10dp"
                         android:layout_marginTop="4dp"
                         android:background="@drawable/widget_lyrics_background"
                         android:paddingStart="9dp"
                         android:paddingEnd="9dp"
-                        android:paddingTop="5dp"
-                        android:paddingBottom="5dp"
+                        android:paddingTop="0dp"
+                        android:paddingBottom="0dp"
                         android:ellipsize="end"
                         android:fontFamily="sans-serif"
                         android:gravity="start|center_vertical"
