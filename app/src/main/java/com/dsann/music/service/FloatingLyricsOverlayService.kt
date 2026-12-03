@@ -35,7 +35,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.ViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import com.dsann.music.ui.theme.DsmusicAppThemeFromPreferences
@@ -204,7 +204,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner {
         val snapshotState = mutableStateOf(initialSnapshot)
         overlaySnapshotState = snapshotState
         lyricsComposeView = ComposeView(this).apply {
-            ViewTreeLifecycleOwner.set(this, this@FloatingLyricsOverlayService)
+            setViewTreeLifecycleOwner(this@FloatingLyricsOverlayService)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
                 val snapshot = snapshotState.value
