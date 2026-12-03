@@ -12,7 +12,9 @@ interface SyncLrcApi {
         @Query("track") track: String,
         @Query("artist") artist: String,
         @Query("album") album: String?,
-        @Query("duration") duration: Int? // duration in seconds
+        @Query("duration") duration: Int?, // duration in seconds
+        @Query("type") type: String? = "karaoke",
+        @Query("format") format: String? = "lrc"
     ): Call<JsonElement>
 
     @GET("/search")
@@ -22,5 +24,9 @@ interface SyncLrcApi {
     ): Call<JsonElement>
 
     @GET("/lyrics/{id}")
-    fun getLyricsById(@Path("id") id: String): Call<JsonElement>
+    fun getLyricsById(
+        @Path("id") id: String,
+        @Query("type") type: String? = "karaoke",
+        @Query("format") format: String? = "lrc"
+    ): Call<JsonElement>
 }
