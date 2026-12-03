@@ -5,135 +5,171 @@ import com.dsann.music.data.lyrics.LyricsResult
 import com.dsann.music.data.lyrics.PaxsenixApi
 import com.dsann.music.data.lyrics.TrackMetadata
 import com.dsann.music.data.lyrics.providers.LyricsProvider
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.util.Locale
 import kotlin.math.abs
 
+/**
+ * Apple Music lyrics through Paxsenix/Lyrically.
+ *
+ * Apple Music catalogue discovery uses the public iTunes Search API. The old
+ * implementation embedded a short-lived Apple Music bearer token which has
+ * expired and caused every catalogue lookup to fail. Paxsenix accepts the
+ * Apple track ID directly and v=2 returns its current lyrics payload.
+ */
 class PaxsenixAppleMusicProvider(private val api: PaxsenixApi) : LyricsProvider {
     companion object {
         private const val TAG = "PaxsenixAppleMusic"
-        private const val AMP_TOKEN = "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IldlYlBsYXlLaWQifQ" +
-                ".eyJpc3MiOiJBTVBXZWJQbGF5IiwiaWF0IjoxNzc0NDU2MzgyLCJleHAiOjE3ODE3" +
-                "MTM5ODIsInJvb3RfaHR0cHNfb3JpZ2luIjpbImFwcGxlLmNvbSJdfQ" +
-                ".4n8qYF4qa18sL1E0G9A3qX35cD8wQ-IJcS9Bh8ZT8JV_yLBtVq46B-9-2ZS3EvWHuw3yK9BYFYAhAdTaDm38vQ"
-        private const val AMP_USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/145.0.0.0 Safari/537.36"
     }
 
     override fun getName(): String = "Apple Music"
-
-    override fun getPriority(): Int = 2 // Very high priority, usually excellent synced lyrics
+    override fun getPriority(): Int = 2
 
     override fun search(track: TrackMetadata): LyricsResult? {
-        try {
-            val durationMs = if (track.durationMs > 360000) track.durationMs else track.durationMs * 1000L
-            val query = "${track.cleanedTitle} ${track.cleanedArtist}"
-            val country = Locale.getDefault().country
-            val storefront = if (country.length == 2) country.lowercase(Locale.ROOT) else "us"
+        return try {
+            val query = "${track.cleanedTitle} ${track.cleanedArtist}".trim()
+            if (query.isBlank()) return null
 
-            Log.d(TAG, "Searching AMP catalog for: $query in $storefront")
-
-            val searchResponse = api.searchAppleMusic(
-                storefront = storefront,
-                auth = "Bearer $AMP_TOKEN",
-                origin = "https://music.apple.com",
-                referer = "https://music.apple.com/",
-                userAgent = AMP_USER_AGENT,
-                term = query
-            ).execute()
-
+            val searchResponse = api.searchItunes(query).execute()
             if (!searchResponse.isSuccessful || searchResponse.body() == null) {
-                Log.w(TAG, "AMP search failed with code ${searchResponse.code()}")
+                Log.w(TAG, "iTunes catalogue search HTTP ${searchResponse.code()}")
                 return null
             }
 
-            val bodyObj = searchResponse.body()!!.asJsonObject
-            val results = bodyObj.getAsJsonObject("results")
-            if (results == null || !results.has("songs")) return null
-            
-            val songs = results.getAsJsonObject("songs").getAsJsonArray("data")
-            if (songs == null || songs.size() == 0) return null
+            val results = searchResponse.body()
+                ?.takeIf { it.isJsonObject }
+                ?.asJsonObject
+                ?.get("results")
+                ?.takeIf { it.isJsonArray }
+                ?.asJsonArray
+                ?: return null
 
-            var bestId: String? = null
-            var bestScore = -1
-            var bestName = ""
-            var bestArtist = ""
+            val candidates = (0 until results.size()).mapNotNull { index ->
+                val item = results[index].takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
+                val id = string(item, "trackId") ?: return@mapNotNull null
+                val title = string(item, "trackName") ?: return@mapNotNull null
+                val artist = string(item, "artistName") ?: return@mapNotNull null
+                val duration = number(item, "trackTimeMillis") ?: 0L
+                val album = string(item, "collectionName")
+                Candidate(id, title, artist, album, duration, score(title, artist, duration, track))
+            }.filter { it.score >= 12 }
+                .sortedByDescending { it.score }
 
-            for (i in 0 until songs.size()) {
-                val songObj = songs.get(i).asJsonObject
-                val attrs = songObj.getAsJsonObject("attributes")
-                val songId = songObj.get("id").asString
-                val name = attrs.get("name").asString
-                val artistName = attrs.get("artistName").asString
-                val dur = if (attrs.has("durationInMillis")) attrs.get("durationInMillis").asLong else 0L
-
-                var score = 0
-                if (name.equals(track.cleanedTitle, ignoreCase = true)) score += 20
-                else if (name.contains(track.cleanedTitle, ignoreCase = true) || track.cleanedTitle.contains(name, ignoreCase = true)) score += 10
-                
-                if (artistName.equals(track.cleanedArtist, ignoreCase = true)) score += 15
-                else if (artistName.contains(track.cleanedArtist, ignoreCase = true) || track.cleanedArtist.contains(artistName, ignoreCase = true)) score += 5
-                
-                if (durationMs > 0 && dur > 0) {
-                    val diff = abs(dur - durationMs)
-                    if (diff < 3000) score += 10
-                    else if (diff < 10000) score += 5
-                }
-
-                if (score > bestScore) {
-                    bestScore = score
-                    bestId = songId
-                    bestName = name
-                    bestArtist = artistName
-                }
-            }
-
-            Log.d(TAG, "Best AMP match: $bestName by $bestArtist (ID: $bestId, Score: $bestScore)")
-
-            if (bestId == null || bestScore < 12) {
-                Log.w(TAG, "Rejecting match - score $bestScore < 12")
+            val best = candidates.firstOrNull() ?: run {
+                Log.d(TAG, "No matching iTunes catalogue entry for $query")
                 return null
             }
 
-            // Try TTML first
-            val lyricsResponseTtml = api.getAppleMusicLyrics(bestId, true).execute()
-            if (lyricsResponseTtml.isSuccessful && lyricsResponseTtml.body() != null) {
-                val rawBody = lyricsResponseTtml.body()!!.string().trim()
-                var ttmlContent: String? = null
-
-                if (rawBody.startsWith("<tt") || rawBody.startsWith("<?xml")) {
-                    ttmlContent = rawBody
-                } else {
-                    try {
-                        val json = JsonParser.parseString(rawBody).asJsonObject
-                        if (json.has("content")) {
-                            val content = json.get("content").asString
-                            if (content.contains("<tt") || content.contains("<?xml")) {
-                                ttmlContent = content
-                            }
-                        }
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Failed to parse TTML JSON wrapper")
-                    }
-                }
-
-                if (!ttmlContent.isNullOrBlank()) {
-                    Log.d(TAG, "SUCCESS from Apple Music (TTML)")
-                    val result = LyricsResult(
-                        providerName = getName(),
-                        matchedTitle = bestName,
-                        matchedArtist = bestArtist
-                    )
-                    result.setSyncedLyrics(ttmlContent)
-                    // Apple Music TTML almost always has word-level syncing
-                    result.setWordByWord(true) 
-                    return result
-                }
+            Log.d(TAG, "Paxsenix Apple match: ${best.title} by ${best.artist} (score=${best.score})")
+            val lyricsResponse = api.getAppleMusicLyrics(best.id, 2).execute()
+            if (!lyricsResponse.isSuccessful || lyricsResponse.body() == null) {
+                Log.w(TAG, "Paxsenix Apple lyrics v2 HTTP ${lyricsResponse.code()}")
+                return null
             }
 
-            Log.w(TAG, "TTML failed or empty, falling back...")
-        } catch (e: Exception) {
-            Log.w(TAG, "Search failed: ${e.message}")
+            val raw = lyricsResponse.body()!!.string().trim()
+            if (raw.isBlank()) return null
+
+            val ttml = extractTtml(raw)
+            val lyrics = if (ttml != null) ttml else extractLyrics(raw) ?: return null
+            val result = LyricsResult(
+                providerName = getName(),
+                matchedTitle = best.title,
+                matchedArtist = best.artist,
+                matchedDuration = if (best.durationMs > 0L) best.durationMs / 1000f else (track.durationMs / 1000f)
+            )
+            result.matchedAlbum = best.album
+
+            when {
+                lyrics.startsWith("<tt", ignoreCase = true) || lyrics.startsWith("<?xml", ignoreCase = true) -> {
+                    result.setSyncedLyrics(lyrics)
+                    result.setWordByWord(true)
+                }
+                LyricsResult.looksSynchronized(lyrics) -> {
+                    result.setSyncedLyrics(lyrics)
+                    if (PaxsenixProviderUtils.isWordByWord(lyrics)) result.setWordByWord(true)
+                }
+                else -> result.setPlainLyrics(lyrics)
+            }
+            result.takeIf { it.hasLyrics() }
+        } catch (error: Exception) {
+            Log.w(TAG, "Paxsenix Apple lookup failed: ${error.javaClass.simpleName}: ${error.message}")
+            null
         }
-        return null
+    }
+
+    private data class Candidate(
+        val id: String,
+        val title: String,
+        val artist: String,
+        val album: String?,
+        val durationMs: Long,
+        val score: Int
+    )
+
+    private fun score(
+        title: String,
+        artist: String,
+        durationMs: Long,
+        track: TrackMetadata
+    ): Int {
+        val wantedTitle = normalize(track.cleanedTitle)
+        val wantedArtist = normalize(track.cleanedArtist)
+        val foundTitle = normalize(title)
+        val foundArtist = normalize(artist)
+        var score = when {
+            foundTitle == wantedTitle -> 20
+            foundTitle.contains(wantedTitle) || wantedTitle.contains(foundTitle) -> 10
+            else -> 0
+        }
+        score += when {
+            foundArtist == wantedArtist -> 15
+            foundArtist.contains(wantedArtist) || wantedArtist.contains(foundArtist) -> 5
+            else -> 0
+        }
+        if (track.durationMs > 0L && durationMs > 0L) {
+            val difference = abs(durationMs - track.durationMs)
+            score += when {
+                difference < 3_000L -> 10
+                difference < 10_000L -> 5
+                else -> 0
+            }
+        }
+        return score
+    }
+
+    private fun normalize(value: String): String =
+        value.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+
+    private fun string(obj: JsonObject, key: String): String? = runCatching {
+        obj.get(key)?.takeIf { it.isJsonPrimitive && !it.isJsonNull }?.asString?.trim()
+            ?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
+
+    private fun number(obj: JsonObject, key: String): Long? = runCatching {
+        obj.get(key)?.takeIf { it.isJsonPrimitive && !it.isJsonNull }?.asLong
+    }.getOrNull()
+
+    private fun extractTtml(raw: String): String? {
+        if (raw.startsWith("<tt", ignoreCase = true) || raw.startsWith("<?xml", ignoreCase = true)) {
+            return raw
+        }
+        val json = runCatching { JsonParser.parseString(raw) }.getOrNull()
+            ?.takeIf { it.isJsonObject }?.asJsonObject ?: return null
+        val content = string(json, "content") ?: string(json, "ttml") ?: return null
+        return content.takeIf {
+            it.contains("<tt", ignoreCase = true) || it.contains("<?xml", ignoreCase = true)
+        }
+    }
+
+    private fun extractLyrics(raw: String): String? {
+        val parsed = runCatching { JsonParser.parseString(raw) }.getOrNull()
+        if (parsed != null) {
+            PaxsenixProviderUtils.extractLyrics(parsed)?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return raw.takeIf {
+            it.isNotBlank() && !it.startsWith("{") && !it.startsWith("[")
+        }
     }
 }
