@@ -366,7 +366,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
-        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(24), dp(28), Gravity.END or Gravity.CENTER_VERTICAL))
+        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END or Gravity.CENTER_VERTICAL))
         root.addView(controls, LinearLayout.LayoutParams(-1, dp(40)))
 
         panel = root
@@ -408,8 +408,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         // Map the full supported overlay-size range to the full lyrics-size range
         // with one constant slope. Avoid the previous early saturation and separate
         // progress clamp, which made font growth feel uneven while resizing.
-        val minLyricsScale = 0.4f
-        val maxLyricsScale = 1.25f
+        val minLyricsScale = 0.38f
+        val maxLyricsScale = 1.1f
         // Lyrics font size follows horizontal resizing only. Changing overlay height
         // must not alter the font scale; width maps linearly across the supported range.
         val lyricsProgress = ((widthDp - 240f) / (520f - 240f)).coerceIn(0f, 1f)
