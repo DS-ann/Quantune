@@ -40,20 +40,9 @@ class SyncLrcProvider(private val api: SyncLrcApi) : LyricsProvider {
                 Log.w(TAG, "SyncLRC exact lookup HTTP ${first.code()}")
             }
 
-            // Some catalog matches are indexed without album/duration metadata.
-            if (album != null || durationSec != null) {
-                val relaxed = api.getLyrics(
-                    track.cleanedTitle, track.cleanedArtist, null, null
-                ).execute()
-                if (relaxed.isSuccessful) {
-                    parsePayload(relaxed.body(), track)?.let { return it }
-                } else {
-                    Log.w(TAG, "SyncLRC relaxed lookup HTTP ${relaxed.code()}")
-                }
-            }
-
-            // Fuzzy search is a separate API path and can return matches the exact
-            // endpoint does not resolve. Its result can contain lyrics inline.
+            // The official API's search endpoint already handles relaxed matching.
+            // Avoid a second serial exact request: it can consume the provider-router
+            // deadline before search has a chance to return a result.
             searchIndex(track)
         } catch (error: Exception) {
             Log.w(TAG, "SyncLRC lookup failed: ${error.javaClass.simpleName}: ${error.message}")
