@@ -1361,9 +1361,11 @@ fun PlayerBottomSheetCompose(
                     playerContentExpansionFraction.value < 0.95f -> {
                     currentSheetContentState = PlayerSheetState.EXPANDED
                 }
-                playerContentExpansionFraction.value >= 0.98f && !isQueuePresentationActive -> {
-                    viewModel.setLyricsModeEnabled(true)
-                }
+                // A single tap on the expanded artwork is not a Lyrics shortcut.
+                // Lyrics has its own explicit control; keeping this branch inert prevents
+                // ordinary cover taps from swallowing the configured double-tap/long-press
+                // gestures or unexpectedly switching the player into Lyrics mode.
+                playerContentExpansionFraction.value >= 0.98f && !isQueuePresentationActive -> Unit
             }
         }
 
