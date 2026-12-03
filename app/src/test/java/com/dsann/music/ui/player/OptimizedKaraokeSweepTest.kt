@@ -86,6 +86,18 @@ class OptimizedKaraokeSweepTest {
     }
 
     @Test
+    fun completesFinalGlyphBeforeRoundedPlaybackTimestampReachesWordEnd() {
+        val spans = buildKaraokeWordSpans(
+            text = "Finish!",
+            words = listOf(LyricWord("Finish", 1_000L, 500L, 0..5))
+        )
+
+        // A 500ms word gets a 41ms completion window. This covers sampled clocks
+        // that jump over the exact end timestamp before the next lyric row is drawn.
+        assertEquals(7f, calculateSungTextOffset(spans, 1_459L), 0.001f)
+    }
+
+    @Test
     fun calculatesFractionalCharacterFrontierAcrossWords() {
         val spans = buildKaraokeWordSpans(
             text = "Hello world",
