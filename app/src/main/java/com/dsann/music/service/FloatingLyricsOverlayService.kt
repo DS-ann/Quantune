@@ -195,7 +195,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             background = GradientDrawable().apply {
                 setColor(resolveMinimizerThemeBackground())
                 cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), 0x33FFFFFF)
+                setStroke(dp(1), resolveMinimizerOutlineColor(resolveMinimizerThemeBackground()))
             }
             elevation = dp(12).toFloat()
         }
@@ -455,6 +455,16 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         return if (isDark) 0xFF242528.toInt() else 0xFFE7E7E7.toInt()
     }
 
+    private fun resolveMinimizerOutlineColor(backgroundColor: Int): Int {
+        // Keep a subtle 1dp edge that remains visible against both light and dark
+        // minimizer surfaces, including artwork-derived colors.
+        return if (ColorUtils.calculateLuminance(backgroundColor) < 0.5) {
+            0x99FFFFFF.toInt()
+        } else {
+            0x66000000
+        }
+    }
+
     private fun applyMinimizerBackground() {
         val style = settingsPreferences.getString("minimizer_background_style", "Theme")
         val color = if (style == "Artwork") {
@@ -465,7 +475,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         // The native shell and Compose lyrics surface intentionally share one exact
         // color so there is no visible seam between the outside panel and lyrics area.
         minimizerBackgroundColor.value = color
-        (panelBackground?.background as? GradientDrawable)?.setColor(minimizerBackgroundColor.value)
+        (panelBackground?.background as? GradientDrawable)?.apply {
+            setColor(minimizerBackgroundColor.value)
+            setStroke(dp(1), resolveMinimizerOutlineColor(minimizerBackgroundColor.value))
+        }
         panelBackground?.invalidate()
     }
 
