@@ -285,8 +285,17 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             Bundle newOptions
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
-        // Android 6 launchers are inconsistent about partial RemoteViews resize updates.
-        // The XML uses match-parent and weighted content, so resizing remains declarative.
+        // Rebuild the selected widget after a resize so artwork, lyrics panel height,
+        // and lyric text sizing all use the launcher's new dimensions.
+        try {
+            Intent refreshIntent = new Intent(
+                    context.getApplicationContext(),
+                    com.dsann.music.service.AudioPlaybackService.class);
+            refreshIntent.setAction("com.dsann.music.ACTION_WIDGET_REFRESH_STATE");
+            context.getApplicationContext().startService(refreshIntent);
+        } catch (Exception error) {
+            Log.w(TAG, "Could not refresh widget after resize", error);
+        }
     }
 
     @Override
@@ -389,7 +398,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
     private static void applyLyricsPresentation(
             Context context, RemoteViews views, CharSequence lyrics, int layoutId, int widgetId) {
-        views.setTextViewText(R.id.widget_lyrics_text, lyrics != null ? lyrics : "...");
+        CharSequence displayedLyrics = lyrics != null ? lyrics : "...";
+        views.setTextViewText(R.id.widget_lyrics_text, displayedLyrics);
         int artworkAccent = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getInt("widget_lyrics_dynamic_accent", Color.rgb(124, 156, 255));
         if (layoutId == R.layout.widget_large) {
@@ -400,14 +410,45 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         Bundle options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
         int minWidth = options != null
                 ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110) : 110;
+        int minHeight = options != null
+                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) : 110;
         float widthProgress = Math.max(0f, Math.min(1f, (minWidth - 110f) / 140f));
+
+        // At the 2x2 footprint keep the lyric strip deliberately compact:
+        // one displayed line gets 10dp; two lines get 16dp. Taller widgets
+        // progressively allocate more vertical room to lyrics.
+        String lyricString = displayedLyrics.toString().trim();
+        int explicitLines = lyricString.isEmpty() ? 1 : lyricString.split("\\n").length;
+        int lyricLines = Math.max(1, Math.min(2, explicitLines));
+        float lyricHeightDp = minHeight <= 110
+                ? (lyricLines == 1 ? 10f : 16f)
+                : Math.min(64f, 16f + ((minHeight - 110f) * 0.22f));
+        int lyricHeightPx = Math.round(lyricHeightDp * context.getResources().getDisplayMetrics().density);
+        views.setInt(R.id.widget_lyrics_text, "setHeight", lyricHeightPx);
+        int horizontalPadding = Math.round((minHeight <= 110 ? 2f : 9f)
+                * context.getResources().getDisplayMetrics().density);
+        views.setViewPadding(R.id.widget_lyrics_text, horizontalPadding, 0, horizontalPadding, 0);
+
         String size = appearance.getString("lyrics_text_size", "Standard");
         float textSize = layoutId == R.layout.widget_large
                 ? 16f + (widthProgress * 2f)
                 : 12f + (widthProgress * 4f);
         if ("Small".equals(size)) textSize -= 1.5f;
         else if ("Large".equals(size)) textSize += 1.5f;
-        float minTextSize = layoutId == R.layout.widget_large ? 14f : 10.5f;
+
+        if (minHeight <= 110) {
+            textSize = Math.min(textSize, lyricLines == 1 ? 7f : 6f);
+            // Estimate wrapping against the actual widget width and shrink the
+            // font until the supplied line(s) fit the narrow 2x2 lyric area.
+            float availableWidthDp = Math.max(24f, minWidth - (layoutId == R.layout.widget_large ? 32f : 12f));
+            float charsPerLine = Math.max(4f, availableWidthDp / Math.max(1f, textSize * 0.54f));
+            float estimatedLines = Math.max(1f, (float) Math.ceil(lyricString.length() / charsPerLine));
+            if (estimatedLines > lyricLines) {
+                textSize *= lyricLines / estimatedLines;
+            }
+        }
+        float minTextSize = minHeight <= 110 ? 4.5f
+                : (layoutId == R.layout.widget_large ? 14f : 10.5f);
         float maxTextSize = layoutId == R.layout.widget_large ? 19f : 17.5f;
         views.setTextViewTextSize(
                 R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP,
