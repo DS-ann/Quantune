@@ -21,6 +21,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
@@ -271,6 +272,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         },
                         isPlaying = snapshot.playing,
                         isLoading = snapshot.loading,
+                        backgroundColor = androidx.compose.ui.graphics.Color(
+                            backgroundColorOverride ?: colors.background.let { it.value.toLong().toInt() }
+                        ),
                         contentColor = contentColorOverride?.let {
                             androidx.compose.ui.graphics.Color(it)
                         } ?: colors.onSurface,
@@ -292,11 +296,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         }
         root.addView(lyricsComposeView, LinearLayout.LayoutParams(-1, 0, 1f))
 
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        controlsRow = controls
+        val controls = FrameLayout(this)
+        controlsRow = LinearLayout(this)
         controlButtons.clear()
         fun control(icon: Int, description: String, action: () -> Unit): ImageButton =
             ImageButton(this).apply {
@@ -313,12 +314,13 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        controls.addView(View(this), LinearLayout.LayoutParams(0, dp(1), 1f))
-        controls.addView(centeredControls, LinearLayout.LayoutParams(-2, -1))
-        controls.addView(View(this), LinearLayout.LayoutParams(0, dp(1), 1f))
+        // Center the transport cluster against the complete overlay width. The resize
+        // grip is independently anchored at the right edge and cannot shift the cluster.
         centeredControls.addView(control(R.drawable.widget_ic_previous, "Previous", {
             AudioPlaybackService.getActiveService()?.playPrevious()
-        }), LinearLayout.LayoutParams(dp(38), dp(38)))
+        }), LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+            marginEnd = dp(18)
+        })
         playButton = control(R.drawable.widget_ic_pause, "Play or pause", {
             val service = AudioPlaybackService.getActiveService()
             if (service != null) {
@@ -326,10 +328,16 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 if (snapshot.playing) service.pause() else service.play()
             }
         })
-        centeredControls.addView(playButton, LinearLayout.LayoutParams(dp(42), dp(38)))
+        centeredControls.addView(playButton, LinearLayout.LayoutParams(dp(42), dp(38)).apply {
+            marginStart = dp(6)
+            marginEnd = dp(6)
+        })
         centeredControls.addView(control(R.drawable.widget_ic_next, "Next", {
             AudioPlaybackService.getActiveService()?.playNext()
-        }), LinearLayout.LayoutParams(dp(38), dp(38)))
+        }), LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+            marginStart = dp(18)
+        })
+        controls.addView(centeredControls, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
         sizeLabel = TextView(this).apply {
             text = "↘"
             textSize = 12f
@@ -339,7 +347,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
-        controls.addView(sizeLabel, LinearLayout.LayoutParams(dp(24), dp(28)))
+        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(24), dp(28), Gravity.END or Gravity.CENTER_VERTICAL))
         root.addView(controls, LinearLayout.LayoutParams(-1, dp(40)))
 
         panel = root
