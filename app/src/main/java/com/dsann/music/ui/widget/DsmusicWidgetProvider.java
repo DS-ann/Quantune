@@ -392,20 +392,26 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_lyrics_text, lyrics != null ? lyrics : "...");
         int artworkAccent = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getInt("widget_lyrics_dynamic_accent", Color.rgb(124, 156, 255));
-        views.setImageViewBitmap(R.id.widget_lyrics_panel_bg,
-                createWidgetLyricsPanel(artworkAccent));
+        if (layoutId == R.layout.widget_large) {
+            views.setImageViewBitmap(R.id.widget_lyrics_panel_bg,
+                    createWidgetLyricsPanel(artworkAccent));
+        }
         SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
         Bundle options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
         int minWidth = options != null
                 ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110) : 110;
         float widthProgress = Math.max(0f, Math.min(1f, (minWidth - 110f) / 140f));
         String size = appearance.getString("lyrics_text_size", "Standard");
-        float textSize = 12f + (widthProgress * 4f);
+        float textSize = layoutId == R.layout.widget_large
+                ? 16f + (widthProgress * 2f)
+                : 12f + (widthProgress * 4f);
         if ("Small".equals(size)) textSize -= 1.5f;
         else if ("Large".equals(size)) textSize += 1.5f;
+        float minTextSize = layoutId == R.layout.widget_large ? 14f : 10.5f;
+        float maxTextSize = layoutId == R.layout.widget_large ? 19f : 17.5f;
         views.setTextViewTextSize(
                 R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP,
-                Math.max(10.5f, Math.min(17.5f, textSize)));
+                Math.max(minTextSize, Math.min(maxTextSize, textSize)));
         String alignment = appearance.getString("lyrics_alignment", "Original");
         int horizontalGravity = "Center".equals(alignment)
                 ? Gravity.CENTER_HORIZONTAL : Gravity.START;
@@ -1364,8 +1370,10 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 aura.setImageViewBitmap(R.id.widget_aura, resource);
                 int artworkAccent = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .getInt("widget_lyrics_dynamic_accent", Color.rgb(124, 156, 255));
-                aura.setImageViewBitmap(R.id.widget_lyrics_panel_bg,
-                        createWidgetLyricsPanel(artworkAccent));
+                if (layoutId == R.layout.widget_large) {
+                    aura.setImageViewBitmap(R.id.widget_lyrics_panel_bg,
+                            createWidgetLyricsPanel(artworkAccent));
+                }
                 AppWidgetManager.getInstance(appContext)
                         .partiallyUpdateAppWidget(widgetId, aura);
             }
