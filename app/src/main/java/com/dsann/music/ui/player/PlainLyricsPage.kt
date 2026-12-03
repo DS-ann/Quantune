@@ -958,6 +958,7 @@ internal fun PlainLyricsPage(
     isLoading: Boolean,
     lyricsError: Throwable?,
     backgroundBrush: Brush,
+    backgroundColor: Color,
     contentColor: Color,
     secondaryColor: Color,
     accentColor: Color,
@@ -1180,7 +1181,7 @@ internal fun PlainLyricsPage(
                     FloatingLyricsOverlayLauncher(
                         accentColor = accentColor,
                         contentColor = contentColor,
-                        backgroundColor = DsmusicTheme.colorScheme.background
+                        backgroundColor = backgroundColor
                     )
                     Spacer(Modifier.size(6.dp))
                     Box(
@@ -1799,7 +1800,7 @@ internal fun PlainLyricsSideView(
             FloatingLyricsOverlayLauncher(
                 accentColor = accentColor,
                 contentColor = contentColor,
-                backgroundColor = DsmusicTheme.colorScheme.background
+                backgroundColor = backgroundColor
             )
             Spacer(Modifier.size(5.dp))
             if (!syncedLyrics.isNullOrEmpty()) {
