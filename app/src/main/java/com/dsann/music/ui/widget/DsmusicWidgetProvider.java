@@ -479,10 +479,11 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         int lyricHeightPx = Math.max(1, Math.round(lyricHeightDp * density));
         // Large uses the requested compact total panel heights; medium remains
         // content-sized and supports up to four visible lyric lines.
+        // TextView.setHeight() is supported by RemoteViews. The surrounding
+        // FrameLayout is wrap_content and derives its height from this child;
+        // calling a nonexistent FrameLayout.setHeight() makes launchers reject
+        // the complete RemoteViews update with "Cannot load widget".
         views.setInt(R.id.widget_lyrics_text, "setHeight", lyricHeightPx);
-        if (layoutId == R.layout.widget_large) {
-            views.setInt(R.id.widget_lyrics_panel_container, "setHeight", lyricHeightPx);
-        }
         String alignment = appearance.getString("lyrics_alignment", "Original");
         int horizontalGravity = "Center".equals(alignment)
                 ? Gravity.CENTER_HORIZONTAL : Gravity.START;
