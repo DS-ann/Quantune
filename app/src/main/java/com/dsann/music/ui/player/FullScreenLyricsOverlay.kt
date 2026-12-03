@@ -542,8 +542,6 @@ private fun ProvidersSelector(
             "QQ Music",
             "NetEase Music",
             "YouTube Music",
-            "YouTube (Paxsenix)",
-            "Spotify",
             "SyncLRC",
             "LRCLIB",
             "Unison",
