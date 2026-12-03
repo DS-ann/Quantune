@@ -721,12 +721,27 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         artworkDerivedBackground = ColorUtils.blendARGB(extracted, Color.BLACK, 0.24f)
                         val artworkAccent = runCatching {
                             val palette = Palette.from(resource).maximumColorCount(24).generate()
-                            palette.getVibrantColor(
-                                palette.getLightVibrantColor(
-                                    palette.getDominantColor(0xFF6C7A91.toInt())
+                            val isLightSurface = ColorUtils.calculateLuminance(
+                                resolveMinimizerThemeBackground()
+                            ) >= 0.5
+                            if (isLightSurface) {
+                                // Light surfaces need a brighter artwork-derived accent in
+                                // the minimizer, matching the light-mode artwork treatment
+                                // used by the full lyrics page.
+                                val lightAccent = palette.getLightVibrantColor(
+                                    palette.getVibrantColor(
+                                        palette.getDominantColor(0xFF8294AE.toInt())
+                                    )
                                 )
-                            )
-                        }.getOrDefault(0xFF6C7A91.toInt())
+                                ColorUtils.blendARGB(lightAccent, Color.WHITE, 0.18f)
+                            } else {
+                                palette.getVibrantColor(
+                                    palette.getLightVibrantColor(
+                                        palette.getDominantColor(0xFF6C7A91.toInt())
+                                    )
+                                )
+                            }
+                        }.getOrDefault(0xFF8294AE.toInt())
                         minimizerAccentColor.value = artworkAccent
                         applyMinimizerBackground()
                     }
