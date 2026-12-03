@@ -86,6 +86,19 @@ class OptimizedKaraokeSweepTest {
     }
 
     @Test
+    fun completesFinalGlyphBeforeFastNextLineHandoffEvenWhenWordDurationOverlaps() {
+        val spans = buildKaraokeWordSpans(
+            text = "lastword!",
+            words = listOf(LyricWord("lastword", 1_000L, 900L, 0..7))
+        )
+
+        // The next line owns the visual handoff at 1,300ms although the provider
+        // reports this final word ending at 1,900ms. Finish before the handoff.
+        assertEquals(9f, calculateSungTextOffset(spans, 1_220L, 1_300L), 0.001f)
+        assertEquals(9f, calculateSungTextOffset(spans, 1_300L, 1_300L), 0.001f)
+    }
+
+    @Test
     fun completesFinalGlyphBeforeRoundedPlaybackTimestampReachesWordEnd() {
         val spans = buildKaraokeWordSpans(
             text = "Finish!",
