@@ -72,12 +72,13 @@
 
     <TextView
         android:layout_width="match_parent"
-        android:layout_height="54dp"
+        android:layout_height="wrap_content"
+        android:minHeight="10dp"
         android:layout_marginTop="6dp"
         android:background="@drawable/widget_lyrics_background"
         android:gravity="center_vertical"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
         android:text="Lyrics appear here"
         android:textColor="#F0F5FA"
         android:textSize="14sp"
