@@ -1114,7 +1114,7 @@ class AudioPlaybackService : MediaSessionService() {
                         "for song=$songKey at ${resumePosition}ms", error)
                     handler.postDelayed({
                         val activeSong = viewModel?.currentSong?.value
-                        if (activeSong?.id?.toString() == songKey && activeSong.isCachedTrack) {
+                        if (activeSong != null && activeSong.id.toString() == songKey && activeSong.isCachedTrack) {
                             loadAudioInternal(cachedUri)
                         }
                     }, 180L)
