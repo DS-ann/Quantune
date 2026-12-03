@@ -121,7 +121,7 @@ dependencies {
     implementation libs.constraintlayout.v220
 
     implementation libs.lifecycle.viewmodel.ktx
-    implementation 'androidx.lifecycle:lifecycle-runtime:2.10.0'
+    implementation 'androidx.lifecycle:lifecycle-runtime-android:2.10.0'
     implementation libs.lifecycle.livedata.ktx
 
     implementation libs.viewpager2
