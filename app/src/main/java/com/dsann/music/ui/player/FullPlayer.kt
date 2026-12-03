@@ -979,7 +979,7 @@ fun FullPlayer(
     }
 
     // Matching Theme mode uses a neutral grey player surface in both theme variants.
-    val themePlayerBackground = if (isDark) Color(0xFF383838) else Color(0xFFE8E8E8)
+    val themePlayerBackground = if (isDark) Color(0xFF484848) else Color(0xFFE8E8E8)
     val backgroundBrush = remember(
         uiState.playerBackgroundColor,
         isDark,
@@ -990,7 +990,7 @@ fun FullPlayer(
         val finalColor = deriveArtworkSurfaceColor(
             sourceColor = playerColor,
             isDark = isDark,
-            darkLightness = 0.155f,
+            darkLightness = 0.235f,
             lightLightness = 0.835f,
             darkSaturationRange = 0.32f..0.54f,
             lightSaturationRange = 0.30f..0.48f
@@ -1011,7 +1011,7 @@ fun FullPlayer(
         val derivedArtworkSurface = deriveArtworkSurfaceColor(
             sourceColor = Color(uiState.playerBackgroundColor),
             isDark = isDark,
-            darkLightness = 0.155f,
+            darkLightness = 0.235f,
             lightLightness = 0.835f,
             darkSaturationRange = 0.32f..0.54f,
             lightSaturationRange = 0.30f..0.48f
