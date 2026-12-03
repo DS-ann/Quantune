@@ -353,8 +353,7 @@ class FloatingLyricsOverlayService : Service() {
             if (plainLines.isEmpty()) {
                 lyrics?.text = if (song == null) "Start playing a song" else "Lyrics not available"
             } else {
-                val upcoming = plainLines.take(4).joinToString("
-")
+                val upcoming = plainLines.take(4).joinToString("\n")
                 lyrics?.text = upcoming
             }
         }
