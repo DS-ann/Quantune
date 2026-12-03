@@ -2126,7 +2126,11 @@ fun PlayerBottomSheetCompose(
                                             !isLyricsModeEnabled && !isQueueExpanded
                                         ) {
                                             performPlayerGesture(
-                                                gestureSettings.coverDoubleTap,
+                                                if (position.x < size.width / 2f) {
+                                                    gestureSettings.coverDoubleTapLeft
+                                                } else {
+                                                    gestureSettings.coverDoubleTapRight
+                                                },
                                                 touchedLeftSide = position.x < size.width / 2f
                                             )
                                         }
@@ -2147,8 +2151,8 @@ fun PlayerBottomSheetCompose(
                                 isQueueExpanded,
                                 isVideoMode
                             ) {
-                                var dragX = 0f
                                 var dragY = 0f
+                                var dragX = 0f
                                 detectDragGestures(
                                     onDragStart = {
                                         dragX = 0f
@@ -2165,16 +2169,16 @@ fun PlayerBottomSheetCompose(
                                             isLyricsModeEnabled || isQueueExpanded || isVideoMode
                                         ) return@detectDragGestures
 
+                                        // Horizontal cover swipes are intentionally disabled.
+                                        // Only a predominantly vertical gesture is actionable.
                                         val threshold = 34.dp.toPx()
-                                        if (kotlin.math.max(kotlin.math.abs(dragX), kotlin.math.abs(dragY)) < threshold) return@detectDragGestures
-                                        when {
-                                            kotlin.math.abs(dragX) >= kotlin.math.abs(dragY) && dragX < 0 ->
-                                                performPlayerGesture(gestureSettings.coverSwipeLeft)
-                                            kotlin.math.abs(dragX) >= kotlin.math.abs(dragY) && dragX > 0 ->
-                                                performPlayerGesture(gestureSettings.coverSwipeRight)
-                                            dragY < 0 ->
-                                                performPlayerGesture(gestureSettings.coverSwipeUp)
-                                            else -> currentSheetContentState = PlayerSheetState.COLLAPSED
+                                        if (kotlin.math.abs(dragY) < threshold ||
+                                            kotlin.math.abs(dragX) > kotlin.math.abs(dragY)
+                                        ) return@detectDragGestures
+                                        if (dragY < 0) {
+                                            performPlayerGesture(gestureSettings.coverSwipeUp)
+                                        } else {
+                                            currentSheetContentState = PlayerSheetState.COLLAPSED
                                         }
                                     }
                                 )
