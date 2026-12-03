@@ -192,7 +192,9 @@ class AudioPlaybackService : MediaSessionService() {
         private var cacheEvictor: AdjustableCacheEvictor? = null
         private val _mediaCacheRevision = MutableStateFlow(0L)
         @JvmStatic val mediaCacheRevision: StateFlow<Long> = _mediaCacheRevision.asStateFlow()
-        @Volatile private var activeService: AudioPlaybackService? = null\n\n        @JvmStatic fun getActiveService(): AudioPlaybackService? = activeService
+        @Volatile private var activeService: AudioPlaybackService? = null
+
+        @JvmStatic fun getActiveService(): AudioPlaybackService? = activeService
 
         private fun notifyMediaCacheChanged() {
             _mediaCacheRevision.value = _mediaCacheRevision.value + 1L
@@ -4152,7 +4154,8 @@ class AudioPlaybackService : MediaSessionService() {
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .take(4)
-            .joinToString("\n")
+            .joinToString("
+")
     }
 
     private fun currentWidgetLyricText(positionMs: Long, playbackDurationMs: Long): CharSequence {
