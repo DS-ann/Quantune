@@ -107,15 +107,12 @@ internal fun buildKaraokeWordSpans(
         }
         val start = if (hasUsableExplicitRange) explicitStart else fallbackStart
         if (start < 0) continue
-        // If a provider range/token omits trailing punctuation or a combining
-        // mark, include the complete visible token up to the next whitespace.
+        // Keep the provider's exact timed segment here. Some rap/phonetic providers
+        // split one unspaced word into several timed syllables; expanding this range to
+        // the next whitespace would consume those following segments before they can
+        // be resolved. Trailing punctuation is attached after all spans are sorted.
         var end = start + if (hasUsableExplicitRange) expectedLength else word.text.trim().length
         if (end > text.length) end = text.length
-        while (end < text.length) {
-            val cp = text.codePointAt(end)
-            if (Character.isWhitespace(cp) || Character.isSpaceChar(cp)) break
-            end += Character.charCount(cp)
-        }
 
         if (end > start && end <= text.length) {
             spans += KaraokeWordSpan(
@@ -130,20 +127,21 @@ internal fun buildKaraokeWordSpans(
 
     val sortedSpans = spans.sortedBy { it.startOffset }.toMutableList()
 
-    // Some providers under-report the final token's character range (including
-    // attached punctuation or the final glyph itself). Complete only that final
-    // contiguous token; stop at whitespace so a following untimed word is never swept.
-    val lastIndex = sortedSpans.lastIndex
-    if (lastIndex >= 0) {
-        val last = sortedSpans[lastIndex]
-        var extendedEnd = last.endOffsetExclusive
-        while (extendedEnd < text.length) {
+    // Attach punctuation/combining marks omitted by a provider to the preceding
+    // timed segment, but never consume the next timed segment. This preserves each
+    // syllable's own sweep even when several segments share one unspaced word.
+    for (spanIndex in sortedSpans.indices) {
+        val span = sortedSpans[spanIndex]
+        val nextTimedStart = sortedSpans.getOrNull(spanIndex + 1)?.startOffset ?: text.length
+        val extensionLimit = minOf(text.length, nextTimedStart)
+        var extendedEnd = span.endOffsetExclusive.coerceAtMost(extensionLimit)
+        while (extendedEnd < extensionLimit) {
             val codePoint = text.codePointAt(extendedEnd)
             if (Character.isWhitespace(codePoint) || Character.isSpaceChar(codePoint)) break
             extendedEnd += Character.charCount(codePoint)
         }
-        if (extendedEnd > last.endOffsetExclusive) {
-            sortedSpans[lastIndex] = last.copy(endOffsetExclusive = extendedEnd)
+        if (extendedEnd > span.endOffsetExclusive) {
+            sortedSpans[spanIndex] = span.copy(endOffsetExclusive = extendedEnd)
         }
     }
 
