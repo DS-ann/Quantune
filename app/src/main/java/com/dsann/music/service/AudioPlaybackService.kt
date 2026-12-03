@@ -192,7 +192,7 @@ class AudioPlaybackService : MediaSessionService() {
         private var cacheEvictor: AdjustableCacheEvictor? = null
         private val _mediaCacheRevision = MutableStateFlow(0L)
         @JvmStatic val mediaCacheRevision: StateFlow<Long> = _mediaCacheRevision.asStateFlow()
-        @Volatile private var activeService: AudioPlaybackService? = null
+        @Volatile private var activeService: AudioPlaybackService? = null\n\n        @JvmStatic fun getActiveService(): AudioPlaybackService? = activeService
 
         private fun notifyMediaCacheChanged() {
             _mediaCacheRevision.value = _mediaCacheRevision.value + 1L
@@ -2838,6 +2838,17 @@ class AudioPlaybackService : MediaSessionService() {
         }
         rememberPlaybackPosition(position.toLong())
         player.seekTo(position.toLong())
+    }
+
+    fun floatingLyricsSnapshot(): FloatingLyricsSnapshot {
+        val vm = viewModel
+        return FloatingLyricsSnapshot(
+            song = vm?.currentSong?.value ?: widgetRestoredSong,
+            playing = if (isPlayerInitialized) player.isPlaying || player.playWhenReady else false,
+            positionMs = getCurrentPositionForLyrics() ?: 0,
+            synced = vm?.syncedLyrics?.value.orEmpty(),
+            plain = vm?.plainLyrics?.value
+        )
     }
 
     fun playPrevious() {
