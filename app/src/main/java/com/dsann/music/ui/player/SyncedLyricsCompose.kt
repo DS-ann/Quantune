@@ -842,6 +842,10 @@ internal fun SyncedLyricsCompose(
                             showBackgroundVocals = isKaraokeMode,
                             currentPositionState = lyricClock,
                             wordTimeOffsetMs = item.wordTimeOffsetMs,
+                            lineCompletionTimeMs = karaokeActiveTimeline
+                                .getOrNull(displayIndex)
+                                ?.completionTimeMs
+                                ?.let { addLyricTimeOffset(it, item.wordTimeOffsetMs) },
                             contentColor = contentColor,
                             accentColor = dynamicAccentColor,
                             lyricsColorStyle = lyricsColorStyle,
@@ -893,6 +897,7 @@ private fun LyricLineItem(
     showBackgroundVocals: Boolean,
     currentPositionState: androidx.compose.runtime.State<Int>,
     wordTimeOffsetMs: Long = 0L,
+    lineCompletionTimeMs: Long? = null,
     contentColor: Color,
     accentColor: Color,
     lyricsColorStyle: String,
@@ -1289,6 +1294,7 @@ private fun LyricLineItem(
                     baseColor = dimColor,
                     highlightBrush = karaokeHighlightBrush ?: SolidColor(litColor),
                     modifier = Modifier.fillMaxWidth(),
+                    lineCompletionTimeMs = lineCompletionTimeMs,
                     outlineWidthPx = if (lyricsBrush != null) gradientOutlineWidthPx else 0f
                 )
             } else {
@@ -1321,6 +1327,7 @@ private fun LyricLineItem(
                         baseColor = dimColor,
                         highlightBrush = karaokeHighlightBrush ?: SolidColor(litColor),
                         modifier = Modifier.fillMaxWidth(),
+                        lineCompletionTimeMs = lineCompletionTimeMs,
                         // Keep long ad-lib/parenthesized phrases fully laid out so
                         // every timed word can participate in the sweep instead of
                         // clipping the smaller-font tail at the first visual line.
@@ -1367,6 +1374,7 @@ private fun LyricLineItem(
                         baseColor = contentColor.copy(alpha = 0.18f),
                         highlightBrush = karaokeHighlightBrush ?: SolidColor(litColor),
                         modifier = Modifier.fillMaxWidth(),
+                        lineCompletionTimeMs = lineCompletionTimeMs,
                         maxLines = 2,
                         outlineWidthPx = if (lyricsBrush != null) gradientOutlineWidthPx else 0f
                     )
