@@ -62,7 +62,7 @@
     <!-- Native Quantune launch screen (AndroidX compatibility on older Android versions). -->
     <style name="Theme.Dsmusic.Splash" parent="Theme.SplashScreen">
         <item name="windowSplashScreenBackground">@color/dsmusic_splash_system_background</item>
-        <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_icon</item>
         <item name="postSplashScreenTheme">@style/Theme.Dsmusic</item>
     </style>
 
