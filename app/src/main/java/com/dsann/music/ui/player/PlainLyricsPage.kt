@@ -354,6 +354,11 @@ internal fun SyncedLyricsPageContent(
         mutableIntStateOf(currentPositionProvider().coerceAtLeast(0))
     }
     val playbackClock = remember(trackKey) { KaraokePlaybackClock() }
+    // A tapped karaoke row becomes the visual active row immediately. Keep this
+    // override until playback enters that row and reaches its completion boundary;
+    // otherwise the normal midpoint handoff can briefly keep the previous row active.
+    var manuallySelectedKaraokeLine by remember(trackKey) { mutableStateOf<Int?>(null) }
+    var manualSelectionReachedStart by remember(trackKey) { mutableStateOf(false) }
     // Word timing is part of playback presentation, not a decorative animation.
     // Do not inherit the global 20/30 FPS cap: fast syllables need display-vsync updates.
     val frameTimeNanos = rememberAppAnimationFrameTimeNanos(
@@ -424,24 +429,43 @@ internal fun SyncedLyricsPageContent(
     val activeSwitchTimes = remember(timeline) {
         LineSyncedLyricTimeline.buildActiveSwitchTimes(timeline)
     }
+    LaunchedEffect(manuallySelectedKaraokeLine, positionState.intValue, timeline) {
+        val selectedIndex = manuallySelectedKaraokeLine ?: return@LaunchedEffect
+        val selectedEntry = timeline.getOrNull(selectedIndex) ?: run {
+            manuallySelectedKaraokeLine = null
+            manualSelectionReachedStart = false
+            return@LaunchedEffect
+        }
+        val position = positionState.intValue.toLong()
+        if (position >= selectedEntry.startTimeMs && position <= selectedEntry.completionTimeMs) {
+            manualSelectionReachedStart = true
+        } else if (manualSelectionReachedStart && position > selectedEntry.completionTimeMs) {
+            manuallySelectedKaraokeLine = null
+            manualSelectionReachedStart = false
+        }
+    }
+
     val activeIndex by remember(
-        timeline, activeSwitchTimes, positionState, songDurationMs, finalWordEndMs
+        timeline, activeSwitchTimes, positionState, songDurationMs, finalWordEndMs,
+        manuallySelectedKaraokeLine
     ) {
         derivedStateOf {
-            val positionMs = positionState.intValue.toLong()
-            if (hasKaraoke) {
-                LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
-                    timeline = timeline,
-                    activeSwitchTimes = activeSwitchTimes,
-                    positionMs = positionMs,
-                    durationMs = songDurationMs ?: 0L
-                )
-            } else {
-                LineSyncedLyricTimeline.activeLineIndexAtStart(
-                    timeline = timeline,
-                    positionMs = positionMs,
-                    durationMs = songDurationMs ?: 0L
-                )
+            manuallySelectedKaraokeLine?.takeIf { hasKaraoke } ?: run {
+                val positionMs = positionState.intValue.toLong()
+                if (hasKaraoke) {
+                    LineSyncedLyricTimeline.activeIndexAtSwitchTimes(
+                        timeline = timeline,
+                        activeSwitchTimes = activeSwitchTimes,
+                        positionMs = positionMs,
+                        durationMs = songDurationMs ?: 0L
+                    )
+                } else {
+                    LineSyncedLyricTimeline.activeLineIndexAtStart(
+                        timeline = timeline,
+                        positionMs = positionMs,
+                        durationMs = songDurationMs ?: 0L
+                    )
+                }
             }
         }
     }
@@ -762,6 +786,11 @@ internal fun SyncedLyricsPageContent(
                         }
                     )
                     .clickable {
+                        if (hasKaraoke) {
+                            manuallySelectedKaraokeLine = index
+                            manualSelectionReachedStart = positionState.intValue.toLong() in
+                                entry.startTimeMs..entry.completionTimeMs
+                        }
                         onSeekTo(
                             entry.startTimeMs.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
                         )
