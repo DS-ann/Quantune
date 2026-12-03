@@ -1232,37 +1232,44 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             return source;
         }
 
-        // Always publish a square bitmap. Some Android 12 widget hosts apply centerCrop
-        // differently from newer launchers, which stretches/crops a masked rectangle
-        // and makes the circular cover appear square or clipped.
-        int side = Math.min(source.getWidth(), source.getHeight());
-        Bitmap circular = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+        // Keep a transparent safety margin around the circle. A few Android 12
+        // widget hosts crop ImageView content to its rectangular bounds; the margin
+        // prevents the circle edge from touching those bounds and exposes the
+        // transparent corners consistently.
+        int sourceSide = Math.min(source.getWidth(), source.getHeight());
+        int inset = Math.max(2, Math.round(sourceSide * 0.025f));
+        int outputSide = sourceSide + inset * 2;
+        Bitmap circular = Bitmap.createBitmap(outputSide, outputSide, Bitmap.Config.ARGB_8888);
         android.graphics.Canvas canvas = new android.graphics.Canvas(circular);
+        canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
+
         android.graphics.Paint bitmapPaint = new android.graphics.Paint(
                 android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
         android.graphics.Rect sourceRect = new android.graphics.Rect(
-                (source.getWidth() - side) / 2,
-                (source.getHeight() - side) / 2,
-                (source.getWidth() + side) / 2,
-                (source.getHeight() + side) / 2);
-        android.graphics.RectF destinationRect = new android.graphics.RectF(0f, 0f, side, side);
+                (source.getWidth() - sourceSide) / 2,
+                (source.getHeight() - sourceSide) / 2,
+                (source.getWidth() + sourceSide) / 2,
+                (source.getHeight() + sourceSide) / 2);
+        android.graphics.RectF destinationRect = new android.graphics.RectF(
+                inset, inset, inset + sourceSide, inset + sourceSide);
         canvas.drawBitmap(source, sourceRect, destinationRect, bitmapPaint);
 
+        float radius = sourceSide / 2f;
+        float center = outputSide / 2f;
         android.graphics.Paint maskPaint = new android.graphics.Paint(
                 android.graphics.Paint.ANTI_ALIAS_FLAG);
-        maskPaint.setColor(Color.BLACK);
+        maskPaint.setColor(Color.WHITE);
         maskPaint.setXfermode(new android.graphics.PorterDuffXfermode(
                 android.graphics.PorterDuff.Mode.DST_IN));
-        float radius = side / 2f;
-        canvas.drawCircle(radius, radius, radius, maskPaint);
+        canvas.drawCircle(center, center, radius, maskPaint);
         maskPaint.setXfermode(null);
 
         android.graphics.Paint borderPaint = new android.graphics.Paint(
                 android.graphics.Paint.ANTI_ALIAS_FLAG);
         borderPaint.setStyle(android.graphics.Paint.Style.STROKE);
-        borderPaint.setStrokeWidth(Math.max(1f, side / 180f));
+        borderPaint.setStrokeWidth(Math.max(1f, sourceSide / 180f));
         borderPaint.setColor(Color.argb(105, 143, 181, 210));
-        canvas.drawCircle(radius, radius, Math.max(0f, radius - borderPaint.getStrokeWidth() / 2f),
+        canvas.drawCircle(center, center, Math.max(0f, radius - borderPaint.getStrokeWidth() / 2f),
                 borderPaint);
         return circular;
     }
