@@ -202,11 +202,22 @@ internal fun calculateSungTextOffset(
     // when provider timestamps overlap or arrive out of order. Conversely, once a
     // token reaches its exact end timestamp, advance through its complete exclusive
     // character range (including the final glyph) before considering the next token.
-    for (span in spans) {
+    for ((spanIndex, span) in spans.withIndex()) {
         if (positionMs < span.startTimeMs) break
 
         val elapsed = (positionMs - span.startTimeMs).coerceAtLeast(0L)
-        val duration = span.durationMs.coerceAtLeast(1L)
+        val providerDuration = span.durationMs.coerceAtLeast(1L)
+        // Rap and syllable-oriented providers sometimes give adjacent visual tokens
+        // overlapping durations. Let the next token's onset close the preceding
+        // token's sweep window; otherwise a long earlier duration blocks every later
+        // syllable even though those syllables have already started playing.
+        val nextTokenStartMs = spans.getOrNull(spanIndex + 1)?.startTimeMs
+        val duration = when {
+            nextTokenStartMs == null -> providerDuration
+            nextTokenStartMs > span.startTimeMs ->
+                minOf(providerDuration, nextTokenStartMs - span.startTimeMs)
+            else -> 1L
+        }.coerceAtLeast(1L)
         // Clamp using an overflow-safe end timestamp. A frame that lands exactly
         // on the final word's end must paint its full exclusive character range.
         val wordEnd = if (span.startTimeMs > Long.MAX_VALUE - duration) {
