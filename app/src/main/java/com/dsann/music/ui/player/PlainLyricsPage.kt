@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -908,6 +909,12 @@ private fun FloatingLyricsOverlayLauncher(
                         com.dsann.music.service.FloatingLyricsOverlayService::class.java
                     ).setAction(
                         com.dsann.music.service.FloatingLyricsOverlayService.ACTION_SHOW
+                    ).putExtra(
+                        com.dsann.music.service.FloatingLyricsOverlayService.EXTRA_ACCENT_COLOR,
+                        accentColor.toArgb()
+                    ).putExtra(
+                        com.dsann.music.service.FloatingLyricsOverlayService.EXTRA_CONTENT_COLOR,
+                        contentColor.toArgb()
                     )
                     runCatching {
                         androidx.core.content.ContextCompat.startForegroundService(
