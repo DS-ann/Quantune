@@ -105,6 +105,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var panelBackground: View? = null
     private var artworkDerivedBackground: Int? = null
     private val minimizerBackgroundColor = mutableStateOf(0xFF242528.toInt())
+    // Forces the overlay's Compose content to reread every AppSettings preference.
+    private val appearanceRevision = mutableStateOf(0)
     private var artworkRequest: CustomTarget<Bitmap>? = null
     private var closeButton: TextView? = null
     private val controlButtons = mutableListOf<ImageButton>()
@@ -118,9 +120,12 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     }
     private val settingsChangeListener =
         android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-            // Apply appearance changes as soon as settings are persisted; do not wait
-            // for the playback/lyrics refresh cycle.
-            handler.post { applyMinimizerBackground() }
+            // Recompose the complete overlay for every preference change, then refresh
+            // native views whose colors are outside the Compose tree.
+            handler.post {
+                appearanceRevision.value++
+                applyMinimizerBackground()
+            }
         }
     private val refresh = object : Runnable {
         override fun run() {
@@ -255,9 +260,19 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             setViewTreeSavedStateRegistryOwner(this@FloatingLyricsOverlayService)
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
             setContent {
+                // Reading this state makes all preference-backed theme and lyrics
+                // settings below reactive while the floating overlay remains open.
+                val currentAppearanceRevision = appearanceRevision.value
                 val snapshot = snapshotState.value
                 DsmusicAppThemeFromPreferences {
                     val colors = DsmusicTheme.colorScheme
+                    androidx.compose.runtime.SideEffect {
+                        updateMinimizerNativeColors(
+                            colors.onSurface.toArgb(),
+                            colors.primary.toArgb(),
+                            colors.onSurfaceVariant.toArgb()
+                        )
+                    }
                     val density = LocalDensity.current
                     CompositionLocalProvider(
                         LocalDensity provides Density(
@@ -294,12 +309,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         isPlaying = snapshot.playing,
                         isLoading = snapshot.loading,
                         backgroundColor = androidx.compose.ui.graphics.Color(minimizerBackgroundColor.value),
-                        contentColor = contentColorOverride?.let {
-                            androidx.compose.ui.graphics.Color(it)
-                        } ?: colors.onSurface,
-                        accentColor = accentColorOverride?.let {
-                            androidx.compose.ui.graphics.Color(it)
-                        } ?: colors.primary,
+                        contentColor = colors.onSurface,
+                        accentColor = colors.primary,
                         secondaryColor = colors.onSurfaceVariant,
                         lyricsColorStyle = lyricsStyle,
                         lyricsFontFamily = fontFamily,
@@ -482,10 +493,23 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         panelBackground?.invalidate()
     }
 
-    private fun playerControlButtonBackground() = GradientDrawable().apply {
-        setColor(0x22FFFFFF)
+    private fun updateMinimizerNativeColors(contentColor: Int, accentColor: Int, secondaryColor: Int) {
+        title?.setTextColor(contentColor)
+        artist?.setTextColor(Color.argb(
+            190, Color.red(secondaryColor), Color.green(secondaryColor), Color.blue(secondaryColor)
+        ))
+        closeButton?.setTextColor(contentColor)
+        sizeLabel?.setTextColor(contentColor)
+        controlButtons.forEach { button ->
+            button.setColorFilter(contentColor)
+            button.background = playerControlButtonBackground(contentColor)
+        }
+    }
+
+    private fun playerControlButtonBackground(contentColor: Int = Color.WHITE) = GradientDrawable().apply {
+        setColor(Color.argb(24, Color.red(contentColor), Color.green(contentColor), Color.blue(contentColor)))
         cornerRadius = dp(50).toFloat()
-        setStroke(dp(1), 0x22FFFFFF)
+        setStroke(dp(1), Color.argb(72, Color.red(contentColor), Color.green(contentColor), Color.blue(contentColor)))
     }
 
     private fun transparentButton() = GradientDrawable().apply {
