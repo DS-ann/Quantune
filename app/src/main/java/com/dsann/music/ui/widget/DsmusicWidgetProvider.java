@@ -369,9 +369,31 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         return CACHED_HAS_LYRICS_WIDGET.get();
     }
 
+    private static Bitmap createWidgetLyricsPanel(int accent) {
+        float[] hsv = new float[3];
+        Color.colorToHSV(accent, hsv);
+        hsv[1] = Math.min(0.62f, hsv[1] * 0.72f);
+        hsv[2] = 0.34f;
+        int panelColor = Color.HSVToColor(hsv);
+        Bitmap bitmap = Bitmap.createBitmap(320, 100, Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(panelColor);
+        canvas.drawRoundRect(new android.graphics.RectF(0f, 0f, 320f, 100f), 18f, 18f, paint);
+        paint.setStyle(android.graphics.Paint.Style.STROKE);
+        paint.setStrokeWidth(2f);
+        paint.setColor(Color.argb(105, Color.red(accent), Color.green(accent), Color.blue(accent)));
+        canvas.drawRoundRect(new android.graphics.RectF(1f, 1f, 319f, 99f), 18f, 18f, paint);
+        return bitmap;
+    }
+
     private static void applyLyricsPresentation(
             Context context, RemoteViews views, CharSequence lyrics, int layoutId, int widgetId) {
         views.setTextViewText(R.id.widget_lyrics_text, lyrics != null ? lyrics : "...");
+        int artworkAccent = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getInt("widget_lyrics_dynamic_accent", Color.rgb(124, 156, 255));
+        views.setImageViewBitmap(R.id.widget_lyrics_panel_bg,
+                createWidgetLyricsPanel(artworkAccent));
         SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
         Bundle options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
         int minWidth = options != null
@@ -1340,6 +1362,10 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 if (!isWidgetArtworkCurrent(appContext, widgetId, expectedArtworkKey)) return;
                 RemoteViews aura = new RemoteViews(appContext.getPackageName(), layoutId);
                 aura.setImageViewBitmap(R.id.widget_aura, resource);
+                int artworkAccent = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .getInt("widget_lyrics_dynamic_accent", Color.rgb(124, 156, 255));
+                aura.setImageViewBitmap(R.id.widget_lyrics_panel_bg,
+                        createWidgetLyricsPanel(artworkAccent));
                 AppWidgetManager.getInstance(appContext)
                         .partiallyUpdateAppWidget(widgetId, aura);
             }
