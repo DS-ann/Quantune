@@ -571,6 +571,15 @@ private fun SyncedLyricsPageContent(
             val entry = prepared.entry
             val line = entry.line
             val active = index == activeIndex
+            val linePositionMs = positionState.intValue.toLong()
+            // Keep the outgoing row's final completed sweep alive briefly after a
+            // rapid handoff. A playback sample can jump over the pre-handoff frame;
+            // retaining this row ensures the last glyph is still visibly completed.
+            val karaokeSweepVisible = active || (
+                index < activeIndex &&
+                    linePositionMs >= entry.startTimeMs &&
+                    linePositionMs <= entry.completionTimeMs + 120L
+                )
             val activeLineGradientBrush = remember(active, gradientEnabled, lyricsSurfaceColor) {
                 if (active && gradientEnabled) {
                     dsmusicKaraokeHighlightBrush(lyricsSurfaceColor)
@@ -645,7 +654,7 @@ private fun SyncedLyricsPageContent(
                 // resolve to visible text. A provider can mark a line word-timed while
                 // supplying unusable ranges; drawing that line with the dim karaoke base
                 // would make an otherwise active synced line appear permanently faint.
-                if (active && prepared.mainWordSpans.isNotEmpty()) {
+                if (karaokeSweepVisible && prepared.mainWordSpans.isNotEmpty()) {
                     KaraokeSweepText(
                         text = line.content,
                         words = line.words,
@@ -683,7 +692,7 @@ private fun SyncedLyricsPageContent(
                         lineHeight = 42.sp * lyricsSizeScale,
                         fontWeight = FontWeight.SemiBold
                     )
-                    if (active && prepared.backgroundWordSpans.isNotEmpty()) {
+                    if (karaokeSweepVisible && prepared.backgroundWordSpans.isNotEmpty()) {
                         KaraokeSweepText(
                             text = line.backgroundContent,
                             words = line.backgroundWords,
