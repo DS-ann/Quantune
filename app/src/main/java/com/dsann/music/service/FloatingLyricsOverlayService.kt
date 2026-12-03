@@ -99,7 +99,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var backgroundColorOverride: Int? = null
     private var closeButton: TextView? = null
     private val controlButtons = mutableListOf<ImageButton>()
-    private var controlsRow: LinearLayout? = null
+    private var controlsRow: View? = null
     private var overlayFontScale = mutableStateOf(0.55f)
     private var playButton: ImageButton? = null
     private var sizeLabel: TextView? = null
@@ -298,7 +298,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         root.addView(lyricsComposeView, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val controls = FrameLayout(this)
-        controlsRow = LinearLayout(this)
+        controlsRow = controls
         controlButtons.clear()
         fun control(icon: Int, description: String, action: () -> Unit): ImageButton =
             ImageButton(this).apply {
