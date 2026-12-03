@@ -382,11 +382,14 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val widthDp = widthPx / density
         val heightDp = heightPx / density
         val rawScale = min(widthDp / 320f, heightDp / 250f)
-        // Allow the compact preset to shrink typography further while keeping
-        // the resize grip on the exact same scale curve as the overlay content.
+        // Keep the non-text controls on their existing compact sizing curve, but
+        // give lyrics a separate curve that reaches 40% below the previous minimum.
+        // The smallest allowed overlay (240x170dp) has rawScale ~= 0.68.
         val scale = (0.32f + ((rawScale - 0.58f) / 0.42f).coerceIn(0f, 1f) * 0.93f)
             .coerceIn(0.32f, 1.25f)
-        overlayFontScale.value = scale
+        val lyricsProgress = ((rawScale - 0.68f) / 0.32f).coerceIn(0f, 1f)
+        val lyricsScale = (0.192f + lyricsProgress * 1.058f).coerceIn(0.192f, 1.25f)
+        overlayFontScale.value = lyricsScale
         artwork?.layoutParams = artwork?.layoutParams?.apply {
             width = dp((46f * scale).toInt().coerceIn(24, 54))
             height = dp((46f * scale).toInt().coerceIn(24, 54))
