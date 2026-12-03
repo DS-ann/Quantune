@@ -196,14 +196,14 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             setPadding(dp(10), 0, dp(4), 0)
         }
         title = TextView(this).apply {
-            setTextColor(Color.WHITE)
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(contentColorOverride ?: Color.WHITE)
+            textSize = 15f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 1
         }
         artist = TextView(this).apply {
-            setTextColor(0xFFB7C1D2.toInt())
-            textSize = 11f
+            setTextColor((contentColorOverride ?: Color.WHITE).let { Color.argb(190, Color.red(it), Color.green(it), Color.blue(it)) })
+            textSize = 12f
             maxLines = 1
         }
         metadata.addView(title)
@@ -300,8 +300,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         fun control(icon: Int, description: String, action: () -> Unit): ImageButton =
             ImageButton(this).apply {
                 setImageResource(icon)
-                setColorFilter(Color.WHITE)
-                background = transparentButton()
+                setColorFilter(contentColorOverride ?: Color.WHITE)
+                background = playerControlButtonBackground()
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setPadding(dp(8), dp(8), dp(8), dp(8))
                 contentDescription = description
@@ -315,10 +315,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         controls.addView(View(this), LinearLayout.LayoutParams(0, dp(1), 1f))
         controls.addView(centeredControls, LinearLayout.LayoutParams(-2, -1))
         controls.addView(View(this), LinearLayout.LayoutParams(0, dp(1), 1f))
-        centeredControls.addView(control(R.drawable.ic_overlay_skip_previous, "Previous", {
+        centeredControls.addView(control(R.drawable.widget_ic_previous, "Previous", {
             AudioPlaybackService.getActiveService()?.playPrevious()
         }), LinearLayout.LayoutParams(dp(38), dp(38)))
-        playButton = control(R.drawable.ic_overlay_pause, "Play or pause", {
+        playButton = control(R.drawable.widget_ic_pause, "Play or pause", {
             val service = AudioPlaybackService.getActiveService()
             if (service != null) {
                 val snapshot = service.floatingLyricsSnapshot()
@@ -326,7 +326,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             }
         })
         centeredControls.addView(playButton, LinearLayout.LayoutParams(dp(42), dp(38)))
-        centeredControls.addView(control(R.drawable.ic_overlay_skip_next, "Next", {
+        centeredControls.addView(control(R.drawable.widget_ic_next, "Next", {
             AudioPlaybackService.getActiveService()?.playNext()
         }), LinearLayout.LayoutParams(dp(38), dp(38)))
         sizeLabel = TextView(this).apply {
@@ -378,8 +378,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             width = dp((46f * scale).toInt().coerceIn(24, 54))
             height = dp((46f * scale).toInt().coerceIn(24, 54))
         }
-        title?.textSize = (14f * scale).coerceIn(7f, 15f)
-        artist?.textSize = (11f * scale).coerceIn(6f, 12f)
+        title?.textSize = (15f * scale).coerceIn(7.5f, 16f)
+        artist?.textSize = (12f * scale).coerceIn(6f, 13f)
         closeButton?.textSize = (16f * scale).coerceIn(10f, 16f)
         controlButtons.forEachIndexed { index, button ->
             val size = ((if (index == 1) 42f else 38f) * scale).toInt().coerceIn(24, 44)
@@ -399,6 +399,12 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             height = dp((40f * scale).toInt().coerceIn(28, 42))
         }
         root.requestLayout()
+    }
+
+    private fun playerControlButtonBackground() = GradientDrawable().apply {
+        setColor(0x22FFFFFF)
+        cornerRadius = dp(50).toFloat()
+        setStroke(dp(1), 0x22FFFFFF)
     }
 
     private fun transparentButton() = GradientDrawable().apply {
@@ -471,8 +477,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         title?.text = song?.title ?: "Quantune"
         artist?.text = song?.artist ?: "Nothing playing"
         playButton?.setImageResource(
-            if (state.playing) R.drawable.ic_overlay_pause
-            else R.drawable.ic_overlay_play
+            if (state.playing) R.drawable.widget_ic_pause
+            else R.drawable.widget_ic_play
         )
         if (song != null) {
             val uri = song.getAlbumArtUri()
