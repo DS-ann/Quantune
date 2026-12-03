@@ -632,7 +632,14 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         )
         if (song != null) {
             val uri = song.getAlbumArtUri()
-            if (uri != null && artwork?.tag != uri.toString()) {
+            if (uri == null) {
+                artwork?.tag = null
+                artwork?.setImageDrawable(null)
+                artworkDerivedBackground = null
+                minimizerAccentColor.value = null
+                artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
+                artworkRequest = null
+            } else if (artwork?.tag != uri.toString()) {
                 artwork?.tag = uri.toString()
                 // Do not keep the previous song's UI-Matching hue while the new cover loads.
                 minimizerAccentColor.value = null
