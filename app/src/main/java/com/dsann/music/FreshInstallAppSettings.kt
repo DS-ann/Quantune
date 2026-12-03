@@ -46,7 +46,7 @@ internal object FreshInstallAppSettings {
         "player_title_scroll" to true,
         "lyrics_font_family" to "Mono",
         "dynamic_album_theme" to true,
-        "lyrics_text_size" to "Standard",
+        "lyrics_text_size" to "Medium",
         "mini_player_style" to "Pill",
         "scrubber_thickness" to 1.1481087f,
         "dark_mode" to false,
