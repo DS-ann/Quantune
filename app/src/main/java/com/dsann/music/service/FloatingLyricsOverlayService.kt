@@ -367,7 +367,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             setOnTouchListener(ResizeTouchListener())
         }
         controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END or Gravity.CENTER_VERTICAL))
-        root.addView(controls, LinearLayout.LayoutParams(-1, dp(40)))
+        root.addView(controls, LinearLayout.LayoutParams(-1, dp(48)))
 
         panel = root
         root.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
