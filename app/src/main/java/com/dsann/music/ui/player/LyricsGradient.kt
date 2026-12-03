@@ -23,11 +23,14 @@ internal fun increaseLyricsGradientSaturation(color: Color): Color {
     return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
+internal fun lyricsHomeStudioGradientColors(): List<Color> =
+    lyricsGradientBaseColors.map(::increaseLyricsGradientSaturation)
+
 internal fun lyricsHomeStudioGradientBrush(
     startX: Float = 0f,
     endX: Float = Float.POSITIVE_INFINITY
 ): Brush = Brush.horizontalGradient(
-    colors = lyricsGradientBaseColors.map(::increaseLyricsGradientSaturation),
+    colors = lyricsHomeStudioGradientColors(),
     startX = startX,
     endX = endX
 )
