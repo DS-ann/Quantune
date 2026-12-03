@@ -1590,8 +1590,7 @@ fun FullPlayer(
                 minTopOffset -
                 8.dp -
                 84.dp -
-                (screenHeight * if (showSyncedLyricsInPlayer) 0.065f else 0.045f)
-                    .coerceIn(28.dp, 56.dp) * verticalGapScale -
+                (if (showSyncedLyricsInPlayer) 32.dp else 4.dp) -
                 260.dp
             ).coerceAtLeast(0.dp)
         val albumArtSlotSize = if (isPhysicalLandscapeWindow) {
@@ -1629,9 +1628,10 @@ fun FullPlayer(
         // Artwork-to-title spacing is a fixed 8dp in portrait, independent of
         // screen size, window resizing and display density.
         val portraitTitleTopGap = 8.dp
-        val portraitTitleActionsGap = (screenHeight *
-            if (showSyncedLyricsInPlayer) 0.065f else 0.045f)
-            .coerceIn(28.dp, 56.dp) * verticalGapScale
+        // Exact portrait spacing: a single 32dp lyric line when enabled, otherwise
+        // a 4dp separation between the title block and action row.
+        val portraitLyricPreviewHeight = 32.dp
+        val portraitTitleActionsGap = 4.dp
         val playerColumnTopPadding = (if (compactLandscape) 8.dp else 12.dp) * playerContentScale
         val playerColumnBottomPadding = if (compactLandscape) 0.dp else 2.dp * playerContentScale
 
@@ -1854,9 +1854,9 @@ fun FullPlayer(
                 modifier = Modifier.height(
                     (when {
                         isLandscapeWindow -> 0.dp
-                        isPhysicalLandscapeWindow -> 8.dp
-                        else -> 10.dp
-                    }) * playerContentScale * verticalGapScale
+                        isPhysicalLandscapeWindow -> 8.dp * playerContentScale * verticalGapScale
+                        else -> 4.dp
+                    })
                 )
             )
 
@@ -1874,7 +1874,7 @@ fun FullPlayer(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(portraitTitleActionsGap),
+                        .height(portraitLyricPreviewHeight),
                     contentAlignment = Alignment.Center
                 ) {
                     PortraitSyncedLyricPreview(
@@ -1915,8 +1915,11 @@ fun FullPlayer(
             }
             // Keep a consistent clearance between the clipped lyric slot and controls.
             Spacer(modifier = Modifier.height(
-                (if (isPhysicalLandscapeWindow || isLandscapeWindow) 8.dp else 5.dp) *
-                    playerContentScale * verticalGapScale
+                if (isPhysicalLandscapeWindow || isLandscapeWindow) {
+                    8.dp * playerContentScale * verticalGapScale
+                } else {
+                    4.dp
+                }
             ))
 
             // Reorderable action chips. The selected order is saved by Customize.
@@ -2192,8 +2195,12 @@ fun FullPlayer(
             }
 
             Spacer(modifier = Modifier.height(
-                (if (compactLandscape) 8.dp else 24.dp) *
-                    playerContentScale * verticalGapScale
+                if (isPhysicalLandscapeWindow || isLandscapeWindow) {
+                    (if (compactLandscape) 8.dp else 24.dp) *
+                        playerContentScale * verticalGapScale
+                } else {
+                    0.dp
+                }
             ))
 
             // Premium Wavy Seek Bar (Isolated)
@@ -2227,8 +2234,12 @@ fun FullPlayer(
                 Spacer(modifier = Modifier.weight(1f, fill = true))
             }
             Spacer(modifier = Modifier.height(
-                (if (compactLandscape) 6.dp else 16.dp) *
-                    playerContentScale * verticalGapScale
+                if (isPhysicalLandscapeWindow || isLandscapeWindow) {
+                    (if (compactLandscape) 6.dp else 16.dp) *
+                        playerContentScale * verticalGapScale
+                } else {
+                    8.dp
+                }
             ))
 
             val noTransportBackground = playerButtonStyle == "None"
