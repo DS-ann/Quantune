@@ -214,7 +214,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             textSize = 16f
             typeface = Typeface.DEFAULT
             gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
+            setTextColor(contentColorOverride ?: Color.WHITE)
+            background = playerControlButtonBackground()
             contentDescription = "Close floating lyrics"
             setOnClickListener { stopSelf() }
         }
@@ -333,7 +334,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             text = "↘"
             textSize = 12f
             gravity = Gravity.CENTER
-            setTextColor(0xFFB7C1D2.toInt())
+            setTextColor(contentColorOverride ?: 0xFFB7C1D2.toInt())
+            background = playerControlButtonBackground()
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
