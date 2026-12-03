@@ -70,8 +70,8 @@
                 android:id="@+id/widget_art_container"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1.1"
-                android:layout_marginEnd="13dp"
+                android:layout_weight="1"
+                android:layout_marginEnd="10dp"
                 android:background="@drawable/shape_album_art_round"
                 android:clipToOutline="true">
 
@@ -88,7 +88,7 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
-                android:layout_weight="1.35"
+                android:layout_weight="2"
                 android:gravity="center_vertical"
                 android:orientation="vertical">
 
@@ -110,7 +110,7 @@
                     android:maxLines="2"
                     android:text="Song Title"
                     android:textColor="#FFF9F2"
-                    android:textSize="20sp"
+                    android:textSize="18sp"
                     android:textStyle="bold"
                     android:includeFontPadding="false" />
 
@@ -125,30 +125,28 @@
                     android:textColor="#B9C2D4"
                     android:textSize="12sp"
                     android:includeFontPadding="false" />
+                <TextView
+                    android:id="@+id/widget_lyrics_text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="7dp"
+                    android:minHeight="32dp"
+                    android:background="@drawable/widget_lyrics_background"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:gravity="center_vertical"
+                    android:includeFontPadding="false"
+                    android:maxLines="2"
+                    android:paddingStart="9dp"
+                    android:paddingEnd="9dp"
+                    android:paddingTop="5dp"
+                    android:paddingBottom="5dp"
+                    android:text="..."
+                    android:textColor="#F0F5FA"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
             </LinearLayout>
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/widget_lyrics_text"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="0.55"
-            android:minHeight="36dp"
-            android:layout_marginTop="5dp"
-            android:background="@drawable/widget_lyrics_background"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif"
-            android:gravity="center_vertical"
-            android:includeFontPadding="false"
-            android:maxLines="3"
-            android:paddingStart="10dp"
-            android:paddingEnd="10dp"
-            android:paddingTop="5dp"
-            android:paddingBottom="5dp"
-            android:text="..."
-            android:textColor="#182235"
-            android:textSize="12sp"
-            android:textStyle="bold" />
 
         <ProgressBar
             android:id="@+id/widget_progress"
