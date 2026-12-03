@@ -378,7 +378,7 @@ fun QueueBottomSheetContent(
                                     fadeOutSpec = null,
                                     placementSpec = spring(
                                         dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessVeryHigh
+                                        stiffness = Spring.StiffnessHigh
                                     )
                                 )
                                 QueueDisplayRow(
