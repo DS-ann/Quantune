@@ -196,7 +196,7 @@ internal fun FloatingLyricsPopupContent(
                 secondaryColor = secondaryColor,
                 onSeekTo = onSeekTo,
                 textSizeScaleOverride = 1f,
-                surfaceColorOverride = backgroundColor
+                surfaceColorOverride = DsmusicTheme.colorScheme.background
             )
             !plainLyrics.isNullOrBlank() -> {
                 val fontFamily = when (lyricsFontFamily) {
@@ -236,7 +236,7 @@ internal fun FloatingLyricsPopupContent(
                                 fontWeight = FontWeight.ExtraBold,
                                 textAlign = textAlign,
                                 brush = if (lyricsColorStyle == "Home Studio Gradient") {
-                                    dsmusicKaraokeHighlightBrush(backgroundColor)
+                                    dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
                                 } else null
                             ),
                             modifier = Modifier.fillMaxWidth()
