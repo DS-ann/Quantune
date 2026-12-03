@@ -22,7 +22,7 @@ import android.view.WindowManager
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.TextView\nimport android.widget.ScrollView\nimport android.widget.FrameLayout
 import androidx.core.app.NotificationCompat
 import com.dsann.music.MainActivity
 import com.dsann.music.R
@@ -165,9 +165,9 @@ class FloatingLyricsOverlayService : Service() {
             gravity = Gravity.CENTER
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             setPadding(dp(6), dp(10), dp(6), dp(8))
-            maxLines = 5
+            maxLines = 1000
         }
-        root.addView(lyrics, LinearLayout.LayoutParams(-1, 0, 1f))
+        val lyricScroll = ScrollView(this).apply {\n            isFillViewport = true\n            addView(lyrics, FrameLayout.LayoutParams(-1, -2))\n        }\n        root.addView(lyricScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -247,7 +247,7 @@ class FloatingLyricsOverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     p.x = startX + (event.rawX - touchX).toInt()
                     p.y = startY + (event.rawY - touchY).toInt()
-                    runCatching { windowManager.updateViewLayout(panel, p) }
+                    panel?.let { target -> runCatching { windowManager.updateViewLayout(target, p) } }
                     return true
                 }
                 MotionEvent.ACTION_UP -> saveGeometry()
@@ -366,7 +366,7 @@ class FloatingLyricsOverlayService : Service() {
                 (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification)
+            .setSmallIcon(R.drawable.ic_notification_music)
             .setContentTitle("Quantune floating lyrics")
             .setContentText("Floating lyrics player is active")
             .setContentIntent(openApp)
