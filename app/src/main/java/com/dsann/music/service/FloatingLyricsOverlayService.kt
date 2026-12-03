@@ -44,6 +44,7 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import com.dsann.music.ui.theme.DsmusicAppThemeFromPreferences
@@ -273,7 +274,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         isPlaying = snapshot.playing,
                         isLoading = snapshot.loading,
                         backgroundColor = androidx.compose.ui.graphics.Color(
-                            backgroundColorOverride ?: colors.background.let { it.value.toLong().toInt() }
+                            backgroundColorOverride ?: colors.background.toArgb()
                         ),
                         contentColor = contentColorOverride?.let {
                             androidx.compose.ui.graphics.Color(it)
