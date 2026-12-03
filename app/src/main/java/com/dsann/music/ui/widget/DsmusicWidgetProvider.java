@@ -1252,17 +1252,18 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 (source.getHeight() + sourceSide) / 2);
         android.graphics.RectF destinationRect = new android.graphics.RectF(
                 inset, inset, inset + sourceSide, inset + sourceSide);
-        canvas.drawBitmap(source, sourceRect, destinationRect, bitmapPaint);
 
+        // Clip the bitmap draw itself to the circle. Drawing a DST_IN circle over
+        // an already rectangular bitmap does not clear pixels outside the primitive
+        // on every Canvas implementation, which is why some hosts still showed a square.
         float radius = sourceSide / 2f;
         float center = outputSide / 2f;
-        android.graphics.Paint maskPaint = new android.graphics.Paint(
-                android.graphics.Paint.ANTI_ALIAS_FLAG);
-        maskPaint.setColor(Color.WHITE);
-        maskPaint.setXfermode(new android.graphics.PorterDuffXfermode(
-                android.graphics.PorterDuff.Mode.DST_IN));
-        canvas.drawCircle(center, center, radius, maskPaint);
-        maskPaint.setXfermode(null);
+        android.graphics.Path circlePath = new android.graphics.Path();
+        circlePath.addCircle(center, center, radius, android.graphics.Path.Direction.CW);
+        int saveCount = canvas.save();
+        canvas.clipPath(circlePath);
+        canvas.drawBitmap(source, sourceRect, destinationRect, bitmapPaint);
+        canvas.restoreToCount(saveCount);
 
         android.graphics.Paint borderPaint = new android.graphics.Paint(
                 android.graphics.Paint.ANTI_ALIAS_FLAG);
