@@ -2549,11 +2549,14 @@ private fun MiniPlayerContentInternal(
         modifier = modifier
             .fillMaxSize()
             .clickable(onClick = onClick)
+            // The mini-player frame is fixed at 72dp in portrait. The old
+            // 10dp top/bottom inset plus a 60dp artwork slot requested 80dp of
+            // content, so its first measure was vertically over-constrained and
+            // could visibly jump as Compose reconciled the row. Center the content
+            // in the fixed-height frame instead of adding vertical padding.
             .padding(
                 start = 10.dp,
-                end = 8.dp,
-                top = if (compactLandscape) 4.dp else 10.dp,
-                bottom = if (compactLandscape) 4.dp else 10.dp
+                end = 8.dp
             ),
         verticalAlignment = Alignment.CenterVertically
     ) {
