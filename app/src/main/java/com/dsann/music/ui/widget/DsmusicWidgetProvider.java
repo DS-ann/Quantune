@@ -461,7 +461,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 TypedValue.COMPLEX_UNIT_SP, finalTextSize,
                 context.getResources().getDisplayMetrics())
                 / context.getResources().getDisplayMetrics().density;
-        float contentHeightDp = (fontHeightDp * 1.4f * lyricLines) + 4f;
+        float contentHeightDp = (fontHeightDp * lyricLines) + 3f;
         float compactMinimumDp = minHeight <= 110
                 ? (lyricLines == 1 ? 10f : 16f) : 0f;
         float lyricHeightDp = Math.max(compactMinimumDp, contentHeightDp);
