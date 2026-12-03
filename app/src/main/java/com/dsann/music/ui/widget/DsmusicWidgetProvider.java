@@ -663,6 +663,12 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             // Apply icon resources, tint, and click actions on every full refresh,
             // including the initial empty-state refresh before a song is selected.
             applyWidgetActionIcons(views, isPlaying, layoutId, repeatIconResId);
+            if (layoutId == R.layout.widget_medium) {
+                boolean lyricsMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        .getBoolean(PREF_LYRICS_MODE + id, false);
+                views.setInt(R.id.widget_toggle_lyrics, "setColorFilter",
+                        lyricsMode ? Color.rgb(70, 190, 170) : Color.rgb(233, 241, 255));
+            }
             setupPendingIntents(context, views, isPlaying, layoutId, providerClass, id);
             Uri artworkUri = null;
             if (song != null) {
