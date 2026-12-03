@@ -239,13 +239,15 @@ internal fun calculateSungTextOffset(
         } else {
             span.startTimeMs + duration
         }
-        val rawProgress = if (positionMs >= wordEnd) 1f else {
+        // Playback positions are sampled and provider durations are often rounded.
+        // If we wait for the exact end millisecond, the clock can advance to the next
+        // line before the final glyph receives a frame at 100%. Snap the tail of every
+        // timed segment to completion so the final character (including punctuation)
+        // is fully painted instead of remaining a few pixels short.
+        val completionWindowMs = minOf(60L, maxOf(12L, duration / 12L))
+        val progress = if (positionMs >= wordEnd - completionWindowMs) 1f else {
             (elapsed.toDouble() / duration.toDouble()).toFloat().coerceIn(0f, 1f)
         }
-        // Match Prism's karaoke sweep: provider timestamps define a linear
-        // word-time frontier. Easing each word independently delays its early and
-        // late syllables, which becomes especially noticeable near line endings.
-        val progress = rawProgress
         val wordOffset = span.startOffset +
             (span.endOffsetExclusive - span.startOffset) * progress
         completedOffset = max(completedOffset, wordOffset)
@@ -447,7 +449,7 @@ private class SweptRows {
                             if (previousDirection == ResolvedTextDirection.Rtl) {
                                 minOf(boundaryX, previousBounds.left - 1.5f)
                             } else {
-                                maxOf(boundaryX, previousBounds.right + 1.5f)
+                                maxOf(boundaryX, previousBounds.right + 3f)
                             }
                         ).coerceIn(0f, width)
                     }
