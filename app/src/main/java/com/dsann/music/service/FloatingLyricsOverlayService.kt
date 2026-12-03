@@ -390,7 +390,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         // Map the full supported overlay-size range to the full lyrics-size range
         // with one constant slope. Avoid the previous early saturation and separate
         // progress clamp, which made font growth feel uneven while resizing.
-        val minLyricsScale = 0.32f
+        val minLyricsScale = 0.4f
         val maxLyricsScale = 1.25f
         val minOverlayScale = min(240f / 320f, 170f / 250f)
         val maxOverlayScale = min(520f / 320f, 600f / 250f)
