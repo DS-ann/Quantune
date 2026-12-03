@@ -438,7 +438,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         float availableWidthDp = layoutId == R.layout.widget_large
                 ? Math.max(24f, minWidth - 16f)
                 : Math.max(24f, (minWidth - 14f) * 0.5f);
-        int maxVisibleLines = minHeight <= 110 ? 2 : 3;
+        int maxVisibleLines = layoutId == R.layout.widget_large ? 2
+                : (layoutId == R.layout.widget_medium ? 4 : (minHeight <= 110 ? 2 : 3));
         if (minHeight <= 110) {
             textSize = Math.min(textSize, 7f);
         }
@@ -471,12 +472,17 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 .setEllipsize(android.text.TextUtils.TruncateAt.END)
                 .build();
         float measuredTextHeightDp = measuredLyrics.getHeight() / density;
-        float lyricHeightDp = measuredTextHeightDp + 3f;
+        int renderedLineCount = Math.max(1, Math.min(maxVisibleLines, measuredLyrics.getLineCount()));
+        float lyricHeightDp = layoutId == R.layout.widget_large
+                ? (renderedLineCount <= 1 ? 8f : 14f)
+                : measuredTextHeightDp + 3f;
         int lyricHeightPx = Math.max(1, Math.round(lyricHeightDp * density));
-        // Apply the measured height to the TextView on every lyric update. The
-        // large card's wrap-content container then follows this height instead of
-        // retaining a previous, taller measurement.
+        // Large uses the requested compact total panel heights; medium remains
+        // content-sized and supports up to four visible lyric lines.
         views.setInt(R.id.widget_lyrics_text, "setHeight", lyricHeightPx);
+        if (layoutId == R.layout.widget_large) {
+            views.setInt(R.id.widget_lyrics_panel_container, "setHeight", lyricHeightPx);
+        }
         String alignment = appearance.getString("lyrics_alignment", "Original");
         int horizontalGravity = "Center".equals(alignment)
                 ? Gravity.CENTER_HORIZONTAL : Gravity.START;
