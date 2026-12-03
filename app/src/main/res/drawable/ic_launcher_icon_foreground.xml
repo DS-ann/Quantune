@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item>
+    <!-- Keep the artwork inside Android's adaptive-icon safe area so launcher masks do not cut its sides. -->
+    <item
+        android:left="18dp"
+        android:top="18dp"
+        android:right="18dp"
+        android:bottom="18dp">
         <bitmap android:src="@drawable/ic_launcher_icon" android:gravity="fill" />
     </item>
 </layer-list>
