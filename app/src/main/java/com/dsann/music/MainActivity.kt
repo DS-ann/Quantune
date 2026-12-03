@@ -423,35 +423,17 @@ class MainActivity : AppCompatActivity() {
                                 incomingRootTab = targetRoute
                                 rootTabSlideProgress.snapTo(0f)
                                 rootTabOpacity.snapTo(1f)
-                                val firstHalf = (pageTransitionDurationMillis / 2).coerceAtLeast(1)
-                                val secondHalf = (pageTransitionDurationMillis - firstHalf).coerceAtLeast(1)
-                                kotlinx.coroutines.coroutineScope {
-                                    launch {
-                                        rootTabSlideProgress.animateTo(
-                                            1f,
-                                            androidx.compose.animation.core.tween(
-                                                durationMillis = pageTransitionDurationMillis,
-                                                easing = androidx.compose.animation.core.FastOutSlowInEasing
-                                            )
-                                        )
-                                    }
-                                    launch {
-                                        rootTabOpacity.animateTo(
-                                            0.5f,
-                                            androidx.compose.animation.core.tween(
-                                                durationMillis = firstHalf,
-                                                easing = androidx.compose.animation.core.LinearEasing
-                                            )
-                                        )
-                                        rootTabOpacity.animateTo(
-                                            1f,
-                                            androidx.compose.animation.core.tween(
-                                                durationMillis = secondHalf,
-                                                easing = androidx.compose.animation.core.LinearEasing
-                                            )
-                                        )
-                                    }
-                                }
+                                // Keep the outgoing and incoming pages fully opaque during
+                                // the slide. Fading both pages through a shared alpha created
+                                // a visible brightness pulse at the start of every tab change.
+                                rootTabOpacity.snapTo(1f)
+                                rootTabSlideProgress.animateTo(
+                                    1f,
+                                    androidx.compose.animation.core.tween(
+                                        durationMillis = pageTransitionDurationMillis,
+                                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                    )
+                                )
                                 renderedRootTab = targetRoute
                                 incomingRootTab = null
                                 rootTabSlideProgress.snapTo(1f)
