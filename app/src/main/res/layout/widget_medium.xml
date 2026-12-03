@@ -184,7 +184,7 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="30dp"
+            android:layout_height="36dp"
             android:layout_marginTop="3dp"
             android:gravity="center"
             android:orientation="horizontal">
@@ -192,7 +192,7 @@
             <ImageButton
                 android:id="@+id/widget_prev"
                 android:layout_width="0dp"
-                android:layout_height="28dp"
+                android:layout_height="34dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_control_background"
                 android:contentDescription="Previous"
@@ -222,7 +222,7 @@
             <ImageButton
                 android:id="@+id/widget_next"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
+                android:layout_height="38dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_control_background"
                 android:contentDescription="Next"
