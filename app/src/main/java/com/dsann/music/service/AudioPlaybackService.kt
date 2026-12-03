@@ -57,6 +57,8 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.dsann.music.data.lyrics.LyricLine
 import com.dsann.music.data.lyrics.LineSyncedLyricTimeline
+import com.dsann.music.ui.player.dsmusicKaraokeHighlightColors
+import androidx.compose.ui.graphics.toArgb
 import com.dsann.music.R
 import com.dsann.music.model.SongItem
 import com.dsann.music.data.innertube.YouTubeMusic
@@ -4192,32 +4194,14 @@ class AudioPlaybackService : MediaSessionService() {
             "widget_lyrics_dynamic_accent",
             android.graphics.Color.rgb(124, 156, 255)
         )
-        // Keep the widget's Home Studio gradient in lockstep with
-        // dsmusicKaraokeHighlightBrush() used by the full-screen lyrics page.
+        // Reuse the exact contrast-adjusted palette used by the lyrics page.
         val isDarkSurface = (resources.configuration.uiMode and
             android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
             android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val adjustment = if (isDarkSurface) 0.42f else 0.34f
-        val target = if (isDarkSurface) 255 else 0
-        val gradientStops = intArrayOf(
-            android.graphics.Color.rgb(83, 246, 255),
-            android.graphics.Color.rgb(105, 157, 255),
-            android.graphics.Color.rgb(174, 126, 255),
-            android.graphics.Color.rgb(255, 112, 205),
-            android.graphics.Color.rgb(255, 207, 127)
-        ).map { stop ->
-            val red = android.graphics.Color.red(stop) +
-                (target - android.graphics.Color.red(stop)) * adjustment
-            val green = android.graphics.Color.green(stop) +
-                (target - android.graphics.Color.green(stop)) * adjustment
-            val blue = android.graphics.Color.blue(stop) +
-                (target - android.graphics.Color.blue(stop)) * adjustment
-            val adjusted = android.graphics.Color.rgb(red.toInt(), green.toInt(), blue.toInt())
-            val hsv = FloatArray(3)
-            android.graphics.Color.colorToHSV(adjusted, hsv)
-            hsv[1] = (hsv[1] * 1.32f).coerceAtMost(1f)
-            android.graphics.Color.HSVToColor(hsv)
-        }.toIntArray()
+        val gradientStops = dsmusicKaraokeHighlightColors(
+            if (isDarkSurface) androidx.compose.ui.graphics.Color(0xFF171B25)
+            else androidx.compose.ui.graphics.Color.White
+        ).map { it.toArgb() }.toIntArray()
         for (index in value.indices) {
             val fraction = if (value.length <= 1) 0f else index.toFloat() / (value.length - 1)
             val scaled = fraction * (gradientStops.size - 1)
