@@ -8,6 +8,50 @@ import org.junit.Test
 class OptimizedKaraokeSweepTest {
 
     @Test
+    fun overlappingRapWordTimingDoesNotBlockLaterVisualWords() {
+        val spans = buildKaraokeWordSpans(
+            text = "one two three",
+            words = listOf(
+                // The provider reports an overlong first word that overlaps the next
+                // two syllables. The visual sweep must still follow their onsets.
+                LyricWord("one", 1_000L, 900L, 0..2),
+                LyricWord("two", 1_100L, 500L, 4..6),
+                LyricWord("three", 1_250L, 100L, 8..12)
+            )
+        )
+
+        assertEquals(1.5f, calculateSungTextOffset(spans, 1_050L), 0.001f)
+        assertEquals(3f, calculateSungTextOffset(spans, 1_100L), 0.001f)
+        assertEquals(5.5f, calculateSungTextOffset(spans, 1_175L), 0.001f)
+        assertEquals(13f, calculateSungTextOffset(spans, 1_350L), 0.001f)
+    }
+
+    @Test
+    fun parenthesizedSmallTextUsesItsOriginalCharacterOffset() {
+        val displayText = "(adlib one two) "
+        val originalLine = "Main $displayText"
+        val bracketStart = originalLine.indexOf('(')
+        val spans = buildKaraokeWordSpans(
+            text = displayText,
+            wordOffset = bracketStart,
+            words = listOf(
+                LyricWord("adlib", 1_000L, 150L, 6..10),
+                LyricWord("one", 1_150L, 150L, 12..14),
+                LyricWord("two", 1_300L, 150L, 16..18)
+            )
+        )
+
+        assertEquals(3, spans.size)
+        assertEquals(1, spans.first().startOffset)
+        assertEquals(displayText.length - 1, spans.last().endOffsetExclusive)
+        assertEquals(
+            (displayText.length - 1).toFloat(),
+            calculateSungTextOffset(spans, 1_450L),
+            0.001f
+        )
+    }
+
+    @Test
     fun wordSweepTracksProviderTimeLinearlyThroughTheFinalWord() {
         val spans = buildKaraokeWordSpans(
             text = "Hello",
