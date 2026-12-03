@@ -30,6 +30,7 @@ import com.dsann.music.MainActivity
 import com.dsann.music.R
 import com.dsann.music.data.lyrics.LyricLine
 import com.dsann.music.model.SongItem
+import com.bumptech.glide.Glide
 import java.util.Locale
 import kotlin.math.max
 import kotlin.math.min
@@ -311,7 +312,7 @@ class FloatingLyricsOverlayService : Service() {
             val uri = song.getAlbumArtUri()
             if (uri != null && artwork?.tag != uri.toString()) {
                 artwork?.tag = uri.toString()
-                runCatching { artwork?.setImageURI(uri) }
+                runCatching { artwork?.let { Glide.with(applicationContext).load(uri).centerCrop().into(it) } }
             }
         } else {
             artwork?.setImageDrawable(null)
