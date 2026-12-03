@@ -2,7 +2,7 @@
 <resources>
     <!-- Native Quantune launch screen for Android 12+ dark appearance. -->
     <style name="Theme.Dsmusic.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#FF242424</item>
+        <item name="windowSplashScreenBackground">@color/dsmusic_splash_system_background</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="postSplashScreenTheme">@style/Theme.Dsmusic</item>
     </style>
