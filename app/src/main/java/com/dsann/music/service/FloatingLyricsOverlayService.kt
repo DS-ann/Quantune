@@ -191,9 +191,11 @@ class FloatingLyricsOverlayService : Service() {
             AudioPlaybackService.getActiveService()?.playPrevious()
         }), LinearLayout.LayoutParams(dp(48), dp(42)))
         playButton = control(android.R.drawable.ic_media_pause, "Play or pause", {
-            val service = AudioPlaybackService.getActiveService() ?: return@control
-            val snapshot = service.floatingLyricsSnapshot()
-            if (snapshot.playing) service.pause() else service.play()
+            val service = AudioPlaybackService.getActiveService()
+            if (service != null) {
+                val snapshot = service.floatingLyricsSnapshot()
+                if (snapshot.playing) service.pause() else service.play()
+            }
         })
         controls.addView(playButton, LinearLayout.LayoutParams(dp(56), dp(42)))
         controls.addView(control(android.R.drawable.ic_media_next, "Next", {
