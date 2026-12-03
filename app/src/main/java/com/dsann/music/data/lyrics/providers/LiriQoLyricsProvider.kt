@@ -97,16 +97,24 @@ class LiriQoLyricsProvider(client: OkHttpClient) : LyricsProvider {
             val start = line.number("start")?.toLong() ?: return@mapNotNull null
             val end = line.number("end")?.toLong() ?: (start + 3000L)
             if (text.isBlank()) return@mapNotNull null
+            val lineId = line.string("id") ?: line.number("id")?.toLong()?.toString()
+            val rawWords = line.array("words")?.mapNotNull { it.asObjectOrNull() }
+                ?: candidate.obj("words")?.let { wordsByLine ->
+                    lineId?.let { wordsByLine.array(it)?.mapNotNull { word -> word.asObjectOrNull() } }
+                }
+            val parsedWords = rawWords.orEmpty().mapNotNull { word ->
+                val wordText = word.string("text").orEmpty()
+                val wordStart = word.number("start")?.toLong() ?: return@mapNotNull null
+                val wordEnd = word.number("end")?.toLong() ?: return@mapNotNull null
+                if (wordText.isEmpty() || wordEnd <= wordStart) null
+                else WordToken(wordText, wordStart, wordEnd)
+            }
             TimedLine(
-                id = line.string("id") ?: line.number("id")?.toLong()?.toString(),
+                id = lineId,
                 text = text,
                 start = start.coerceAtLeast(0L),
                 end = end.coerceAtLeast(start + 50L),
-                words = line.array("words")?.mapNotNull { it.asObjectOrNull() }
-                    ?: candidate.obj("words")?.let { wordsByLine ->
-                        val id = line.string("id") ?: line.number("id")?.toLong()?.toString()
-                        id?.let { wordsByLine.array(it)?.mapNotNull { word -> word.asObjectOrNull() } }
-                    }
+                words = parsedWords
             )
         }
 
@@ -154,16 +162,10 @@ class LiriQoLyricsProvider(client: OkHttpClient) : LyricsProvider {
         val text: String,
         val start: Long,
         val end: Long,
-        val words: List<JsonObject>?
+        val words: List<WordToken>
     ) {
         fun toKrcLine(): Pair<String, Boolean> {
-            val validWords = words.orEmpty().mapNotNull { word ->
-                val text = word.string("text").orEmpty()
-                val start = word.number("start")?.toLong() ?: return@mapNotNull null
-                val end = word.number("end")?.toLong() ?: return@mapNotNull null
-                if (text.isEmpty() || end <= start) return@mapNotNull null
-                WordToken(text, start, end)
-            }.sortedBy { it.start }
+            val validWords = words.sortedBy { it.start }
 
             if (validWords.isEmpty()) {
                 val duration = (end - start).coerceAtLeast(50L)
