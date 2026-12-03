@@ -31,18 +31,24 @@ class SyncLrcProvider(private val api: SyncLrcApi) : LyricsProvider {
             val album = track.album.takeIf { it.isNotBlank() }
 
             // Exact lookup, first with all available hints.
-            val first = api.getLyrics(
-                track.cleanedTitle, track.cleanedArtist, album, durationSec
-            ).execute()
-            if (first.isSuccessful) {
+            // The documented endpoint supports karaoke directly and falls back
+            // to the best available variant when word timing is unavailable.
+            // A transport exception on this exact lookup must not prevent /search.
+            val first = runCatching {
+                api.getLyrics(
+                    track.cleanedTitle, track.cleanedArtist, album, durationSec
+                ).execute()
+            }.onFailure {
+                Log.w(TAG, "SyncLRC exact lookup failed; trying search: ${it.javaClass.simpleName}: ${it.message}")
+            }.getOrNull()
+
+            if (first != null && first.isSuccessful) {
                 parsePayload(first.body(), track)?.let { return it }
-            } else {
-                Log.w(TAG, "SyncLRC exact lookup HTTP ${first.code()}")
+            } else if (first != null) {
+                Log.w(TAG, "SyncLRC exact lookup HTTP ${first.code()}; trying search")
             }
 
             // The official API's search endpoint already handles relaxed matching.
-            // Avoid a second serial exact request: it can consume the provider-router
-            // deadline before search has a chance to return a result.
             searchIndex(track)
         } catch (error: Exception) {
             Log.w(TAG, "SyncLRC lookup failed: ${error.javaClass.simpleName}: ${error.message}")
@@ -75,10 +81,13 @@ class SyncLrcProvider(private val api: SyncLrcApi) : LyricsProvider {
             parsePayload(candidate, track)?.let { return it }
 
             val id = string(candidate, "id") ?: continue
-            val byId = api.getLyricsById(id).execute()
-            if (byId.isSuccessful) {
+            val byId = runCatching { api.getLyricsById(id).execute() }
+                .onFailure {
+                    Log.w(TAG, "SyncLRC ID lookup failed: ${it.javaClass.simpleName}: ${it.message}")
+                }.getOrNull()
+            if (byId != null && byId.isSuccessful) {
                 parsePayload(byId.body(), track)?.let { return it }
-            } else {
+            } else if (byId != null) {
                 Log.w(TAG, "SyncLRC ID lookup HTTP ${byId.code()}")
             }
         }
