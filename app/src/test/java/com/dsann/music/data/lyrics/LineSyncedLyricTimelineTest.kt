@@ -33,19 +33,19 @@ class LineSyncedLyricTimelineTest {
     }
 
     @Test
-    fun ordinaryLineSyncedScrollStartsTwoThirdsIntoTheGapAndFinishesAtNextLineStart() {
-        // A 3-second gap starts scrolling at 2 seconds, leaving the final second.
+    fun ordinaryLineSyncedScrollStartsNineTenthsIntoTheGapAndFinishesAtNextLineStart() {
+        // A 3-second gap starts scrolling at 2.7 seconds, leaving the final 300ms.
         assertEquals(
-            2_000L,
+            2_700L,
             LineSyncedLyricTimeline.lineSyncedScrollStartTimeMs(0L, 3_000L)
         )
         assertEquals(
-            2_333L,
+            2_800L,
             LineSyncedLyricTimeline.lineSyncedScrollStartTimeMs(1_000L, 3_000L)
         )
         // Integer division rounds down to the lower millisecond.
         assertEquals(
-            2_333L,
+            2_800L,
             LineSyncedLyricTimeline.lineSyncedScrollStartTimeMs(1_001L, 3_000L)
         )
         assertEquals(
