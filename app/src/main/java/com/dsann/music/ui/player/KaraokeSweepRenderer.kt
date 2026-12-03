@@ -207,8 +207,27 @@ private fun findNormalizedKaraokeTokenStart(
  */
 internal fun calculateSungTextOffset(
     spans: List<KaraokeWordSpan>,
-    positionMs: Long
+    positionMs: Long,
+    lineCompletionTimeMs: Long? = null
 ): Float {
+    if (spans.isEmpty()) return 0f
+
+    // The row timeline is the final authority when providers overlap the next line
+    // or report an overlong last-word duration. Complete the outgoing row slightly
+    // before its handoff so at least one rendered frame contains the full final glyph.
+    val completionTime = lineCompletionTimeMs
+    if (completionTime != null) {
+        val completionLeadMs = 80L
+        val completionStart = if (completionTime < Long.MIN_VALUE + completionLeadMs) {
+            Long.MIN_VALUE
+        } else {
+            completionTime - completionLeadMs
+        }
+        if (positionMs >= completionStart) {
+            return spans.last().endOffsetExclusive.toFloat()
+        }
+    }
+
     var completedOffset = 0f
 
     // Spans are in visual character order. Treat the sung region as a contiguous
@@ -514,6 +533,7 @@ internal fun KaraokeSweepText(
     wordOffset: Int,
     positionState: State<Int>,
     preparedSpans: List<KaraokeWordSpan>? = null,
+    lineCompletionTimeMs: Long? = null,
     style: TextStyle,
     baseColor: Color,
     highlightBrush: Brush,
@@ -581,7 +601,8 @@ internal fun KaraokeSweepText(
                     val readySpans = spans ?: return@onDrawWithContent
                     val sungOffset = calculateSungTextOffset(
                         spans = readySpans,
-                        positionMs = positionState.value.toLong()
+                        positionMs = positionState.value.toLong(),
+                        lineCompletionTimeMs = lineCompletionTimeMs
                     )
                     if (sungOffset <= 0f) return@onDrawWithContent
 
