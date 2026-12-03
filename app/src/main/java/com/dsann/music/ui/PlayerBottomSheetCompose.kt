@@ -2428,62 +2428,6 @@ fun PlayerBottomSheetCompose(
             }
         }
 
-        // Floating lyrics can be launched from the collapsed player without opening
-        // the full player. Android requires the user to grant overlay access explicitly.
-        if (currentSong != null && playerContentExpansionFraction.value < 0.05f) {
-            val collapsedPlayerLift = with(density) {
-                (screenHeightPx - sheetCollapsedTargetYState.value).toDp()
-            }
-            val overlayBottomInset = (collapsedPlayerLift - 1.dp).coerceAtLeast(0.dp)
-            DsmusicIconButton(
-                onClick = {
-                    if (android.os.Build.VERSION.SDK_INT >= 23 &&
-                        !android.provider.Settings.canDrawOverlays(activity)
-                    ) {
-                        runCatching {
-                            activity.startActivity(
-                                android.content.Intent(
-                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    android.net.Uri.parse("package:${activity.packageName}")
-                                )
-                            )
-                        }
-                    } else {
-                        val overlayIntent = android.content.Intent(
-                            activity,
-                            com.dsann.music.service.FloatingLyricsOverlayService::class.java
-                        ).setAction(
-                            com.dsann.music.service.FloatingLyricsOverlayService.ACTION_SHOW
-                        )
-                        runCatching {
-                            androidx.core.content.ContextCompat.startForegroundService(
-                                activity, overlayIntent
-                            )
-                        }
-                    }
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 62.dp, bottom = overlayBottomInset)
-                    .size(42.dp)
-                    .shadow(8.dp, CircleShape)
-                    .background(DsmusicTheme.colorScheme.secondary, CircleShape)
-                    .border(
-                        width = 1.dp,
-                        color = DsmusicTheme.colorScheme.onSecondary.copy(alpha = 0.24f),
-                        shape = CircleShape
-                    ),
-                shape = CircleShape
-            ) {
-                Text(
-                    "♫",
-                    color = DsmusicTheme.colorScheme.onSecondary,
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        }
-
         // Register after the full player and every screen underneath it have composed.
         // The latest enabled Compose BackHandler wins, so the player must be last here.
         androidx.activity.compose.BackHandler(
