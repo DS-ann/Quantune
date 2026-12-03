@@ -112,6 +112,15 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var playButton: ImageButton? = null
     private var sizeLabel: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val settingsPreferences by lazy {
+        getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+    }
+    private val settingsChangeListener =
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            // Apply appearance changes as soon as settings are persisted; do not wait
+            // for the playback/lyrics refresh cycle.
+            handler.post { applyMinimizerBackground() }
+        }
     private val refresh = object : Runnable {
         override fun run() {
             updateContent()
@@ -128,6 +137,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         savedStateController.performRestore(null)
         serviceLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        settingsPreferences.registerOnSharedPreferenceChangeListener(settingsChangeListener)
         createNotificationChannel()
         startForeground(NOTIFICATION_ID, buildNotification())
     }
@@ -435,8 +445,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     }
 
     private fun resolveMinimizerThemeBackground(): Int {
-        val prefs = getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
-        val mode = prefs.getString("theme_mode", "system") ?: "system"
+        val mode = settingsPreferences.getString("theme_mode", "system") ?: "system"
         val isDark = when (mode) {
             "dark" -> true
             "light" -> false
@@ -448,8 +457,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     }
 
     private fun applyMinimizerBackground() {
-        val style = getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
-            .getString("minimizer_background_style", "Theme")
+        val style = settingsPreferences.getString("minimizer_background_style", "Theme")
         val color = if (style == "Artwork") {
             artworkDerivedBackground ?: resolveMinimizerThemeBackground()
         } else {
@@ -657,6 +665,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     }
 
     override fun onDestroy() {
+        settingsPreferences.unregisterOnSharedPreferenceChangeListener(settingsChangeListener)
+        handler.removeCallbacksAndMessages(null)
         removePanel()
         if (serviceLifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             serviceLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
