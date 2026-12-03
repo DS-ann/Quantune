@@ -176,12 +176,18 @@ class MainActivity : AppCompatActivity() {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             Log.d(TAG, "Service connected")
             val binder = service as? AudioPlaybackService.LocalBinder
-            audioService = binder?.getService()
+            val connectedService = binder?.getService()
+            if (connectedService == null) {
+                Log.e(TAG, "Playback service returned an invalid local binder; requesting a fresh binding")
+                isServiceBound = false
+                audioService = null
+                audioServiceStartupRequested = false
+                return
+            }
+            audioService = connectedService
             isServiceBound = true
             audioServiceStartupRequested = false
-            audioService?.let {
-                playerViewModel.audioService = it
-            }
+            playerViewModel.audioService = connectedService
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -1382,11 +1388,25 @@ onNavigateToLibrary = {
     }
 
     private fun ensureServiceRunning() {
+        // A service can still appear in ActivityManager while this Activity has lost its
+        // binding (for example after the playback process/service was reclaimed and rebound).
+        // Checking only getRunningServices() leaves the UI holding no usable player reference.
+        // prepareAndStartAudioService() is guarded against duplicate starts/binds and also
+        // reconnects to an already-running service.
+        if (!isServiceBound || audioService == null) {
+            prepareAndStartAudioService()
+            return
+        }
+
         val manager = getSystemService(ACTIVITY_SERVICE) as? ActivityManager ?: return
         val isRunning = manager.getRunningServices(Int.MAX_VALUE).any {
             it.service.className == AudioPlaybackService::class.java.name
         }
-        if (!isRunning) prepareAndStartAudioService()
+        if (!isRunning) {
+            isServiceBound = false
+            audioService = null
+            prepareAndStartAudioService()
+        }
     }
 
     private fun checkAudioPermission() {
