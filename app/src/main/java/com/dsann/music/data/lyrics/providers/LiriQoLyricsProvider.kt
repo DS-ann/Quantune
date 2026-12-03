@@ -130,7 +130,7 @@ class LiriQoLyricsProvider(client: OkHttpClient) : LyricsProvider {
 
         if (lines.isNotEmpty()) {
             val wordLines = lines.map { line -> line.toKrcLine() }
-            val hasNativeWords = wordLines.any { it.second }
+            val hasNativeWords = wordLines.isNotEmpty() && wordLines.all { it.second }
             if (hasNativeWords) {
                 val raw = wordLines.joinToString("\n") { it.first }
                 result.setSyncedLyrics(AdvancedLyricsParser.wrapWords(AdvancedLyricsParser.WordKind.KRC, raw))
