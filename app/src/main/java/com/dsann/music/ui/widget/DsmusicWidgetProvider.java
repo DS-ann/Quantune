@@ -10,6 +10,11 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -415,9 +420,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         float widthProgress = Math.max(0f, Math.min(1f, (minWidth - 110f) / 140f));
 
         String lyricString = displayedLyrics.toString().trim();
-        int explicitLines = lyricString.isEmpty() ? 1 : lyricString.split("\\n").length;
-        int horizontalPadding = Math.round((minHeight <= 110 ? 2f : 9f)
-                * context.getResources().getDisplayMetrics().density);
+        android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+        float density = metrics.density;
+        int horizontalPadding = Math.round((minHeight <= 110 ? 2f : 9f) * density);
         views.setViewPadding(R.id.widget_lyrics_text, horizontalPadding, 0, horizontalPadding, 0);
 
         String size = appearance.getString("lyrics_text_size", "Standard");
@@ -427,25 +432,12 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         if ("Small".equals(size)) textSize -= 1.5f;
         else if ("Large".equals(size)) textSize += 1.5f;
 
-        // The medium widget's lyrics occupy only the right half beside the artwork.
-        // Estimate wrapped lines using that real width, then size the panel to the
-        // rendered font instead of imposing a fixed two-line-height slot.
         float availableWidthDp = layoutId == R.layout.widget_large
                 ? Math.max(24f, minWidth - 32f)
                 : Math.max(24f, (minWidth * 0.5f) - 20f);
-        float charsPerLine = Math.max(4f, availableWidthDp / Math.max(1f, textSize * 0.54f));
-        int estimatedWrappedLines = Math.max(1,
-                (int) Math.ceil(Math.max(1, lyricString.length()) / charsPerLine));
         int maxVisibleLines = minHeight <= 110 ? 2 : 3;
-        int lyricLines = Math.max(1, Math.min(maxVisibleLines,
-                Math.max(explicitLines, estimatedWrappedLines)));
-
         if (minHeight <= 110) {
-            textSize = Math.min(textSize, lyricLines == 1 ? 7f : 6f);
-            // Keep compact widgets legible by shrinking text to fit their short slot.
-            if (estimatedWrappedLines > lyricLines) {
-                textSize *= lyricLines / (float) estimatedWrappedLines;
-            }
+            textSize = Math.min(textSize, 7f);
         }
         float minTextSize = minHeight <= 110 ? 4.5f
                 : (layoutId == R.layout.widget_large ? 14f : 10.5f);
@@ -453,23 +445,28 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         float finalTextSize = Math.max(minTextSize, Math.min(maxTextSize, textSize));
         views.setTextViewTextSize(
                 R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, finalTextSize);
+        views.setInt(R.id.widget_lyrics_text, "setMaxLines", maxVisibleLines);
 
-        // Keep the lyric background fitted to the actual rendered font size,
-        // rather than reserving a fixed-height panel that leaves excess space.
-        // The compact 2x2 widget retains its requested 10dp/16dp minimums.
-        float fontHeightDp = TypedValue.applyDimension(
-                TypedValue.COMPLEX_UNIT_SP, finalTextSize,
-                context.getResources().getDisplayMetrics())
-                / context.getResources().getDisplayMetrics().density;
-        float contentHeightDp = (fontHeightDp * lyricLines) + 3f;
-        float compactMinimumDp = minHeight <= 110
-                ? (lyricLines == 1 ? 10f : 16f) : 0f;
-        float lyricHeightDp = Math.max(compactMinimumDp, contentHeightDp);
-        if (minHeight > 110) {
-            lyricHeightDp = Math.min(layoutId == R.layout.widget_medium ? 84f : 88f, lyricHeightDp);
-        }
-        int lyricHeightPx = Math.round(lyricHeightDp
-                * context.getResources().getDisplayMetrics().density);
+        // Measure the actual lyric string with the same font metrics and available
+        // width as the TextView. Character-count estimates overcounted short lines
+        // and made the lyric panel remain unnecessarily tall.
+        TextPaint lyricPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+        lyricPaint.setTextSize(finalTextSize * metrics.scaledDensity);
+        lyricPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        int availableWidthPx = Math.max(1,
+                Math.round((availableWidthDp * density) - (horizontalPadding * 2f)));
+        StaticLayout measuredLyrics = StaticLayout.Builder
+                .obtain(lyricString.isEmpty() ? " " : lyricString, 0,
+                        lyricString.isEmpty() ? 1 : lyricString.length(),
+                        lyricPaint, availableWidthPx)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setIncludePad(false)
+                .setMaxLines(maxVisibleLines)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                .build();
+        float measuredTextHeightDp = measuredLyrics.getHeight() / density;
+        float lyricHeightDp = measuredTextHeightDp + 3f;
+        int lyricHeightPx = Math.max(1, Math.round(lyricHeightDp * density));
         views.setInt(R.id.widget_lyrics_text, "setHeight", lyricHeightPx);
         String alignment = appearance.getString("lyrics_alignment", "Original");
         int horizontalGravity = "Center".equals(alignment)
