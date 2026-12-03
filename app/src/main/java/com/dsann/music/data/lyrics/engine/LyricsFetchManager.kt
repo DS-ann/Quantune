@@ -10,7 +10,6 @@ import com.dsann.music.data.lyrics.LyricsNormalizer
 import com.dsann.music.data.lyrics.LyricsResult
 import com.dsann.music.data.lyrics.MetadataRepair
 import com.dsann.music.data.lyrics.TrackMetadata
-import com.dsann.music.data.lyrics.providers.EmbeddedLyricsProvider
 import com.dsann.music.data.lyrics.providers.BetterLyricsAppleProvider
 import com.dsann.music.data.lyrics.providers.QqMusicLyricsProvider
 import com.dsann.music.data.lyrics.providers.NetEaseLyricsProvider
@@ -462,7 +461,6 @@ class LyricsFetchManager private constructor(context: Context) {
         // ═══════════════════════════════════════════
         // LOCAL PROVIDERS (no network, highest priority)
         // ═══════════════════════════════════════════
-        providers.add(EmbeddedLyricsProvider())
 
         // ═══════════════════════════════════════════
         // YOUTUBE MUSIC PROVIDER (official source, highest network priority)
@@ -503,8 +501,10 @@ class LyricsFetchManager private constructor(context: Context) {
 
         providers.add(com.dsann.music.data.lyrics.providers.paxsenix.PaxsenixAppleMusicProvider(paxsenixApi))
         providers.add(com.dsann.music.data.lyrics.providers.paxsenix.PaxsenixSpotifyProvider(paxsenixApi))
-        providers.add(com.dsann.music.data.lyrics.providers.paxsenix.PaxsenixMusixmatchProvider(paxsenixApi))
         providers.add(com.dsann.music.data.lyrics.providers.paxsenix.PaxsenixYoutubeProvider(paxsenixApi))
+
+        // LiriQo aggregates additional catalogues and preserves normalized word timing.
+        providers.add(com.dsann.music.data.lyrics.providers.LiriQoLyricsProvider(client))
 
         // Additional catalogues remain separate entries so results stay selectable.
         providers.add(BetterLyricsAppleProvider(client))
