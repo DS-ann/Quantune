@@ -321,7 +321,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         lyricsColorStyle = lyricsStyle,
                         lyricsFontFamily = fontFamily,
                         lyricsAlignment = alignment,
-                        sourceLabel = snapshot.selectedProvider ?: "Quantune",
+                        sourceLabel = snapshot.selectedProvider
+                            ?: if (snapshot.loading) "Searching…" else "Lyrics",
                         onSeekTo = { position ->
                             AudioPlaybackService.getActiveService()?.seekTo(position)
                         }
