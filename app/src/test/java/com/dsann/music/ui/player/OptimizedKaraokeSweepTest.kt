@@ -27,6 +27,26 @@ class OptimizedKaraokeSweepTest {
     }
 
     @Test
+    fun keepsTimedSyllablesInsideAnUnspacedWordAsSeparateRanges() {
+        val spans = buildKaraokeWordSpans(
+            text = "unbreakable",
+            words = listOf(
+                LyricWord("un", 1_000L, 100L, 0..1),
+                LyricWord("break", 1_100L, 200L, 2..6),
+                LyricWord("able", 1_300L, 200L, 7..10)
+            )
+        )
+
+        assertEquals(3, spans.size)
+        assertEquals(2, spans[0].endOffsetExclusive)
+        assertEquals(7, spans[1].endOffsetExclusive)
+        assertEquals(11, spans[2].endOffsetExclusive)
+        assertEquals(4.5f, calculateSungTextOffset(spans, 1_200L), 0.001f)
+        assertEquals(9f, calculateSungTextOffset(spans, 1_400L), 0.001f)
+        assertEquals(11f, calculateSungTextOffset(spans, 1_500L), 0.001f)
+    }
+
+    @Test
     fun parenthesizedSmallTextUsesItsOriginalCharacterOffset() {
         val displayText = "(adlib one two) "
         val originalLine = "Main $displayText"
