@@ -57,7 +57,7 @@ import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import com.dsann.music.data.lyrics.LyricLine
 import com.dsann.music.data.lyrics.LineSyncedLyricTimeline
-import com.dsann.music.ui.player.dsmusicKaraokeHighlightColors
+import com.dsann.music.ui.player.lyricsHomeStudioGradientColors
 import androidx.compose.ui.graphics.toArgb
 import com.dsann.music.R
 import com.dsann.music.model.SongItem
@@ -4194,23 +4194,9 @@ class AudioPlaybackService : MediaSessionService() {
             "widget_lyrics_dynamic_accent",
             android.graphics.Color.rgb(124, 156, 255)
         )
-        // Match the lyrics page's actual theme background before resolving
-        // its contrast-adjusted Home Studio gradient stops.
-        val themeMode = appearance.getString("theme_mode", "system")
-        val isDarkSurface = when (themeMode) {
-            "dark" -> true
-            "light" -> false
-            else -> (resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
-        }
-        val amoledEnabled = appearance.getBoolean("amoled_black", false)
-        val lyricsPageSurface = when {
-            !isDarkSurface -> androidx.compose.ui.graphics.Color(0xFFF3F6FA)
-            amoledEnabled -> androidx.compose.ui.graphics.Color.Black
-            else -> androidx.compose.ui.graphics.Color(0xFF080B1B)
-        }
-        val gradientStops = dsmusicKaraokeHighlightColors(lyricsPageSurface)
+        // Use the exact Home Studio Gradient font palette from LyricsGradient.kt.
+        // Do not derive widget font colours from the widget/page background.
+        val gradientStops = lyricsHomeStudioGradientColors()
             .map { it.toArgb() }.toIntArray()
         for (index in value.indices) {
             val fraction = if (value.length <= 1) 0f else index.toFloat() / (value.length - 1)
