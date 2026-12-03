@@ -105,6 +105,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var panelBackground: View? = null
     private var artworkDerivedBackground: Int? = null
     private val minimizerBackgroundColor = mutableStateOf(0xFF242528.toInt())
+    // UI Matching lyrics and loading indicators follow the current track's artwork palette.
+    private val minimizerAccentColor = mutableStateOf<Int?>(null)
     // Forces the overlay's Compose content to reread every AppSettings preference.
     private val appearanceRevision = mutableStateOf(0)
     private var artworkRequest: CustomTarget<Bitmap>? = null
@@ -316,7 +318,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         isLoading = snapshot.loading,
                         backgroundColor = androidx.compose.ui.graphics.Color(minimizerBackgroundColor.value),
                         contentColor = colors.onSurface,
-                        accentColor = colors.primary,
+                        accentColor = androidx.compose.ui.graphics.Color(
+                            minimizerAccentColor.value ?: colors.primary.toArgb()
+                        ),
                         secondaryColor = colors.onSurfaceVariant,
                         lyricsColorStyle = lyricsStyle,
                         lyricsFontFamily = fontFamily,
@@ -630,6 +634,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             val uri = song.getAlbumArtUri()
             if (uri != null && artwork?.tag != uri.toString()) {
                 artwork?.tag = uri.toString()
+                // Do not keep the previous song's UI-Matching hue while the new cover loads.
+                minimizerAccentColor.value = null
                 artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
                 val target = object : CustomTarget<Bitmap>() {
                     override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
@@ -645,6 +651,15 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         // Use the same dark-vibrant -> dark-muted -> dominant extraction
                         // fallback used by the app's artwork palette surfaces.
                         artworkDerivedBackground = ColorUtils.blendARGB(extracted, Color.BLACK, 0.24f)
+                        val artworkAccent = runCatching {
+                            val palette = Palette.from(resource).maximumColorCount(24).generate()
+                            palette.getVibrantColor(
+                                palette.getLightVibrantColor(
+                                    palette.getDominantColor(0xFF6C7A91.toInt())
+                                )
+                            )
+                        }.getOrDefault(0xFF6C7A91.toInt())
+                        minimizerAccentColor.value = artworkAccent
                         applyMinimizerBackground()
                     }
                     override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
@@ -657,6 +672,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         } else {
             artwork?.setImageDrawable(null)
             artworkDerivedBackground = null
+            minimizerAccentColor.value = null
         }
         applyMinimizerBackground()
         val previous = overlaySnapshotState?.value
