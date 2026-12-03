@@ -52,6 +52,7 @@
 
         <activity
             android:name=".SplashActivity"
+            android:label=""
             android:exported="true"
             android:theme="@style/Theme.Dsmusic.Splash">
             <intent-filter>
