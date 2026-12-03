@@ -414,17 +414,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) : 110;
         float widthProgress = Math.max(0f, Math.min(1f, (minWidth - 110f) / 140f));
 
-        // At the 2x2 footprint keep the lyric strip deliberately compact:
-        // one displayed line gets 10dp; two lines get 16dp. Taller widgets
-        // progressively allocate more vertical room to lyrics.
         String lyricString = displayedLyrics.toString().trim();
         int explicitLines = lyricString.isEmpty() ? 1 : lyricString.split("\\n").length;
         int lyricLines = Math.max(1, Math.min(2, explicitLines));
-        float lyricHeightDp = minHeight <= 110
-                ? (lyricLines == 1 ? 10f : 16f)
-                : Math.min(64f, 16f + ((minHeight - 110f) * 0.22f));
-        int lyricHeightPx = Math.round(lyricHeightDp * context.getResources().getDisplayMetrics().density);
-        views.setInt(R.id.widget_lyrics_text, "setHeight", lyricHeightPx);
         int horizontalPadding = Math.round((minHeight <= 110 ? 2f : 9f)
                 * context.getResources().getDisplayMetrics().density);
         views.setViewPadding(R.id.widget_lyrics_text, horizontalPadding, 0, horizontalPadding, 0);
@@ -450,9 +442,27 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         float minTextSize = minHeight <= 110 ? 4.5f
                 : (layoutId == R.layout.widget_large ? 14f : 10.5f);
         float maxTextSize = layoutId == R.layout.widget_large ? 19f : 17.5f;
+        float finalTextSize = Math.max(minTextSize, Math.min(maxTextSize, textSize));
         views.setTextViewTextSize(
-                R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP,
-                Math.max(minTextSize, Math.min(maxTextSize, textSize)));
+                R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, finalTextSize);
+
+        // Keep the lyric background fitted to the actual rendered font size,
+        // rather than reserving a fixed-height panel that leaves excess space.
+        // The compact 2x2 widget retains its requested 10dp/16dp minimums.
+        float fontHeightDp = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_SP, finalTextSize,
+                context.getResources().getDisplayMetrics())
+                / context.getResources().getDisplayMetrics().density;
+        float contentHeightDp = (fontHeightDp * 1.3f * lyricLines) + 2f;
+        float compactMinimumDp = minHeight <= 110
+                ? (lyricLines == 1 ? 10f : 16f) : 0f;
+        float lyricHeightDp = Math.max(compactMinimumDp, contentHeightDp);
+        if (minHeight > 110) {
+            lyricHeightDp = Math.min(64f, lyricHeightDp);
+        }
+        int lyricHeightPx = Math.round(lyricHeightDp
+                * context.getResources().getDisplayMetrics().density);
+        views.setInt(R.id.widget_lyrics_text, "setHeight", lyricHeightPx);
         String alignment = appearance.getString("lyrics_alignment", "Original");
         int horizontalGravity = "Center".equals(alignment)
                 ? Gravity.CENTER_HORIZONTAL : Gravity.START;
