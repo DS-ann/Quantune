@@ -544,12 +544,11 @@ private fun ProvidersSelector(
             "YouTube Music",
             "YouTube (Paxsenix)",
             "Spotify",
-            "Musixmatch",
             "SyncLRC",
             "LRCLIB",
-            "EmbeddedID3",
             "Unison",
-            "Genius"
+            "Genius",
+            "LiriQo"
         )
     }
     val allProviders = remember(providerResults.keys) {
@@ -604,10 +603,7 @@ private fun ProvidersSelector(
 
                 val hasData = result != null && result.hasLyrics() && result.confidence >= 0f
 
-                val displayName = when (provider) {
-                    "EmbeddedID3" -> "Embedded ID3"
-                    else -> provider
-                }
+                val displayName = provider
 
                 val lyricTypeLabel = when {
                     result?.isWordByWord == true -> "Karaoke"
