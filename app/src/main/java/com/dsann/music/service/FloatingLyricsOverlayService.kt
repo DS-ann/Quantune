@@ -141,6 +141,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner {
         val x = prefs.getInt("x", dp(12))
         val y = prefs.getInt("y", dp(120))
         val root = LinearLayout(this).apply {
+            // Compose resolves lifecycle ownership by walking the view tree from its
+            // internal AndroidComposeView. Put the owner on the actual window root
+            // before any child is attached (required on older Android releases).
+            setViewTreeLifecycleOwner(this@FloatingLyricsOverlayService)
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(10), dp(12), dp(8))
             background = GradientDrawable(
