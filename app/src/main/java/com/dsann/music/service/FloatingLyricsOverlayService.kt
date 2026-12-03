@@ -30,6 +30,8 @@ import com.dsann.music.data.lyrics.LyricLine
 import com.dsann.music.data.lyrics.LyricsResult
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.lifecycle.Lifecycle
@@ -76,6 +78,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         const val ACTION_HIDE = "com.dsann.music.FLOATING_LYRICS_HIDE"
         const val EXTRA_ACCENT_COLOR = "floating_lyrics_accent_color"
         const val EXTRA_CONTENT_COLOR = "floating_lyrics_content_color"
+        const val EXTRA_BACKGROUND_COLOR = "floating_lyrics_background_color"
         private const val CHANNEL_ID = "floating_lyrics_overlay"
         private const val NOTIFICATION_ID = 7318
     }
@@ -90,6 +93,11 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var overlaySnapshotState: MutableState<FloatingLyricsSnapshot>? = null
     private var accentColorOverride: Int? = null
     private var contentColorOverride: Int? = null
+    private var backgroundColorOverride: Int? = null
+    private var closeButton: TextView? = null
+    private val controlButtons = mutableListOf<ImageButton>()
+    private var controlsRow: LinearLayout? = null
+    private var overlayFontScale = mutableStateOf(0.55f)
     private var playButton: ImageButton? = null
     private var sizeLabel: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -119,6 +127,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         }
         intent?.takeIf { it.hasExtra(EXTRA_CONTENT_COLOR) }?.let {
             contentColorOverride = it.getIntExtra(EXTRA_CONTENT_COLOR, 0)
+        }
+        intent?.takeIf { it.hasExtra(EXTRA_BACKGROUND_COLOR) }?.let {
+            backgroundColorOverride = it.getIntExtra(EXTRA_BACKGROUND_COLOR, 0)
         }
         if (serviceLifecycle.currentState == Lifecycle.State.CREATED) {
             serviceLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
@@ -158,13 +169,11 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             setViewTreeLifecycleOwner(this@FloatingLyricsOverlayService)
             setViewTreeSavedStateRegistryOwner(this@FloatingLyricsOverlayService)
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(8))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(34, 39, 53), Color.rgb(17, 22, 34))
-            ).apply {
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), 0x55FFFFFF)
+            setPadding(dp(8), dp(7), dp(8), dp(6))
+            background = GradientDrawable().apply {
+                setColor(backgroundColorOverride ?: 0xFF171B25.toInt())
+                cornerRadius = dp(18).toFloat()
+                setStroke(dp(1), 0x33FFFFFF)
             }
             elevation = dp(12).toFloat()
         }
@@ -199,18 +208,16 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         metadata.addView(title)
         metadata.addView(artist)
         header.addView(metadata, LinearLayout.LayoutParams(0, -2, 1f))
-        val close = ImageButton(this).apply {
-            setImageResource(android.R.drawable.ic_menu_close_clear_cancel)
-            setColorFilter(Color.WHITE)
-            background = transparentButton()
-            setPadding(dp(6), dp(6), dp(6), dp(6))
-            minimumWidth = 0
-            minimumHeight = 0
+        closeButton = TextView(this).apply {
+            text = "×"
+            textSize = 16f
+            typeface = Typeface.DEFAULT
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
             contentDescription = "Close floating lyrics"
             setOnClickListener { stopSelf() }
         }
-        // Keep a usable tap target while reducing the visible cancel control by ~60%.
-        header.addView(close, LinearLayout.LayoutParams(dp(24), dp(24)))
+        header.addView(closeButton, LinearLayout.LayoutParams(dp(22), dp(26)))
         header.setOnTouchListener(DragTouchListener())
         root.addView(header)
 
@@ -227,6 +234,12 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 val snapshot = snapshotState.value
                 DsmusicAppThemeFromPreferences {
                     val colors = DsmusicTheme.colorScheme
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(
+                        LocalDensity provides density.copy(
+                            fontScale = density.fontScale * overlayFontScale.value
+                        )
+                    ) {
                     val appPreferences = androidx.compose.ui.platform.LocalContext.current
                         .getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
                     val lyricsStyle = when (
@@ -270,6 +283,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                             AudioPlaybackService.getActiveService()?.seekTo(position)
                         }
                     )
+                    }
                 }
             }
         }
@@ -277,34 +291,42 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
 
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
         }
+        controlsRow = controls
+        controlButtons.clear()
         fun control(icon: Int, description: String, action: () -> Unit): ImageButton =
             ImageButton(this).apply {
                 setImageResource(icon)
                 setColorFilter(Color.WHITE)
                 background = transparentButton()
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(8), dp(8), dp(8), dp(8))
                 contentDescription = description
+                controlButtons += this
                 setOnClickListener { action() }
             }
-        controls.addView(control(android.R.drawable.ic_media_previous, "Previous", {
+        val centeredControls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        controls.addView(View(this), LinearLayout.LayoutParams(0, dp(1), 1f))
+        controls.addView(centeredControls, LinearLayout.LayoutParams(-2, -1))
+        controls.addView(View(this), LinearLayout.LayoutParams(0, dp(1), 1f))
+        centeredControls.addView(control(R.drawable.ic_overlay_skip_previous, "Previous", {
             AudioPlaybackService.getActiveService()?.playPrevious()
-        }), LinearLayout.LayoutParams(dp(48), dp(42)))
-        playButton = control(android.R.drawable.ic_media_pause, "Play or pause", {
+        }), LinearLayout.LayoutParams(dp(38), dp(38)))
+        playButton = control(R.drawable.ic_overlay_pause, "Play or pause", {
             val service = AudioPlaybackService.getActiveService()
             if (service != null) {
                 val snapshot = service.floatingLyricsSnapshot()
                 if (snapshot.playing) service.pause() else service.play()
             }
         })
-        controls.addView(playButton, LinearLayout.LayoutParams(dp(56), dp(42)))
-        controls.addView(control(android.R.drawable.ic_media_next, "Next", {
+        centeredControls.addView(playButton, LinearLayout.LayoutParams(dp(42), dp(38)))
+        centeredControls.addView(control(R.drawable.ic_overlay_skip_next, "Next", {
             AudioPlaybackService.getActiveService()?.playNext()
-        }), LinearLayout.LayoutParams(dp(48), dp(42)))
-        controls.addView(
-            View(this),
-            LinearLayout.LayoutParams(0, dp(1), 1f)
-        )
+        }), LinearLayout.LayoutParams(dp(38), dp(38)))
         sizeLabel = TextView(this).apply {
             text = "↘"
             textSize = 12f
@@ -313,10 +335,13 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
-        controls.addView(sizeLabel, LinearLayout.LayoutParams(dp(28), dp(28)))
-        root.addView(controls)
+        controls.addView(sizeLabel, LinearLayout.LayoutParams(dp(24), dp(28)))
+        root.addView(controls, LinearLayout.LayoutParams(-1, dp(40)))
 
         panel = root
+        root.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+            updateResponsiveSizing(root, right - left, bottom - top)
+        }
         val type = if (Build.VERSION.SDK_INT >= 26) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         } else {
@@ -336,6 +361,40 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             panel = null
             stopSelf()
         }
+    }
+
+    private fun updateResponsiveSizing(root: LinearLayout, widthPx: Int, heightPx: Int) {
+        if (widthPx <= 0 || heightPx <= 0) return
+        val density = resources.displayMetrics.density
+        val widthDp = widthPx / density
+        val heightDp = heightPx / density
+        val scale = min(widthDp / 320f, heightDp / 250f).coerceIn(0.48f, 1.25f)
+        overlayFontScale.value = scale
+        artwork?.layoutParams = artwork?.layoutParams?.apply {
+            width = dp((46f * scale).toInt().coerceIn(24, 54))
+            height = dp((46f * scale).toInt().coerceIn(24, 54))
+        }
+        title?.textSize = (14f * scale).coerceIn(7f, 15f)
+        artist?.textSize = (11f * scale).coerceIn(6f, 12f)
+        closeButton?.textSize = (16f * scale).coerceIn(10f, 16f)
+        controlButtons.forEachIndexed { index, button ->
+            val size = ((if (index == 1) 42f else 38f) * scale).toInt().coerceIn(24, 44)
+            button.layoutParams = button.layoutParams?.apply {
+                width = dp(size)
+                height = dp((38f * scale).toInt().coerceIn(24, 40))
+            }
+            val inset = dp((8f * scale).toInt().coerceAtLeast(3))
+            button.setPadding(inset, inset, inset, inset)
+        }
+        sizeLabel?.textSize = (12f * scale).coerceIn(8f, 12f)
+        sizeLabel?.layoutParams = sizeLabel?.layoutParams?.apply {
+            width = dp((24f * scale).toInt().coerceIn(18, 28))
+            height = dp((28f * scale).toInt().coerceIn(20, 32))
+        }
+        controlsRow?.layoutParams = controlsRow?.layoutParams?.apply {
+            height = dp((40f * scale).toInt().coerceIn(28, 42))
+        }
+        root.requestLayout()
     }
 
     private fun transparentButton() = GradientDrawable().apply {
@@ -408,8 +467,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         title?.text = song?.title ?: "Quantune"
         artist?.text = song?.artist ?: "Nothing playing"
         playButton?.setImageResource(
-            if (state.playing) android.R.drawable.ic_media_pause
-            else android.R.drawable.ic_media_play
+            if (state.playing) R.drawable.ic_overlay_pause
+            else R.drawable.ic_overlay_play
         )
         if (song != null) {
             val uri = song.getAlbumArtUri()
@@ -467,6 +526,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         panel?.let { runCatching { windowManager.removeView(it) } }
         panel = null
         lyricsComposeView = null
+        closeButton = null
+        controlsRow = null
+        controlButtons.clear()
         overlaySnapshotState = null
         saveGeometry()
     }
