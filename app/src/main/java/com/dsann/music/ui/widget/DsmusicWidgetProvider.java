@@ -432,15 +432,21 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         if ("Small".equals(size)) textSize -= 1.5f;
         else if ("Large".equals(size)) textSize += 1.5f;
 
+        // Use the actual content column width. The previous estimates subtracted
+        // too much width (especially on the large widget), causing StaticLayout to
+        // wrap short lyrics onto extra lines and keep the panel unnecessarily tall.
         float availableWidthDp = layoutId == R.layout.widget_large
-                ? Math.max(24f, minWidth - 32f)
-                : Math.max(24f, (minWidth * 0.5f) - 20f);
+                ? Math.max(24f, minWidth - 16f)
+                : Math.max(24f, (minWidth - 14f) * 0.5f);
         int maxVisibleLines = minHeight <= 110 ? 2 : 3;
         if (minHeight <= 110) {
             textSize = Math.min(textSize, 7f);
         }
+        // Avoid a high minimum font size forcing the lyrics card to stay tall.
+        // The regular size remains unchanged; only genuinely narrow/small widgets
+        // are allowed to scale down to a compact readable floor.
         float minTextSize = minHeight <= 110 ? 4.5f
-                : (layoutId == R.layout.widget_large ? 14f : 10.5f);
+                : (layoutId == R.layout.widget_large ? 9f : 8f);
         float maxTextSize = layoutId == R.layout.widget_large ? 19f : 17.5f;
         float finalTextSize = Math.max(minTextSize, Math.min(maxTextSize, textSize));
         views.setTextViewTextSize(
@@ -467,6 +473,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         float measuredTextHeightDp = measuredLyrics.getHeight() / density;
         float lyricHeightDp = measuredTextHeightDp + 3f;
         int lyricHeightPx = Math.max(1, Math.round(lyricHeightDp * density));
+        // Apply the measured height to the TextView on every lyric update. The
+        // large card's wrap-content container then follows this height instead of
+        // retaining a previous, taller measurement.
         views.setInt(R.id.widget_lyrics_text, "setHeight", lyricHeightPx);
         String alignment = appearance.getString("lyrics_alignment", "Original");
         int horizontalGravity = "Center".equals(alignment)
