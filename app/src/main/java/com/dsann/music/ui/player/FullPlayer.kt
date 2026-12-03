@@ -1605,7 +1605,6 @@ fun FullPlayer(
         } else {
             minOf(
                 screenWidth * (albumArtScale / 0.9f) * 0.98f,
-                portraitArtHeightLimit,
                 portraitArtworkSpace
             )
         }
@@ -1625,9 +1624,9 @@ fun FullPlayer(
         // remaining Column space (which changes when artwork is width-constrained).
         // Keep portrait vertical spacing width-independent. A narrower display
         // changes available artwork width, not the vertical distance between groups.
-        // Artwork-to-title spacing is a fixed 8dp in portrait, independent of
-        // screen size, window resizing and display density.
-        val portraitTitleTopGap = 8.dp
+        // Artwork-to-title spacing is fixed at 10dp in portrait, independent
+        // of screen size, window resizing and display density.
+        val portraitTitleTopGap = 10.dp
         // Exact portrait spacing: a single 32dp lyric line when enabled, otherwise
         // a 4dp separation between the title block and action row.
         val portraitLyricPreviewHeight = 32.dp
@@ -1720,12 +1719,9 @@ fun FullPlayer(
                 onHalfPaneArtworkBoundsChanged(null)
             }
 
-            // Keep portrait Play/Pause anchored at the bottom while relocating the
-            // reclaimed flexible space above the title. The artwork height cap above
-            // is increased so the cover grows automatically when vertical room allows.
-            if (!isPhysicalLandscapeWindow && !isLandscapeWindow) {
-                Spacer(modifier = Modifier.weight(1f, fill = true))
-            }
+            // Portrait artwork occupies the available region directly; keep the
+            // title at its existing lower anchor without a flexible artwork/title gap.
+            // Its square size is calculated from the available height and width above.
 
             // Keep the visible artwork equally separated from the Now Playing
             // header and the title group's reserved region in physical landscape.
