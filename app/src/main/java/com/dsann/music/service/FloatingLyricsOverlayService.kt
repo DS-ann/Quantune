@@ -68,6 +68,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner {
     companion object {
         const val ACTION_SHOW = "com.dsann.music.FLOATING_LYRICS_SHOW"
         const val ACTION_HIDE = "com.dsann.music.FLOATING_LYRICS_HIDE"
+        const val EXTRA_ACCENT_COLOR = "floating_lyrics_accent_color"
+        const val EXTRA_CONTENT_COLOR = "floating_lyrics_content_color"
         private const val CHANNEL_ID = "floating_lyrics_overlay"
         private const val NOTIFICATION_ID = 7318
     }
@@ -80,6 +82,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner {
     private var artist: TextView? = null
     private var lyricsComposeView: ComposeView? = null
     private var overlaySnapshotState: MutableState<FloatingLyricsSnapshot>? = null
+    private var accentColorOverride: Int? = null
+    private var contentColorOverride: Int? = null
     private var playButton: ImageButton? = null
     private var sizeLabel: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
@@ -99,6 +103,12 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        intent?.takeIf { it.hasExtra(EXTRA_ACCENT_COLOR) }?.let {
+            accentColorOverride = it.getIntExtra(EXTRA_ACCENT_COLOR, 0)
+        }
+        intent?.takeIf { it.hasExtra(EXTRA_CONTENT_COLOR) }?.let {
+            contentColorOverride = it.getIntExtra(EXTRA_CONTENT_COLOR, 0)
+        }
         if (serviceLifecycle.currentState == Lifecycle.State.CREATED) {
             serviceLifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
         }
@@ -224,8 +234,12 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner {
                         },
                         isPlaying = snapshot.playing,
                         isLoading = snapshot.loading,
-                        contentColor = colors.onSurface,
-                        accentColor = colors.primary,
+                        contentColor = contentColorOverride?.let {
+                            androidx.compose.ui.graphics.Color(it)
+                        } ?: colors.onSurface,
+                        accentColor = accentColorOverride?.let {
+                            androidx.compose.ui.graphics.Color(it)
+                        } ?: colors.primary,
                         secondaryColor = colors.onSurfaceVariant,
                         lyricsColorStyle = lyricsStyle,
                         lyricsFontFamily = fontFamily,
