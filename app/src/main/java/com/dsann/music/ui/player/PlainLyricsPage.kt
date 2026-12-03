@@ -223,7 +223,9 @@ internal fun FloatingLyricsPopupContent(
                             color = if (lyricsColorStyle == "Home Studio Gradient") {
                                 Color.White
                             } else if (lyricsColorStyle == "UI Matching") {
-                                accentColor
+                                uiMatchingLyricsColor(
+                                    accentColor, DsmusicTheme.colorScheme.background
+                                )
                             } else if (lyricsColorStyle == "White") {
                                 Color.White
                             } else {
@@ -1117,7 +1119,7 @@ internal fun PlainLyricsPage(
     // surfaces; use the theme foreground there and a fully opaque white on dark.
     val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
     val plainLyricsBaseColor = when (lyricsColorStyle) {
-        "UI Matching" -> ensureLyricsHighlightContrast(
+        "UI Matching" -> uiMatchingLyricsColor(
             accentColor,
             DsmusicTheme.colorScheme.background
         )
