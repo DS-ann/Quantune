@@ -964,6 +964,9 @@ class AudioPlaybackService : MediaSessionService() {
     private var forceWebRemixOnNextResolveVideoId: String? = null
     private var forceCompatibleFallbackOnNextResolveVideoId: String? = null
     private var playbackRecoveryStage = 0
+    // Cache-playlist entries are offline-only. Retry their exact cache source once after a
+    // transient read failure; never send them through the online YouTube URL recovery loop.
+    private var cachedPlaybackRetrySongId: String? = null
     private var isRecoveringPlaybackError = false
     @Volatile private var isResolvingVideoMode = false
     private var videoModeResolutionGeneration = 0L
@@ -1044,12 +1047,16 @@ class AudioPlaybackService : MediaSessionService() {
 
         @RequiresApi(Build.VERSION_CODES.O)
         override fun onPlaybackStateChanged(state: Int) {
-            Log.d(TAG, "Player state=${state} ready=${state == Player.STATE_READY} playWhenReady=${player.playWhenReady} uri=${player.currentMediaItem?.localConfiguration?.uri}")
+            Log.d(TAG, "Player state=${state} ready=${state == Player.STATE_READY} playWhenReady=${player.playWhenReady} " +
+                "cached=${viewModel?.currentSong?.value?.isCachedTrack == true} " +
+                "song=${viewModel?.currentSong?.value?.id} uri=${player.currentMediaItem?.localConfiguration?.uri}")
             val isPlayingState = player.playWhenReady && state == Player.STATE_READY
             viewModel?.postIsPlaying(isPlayingState)
 
             if (state == Player.STATE_BUFFERING) viewModel?.setLoading(true)
             if (state == Player.STATE_READY) {
+                // A successful cache retry clears the one-shot guard for any later incident.
+                cachedPlaybackRetrySongId = null
                 viewModel?.setLoading(false)
                 viewModel?.setPlaybackReady(true)
                 persistCurrentCacheMimeType()
@@ -1089,6 +1096,38 @@ class AudioPlaybackService : MediaSessionService() {
 
             val song = viewModel?.currentSong?.value
             val videoId = song?.videoId?.takeIf { it.isNotBlank() }
+
+            // Cache playlist items are deliberately offline-only. Their videoId is retained
+            // for metadata/lyrics, but must not cause a cache read failure to enter the
+            // generic WEB_REMIX/AAC network recovery loop.
+            if (song?.isCachedTrack == true) {
+                val songKey = song.id.toString()
+                if (cachedPlaybackRetrySongId != songKey) {
+                    cachedPlaybackRetrySongId = songKey
+                    val cachedUri = song.contentUri
+                    val resumePosition = getStablePlaybackPositionMs()
+                    pendingSeekPos = resumePosition
+                    shouldAutoPlay = true
+                    viewModel?.setLoading(true)
+                    viewModel?.setPlaybackReady(false)
+                    Log.w(TAG, "Cached audio read failed; retrying the same offline cache source once " +
+                        "for song=$songKey at ${resumePosition}ms", error)
+                    handler.postDelayed({
+                        val activeSong = viewModel?.currentSong?.value
+                        if (activeSong?.id?.toString() == songKey && activeSong.isCachedTrack) {
+                            loadAudioInternal(cachedUri)
+                        }
+                    }, 180L)
+                } else {
+                    shouldAutoPlay = false
+                    viewModel?.setLoading(false)
+                    viewModel?.setPlaybackReady(false)
+                    Log.e(TAG, "Cached audio retry failed; stopping instead of repeatedly buffering " +
+                        "or switching to an online stream for song=$songKey", error)
+                    showPlaybackFailure(error, context = "Cached audio", action = "offline cache retry failed")
+                }
+                return
+            }
 
             if (viewModel?.isVideoMode?.value == true && !videoId.isNullOrBlank()) {
                 val videoPosition = getStablePlaybackPositionMs()
