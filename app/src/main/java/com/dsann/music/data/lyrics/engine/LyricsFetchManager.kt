@@ -127,6 +127,13 @@ class LyricsFetchManager private constructor(context: Context) {
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(10, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
+                .addInterceptor { chain ->
+                    val request = chain.request().newBuilder()
+                        .header("User-Agent", "Quantune/${com.dsann.music.BuildConfig.VERSION_NAME} (https://github.com/DS-ann/Quantune)")
+                        .header("Accept", "application/json")
+                        .build()
+                    chain.proceed(request)
+                }
                 .build()
         }
     }
