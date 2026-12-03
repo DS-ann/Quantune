@@ -2853,7 +2853,8 @@ class AudioPlaybackService : MediaSessionService() {
             synced = vm?.syncedLyrics?.value.orEmpty(),
             plain = vm?.plainLyrics?.value,
             loading = vm?.isLyricsLoading?.value ?: false,
-            selectedProvider = vm?.selectedProvider?.value,
+            selectedProvider = vm?.selectedProvider?.value
+                ?: vm?.displayedLyricsProvider?.value,
             providerResults = vm?.providerResults?.value.orEmpty()
         )
     }
