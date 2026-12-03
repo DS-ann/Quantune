@@ -153,7 +153,6 @@
                         android:id="@+id/widget_lyrics_text"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:minHeight="10dp"
                         android:layout_marginTop="4dp"
                         android:background="@drawable/widget_lyrics_background"
                         android:paddingStart="9dp"
@@ -184,7 +183,7 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="38dp"
+            android:layout_height="46dp"
             android:layout_marginTop="3dp"
             android:gravity="center"
             android:orientation="horizontal">
@@ -192,7 +191,7 @@
             <ImageButton
                 android:id="@+id/widget_prev"
                 android:layout_width="0dp"
-                android:layout_height="34dp"
+                android:layout_height="41dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_control_background"
                 android:contentDescription="Previous"
@@ -206,7 +205,7 @@
             <ImageButton
                 android:id="@+id/widget_play_pause"
                 android:layout_width="0dp"
-                android:layout_height="30dp"
+                android:layout_height="36dp"
                 android:layout_weight="1.25"
                 android:layout_marginStart="6dp"
                 android:layout_marginEnd="6dp"
@@ -222,7 +221,7 @@
             <ImageButton
                 android:id="@+id/widget_next"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="46dp"
                 android:layout_weight="1"
                 android:background="@drawable/widget_control_background"
                 android:contentDescription="Next"
@@ -236,7 +235,7 @@
             <ImageButton
                 android:id="@+id/widget_toggle_lyrics"
                 android:layout_width="0dp"
-                android:layout_height="32dp"
+                android:layout_height="38dp"
                 android:layout_weight="1"
                 android:layout_marginStart="6dp"
                 android:background="@drawable/widget_control_background"
