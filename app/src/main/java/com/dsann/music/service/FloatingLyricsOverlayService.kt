@@ -433,21 +433,54 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         private var startY = 0
         private var touchX = 0f
         private var touchY = 0f
+        private var moved = false
+        private val touchSlop = android.view.ViewConfiguration.get(this@FloatingLyricsOverlayService)
+            .scaledTouchSlop
+
         override fun onTouch(view: View, event: MotionEvent): Boolean {
             val p = params ?: return false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    startX = p.x; startY = p.y
-                    touchX = event.rawX; touchY = event.rawY
+                    startX = p.x
+                    startY = p.y
+                    touchX = event.rawX
+                    touchY = event.rawY
+                    moved = false
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    p.x = startX + (event.rawX - touchX).toInt()
-                    p.y = startY + (event.rawY - touchY).toInt()
-                    panel?.let { target -> runCatching { windowManager.updateViewLayout(target, p) } }
+                    val deltaX = event.rawX - touchX
+                    val deltaY = event.rawY - touchY
+                    if (!moved && (kotlin.math.abs(deltaX) > touchSlop ||
+                                kotlin.math.abs(deltaY) > touchSlop)
+                    ) {
+                        moved = true
+                    }
+                    if (moved) {
+                        p.x = startX + deltaX.toInt()
+                        p.y = startY + deltaY.toInt()
+                        panel?.let { target ->
+                            runCatching { windowManager.updateViewLayout(target, p) }
+                        }
+                    }
                     return true
                 }
-                MotionEvent.ACTION_UP -> saveGeometry()
+                MotionEvent.ACTION_UP -> {
+                    if (moved) {
+                        saveGeometry()
+                    } else {
+                        // A stationary tap on the header opens Quantune; dragging still
+                        // moves the floating panel without launching the Activity.
+                        val openApp = Intent(this@FloatingLyricsOverlayService, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                        runCatching { startActivity(openApp) }
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    if (moved) saveGeometry()
+                    return true
+                }
             }
             return true
         }
