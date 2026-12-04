@@ -249,7 +249,8 @@ object InnerTubeClient {
         query: String,
         filter: String? = null,
         continuation: String? = null,
-        anonymous: Boolean = false
+        anonymous: Boolean = false,
+        visitorDataOverride: String? = null
     ): JsonObject = withContext(Dispatchers.IO) {
         val body = JsonObject().apply {
             add("context", webRemixContext())
@@ -338,9 +339,20 @@ object InnerTubeClient {
      * Player endpoint specifically for fetching music configuration with WEB_REMIX
      * Used for retrieving authentic playback position (watch history resume).
      */
-    suspend fun playerWebRemix(videoId: String): JsonObject = withContext(Dispatchers.IO) {
+    suspend fun playerWebRemix(
+        videoId: String,
+        poToken: org.schabi.newpipe.extractor.services.youtube.PoTokenResult? = null
+    ): JsonObject = withContext(Dispatchers.IO) {
+        val context = webRemixContext().apply {
+            poToken?.visitorData?.takeIf { it.isNotBlank() }?.let {
+                getAsJsonObject("client").addProperty("visitorData", it)
+            }
+        }
         val body = JsonObject().apply {
-            add("context", webRemixContext())
+            add("context", context)
+            poToken?.playerRequestPoToken?.takeIf { it.isNotBlank() }?.let { token ->
+                add("serviceIntegrityDimensions", JsonObject().apply { addProperty("poToken", token) })
+            }
             addProperty("videoId", videoId)
             
             // Add playbackContext containing signatureTimestamp to prevent HTTP 400/403
@@ -359,7 +371,7 @@ object InnerTubeClient {
                 add("playbackContext", playbackCtx)
             }
         }
-        post("$BASE_URL/player", body, ClientType.WEB_REMIX)
+        post("$BASE_URL/player", body, ClientType.WEB_REMIX, visitorDataOverride = poToken?.visitorData)
     }
 
     /**
@@ -768,6 +780,9 @@ object InnerTubeClient {
             }
         }
  
+        visitorDataOverride?.takeIf { it.isNotBlank() }?.let {
+            requestBuilder.header("X-Goog-Visitor-Id", it)
+        }
         val request = requestBuilder.build()
  
         return@withContext try {
