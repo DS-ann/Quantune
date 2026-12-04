@@ -150,7 +150,8 @@ fun LocalMusicScreen(viewModel: PlayerSharedViewModel) {
             cancelLocalMusicScan(viewModel, owner = "local_music")
             return@LaunchedEffect
         }
-        if (localSongs.isNotEmpty()) return@LaunchedEffect
+        // Always ask the coordinator to resume an interrupted scan. It skips
+        // completed scans, so a populated preview/full list never causes redundant work.
         isScanning = true
         try {
             scanLocalFiles(context, viewModel, forceRefresh = false, owner = "local_music")
