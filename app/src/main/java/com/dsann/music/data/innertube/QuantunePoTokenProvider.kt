@@ -58,8 +58,10 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     private var visitorData: String? = null
     private var challengeVideoId: String? = null
     private var challengeVisitorData: String? = null
+    private var challengeCookie: String? = null
     private var streamingPoToken: String? = null
     private var webRemixGvsPoToken: String? = null
+    private var webRemixGvsVideoId: String? = null
     private var expiresAtMs: Long = 0L
     private var webViewDisabled = false
 
@@ -105,11 +107,24 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         return try {
             synchronized(lock) {
                 if (webViewDisabled) return null
+                val currentCookie = InnerTubeClient.cookie
+                if (challengeCookie != currentCookie && challengeVideoId != null) {
+                    visitorData = null
+                    streamingPoToken = null
+                    webRemixGvsPoToken = null
+                    webRemixGvsVideoId = null
+                }
                 val visitor = visitorData?.takeIf { it.isNotBlank() }
                     ?: fetchVisitorData().also { visitorData = it }
-                ensureReady(videoId, visitor)
-                val gvsToken = webRemixGvsPoToken
-                    ?: generateToken(videoId).also { webRemixGvsPoToken = it }
+                ensureReady(videoId, visitor, currentCookie)
+                val gvsToken = if (webRemixGvsVideoId == videoId) {
+                    webRemixGvsPoToken
+                } else {
+                    null
+                } ?: generateToken(videoId).also {
+                    webRemixGvsPoToken = it
+                    webRemixGvsVideoId = videoId
+                }
                 WebRemixPoTokenResult(visitor, gvsToken)
             }
         } catch (t: Throwable) {
@@ -126,9 +141,16 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         return try {
             synchronized(lock) {
                 if (webViewDisabled) return null
+                val currentCookie = InnerTubeClient.cookie
+                if (challengeCookie != currentCookie && challengeVideoId != null) {
+                    visitorData = null
+                    streamingPoToken = null
+                    webRemixGvsPoToken = null
+                    webRemixGvsVideoId = null
+                }
                 val visitor = visitorData?.takeIf { it.isNotBlank() }
                     ?: fetchVisitorData().also { visitorData = it }
-                ensureReady(videoId, visitor)
+                ensureReady(videoId, visitor, currentCookie)
                 val streaming = streamingPoToken ?: generateToken(visitor).also { streamingPoToken = it }
                 val player = generateToken(videoId)
                 PoTokenResult(visitor, player, streaming)
@@ -144,10 +166,12 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     override fun getIosClientPoToken(videoId: String): PoTokenResult? = null
     override fun getWebEmbedClientPoToken(videoId: String): PoTokenResult? = null
 
-    private fun ensureReady(videoId: String, visitor: String) {
+    private fun ensureReady(videoId: String, visitor: String, cookie: String?) {
+        // A minter is session-bound to visitor data and the account cookie, not to one track.
+        // Reuse it across tracks; only its video-bound GVS tokens change per video ID.
         if (webView != null && initialization?.isSuccessful == true &&
             System.currentTimeMillis() < expiresAtMs &&
-            challengeVideoId == videoId && challengeVisitorData == visitor
+            challengeVisitorData == visitor && challengeCookie == cookie
         ) return
 
         val future = Waiter<Unit>()
@@ -162,7 +186,11 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
                 webRemixGvsPoToken = null
                 challengeVideoId = videoId
                 challengeVisitorData = visitor
+                challengeCookie = cookie
                 expiresAtMs = 0L
+                streamingPoToken = null
+                webRemixGvsPoToken = null
+                webRemixGvsVideoId = null
 
                 val view = WebView(context)
                 webView = view
