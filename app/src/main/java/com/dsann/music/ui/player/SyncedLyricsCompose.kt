@@ -1013,16 +1013,19 @@ private fun LyricLineItem(
         )
         val lowCostIsLightTheme =
             DsmusicTheme.colorScheme.background.luminance() >= 0.5f
-        val lowCostInactiveColor = if (lowCostIsLightTheme) {
+        val lowCostInactiveColor = if (lyricsColorStyle == "UI Matching") {
+            Color.White
+        } else if (lowCostIsLightTheme) {
             DsmusicTheme.colorScheme.onSurface
         } else {
             lowCostColor
         }
         val lowCostKaraokeBaseColor = lowCostInactiveColor.copy(
-            alpha = if (lyricsColorStyle == "UI Matching") 0.78f
-                else if (lowCostIsLightTheme) 0.42f else 0.18f
+            alpha = if (lowCostIsLightTheme) 0.42f else 0.18f
         )
-        val lowCostSyncedInactiveColor = if (lowCostIsLightTheme) {
+        val lowCostSyncedInactiveColor = if (lyricsColorStyle == "UI Matching") {
+            Color.White
+        } else if (lowCostIsLightTheme) {
             DsmusicTheme.colorScheme.onSurface
         } else {
             contentColor
@@ -1039,9 +1042,7 @@ private fun LyricLineItem(
             isPast -> 0.12f
             else -> 0.08f
         }
-        val lowCostInactiveAlpha = if (lyricsColorStyle == "UI Matching") {
-            0.78f
-        } else if (lowCostIsLightTheme) {
+        val lowCostInactiveAlpha = if (lowCostIsLightTheme) {
             if (isPast) 0.16f else 0.12f
         } else {
             lowCostAlpha
@@ -1252,9 +1253,7 @@ private fun LyricLineItem(
     // the selected lyric colour/gradient remains reserved for the sung sweep.
     val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
     val dimColor = if (lyricsColorStyle == "UI Matching") {
-        // Keep unsung and surrounding rows readable; the active word sweep still
-        // uses the selected accent, while the base text uses the theme foreground.
-        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+        Color.White.copy(alpha = 0.20f * alpha)
     } else if (isLightLyricsSurface) {
         DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.42f * alpha)
     } else {
@@ -1263,7 +1262,7 @@ private fun LyricLineItem(
     // Ordinary synced lines must not inherit a faint version of the selected
     // highlight hue. Keep their inactive paint neutral; karaoke keeps dimColor.
     val syncedInactiveColor = if (lyricsColorStyle == "UI Matching") {
-        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.78f)
+        Color.White.copy(alpha = 0.20f * alpha)
     } else if (isLightLyricsSurface) {
         DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.42f * alpha)
     } else {
