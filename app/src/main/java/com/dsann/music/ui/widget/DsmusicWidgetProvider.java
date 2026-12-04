@@ -382,6 +382,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 setScaledViewSize(views, R.id.widget_next, 16f, 16f, scale);
 
                 setScaledViewMargin(views, R.id.widget_info_column, RemoteViews.MARGIN_START, 6f, scale);
+                setScaledViewMargin(views, R.id.widget_progress, RemoteViews.MARGIN_START, 3f, scale);
+                setScaledViewMargin(views, R.id.widget_progress, RemoteViews.MARGIN_END, 3f, scale);
                 setScaledViewMargin(views, R.id.widget_song_title, RemoteViews.MARGIN_TOP, 1f, scale);
                 setScaledViewMargin(views, R.id.widget_artist_name, RemoteViews.MARGIN_TOP, 1f, scale);
                 setScaledViewMargin(views, R.id.widget_progress, RemoteViews.MARGIN_TOP, 0f, scale);
