@@ -231,9 +231,15 @@ object NewPipeStreamExtractor {
         appContext = context.applicationContext
         try {
             NewPipe.init(NewPipeDownloader.getInstance())
+            // Enable NewPipe's built-in iOS-client fallback when the default YouTube
+            // client cannot expose usable streams. This is a fallback, not a fabricated
+            // PO token; videos requiring attestation still need a real token provider.
+            org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
+                .setFetchIosClient(true)
             isInitialized = true
-            Log.d(TAG, "NewPipe Extractor initialized successfully")
+            Log.d(TAG, "NewPipe Extractor initialized successfully (iOS fallback enabled)")
         } catch (e: Exception) {
+            isInitialized = false
             Log.e(TAG, "Failed to initialize NewPipe Extractor", e)
         }
     }
@@ -306,10 +312,21 @@ object NewPipeStreamExtractor {
                     streamInfoCache.put(videoId, CachedStreamInfo(info, expiresAtMs))
                 }
             }
-            Log.d(TAG, "StreamInfo.getInfo took ${fetchedAtMs - infoStart}ms for $videoId")
+            Log.d(
+                TAG,
+                "StreamInfo.getInfo took ${fetchedAtMs - infoStart}ms for $videoId; " +
+                    "audio=${info.audioStreams.size}, muxedVideo=${info.videoStreams.size}, " +
+                    "videoOnly=${info.videoOnlyStreams.size}"
+            )
             info
         } catch (e: Exception) {
-            Log.e(TAG, "Stream extraction failed for $videoId: ${e.message}")
+            // Keep the exception type and stack trace: YouTube failures commonly differ
+            // between HTTP blocks, parser changes, and signature/throttling extraction.
+            Log.e(
+                TAG,
+                "Stream extraction failed for $videoId (${e.javaClass.simpleName}): ${e.message}",
+                e
+            )
             null
         }
     }
