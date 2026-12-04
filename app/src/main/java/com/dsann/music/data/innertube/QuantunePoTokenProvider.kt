@@ -133,6 +133,8 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
                 webView = view
                 view.settings.javaScriptEnabled = true
                 view.settings.domStorageEnabled = false
+                // Keep the WebView identity identical to the WEB_REMIX player request.
+                view.settings.userAgentString = USER_AGENT
                 // BotGuard loads its signed interpreter from YouTube. Blocking network loads
                 // prevents the challenge from ever completing and silently disables PO tokens.
                 view.settings.blockNetworkLoads = false
