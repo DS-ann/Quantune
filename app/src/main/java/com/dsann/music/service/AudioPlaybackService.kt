@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.toArgb
 import com.dsann.music.R
 import com.dsann.music.model.SongItem
 import com.dsann.music.data.innertube.YouTubeMusic
+import com.dsann.music.data.innertube.NewPipeStreamExtractor
 import com.dsann.music.ui.widget.DsmusicWidgetProvider
 import com.dsann.music.ui.player.AppAnimationFrameRateController
 import com.dsann.music.viewmodel.PlayerSharedViewModel
@@ -2051,7 +2052,7 @@ class AudioPlaybackService : MediaSessionService() {
                 preferWebRemixForFirstOnlineResolve &&
                     !useWebRemixRetry &&
                     !useCompatibleFallbackRetry &&
-                    com.dsann.music.data.innertube.NewPipeStreamExtractor.getPlaybackAudioFormat() == "auto"
+                    NewPipeStreamExtractor.getPlaybackAudioFormat() == "opus"
             if (useWebRemixRetry) forceWebRemixOnNextResolveVideoId = null
             if (useCompatibleFallbackRetry) forceCompatibleFallbackOnNextResolveVideoId = null
             
