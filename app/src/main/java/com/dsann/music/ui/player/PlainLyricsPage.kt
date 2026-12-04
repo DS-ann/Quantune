@@ -657,10 +657,13 @@ internal fun SyncedLyricsPageContent(
     }
 
     val gradientEnabled = lyricsColorStyle == "Home Studio Gradient"
+    // Resolve the surface once so UI-Matching lyrics use the same darker,
+    // contrast-checked accent in the full page and floating minimizer.
+    val lyricsSurfaceColor = surfaceColorOverride ?: DsmusicTheme.colorScheme.background
     // A gradient is reserved for the highlighted line/word sweep. Inactive lines
     // use a neutral, low-opacity white just like the White colour mode.
     val lyricBaseColor = when (lyricsColorStyle) {
-        "UI Matching" -> accentColor
+        "UI Matching" -> uiMatchingLyricsColor(accentColor, lyricsSurfaceColor)
         "White", "Home Studio Gradient" -> Color.White
         else -> contentColor
     }
@@ -673,7 +676,7 @@ internal fun SyncedLyricsPageContent(
         lyricBaseColor
     }
     val karaokeBaseColor = inactiveLyricColor.copy(
-        alpha = if (isLightLyricsSurface) 0.42f else 0.14f
+        alpha = if (isLightLyricsSurface) 0.504f else 0.168f
     )
     val highlightBrush = if (gradientEnabled) {
         // Use the exact same contrast-adjusted palette as the fullscreen karaoke sweep.
@@ -681,10 +684,8 @@ internal fun SyncedLyricsPageContent(
     } else {
         SolidColor(lyricBaseColor)
     }
-    // Resolve the surface once. Each active row creates its own gradient shader;
-    // sharing one Brush instance between LazyColumn rows can leave recycled text
-    // nodes drawing with the shader bounds of the row that was active first.
-    val lyricsSurfaceColor = surfaceColorOverride ?: DsmusicTheme.colorScheme.background
+    // Each active row creates its own gradient shader; sharing one Brush instance
+    // between LazyColumn rows can leave recycled text nodes with stale shader bounds.
 
     Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
@@ -814,7 +815,7 @@ internal fun SyncedLyricsPageContent(
                             color = when {
                                 active && activeLineGradientBrush != null -> Color.Unspecified
                                 active -> lyricBaseColor
-                                else -> inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.16f else 0.12f)
+                                else -> inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.192f else 0.144f)
                             },
                             style = if (activeLineGradientBrush != null) {
                                 lineTextStyle.copy(brush = activeLineGradientBrush)
@@ -840,7 +841,7 @@ internal fun SyncedLyricsPageContent(
                             positionState = positionState,
                             preparedSpans = prepared.backgroundWordSpans,
                             style = backgroundStyle,
-                            baseColor = inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.24f else 0.12f),
+                            baseColor = inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.288f else 0.144f),
                             highlightBrush = highlightBrush,
                             modifier = Modifier.fillMaxWidth().then(
                                 if (lyricsVisualStyle == "__removed__") {
@@ -863,7 +864,7 @@ internal fun SyncedLyricsPageContent(
                                 } else if (active) {
                                     lyricBaseColor.copy(alpha = 0.24f)
                                 } else {
-                                    inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.14f else 0.10f)
+                                    inactiveLyricColor.copy(alpha = if (isLightLyricsSurface) 0.168f else 0.12f)
                                 },
                                 style = if (activeLineGradientBrush != null) {
                                     backgroundStyle.copy(brush = activeLineGradientBrush)
@@ -1748,7 +1749,7 @@ internal fun PlainLyricsSideView(
         ?: "Choose lyrics source"
     val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
     val plainLyricsHighlightColor = when (lyricsColorStyle) {
-        "UI Matching" -> ensureLyricsHighlightContrast(
+        "UI Matching" -> uiMatchingLyricsColor(
             accentColor,
             DsmusicTheme.colorScheme.background
         )
