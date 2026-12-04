@@ -229,6 +229,7 @@ object InnerTubeClient {
                     val hash = sha1(hashInput)
                     headers["Authorization"] = "SAPISIDHASH ${timestamp}_$hash"
                 }
+                headers["X-Goog-AuthUser"] = "0"
             }
         }
 
