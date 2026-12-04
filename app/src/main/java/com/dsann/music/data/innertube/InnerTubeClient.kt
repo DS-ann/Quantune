@@ -748,7 +748,10 @@ object InnerTubeClient {
             .url("$baseUrl/player?prettyPrint=false")
             .post(requestBody)
             .apply {
-                headerMap.forEach { (k, v) -> header(k, v) }
+                headerMap.forEach { (k, v) ->
+                    // Prism does not send the legacy format-version override on player requests.
+                    if (k != "X-Goog-Api-Format-Version") header(k, v)
+                }
                 // The selected client UA must be the single effective User-Agent.
                 header("User-Agent", userAgent)
                 // Mobile ANDROID/IOS clients do not support cookie/SAPISIDHASH auth.
@@ -759,15 +762,22 @@ object InnerTubeClient {
 
         return@withContext try {
             val response = httpClient.executeSuspended(request)
-            val responseBody = response.body.string()
-            if (!response.isSuccessful) {
-                Log.w(TAG, "Player $clientName HTTP ${response.code}")
-                JsonObject()
-            } else {
-                JsonParser.parseString(responseBody).asJsonObject
+            response.use {
+                val responseBody = it.body.string()
+                val parsed = runCatching {
+                    JsonParser.parseString(responseBody).asJsonObject
+                }.getOrElse { parseError ->
+                    Log.w(TAG, "Player $clientName returned non-JSON HTTP ${it.code}: ${parseError.message}")
+                    JsonObject()
+                }
+                if (!it.isSuccessful) {
+                    val message = parsed.getAsJsonObject("error")?.get("message")?.asString
+                    Log.w(TAG, "Player $clientName HTTP ${it.code}: ${message ?: responseBody.take(240)}")
+                }
+                parsed
             }
         } catch (e: Exception) {
-            Log.w(TAG, "Player $clientName failed: ${e.message}")
+            Log.w(TAG, "Player $clientName failed: ${e.message}", e)
             JsonObject()
         }
     }
@@ -805,7 +815,12 @@ object InnerTubeClient {
         val reason = response.getAsJsonObject("playabilityStatus")?.get("reason")?.asString
         val hasStreamingData = response.has("streamingData")
         val streamKeys = response.getAsJsonObject("streamingData")?.keySet()?.joinToString() ?: "none"
-        Log.w(TAG, "$clientName player failed — status=$status, reason=$reason, hasStreamingData=$hasStreamingData, streamKeys=[$streamKeys]")
+        val errorMessage = response.getAsJsonObject("error")?.get("message")?.asString
+        Log.w(
+            TAG,
+            "$clientName player failed — status=$status, reason=$reason, error=$errorMessage, " +
+                "hasStreamingData=$hasStreamingData, streamKeys=[$streamKeys]"
+        )
     }
 
     /**
@@ -909,10 +924,12 @@ object InnerTubeClient {
  
         val isYoutube = url.contains("www.youtube.com")
         buildHeaders(clientType, isYoutube).forEach { (key, value) ->
-            // Signed-out searches must not be biased by
-            // account search history or change the user's YouTube search history.
-            if (!anonymous || (key != "Cookie" && key != "Authorization")) {
-                requestBuilder.header(key, value)
+            // Player endpoints omit the legacy format-version header, matching Prism's request shape.
+            if (includeApiKey || key != "X-Goog-Api-Format-Version") {
+                // Signed-out searches must not be biased by account search history.
+                if (!anonymous || (key != "Cookie" && key != "Authorization")) {
+                    requestBuilder.header(key, value)
+                }
             }
         }
  
