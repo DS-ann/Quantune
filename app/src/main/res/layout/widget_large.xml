@@ -51,6 +51,7 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:includeFontPadding="false"
+                    android:id="@+id/widget_now_playing_label"
                     android:text="QUANTUNE · NOW PLAYING"
                     android:textColor="#D5E5FF"
                     android:textSize="9sp"

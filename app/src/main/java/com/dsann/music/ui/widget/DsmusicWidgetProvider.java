@@ -391,7 +391,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
         // These are the actual minimum vertical content budgets of the revised XML layouts,
         // including root padding, artwork/lyrics, progress and transport controls.
-        float baseHeightDp = layoutId == R.layout.widget_medium ? 101f : 226f;
+        float baseHeightDp = layoutId == R.layout.widget_medium ? 101f : 228f;
         return reportedHeight > 0
                 ? Math.max(0.20f, Math.min(3f, reportedHeight / baseHeightDp))
                 : 1f;
@@ -459,8 +459,14 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
         float titleSize = (layoutId == R.layout.widget_medium ? 16f : 22f) * scale;
         float artistSize = (layoutId == R.layout.widget_medium ? 11f : 14f) * scale;
+        float headerSize = (layoutId == R.layout.widget_medium ? 8f : 9f) * scale;
         views.setTextViewTextSize(R.id.widget_song_title, TypedValue.COMPLEX_UNIT_SP, titleSize);
         views.setTextViewTextSize(R.id.widget_artist_name, TypedValue.COMPLEX_UNIT_SP, artistSize);
+        views.setTextViewTextSize(R.id.widget_now_playing_label, TypedValue.COMPLEX_UNIT_SP, headerSize);
+        if (layoutId == R.layout.widget_medium) {
+            views.setTextViewTextSize(
+                    R.id.widget_live_lyrics_label, TypedValue.COMPLEX_UNIT_SP, 7f * scale);
+        }
     }
 
     private static void setScaledViewSize(
