@@ -1,73 +1,116 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <script>
 (function () {
+  var bgVmFunctions = null;
+  var poTokenMinter = null;
+
   function loadBotGuard(challengeData) {
-    var vm = window[challengeData.globalName];
-    if (!vm || typeof vm.a !== "function") {
-      throw new Error("BotGuard VM did not initialize");
+    var bgVm = window[challengeData.globalName];
+    bgVmFunctions = null;
+    if (!bgVm || typeof bgVm.a !== "function") {
+      throw new Error("BotGuard VM is unavailable");
     }
-    var functions = {};
-    var snapshotFunction = null;
-    var callback = function (asyncSnapshotFunction, shutdownFunction, passEventFunction, checkCameraFunction) {
-      functions.asyncSnapshotFunction = asyncSnapshotFunction;
-      functions.shutdownFunction = shutdownFunction;
-      functions.passEventFunction = passEventFunction;
-      functions.checkCameraFunction = checkCameraFunction;
-    };
-    snapshotFunction = vm.a(challengeData.program, callback, true, null, function () {}, [[], []])[0];
+
+    var vmLoad = bgVm.a(
+      challengeData.program,
+      function (asyncSnapshotFunction, shutdownFunction, passEventFunction, checkCameraFunction) {
+        bgVmFunctions = {
+          asyncSnapshotFunction: asyncSnapshotFunction,
+          shutdownFunction: shutdownFunction,
+          passEventFunction: passEventFunction,
+          checkCameraFunction: checkCameraFunction
+        };
+      },
+      true,
+      undefined,
+      function () {},
+      [[], []],
+      undefined,
+      false,
+      [function () {}, function () {}, function () {}, function () {}, function () {}]
+    );
+
+    return Promise.resolve(vmLoad).then(function () {
+      return new Promise(function (resolve, reject) {
+        var attempts = 0;
+        var interval = setInterval(function () {
+          if (bgVmFunctions && typeof bgVmFunctions.asyncSnapshotFunction === "function") {
+            clearInterval(interval);
+            resolve(bgVmFunctions);
+          } else if (++attempts >= 10000) {
+            clearInterval(interval);
+            reject(new Error("Timed out waiting for BotGuard snapshot function"));
+          }
+        }, 1);
+      });
+    });
+  }
+
+  function snapshot(vmFunctions, webPoSignalOutput) {
     return new Promise(function (resolve, reject) {
-      var attempts = 0;
-      var timer = setInterval(function () {
-        if (functions.asyncSnapshotFunction) {
-          clearInterval(timer);
-          resolve({
-            snapshot: function (args) {
-              return new Promise(function (done, fail) {
-                if (!functions.asyncSnapshotFunction) {
-                  fail(new Error("BotGuard snapshot function unavailable"));
-                  return;
-                }
-                functions.asyncSnapshotFunction(function (result) { done(result); }, [
-                  args.contentBinding, args.signedTimestamp, args.webPoSignalOutput, args.skipPrivacyBuffer
-                ]);
-              });
-            }
-          });
-        } else if (++attempts > 10000) {
-          clearInterval(timer);
-          reject(new Error("BotGuard initialization timed out"));
-        }
-      }, 1);
+      try {
+        vmFunctions.asyncSnapshotFunction(function (response) {
+          resolve(response);
+        }, [undefined, undefined, webPoSignalOutput, undefined]);
+      } catch (error) {
+        reject(error);
+      }
     });
   }
 
   window.runBotGuard = function (challengeData) {
     var interpreter = challengeData.interpreterJavascript &&
       challengeData.interpreterJavascript.privateDoNotAccessOrElseSafeScriptWrappedValue;
-    if (!interpreter) return Promise.reject(new Error("BotGuard interpreter script missing"));
+    if (!interpreter) {
+      return Promise.reject(new Error("BotGuard interpreter is unavailable"));
+    }
+
     try {
-      (new Function(interpreter))();
+      new Function(interpreter)();
     } catch (error) {
       return Promise.reject(error);
     }
-    var signalOutput = [];
-    return loadBotGuard(challengeData).then(function (botguard) {
-      return botguard.snapshot({ webPoSignalOutput: signalOutput });
-    }).then(function (response) {
-      return { webPoSignalOutput: signalOutput, botguardResponse: response };
+
+    var webPoSignalOutput = [];
+    return loadBotGuard({
+      globalName: challengeData.globalName,
+      program: challengeData.program
+    }).then(function (vmFunctions) {
+      return snapshot(vmFunctions, webPoSignalOutput);
+    }).then(function (botguardResponse) {
+      return {
+        webPoSignalOutput: webPoSignalOutput,
+        botguardResponse: botguardResponse
+      };
     });
   };
 
-  window.obtainPoToken = function (signalOutput, integrityToken, identifier) {
-    var minter = signalOutput && signalOutput[0];
-    if (typeof minter !== "function") throw new Error("BotGuard token minter unavailable");
-    var mint = minter(integrityToken);
-    if (typeof mint !== "function") throw new Error("BotGuard token mint function unavailable");
-    var result = mint(identifier);
-    if (!(result instanceof Uint8Array)) throw new Error("BotGuard returned an invalid token");
+  // Current BotGuard returns a Promise for the minter factory result.
+  // The previous implementation treated it as a synchronous function,
+  // so every token request failed before a PO token could be minted.
+  window.createPoTokenMinter = async function (webPoSignalOutput, integrityToken) {
+    var getMinter = webPoSignalOutput && webPoSignalOutput[0];
+    if (typeof getMinter !== "function") {
+      throw new Error("BotGuard minter factory is unavailable");
+    }
+    poTokenMinter = await getMinter(integrityToken);
+    if (typeof poTokenMinter !== "function") {
+      throw new Error("BotGuard minter is unavailable");
+    }
+  };
+
+  window.obtainPoToken = async function (identifier) {
+    if (typeof poTokenMinter !== "function") {
+      throw new Error("BotGuard minter has not been initialized");
+    }
+    var result = await poTokenMinter(identifier);
+    if (!(result instanceof Uint8Array)) {
+      throw new Error("BotGuard returned an invalid token");
+    }
     return result;
   };
 })();
