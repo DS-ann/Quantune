@@ -274,10 +274,19 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             gravity = Gravity.CENTER
             setTextColor(contentColorOverride ?: Color.WHITE)
             background = playerControlButtonBackground()
-            contentDescription = "Minimize to artwork bubble"
-            setOnClickListener { enterCompactMode() }
+            isClickable = false
+            isFocusable = false
         }
-        header.addView(minimizeButton, LinearLayout.LayoutParams(dp(22), dp(26)))
+        // Keep the visible minimize control 22dp wide, but extend its hit target
+        // 20dp leftward into the header so it is easier to tap beside the close button.
+        val minimizeTouchTarget = FrameLayout(this).apply {
+            contentDescription = "Minimize to artwork bubble"
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { enterCompactMode() }
+            addView(minimizeButton, FrameLayout.LayoutParams(dp(22), dp(26), Gravity.END or Gravity.CENTER_VERTICAL))
+        }
+        header.addView(minimizeTouchTarget, LinearLayout.LayoutParams(dp(42), dp(26)))
         header.addView(closeButton, LinearLayout.LayoutParams(dp(22), dp(26)))
         header.setOnTouchListener(DragTouchListener())
         root.addView(header)
