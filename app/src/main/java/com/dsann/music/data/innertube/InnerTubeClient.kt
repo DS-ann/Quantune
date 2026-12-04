@@ -469,17 +469,21 @@ object InnerTubeClient {
         val mediaType = JSON_MEDIA_TYPE.toMediaType()
         val requestBody = gson.toJson(body).toRequestBody(mediaType)
 
-        // CRITICAL FIX: Load ALL custom Zion headers established in buildHeaders!
-        val headerMap = buildHeaders(clientType)
+        // Match Origin/Referer to the host actually receiving this player request.
+        // The generic post() path already appends the InnerTube API key; this direct
+        // player path must do the same or YouTube may reject it at the gateway.
+        val isYoutubeHost = baseUrl.contains("www.youtube.com", ignoreCase = true)
+        val headerMap = buildHeaders(clientType, isYoutube = isYoutubeHost)
 
         val request = Request.Builder()
-            .url("$baseUrl/player?prettyPrint=false")
+            .url("$baseUrl/player?key=$INNER_TUBE_API_KEY&prettyPrint=false")
             .post(requestBody)
             .apply {
                 headerMap.forEach { (k, v) -> header(k, v) }
-                // Explicitly override/set these to match Zion exactly
+                // The selected client UA must be the single effective User-Agent.
                 header("User-Agent", userAgent)
-                cookie?.let { header("Cookie", it) }
+                // Mobile ANDROID/IOS clients do not support cookie/SAPISIDHASH auth.
+                // buildHeaders() adds cookies only for WEB and WEB_REMIX clients.
                 visitorData?.let { header("X-Goog-Visitor-Id", it) }
             }
             .build()
@@ -506,8 +510,10 @@ object InnerTubeClient {
         if (response.entrySet().isEmpty()) return false
         val status = response.getAsJsonObject("playabilityStatus")?.get("status")?.asString
         val streamingData = response.getAsJsonObject("streamingData")
-        val hasAdaptive = streamingData?.has("adaptiveFormats") == true
-        val hasFormats = streamingData?.has("formats") == true
+        val adaptiveFormats = streamingData?.getAsJsonArray("adaptiveFormats")
+        val progressiveFormats = streamingData?.getAsJsonArray("formats")
+        val hasAdaptive = adaptiveFormats != null && adaptiveFormats.size() > 0
+        val hasFormats = progressiveFormats != null && progressiveFormats.size() > 0
         return status == "OK" && (hasAdaptive || hasFormats)
     }
 
