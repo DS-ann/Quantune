@@ -344,7 +344,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
 
         // The compact medium widget is a 2x1 artwork-and-controls layout.
-        float baseHeightDp = layoutId == R.layout.widget_medium ? 49f : 228f;
+        float baseHeightDp = layoutId == R.layout.widget_medium ? 58f : 228f;
         return reportedHeight > 0
                 ? Math.max(0.20f, Math.min(3f, reportedHeight / baseHeightDp))
                 : 1f;
@@ -373,6 +373,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             if (layoutId == R.layout.widget_medium) {
                 setScaledViewSize(views, R.id.widget_album_art, 32f, 32f, scale);
                 setScaledViewSize(views, R.id.widget_progress, -1f, 1f, scale);
+                setScaledViewSize(views, R.id.widget_time_row, -1f, 10f, scale);
                 setScaledViewSize(views, R.id.widget_controls_row, -1f, 16f, scale);
                 setScaledViewSize(views, R.id.widget_prev, 16f, 16f, scale);
                 setScaledViewSize(views, R.id.widget_play_pause, 18f, 16f, scale);
@@ -382,7 +383,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 setScaledViewMargin(views, R.id.widget_song_title, RemoteViews.MARGIN_TOP, 1f, scale);
                 setScaledViewMargin(views, R.id.widget_artist_name, RemoteViews.MARGIN_TOP, 1f, scale);
                 setScaledViewMargin(views, R.id.widget_progress, RemoteViews.MARGIN_TOP, 0f, scale);
-                setScaledViewMargin(views, R.id.widget_controls_row, RemoteViews.MARGIN_TOP, 0f, scale);
+                setScaledViewMargin(views, R.id.widget_time_row, RemoteViews.MARGIN_TOP, 1f, scale);
+                setScaledViewMargin(views, R.id.widget_controls_row, RemoteViews.MARGIN_TOP, 5f, scale);
                 setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_START, 2f, scale);
                 setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_END, 2f, scale);
             } else {
@@ -438,16 +440,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             RemoteViews views, CharSequence lyrics, int layoutId) {
         CharSequence displayedLyrics = lyrics != null ? lyrics : "...";
         views.setTextViewText(R.id.widget_lyrics_text, displayedLyrics);
-        // Compact single-line lyric panel; expand only when the current lyric contains
-        // an explicit second line. Keep both sizes available on Android 12+ via RemoteViews.
-        String lyricText = displayedLyrics.toString();
-        boolean hasSecondLine = lyricText.indexOf('\n') >= 0;
-        views.setInt(R.id.widget_lyrics_text, "setMaxLines", hasSecondLine ? 2 : 1);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            views.setViewLayoutHeight(
-                    R.id.widget_lyrics_text, hasSecondLine ? 46f : 26f,
-                    TypedValue.COMPLEX_UNIT_DIP);
-        }
+        // Keep the large widget lyrics panel at its original fixed 46dp height.
+        views.setInt(R.id.widget_lyrics_text, "setMaxLines", 2);
         SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
         String size = appearance.getString("lyrics_text_size", "Standard");
         float textSize;
@@ -600,6 +594,22 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    private static String formatWidgetTime(int millis) {
+        long totalSeconds = Math.max(0L, millis) / 1000L;
+        long hours = totalSeconds / 3600L;
+        long minutes = (totalSeconds % 3600L) / 60L;
+        long seconds = totalSeconds % 60L;
+        if (hours > 0L) {
+            return String.format(java.util.Locale.US, "%d:%02d:%02d", hours, minutes, seconds);
+        }
+        return String.format(java.util.Locale.US, "%d:%02d", minutes, seconds);
+    }
+
+    private static void setMediumWidgetTimes(RemoteViews views, int position, int duration) {
+        views.setTextViewText(R.id.widget_elapsed_time, formatWidgetTime(position));
+        views.setTextViewText(R.id.widget_total_time, formatWidgetTime(duration));
+    }
+
     private static void updateWidgetProgress(
             Context context,
             AppWidgetManager manager,
@@ -614,6 +624,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                     ? (int) (((float) Math.max(0, position) / duration) * 100f)
                     : 0;
             views.setProgressBar(R.id.widget_progress, 100, Math.max(0, Math.min(100, progress)), false);
+            if (layoutId == R.layout.widget_medium) {
+                setMediumWidgetTimes(views, position, duration);
+            }
             manager.partiallyUpdateAppWidget(id, views);
         } catch (Exception e) {
             Log.e(TAG, "Error in partial widget update: " + e.getMessage());
@@ -745,6 +758,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                         : 0;
                 views.setProgressBar(
                         R.id.widget_progress, 100, Math.max(0, Math.min(100, progress)), false);
+                if (layoutId == R.layout.widget_medium) {
+                    setMediumWidgetTimes(views, position, duration);
+                }
             }
 
             if (layoutId == R.layout.widget_large) {
@@ -858,6 +874,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                             : 0;
                     fallback.setProgressBar(
                             R.id.widget_progress, 100, Math.max(0, Math.min(100, progress)), false);
+                    if (layoutId == R.layout.widget_medium) {
+                        setMediumWidgetTimes(fallback, position, duration);
+                    }
                 }
                 if (layoutId == R.layout.widget_large) {
                     applyLyricsPresentation(context, manager, id, fallback, currentLyric, R.layout.widget_large);
