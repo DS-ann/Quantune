@@ -249,8 +249,7 @@ object InnerTubeClient {
         query: String,
         filter: String? = null,
         continuation: String? = null,
-        anonymous: Boolean = false,
-        visitorDataOverride: String? = null
+        anonymous: Boolean = false
     ): JsonObject = withContext(Dispatchers.IO) {
         val body = JsonObject().apply {
             add("context", webRemixContext())
@@ -762,7 +761,8 @@ object InnerTubeClient {
         url: String,
         body: JsonObject,
         clientType: ClientType,
-        anonymous: Boolean = false
+        anonymous: Boolean = false,
+        visitorDataOverride: String? = null
     ): JsonObject = withContext(Dispatchers.IO) {
         val mediaType = JSON_MEDIA_TYPE.toMediaType()
         val requestBody = gson.toJson(body).toRequestBody(mediaType)
