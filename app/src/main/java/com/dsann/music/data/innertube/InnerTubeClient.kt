@@ -32,6 +32,10 @@ object InnerTubeClient {
     private const val YOUTUBE_BASE_URL = "https://www.youtube.com/youtubei/v1"
     private const val JSON_MEDIA_TYPE = "application/json; charset=utf-8"
     private const val VISIONOS_VERSION = "1.02"
+    private const val DEFAULT_WEB_REMIX_VERSION = "1.20260707.12.00"
+    @Volatile private var webRemixClientVersion = DEFAULT_WEB_REMIX_VERSION
+    @Volatile private var webRemixIdentityFetchedAtMs = 0L
+    private val webRemixIdentityLock = kotlinx.coroutines.sync.Mutex()
     @Volatile private var visionOsVisitorData: String? = null
     private val visionOsVisitorLock = kotlinx.coroutines.sync.Mutex()
 
@@ -96,7 +100,7 @@ object InnerTubeClient {
     private fun webRemixContext(): JsonObject {
         val client = JsonObject().apply {
             addProperty("clientName", "WEB_REMIX")
-            addProperty("clientVersion", "1.20260707.12.00")
+            addProperty("clientVersion", webRemixClientVersion)
             addProperty("platform", "DESKTOP")
             addProperty("userAgent", WEB_REMIX_UA)
             addProperty("hl", Locale.getDefault().language)
@@ -180,7 +184,7 @@ object InnerTubeClient {
             ClientType.WEB_REMIX -> {
                 headers["User-Agent"] = WEB_REMIX_UA
                 headers["X-YouTube-Client-Name"] = "67"
-                headers["X-YouTube-Client-Version"] = "1.20260707.12.00"
+                headers["X-YouTube-Client-Version"] = webRemixClientVersion
             }
             ClientType.WEB -> {
                 headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -339,6 +343,43 @@ object InnerTubeClient {
      * Tries: Invidious → Piped → ANDROID (youtube.com) → ANDROID_MUSIC
      */
     /**
+     * Refresh the WEB_REMIX client version and visitor identity from the live Music web app.
+     * Dynamic version discovery avoids stale hard-coded browser client versions.
+     */
+    private suspend fun refreshWebRemixIdentity() = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (now - webRemixIdentityFetchedAtMs < TimeUnit.HOURS.toMillis(12)) return@withContext
+        webRemixIdentityLock.withLock {
+            if (System.currentTimeMillis() - webRemixIdentityFetchedAtMs < TimeUnit.HOURS.toMillis(12)) return@withLock
+            try {
+                val request = Request.Builder()
+                    .url("https://music.youtube.com/")
+                    .header("User-Agent", WEB_REMIX_UA)
+                    .header("Accept-Language", "${Locale.getDefault().language},en;q=0.9")
+                    .build()
+                val response = httpClient.executeSuspended(request)
+                response.use {
+                    if (!it.isSuccessful) {
+                        Log.w(TAG, "WEB_REMIX identity refresh returned HTTP ${it.code}; retaining cached identity")
+                        return@use
+                    }
+                    val html = it.body.string()
+                    Regex("\\\"INNERTUBE_CLIENT_VERSION\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
+                        .find(html)?.groupValues?.getOrNull(1)?.takeIf { value -> value.isNotBlank() }
+                        ?.let { value -> webRemixClientVersion = value }
+                    Regex("\\\"VISITOR_DATA\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
+                        .find(html)?.groupValues?.getOrNull(1)?.takeIf { value -> value.isNotBlank() }
+                        ?.let { value -> visitorData = value }
+                    webRemixIdentityFetchedAtMs = System.currentTimeMillis()
+                    Log.d(TAG, "WEB_REMIX identity refreshed: version=$webRemixClientVersion")
+                }
+            } catch (error: Exception) {
+                Log.w(TAG, "WEB_REMIX identity refresh failed; retaining cached identity", error)
+            }
+        }
+    }
+
+    /**
      * Player endpoint specifically for fetching music configuration with WEB_REMIX
      * Used for retrieving authentic playback position (watch history resume).
      */
@@ -346,6 +387,7 @@ object InnerTubeClient {
         videoId: String,
         poToken: org.schabi.newpipe.extractor.services.youtube.PoTokenResult? = null
     ): JsonObject = withContext(Dispatchers.IO) {
+        refreshWebRemixIdentity()
         val context = webRemixContext().apply {
             poToken?.visitorData?.takeIf { it.isNotBlank() }?.let {
                 getAsJsonObject("client").addProperty("visitorData", it)
