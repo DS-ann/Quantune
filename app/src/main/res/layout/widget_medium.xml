@@ -72,7 +72,7 @@
                         android:id="@+id/widget_song_title"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="1dp"
+                        android:layout_marginTop="2dp"
                         android:ellipsize="end"
                         android:includeFontPadding="false"
                         android:maxLines="1"
@@ -115,7 +115,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="0dp"
                         android:layout_weight="1"
-                        android:layout_marginTop="2dp"
+                        android:layout_marginTop="1dp"
                         android:fontFamily="sans-serif"
                         android:gravity="start|center_vertical"
                         android:includeFontPadding="false"
@@ -179,8 +179,8 @@
 
             <ImageButton
                 android:id="@+id/widget_next"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
                 android:background="@drawable/widget_control_background"
                 android:contentDescription="Next"
                 android:padding="3dp"
