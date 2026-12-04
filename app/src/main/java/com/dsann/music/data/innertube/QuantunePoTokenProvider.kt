@@ -22,6 +22,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Web-client PO token generation for NewPipe Extractor.
@@ -42,6 +43,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val requestIds = AtomicLong()
+    private val challengeStarted = AtomicBoolean(false)
     private val pendingTokens = ConcurrentHashMap<String, CompletableFuture<String>>()
     private val lock = Any()
 
@@ -94,6 +96,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         runOnMain {
             try {
                 destroyWebView()
+                challengeStarted.set(false)
                 val view = WebView(context)
                 webView = view
                 view.settings.javaScriptEnabled = true
@@ -110,7 +113,9 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
                 }
                 view.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String) {
-                        executor.execute { requestBotGuardChallenge() }
+                        if (challengeStarted.compareAndSet(false, true)) {
+                            executor.execute { requestBotGuardChallenge() }
+                        }
                     }
                 }
                 val html = context.assets.open("quantune_po_token.html").bufferedReader().use { it.readText() }
@@ -145,7 +150,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         }
     }
 
-    private inner class Bridge {
+    inner class Bridge {
         @JavascriptInterface
         fun onBotGuardResult(botguardResponse: String) {
             executor.execute {
@@ -270,8 +275,8 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
 
     private fun descramble(value: String): String {
         val bytes = decodeYoutubeBase64(value)
-        return ByteArray(bytes.size) { index -> (bytes[index].toInt() + 97).toByte() }
-            .toString(StandardCharsets.UTF_8)
+        val descrambled = ByteArray(bytes.size) { index -> (bytes[index].toInt() + 97).toByte() }
+        return String(descrambled, StandardCharsets.UTF_8)
     }
 
     private fun base64ToUint8Array(value: String): String {
@@ -303,7 +308,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
 
     private fun runOnMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block()
-        else if (!mainHandler.post(block)) throw IllegalStateException("Could not post to main thread")
+        else if (!mainHandler.post(Runnable { block() })) throw IllegalStateException("Could not post to main thread")
     }
 
     private fun failInitialization(error: Throwable) {
