@@ -528,7 +528,7 @@ object YouTubeMusic {
                     ?.url
                     ?.takeIf { it.startsWith("http", ignoreCase = true) }
                     ?: throw IllegalStateException("InnerTube returned no usable audio stream for $id")
-            }.onSuccess { recordResolvedPlaybackClient(id, "INNERTUBE") }
+            }.onSuccess { recordResolvedPlaybackClient(videoId.orEmpty().trim(), "INNERTUBE") }
         }
 
     /**
@@ -547,7 +547,7 @@ object YouTubeMusic {
                     ?.url
                     ?.takeIf { it.startsWith("https://", ignoreCase = true) }
                 url ?: throw IllegalStateException("WEB_REMIX returned no usable audio stream for $id")
-            }.onSuccess { recordResolvedPlaybackClient(id, "WEB_REMIX") }
+            }.onSuccess { recordResolvedPlaybackClient(videoId.orEmpty().trim(), "WEB_REMIX") }
         }
 
     /** Resolve a decoder-compatible NewPipe audio stream for the final recovery attempt. */
@@ -558,7 +558,7 @@ object YouTubeMusic {
                     ?: throw IllegalArgumentException("Video ID is blank")
                 NewPipeStreamExtractor.getFallbackAudioStreamUrl(id)
                     ?: throw IllegalStateException("No compatible fallback audio stream for $id")
-            }.onSuccess { recordResolvedPlaybackClient(id, "COMPATIBLE") }
+            }.onSuccess { recordResolvedPlaybackClient(videoId.orEmpty().trim(), "COMPATIBLE") }
         }
 
     /**
