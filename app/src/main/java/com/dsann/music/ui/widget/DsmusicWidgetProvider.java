@@ -1785,8 +1785,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             views.setOnClickPendingIntent(R.id.widget_toggle_lyrics, piToggle);
             views.setOnClickPendingIntent(R.id.widget_lyrics_text, piToggle);
-            // The artwork-height panel's button opens Quantune to the full lyrics view.
-            views.setOnClickPendingIntent(R.id.widget_open_lyrics_panel, piLaunch);
         }
         
         // Playback Controls
