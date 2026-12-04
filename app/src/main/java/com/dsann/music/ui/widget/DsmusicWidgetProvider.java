@@ -344,7 +344,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
 
         // The compact medium widget is a 2x1 artwork-and-controls layout.
-        float baseHeightDp = layoutId == R.layout.widget_medium ? 58f : 228f;
+        float baseHeightDp = layoutId == R.layout.widget_medium ? 58f : 244f;
         return reportedHeight > 0
                 ? Math.max(0.20f, Math.min(3f, reportedHeight / baseHeightDp))
                 : 1f;
@@ -372,7 +372,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (layoutId == R.layout.widget_medium) {
                 setScaledViewSize(views, R.id.widget_album_art, 32f, 32f, scale);
-                setScaledViewSize(views, R.id.widget_progress, -1f, 1f, scale);
+                setScaledViewSize(views, R.id.widget_progress_container, -1f, 6f, scale);
+                setScaledViewSize(views, R.id.widget_progress, -1f, 2f, scale);
+                setScaledViewSize(views, R.id.widget_progress_marker, 6f, 6f, scale);
                 setScaledViewSize(views, R.id.widget_time_row, -1f, 10f, scale);
                 setScaledViewSize(views, R.id.widget_controls_row, -1f, 16f, scale);
                 setScaledViewSize(views, R.id.widget_prev, 16f, 16f, scale);
@@ -388,8 +390,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_START, 2f, scale);
                 setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_END, 2f, scale);
             } else {
-                setScaledViewSize(views, R.id.widget_album_art, 96f, 96f, scale);
-                setScaledViewSize(views, R.id.widget_lyrics_text, -1f, 46f, scale);
+                setScaledViewSize(views, R.id.widget_album_art, 108f, 108f, scale);
+                setScaledViewSize(views, R.id.widget_lyrics_text, -1f, 50f, scale);
                 setScaledViewSize(views, R.id.widget_progress, -1f, 2f, scale);
                 setScaledViewSize(views, R.id.widget_controls_row, -1f, 42f, scale);
                 setScaledViewSize(views, R.id.widget_favorite, 40f, 34f, scale);
@@ -440,13 +442,13 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             RemoteViews views, CharSequence lyrics, int layoutId) {
         CharSequence displayedLyrics = lyrics != null ? lyrics : "...";
         views.setTextViewText(R.id.widget_lyrics_text, displayedLyrics);
-        // Keep the large widget lyrics panel at its original fixed 46dp height.
+        // The larger 50dp panel supports two lyric lines without changing the layout mode.
         views.setInt(R.id.widget_lyrics_text, "setMaxLines", 2);
         SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
         String size = appearance.getString("lyrics_text_size", "Standard");
         float textSize;
-        // Large widget lyrics are a single line; increase the existing size by a further 40%.
-        textSize = ("Small".equals(size) ? 11.5f : "Large".equals(size) ? 14f : 12.5f) * 1.96f;
+        // Reduce the prior two-line lyrics typography by 10% for better fit in the 50dp panel.
+        textSize = ("Small".equals(size) ? 11.5f : "Large".equals(size) ? 14f : 12.5f) * 1.764f;
         float scale = getWidgetHeightScale(manager, widgetId, layoutId);
         views.setTextViewTextSize(
                 R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, textSize * scale);
@@ -610,6 +612,43 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         views.setTextViewText(R.id.widget_total_time, formatWidgetTime(duration));
     }
 
+    /**
+     * Keeps the medium widget's circular progress marker aligned with the rendered track.
+     * The track spans the content width inside the widget's 8dp side padding.
+     */
+    private static void setWidgetProgress(
+            Context context, AppWidgetManager manager, int widgetId,
+            RemoteViews views, int progress, int layoutId) {
+        int clampedProgress = Math.max(0, Math.min(100, progress));
+        views.setProgressBar(R.id.widget_progress, 100, clampedProgress, false);
+        if (layoutId != R.layout.widget_medium) return;
+
+        Bundle options = manager.getAppWidgetOptions(widgetId);
+        int widgetWidthDp = options != null
+                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+                : 0;
+        if (widgetWidthDp <= 0 && options != null) {
+            widgetWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+        }
+        if (widgetWidthDp <= 0) {
+            views.setFloat(R.id.widget_progress_marker, "setTranslationX", 0f);
+            return;
+        }
+
+        float sizingScale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                ? getWidgetHeightScale(manager, widgetId, layoutId)
+                : 1f;
+        float density = context.getResources().getDisplayMetrics().density;
+        float horizontalPaddingPx = 16f * sizingScale * density;
+        float markerWidthPx = 6f * sizingScale * density;
+        float contentWidthPx = Math.max(0f, widgetWidthDp * density - horizontalPaddingPx);
+        float markerTravelPx = Math.max(0f, contentWidthPx - markerWidthPx);
+        views.setFloat(
+                R.id.widget_progress_marker,
+                "setTranslationX",
+                markerTravelPx * (clampedProgress / 100f));
+    }
+
     private static void updateWidgetProgress(
             Context context,
             AppWidgetManager manager,
@@ -623,7 +662,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             int progress = duration > 0
                     ? (int) (((float) Math.max(0, position) / duration) * 100f)
                     : 0;
-            views.setProgressBar(R.id.widget_progress, 100, Math.max(0, Math.min(100, progress)), false);
+            setWidgetProgress(context, manager, id, views, progress, layoutId);
             if (layoutId == R.layout.widget_medium) {
                 setMediumWidgetTimes(views, position, duration);
             }
@@ -756,8 +795,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 int progress = duration > 0
                         ? (int) (((float) Math.max(0, position) / duration) * 100f)
                         : 0;
-                views.setProgressBar(
-                        R.id.widget_progress, 100, Math.max(0, Math.min(100, progress)), false);
+                setWidgetProgress(context, manager, id, views, progress, layoutId);
                 if (layoutId == R.layout.widget_medium) {
                     setMediumWidgetTimes(views, position, duration);
                 }
@@ -872,8 +910,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                     int progress = duration > 0
                             ? (int) (((float) Math.max(0, position) / duration) * 100f)
                             : 0;
-                    fallback.setProgressBar(
-                            R.id.widget_progress, 100, Math.max(0, Math.min(100, progress)), false);
+                    setWidgetProgress(context, manager, id, fallback, progress, layoutId);
                     if (layoutId == R.layout.widget_medium) {
                         setMediumWidgetTimes(fallback, position, duration);
                     }
