@@ -189,18 +189,38 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         fun onBotGuardResult(botguardResponse: String) {
             QuantunePoTokenProvider.executor.execute {
                 try {
-                    val raw = QuantunePoTokenProvider.postBotGuard(QuantunePoTokenProvider.GENERATE_IT_URL, "[\"${QuantunePoTokenProvider.REQUEST_KEY}\",\"$botguardResponse\"]")
+                    // Current BotGuard minters are asynchronous: await the factory before
+                    // declaring the provider ready, then await each per-video token mint.
+                    val encodedResponse = com.google.gson.Gson().toJson(botguardResponse)
+                    val raw = QuantunePoTokenProvider.postBotGuard(
+                        QuantunePoTokenProvider.GENERATE_IT_URL,
+                        "[\"${QuantunePoTokenProvider.REQUEST_KEY}\",$encodedResponse]"
+                    )
                     val integrity = QuantunePoTokenProvider.parseIntegrityToken(raw)
-                    val expirySeconds = integrity.second
-                    val safeExpiry = (expirySeconds - 600L).coerceAtLeast(60L)
-                    QuantunePoTokenProvider.expiresAtMs = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(safeExpiry)
-                    QuantunePoTokenProvider.evaluate("window.integrityToken = ${integrity.first}") {
-                        QuantunePoTokenProvider.initialization?.complete(Unit)
-                    }
+                    val safeExpiry = (integrity.second - 600L).coerceAtLeast(60L)
+                    QuantunePoTokenProvider.expiresAtMs =
+                        System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(safeExpiry)
+                    QuantunePoTokenProvider.evaluate(
+                        """
+                        window.integrityToken = ${integrity.first};
+                        window.createPoTokenMinter(window.webPoSignalOutput, window.integrityToken)
+                            .then(function() {
+                                window.QuantunePoTokenBridge.onMinterCreated();
+                            })
+                            .catch(function(error) {
+                                window.QuantunePoTokenBridge.onInitializationError(String(error) + "\\n" + (error.stack || ""));
+                            });
+                        """.trimIndent()
+                    )
                 } catch (t: Throwable) {
                     QuantunePoTokenProvider.failInitialization(t)
                 }
             }
+        }
+
+        @JavascriptInterface
+        fun onMinterCreated() {
+            QuantunePoTokenProvider.initialization?.complete(Unit)
         }
 
         @JavascriptInterface
@@ -228,13 +248,12 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         val byteArray = identifier.toByteArray(StandardCharsets.UTF_8)
         val jsBytes = "new Uint8Array([" + byteArray.joinToString(",") { (it.toInt() and 0xff).toString() } + "])"
         val script = """
-            try {
-                var tokenBytes = window.obtainPoToken(window.webPoSignalOutput, window.integrityToken, $jsBytes);
+            window.obtainPoToken($jsBytes).then(function(tokenBytes) {
                 var tokenCsv = Array.prototype.join.call(tokenBytes, ",");
                 window.$BRIDGE_NAME.onPoTokenResult("$id", tokenCsv);
-            } catch (error) {
+            }).catch(function(error) {
                 window.$BRIDGE_NAME.onPoTokenError("$id", String(error) + "\\n" + (error.stack || ""));
-            }
+            });
         """.trimIndent()
         evaluate(script)
         return try {
