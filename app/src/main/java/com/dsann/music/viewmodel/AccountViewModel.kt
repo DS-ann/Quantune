@@ -23,7 +23,9 @@ import kotlinx.coroutines.withContext
  */
 class AccountViewModel(application: Application) : AndroidViewModel(application) {
 
-    private val _isLoading = MutableStateFlow(false)
+    // Start in loading state so the first Library frame cannot mistake an uninitialized
+    // account collection for a genuinely empty/offline library.
+    private val _isLoading = MutableStateFlow(true)
     val isLoading = _isLoading.asStateFlow()
 
     private val _offlineError = MutableStateFlow(false)
@@ -100,6 +102,7 @@ class AccountViewModel(application: Application) : AndroidViewModel(application)
     fun loadLibrary() {
         val context = getApplication<Application>()
         if (!AccountManager.isLoggedIn(context)) {
+            _isLoading.value = false
             _playlists.value = emptyList()
             _artists.value = emptyList()
             _albums.value = emptyList()
