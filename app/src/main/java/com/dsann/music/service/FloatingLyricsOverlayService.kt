@@ -396,7 +396,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 0)
             setTextColor(contentColorOverride ?: 0xFFB7C1D2.toInt())
-            background = InsetDrawable(playerControlButtonBackground(), dp(16), dp(12), dp(16), dp(12))
+            background = InsetDrawable(playerControlButtonBackground(), dp(30), dp(22), dp(2), dp(2))
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
@@ -526,7 +526,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         closeButton?.setTextColor(contentColor)
         sizeLabel?.setTextColor(contentColor)
         sizeLabel?.background = InsetDrawable(
-            playerControlButtonBackground(contentColor), dp(16), dp(12), dp(16), dp(12)
+            playerControlButtonBackground(contentColor), dp(30), dp(22), dp(2), dp(2)
         )
         controlButtons.forEach { button ->
             button.setColorFilter(contentColor)
