@@ -30,6 +30,9 @@ object InnerTubeClient {
     private const val BASE_URL = "https://music.youtube.com/youtubei/v1"
     private const val YOUTUBE_BASE_URL = "https://www.youtube.com/youtubei/v1"
     private const val JSON_MEDIA_TYPE = "application/json; charset=utf-8"
+    private const val VISIONOS_VERSION = "1.02"
+    @Volatile private var visionOsVisitorData: String? = null
+    private val visionOsVisitorLock = kotlinx.coroutines.sync.Mutex()
 
 
     private val gson = Gson()
@@ -189,11 +192,30 @@ object InnerTubeClient {
                 headers["X-YouTube-Client-Name"] = "5"
                 headers["X-YouTube-Client-Version"] = "20.10.4"
             }
+            ClientType.TV_SAMSUNG -> {
+                headers["User-Agent"] = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1"
+                headers["X-YouTube-Client-Name"] = "7"
+                headers["X-YouTube-Client-Version"] = "5.20260707"
+            }
+            ClientType.WEB_EMBEDDED -> {
+                headers["User-Agent"] = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)"
+                headers["X-YouTube-Client-Name"] = "56"
+                headers["X-YouTube-Client-Version"] = "2.20260708.00.00"
+            }
+            ClientType.TV_OLD -> {
+                headers["User-Agent"] = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
+                headers["X-YouTube-Client-Name"] = "7"
+                headers["X-YouTube-Client-Version"] = "5.20260707"
+            }
         }
 
-        // Only WEB and WEB_REMIX clients support Cookie/SAPISIDHASH authentication.
-        // Mobile clients (ANDROID, IOS) expect OAuth Bearer tokens, and reject SAPISIDHASH with HTTP 400.
-        if (clientType == ClientType.WEB_REMIX || clientType == ClientType.WEB) {
+        // Browser and TV clients accept the signed-in cookie/SAPISIDHASH session.
+        // Mobile ANDROID/IOS and the anonymous VISIONOS route must not receive browser auth.
+        if (clientType in setOf(
+                ClientType.WEB_REMIX, ClientType.WEB,
+                ClientType.TV_SAMSUNG, ClientType.WEB_EMBEDDED, ClientType.TV_OLD
+            )
+        ) {
             cookie?.let { rawCookie ->
                 headers["Cookie"] = rawCookie
                 // Important: Logged-in InnerTube demands the authorization signature hash 
@@ -422,6 +444,116 @@ object InnerTubeClient {
                 }
             })
         }
+
+    /** Direct anonymous VISIONOS player route, using the visitor id required by YouTube. */
+    private fun visionOsUserAgent(): String =
+        "com.google.visionos.youtube/$VISIONOS_VERSION(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; ${Locale.getDefault().country.ifEmpty { "US" }})"
+
+    private suspend fun visionOsPost(endpoint: String, body: JsonObject, visitor: String?): JsonObject =
+        withContext(Dispatchers.IO) {
+            val clientContext = JsonObject().apply {
+                addProperty("clientName", "VISIONOS")
+                addProperty("clientVersion", VISIONOS_VERSION)
+                addProperty("clientScreen", "WATCH")
+                addProperty("platform", "MOBILE")
+                addProperty("deviceMake", "Apple")
+                addProperty("deviceModel", "RealityDevice14,1")
+                addProperty("osName", "visionOS")
+                addProperty("osVersion", "25.6.0.23O471")
+                addProperty("hl", Locale.getDefault().language)
+                addProperty("gl", Locale.getDefault().country.ifEmpty { "US" })
+                addProperty("utcOffsetMinutes", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000)
+                visitor?.let { addProperty("visitorData", it) }
+            }
+            val payload = JsonObject().apply {
+                add("context", JsonObject().apply { add("client", clientContext) })
+                body.entrySet().forEach { (key, value) -> add(key, value) }
+            }
+            val request = Request.Builder()
+                .url("$YOUTUBE_BASE_URL/$endpoint?prettyPrint=false")
+                .post(gson.toJson(payload).toRequestBody(JSON_MEDIA_TYPE.toMediaType()))
+                .header("User-Agent", visionOsUserAgent())
+                .header("X-Goog-Api-Format-Version", "2")
+                .header("X-YouTube-Client-Name", "101")
+                .header("X-YouTube-Client-Version", VISIONOS_VERSION)
+                .apply { visitor?.let { header("X-Goog-Visitor-Id", it) } }
+                .build()
+            val response = httpClient.executeSuspended(request)
+            response.use {
+                val responseText = it.body.string()
+                if (!it.isSuccessful) throw IllegalStateException("VISIONOS $endpoint returned HTTP ${it.code}")
+                JsonParser.parseString(responseText).asJsonObject
+            }
+        }
+
+    private suspend fun getVisionOsVisitorData(): String {
+        visionOsVisitorData?.let { return it }
+        return visionOsVisitorLock.withLock {
+            visionOsVisitorData ?: visionOsPost("visitor_id", JsonObject(), null)
+                .getAsJsonObject("responseContext")?.get("visitorData")?.asString
+                ?.takeIf { it.isNotBlank() }
+                ?.also { visionOsVisitorData = it }
+                ?: throw IllegalStateException("VISIONOS did not return visitor data")
+        }
+    }
+
+    suspend fun playerVisionOS(videoId: String): JsonObject = withContext(Dispatchers.IO) {
+        require(videoId.isNotBlank()) { "Video ID is blank" }
+        val body = JsonObject().apply {
+            addProperty("videoId", videoId)
+            addProperty("contentCheckOk", true)
+            addProperty("racyCheckOk", true)
+        }
+        var response = visionOsPost("player", body, getVisionOsVisitorData())
+        val status = response.getAsJsonObject("playabilityStatus")?.get("status")?.asString
+        val reason = response.getAsJsonObject("playabilityStatus")?.get("reason")?.asString.orEmpty()
+        if (status == "LOGIN_REQUIRED" && reason.contains("bot", ignoreCase = true)) {
+            visionOsVisitorData = null
+            response = visionOsPost("player", body, getVisionOsVisitorData())
+        }
+        response
+    }
+
+    /**
+     * Signed-in client ladder for tracks unavailable to anonymous playback.
+     * Parsed formats are deciphered by the NewPipe JavaScript player manager already
+     * shipped with Quantune, avoiding an extra JS runtime dependency on Android 6.
+     */
+    suspend fun playerSignedIn(videoId: String): Pair<JsonObject, String>? = withContext(Dispatchers.IO) {
+        if (cookie.isNullOrBlank()) return@withContext null
+        val signatureTimestamp = runCatching {
+            org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager.getSignatureTimestamp(videoId)
+        }.getOrNull()
+        val candidates = listOf(
+            Triple(ClientType.TV_SAMSUNG, "TVHTML5", "5.20260707"),
+            Triple(ClientType.WEB_EMBEDDED, "WEB_EMBEDDED_PLAYER", "2.20260708.00.00"),
+            Triple(ClientType.TV_OLD, "TVHTML5", "5.20260707")
+        )
+        for ((type, name, version) in candidates) {
+            val ua = buildHeaders(type, isYoutube = true)["User-Agent"] ?: continue
+            val response = playerWithClient(
+                videoId = videoId,
+                playlistId = null,
+                clientType = type,
+                clientName = name,
+                clientVersion = version,
+                userAgent = ua,
+                baseUrl = YOUTUBE_BASE_URL,
+                signatureTimestamp = signatureTimestamp,
+                extraContext = { ctx ->
+                    if (type == ClientType.TV_SAMSUNG) {
+                        ctx.addProperty("deviceMake", "Samsung")
+                        ctx.addProperty("deviceModel", "UKS9800")
+                        ctx.addProperty("osName", "Tizen")
+                        ctx.addProperty("osVersion", "2.4.0")
+                    }
+                }
+            )
+            if (isPlayerResponseValid(response)) return@withContext response to type.name
+            logPlayerFailure(name, response)
+        }
+        null
+    }
 
     /**
      * Generic InnerTube player request with configurable client.
@@ -826,6 +958,9 @@ object InnerTubeClient {
         WEB_REMIX,
         WEB,
         IOS,
-        ANDROID
+        ANDROID,
+        TV_SAMSUNG,
+        WEB_EMBEDDED,
+        TV_OLD
     }
 }
