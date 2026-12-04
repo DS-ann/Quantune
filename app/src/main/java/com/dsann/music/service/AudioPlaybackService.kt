@@ -5696,10 +5696,21 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
     }
     override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
         activeCache = cache
-        synchronized(lock) {
+        val blocked = synchronized(lock) {
             spanRevision++
             spans.remove(oldSpan)
-            if (newSpan.key !in blockedKeys) spans.add(newSpan)
+            if (newSpan.key in blockedKeys) true else {
+                spans.add(newSpan)
+                false
+            }
+        }
+        if (blocked) {
+            try {
+                cache.removeSpan(newSpan)
+            } catch (error: Exception) {
+                android.util.Log.w("DsmusicCache", "Unable to discard a blocked touched cache span", error)
+            }
+            return
         }
         if (initialized) evictIfNeeded(cache)
     }
