@@ -14,6 +14,8 @@ import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.os.Build;
+import android.os.Bundle;
 import android.util.Log;
 import android.util.TypedValue;
 import android.widget.RemoteViews;
@@ -277,6 +279,21 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     @Override
+    public void onAppWidgetOptionsChanged(
+            Context context, AppWidgetManager appWidgetManager, int appWidgetId, Bundle newOptions) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
+        // Re-render from the playback service so each widget receives dimensions/text sizing
+        // calculated from its new host-provided bounds.
+        try {
+            Intent refreshIntent = new Intent(context, com.dsann.music.service.AudioPlaybackService.class);
+            refreshIntent.setAction("com.dsann.music.ACTION_WIDGET_REFRESH_STATE");
+            context.startService(refreshIntent);
+        } catch (Exception error) {
+            Log.w(TAG, "Could not refresh widget after resize", error);
+        }
+    }
+
+    @Override
     public void onEnabled(Context context) {
         super.onEnabled(context);
         refreshInstalledWidgetCache(context, true);
@@ -354,6 +371,75 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     public static boolean hasLyricsWidgetInstalled(Context context) {
         refreshInstalledWidgetCache(context, false);
         return CACHED_HAS_LYRICS_WIDGET.get();
+    }
+
+    /**
+     * Scale fixed widget dimensions and typography in proportion to the host-reported
+     * widget height. Android 12+ supports direct RemoteViews layout-param updates;
+     * older Android versions still receive proportional text and padding updates.
+     */
+    private static void applyResponsiveWidgetSizing(
+            Context context, AppWidgetManager manager, int widgetId,
+            RemoteViews views, int layoutId) {
+        if (layoutId == R.layout.widget_small) return; // Artwork already fills the full widget bounds.
+        Bundle options = manager.getAppWidgetOptions(widgetId);
+        int reportedHeight = options != null
+                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT,
+                    options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0))
+                : 0;
+        if (reportedHeight <= 0 && options != null) {
+            reportedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+        }
+        float baseHeightDp = layoutId == R.layout.widget_medium ? 110f : 250f;
+        float scale = reportedHeight > 0
+                ? Math.max(0.15f, Math.min(3f, reportedHeight / baseHeightDp))
+                : 1f;
+
+        int horizontalPadding = Math.round((layoutId == R.layout.widget_medium ? 12f : 14f) * scale);
+        int verticalPadding = Math.round((layoutId == R.layout.widget_medium ? 3f : 14f) * scale);
+        int horizontalPx = Math.round(horizontalPadding * context.getResources().getDisplayMetrics().density);
+        int verticalPx = Math.round(verticalPadding * context.getResources().getDisplayMetrics().density);
+        int rootId = R.id.widget_content_root;
+        views.setViewPadding(rootId, horizontalPx, verticalPx, horizontalPx, verticalPx);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            if (layoutId == R.layout.widget_medium) {
+                setScaledViewSize(views, R.id.widget_album_art, 87f, 87f, scale);
+                setScaledViewSize(views, R.id.widget_toggle_lyrics, 36f, 36f, scale);
+                setScaledViewSize(views, R.id.widget_progress, -1f, 2f, scale);
+                setScaledViewSize(views, R.id.widget_controls_row, -1f, 30f, scale);
+                setScaledViewSize(views, R.id.widget_prev, 30f, 30f, scale);
+                setScaledViewSize(views, R.id.widget_play_pause, 36f, 30f, scale);
+                setScaledViewSize(views, R.id.widget_next, 30f, 30f, scale);
+            } else {
+                setScaledViewSize(views, R.id.widget_album_art, 112f, 112f, scale);
+                setScaledViewSize(views, R.id.widget_lyrics_text, -1f, 50f, scale);
+                setScaledViewSize(views, R.id.widget_progress, -1f, 3f, scale);
+                setScaledViewSize(views, R.id.widget_controls_row, -1f, 50f, scale);
+                setScaledViewSize(views, R.id.widget_favorite, 36f, 36f, scale);
+                setScaledViewSize(views, R.id.widget_prev, 38f, 38f, scale);
+                setScaledViewSize(views, R.id.widget_play_pause, 50f, 46f, scale);
+                setScaledViewSize(views, R.id.widget_next, 38f, 38f, scale);
+                setScaledViewSize(views, R.id.widget_repeat, 36f, 36f, scale);
+            }
+        }
+
+        float titleSize = (layoutId == R.layout.widget_medium ? 16f : 22f) * scale;
+        float artistSize = (layoutId == R.layout.widget_medium ? 11f : 14f) * scale;
+        float lyricsSize = (layoutId == R.layout.widget_medium ? 42f : 19f) * scale;
+        views.setTextViewTextSize(R.id.widget_song_title, TypedValue.COMPLEX_UNIT_SP, titleSize);
+        views.setTextViewTextSize(R.id.widget_artist_name, TypedValue.COMPLEX_UNIT_SP, artistSize);
+        views.setTextViewTextSize(R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, lyricsSize);
+    }
+
+    private static void setScaledViewSize(
+            RemoteViews views, int viewId, float widthDp, float heightDp, float scale) {
+        if (widthDp >= 0f) {
+            views.setViewLayoutWidth(viewId, widthDp * scale, TypedValue.COMPLEX_UNIT_DIP);
+        }
+        if (heightDp >= 0f) {
+            views.setViewLayoutHeight(viewId, heightDp * scale, TypedValue.COMPLEX_UNIT_DIP);
+        }
     }
 
     private static void applyLyricsPresentation(Context context, RemoteViews views, CharSequence lyrics, int layoutId) {
@@ -677,6 +763,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             } else if (layoutId == R.layout.widget_large) {
                 applyLyricsPresentation(context, views, currentLyric, layoutId);
             }
+
+            applyResponsiveWidgetSizing(context, manager, id, views, layoutId);
 
             // Apply icon resources, tint, and click actions on every full refresh,
             // including the initial empty-state refresh before a song is selected.
