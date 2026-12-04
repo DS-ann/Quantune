@@ -736,7 +736,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         artworkDerivedBackground = if (isLightTheme) {
                             ColorUtils.blendARGB(extracted, Color.WHITE, 0.76f)
                         } else {
-                            ColorUtils.blendARGB(extracted, Color.BLACK, 0.24f)
+                            ColorUtils.blendARGB(extracted, Color.BLACK, 0.18f)
                         }
                         val artworkAccent = runCatching {
                             val palette = Palette.from(resource).maximumColorCount(24).generate()
