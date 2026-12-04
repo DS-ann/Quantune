@@ -99,7 +99,9 @@ fun ArtworkPager(
                 .data(url.toUri())
                 .size(artworkTargetSizePx, artworkTargetSizePx)
                 .precision(Precision.INEXACT)
-                .crossfade(true)
+                // Keep prefetch and visible-page requests consistent. A crossfading
+                // prefetch can race the pager and briefly reveal a stale bitmap.
+                .crossfade(false)
                 .build()
             loader.enqueue(request)
         }
@@ -144,7 +146,13 @@ fun ArtworkPager(
             beyondViewportPageCount = 0,
             modifier = Modifier.fillMaxSize().clip(artworkShape)
         ) { page ->
-            val song = if (page == currentSongIndex) currentSong else (songList.getOrNull(page) ?: currentSong)
+            // Queue entries are authoritative for pager positions. currentSong and
+            // currentSongIndex may arrive in separate StateFlow emissions; substituting
+            // currentSong for a stale matching index can paint the new cover on the
+            // outgoing page and cause a visible flicker.
+            val song = songList.getOrNull(page)
+                ?.takeIf { page != currentSongIndex || it.id == currentSong.id }
+                ?: currentSong
             val videoId = song.videoId
             val artworkUrl = remember(song.id, song.thumbnailUrl, song.albumId, song.path, videoId) {
                 resolveArtworkUrl(song)
