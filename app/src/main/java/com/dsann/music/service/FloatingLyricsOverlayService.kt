@@ -797,54 +797,63 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         compactBubbleTouchArea = touchArea
         modeTransitioning = true
 
-        // Shrink/fade the panel first, then morph the artwork into the bubble.
-        expanded.animate().cancel()
-        expanded.animate()
-            .scaleX(0.88f).scaleY(0.88f).alpha(0f)
-            .setDuration(170L)
-            .setInterpolator(DecelerateInterpolator())
-            .withEndAction {
-                try {
-                    windowManager.removeView(expanded)
-                    p.x -= compactTouchExtensionPx
-                    p.width = compactArtworkSizePx() + compactTouchExtensionPx
-                    p.height = compactArtworkSizePx()
-                    touchArea.layoutParams = FrameLayout.LayoutParams(p.width, p.height)
-                    bubble.scaleX = 0.72f
-                    bubble.scaleY = 0.72f
-                    bubble.alpha = 0f
-                    windowManager.addView(touchArea, p)
+        // Attach the bubble before animating either surface. Cross-fading two
+        // overlapping windows avoids the one-frame empty gap caused by removing the
+        // expanded panel before the bubble is attached.
+        val compactParams = WindowManager.LayoutParams(
+            bubbleSize + compactTouchExtensionPx,
+            bubbleSize,
+            p.type,
+            p.flags,
+            p.format
+        ).apply {
+            gravity = p.gravity
+            x = p.x - compactTouchExtensionPx
+            y = p.y
+            alpha = p.alpha
+            dimAmount = p.dimAmount
+            screenOrientation = p.screenOrientation
+            softInputMode = p.softInputMode
+            windowAnimations = p.windowAnimations
+        }
+        touchArea.layoutParams = FrameLayout.LayoutParams(
+            compactParams.width,
+            compactParams.height
+        )
+        bubble.scaleX = 0.88f
+        bubble.scaleY = 0.88f
+        bubble.alpha = 0f
+        try {
+            windowManager.addView(touchArea, compactParams)
+            expanded.animate().cancel()
+            bubble.animate().cancel()
+            expanded.animate()
+                .scaleX(0.92f).scaleY(0.92f).alpha(0f)
+                .setDuration(210L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+            bubble.animate()
+                .scaleX(1f).scaleY(1f).alpha(1f)
+                .setDuration(210L)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction {
+                    runCatching { windowManager.removeView(expanded) }
+                    params = compactParams
                     compactMode = true
-                    bubble.animate().cancel()
-                    bubble.animate()
-                        .scaleX(1.06f).scaleY(1.06f).alpha(1f)
-                        .setDuration(230L)
-                        .setInterpolator(OvershootInterpolator(1.15f))
-                        .withEndAction {
-                            bubble.animate().scaleX(1f).scaleY(1f)
-                                .setDuration(90L)
-                                .setInterpolator(DecelerateInterpolator())
-                                .withEndAction { modeTransitioning = false }
-                                .start()
-                        }
-                        .start()
-                } catch (_: Throwable) {
-                    compactMode = false
-                    compactBubble = null
-                    compactBubbleTouchArea = null
-                    p.x += compactTouchExtensionPx
-                    p.width = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE)
-                        .getInt("width", dp(320))
-                    p.height = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE)
-                        .getInt("height", dp(250))
-                    expanded.scaleX = 1f
-                    expanded.scaleY = 1f
-                    expanded.alpha = 1f
-                    runCatching { windowManager.addView(expanded, p) }
                     modeTransitioning = false
                 }
-            }
-            .start()
+                .start()
+        } catch (_: Throwable) {
+            runCatching { windowManager.removeView(touchArea) }
+            compactMode = false
+            compactBubble = null
+            compactBubbleTouchArea = null
+            expanded.animate().cancel()
+            expanded.scaleX = 1f
+            expanded.scaleY = 1f
+            expanded.alpha = 1f
+            modeTransitioning = false
+        }
     }
 
     private fun resizeCompactBubble() {
@@ -870,46 +879,58 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val expandedHeight = prefs.getInt("height", dp(250)).coerceIn(dp(170), dp(600))
         modeTransitioning = true
 
-        // Collapse the bubble away before bringing the full lyrics panel back.
-        bubble.animate().cancel()
-        bubble.animate()
-            .scaleX(0.72f).scaleY(0.72f).alpha(0f)
-            .setDuration(160L)
-            .setInterpolator(DecelerateInterpolator())
-            .withEndAction {
-                try {
-                    windowManager.removeView(touchArea)
-                    p.x += compactTouchExtensionPx
-                    p.width = expandedWidth
-                    p.height = expandedHeight
-                    expanded.scaleX = 0.92f
-                    expanded.scaleY = 0.92f
-                    expanded.alpha = 0f
-                    windowManager.addView(expanded, p)
+        // Mount the expanded panel underneath the visible bubble, then cross-fade
+        // both windows together. This removes the blank-frame flash on restore.
+        val expandedParams = WindowManager.LayoutParams(
+            expandedWidth,
+            expandedHeight,
+            p.type,
+            p.flags,
+            p.format
+        ).apply {
+            gravity = p.gravity
+            x = p.x + compactTouchExtensionPx
+            y = p.y
+            alpha = p.alpha
+            dimAmount = p.dimAmount
+            screenOrientation = p.screenOrientation
+            softInputMode = p.softInputMode
+            windowAnimations = p.windowAnimations
+        }
+        expanded.scaleX = 0.92f
+        expanded.scaleY = 0.92f
+        expanded.alpha = 0f
+        try {
+            windowManager.addView(expanded, expandedParams)
+            bubble.animate().cancel()
+            expanded.animate().cancel()
+            bubble.animate()
+                .scaleX(0.92f).scaleY(0.92f).alpha(0f)
+                .setDuration(210L)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+            expanded.animate()
+                .scaleX(1f).scaleY(1f).alpha(1f)
+                .setDuration(210L)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction {
+                    runCatching { windowManager.removeView(touchArea) }
+                    params = expandedParams
                     compactMode = false
                     compactBubble = null
                     compactBubbleTouchArea = null
                     saveGeometry()
-                    expanded.animate().cancel()
-                    expanded.animate()
-                        .scaleX(1f).scaleY(1f).alpha(1f)
-                        .setDuration(240L)
-                        .setInterpolator(OvershootInterpolator(0.8f))
-                        .withEndAction { modeTransitioning = false }
-                        .start()
-                } catch (_: Throwable) {
-                    compactMode = true
-                    p.x -= compactTouchExtensionPx
-                    p.width = compactArtworkSizePx() + compactTouchExtensionPx
-                    p.height = compactArtworkSizePx()
-                    bubble.scaleX = 1f
-                    bubble.scaleY = 1f
-                    bubble.alpha = 1f
-                    runCatching { windowManager.addView(touchArea, p) }
                     modeTransitioning = false
                 }
-            }
-            .start()
+                .start()
+        } catch (_: Throwable) {
+            runCatching { windowManager.removeView(expanded) }
+            compactMode = true
+            bubble.scaleX = 1f
+            bubble.scaleY = 1f
+            bubble.alpha = 1f
+            modeTransitioning = false
+        }
     }
 
     private inner class CompactBubbleTouchListener : View.OnTouchListener {
