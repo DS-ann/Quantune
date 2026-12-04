@@ -1839,7 +1839,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 
                 // Toggle the saved page without replacing the current RemoteViews layout.
                 RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_medium);
-                views.setDisplayedChild(R.id.widget_flipper, !currentMode ? 1 : 0);
+                views.setDisplayedChild(R.id.widget_flipper, 0);
                 views.setInt(R.id.widget_toggle_lyrics, "setColorFilter",
                         !currentMode ? Color.rgb(70, 190, 170) : Color.rgb(233, 241, 255));
                 manager.partiallyUpdateAppWidget(id, views);
