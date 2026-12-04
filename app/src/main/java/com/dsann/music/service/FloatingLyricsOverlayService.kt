@@ -23,6 +23,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.animation.ValueAnimator
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -852,6 +855,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     params = compactParams
                     compactMode = true
                     modeTransitioning = false
+                    // Once the hand-off is complete, settle the visible artwork
+                    // bubble against whichever horizontal screen edge is closest.
+                    animateCompactBubbleToNearestEdge()
                 }
                 .start()
             bubble.animate()
@@ -949,6 +955,54 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         }
     }
 
+    /**
+     * Snap the visible artwork (not its wider invisible touch target) to the
+     * nearest left/right edge. Keep the bubble fully inside the display vertically.
+     */
+    private fun animateCompactBubbleToNearestEdge() {
+        if (!compactMode || modeTransitioning) return
+        val p = params ?: return
+        val bubble = compactBubble ?: return
+        val touchArea = compactBubbleTouchArea ?: return
+        val bubbleSize = compactArtworkSizePx()
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val extension = compactTouchExtensionPx
+
+        // The artwork is END-aligned inside a touch target that extends leftward.
+        val visibleX = p.x + extension
+        val maxVisibleX = (screenWidth - bubbleSize).coerceAtLeast(0)
+        val targetVisibleX = if (visibleX + bubbleSize / 2 < screenWidth / 2) {
+            0
+        } else {
+            maxVisibleX
+        }
+        val targetX = targetVisibleX - extension
+        val targetY = p.y.coerceIn(0, (screenHeight - bubbleSize).coerceAtLeast(0))
+        val startX = p.x
+        val startY = p.y
+
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 220L
+            interpolator = DecelerateInterpolator()
+            addUpdateListener { animator ->
+                val fraction = animator.animatedValue as Float
+                p.x = (startX + (targetX - startX) * fraction).toInt()
+                p.y = (startY + (targetY - startY) * fraction).toInt()
+                runCatching { windowManager.updateViewLayout(touchArea, p) }
+            }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    p.x = targetX
+                    p.y = targetY
+                    runCatching { windowManager.updateViewLayout(touchArea, p) }
+                    saveGeometry()
+                }
+            })
+            start()
+        }
+    }
+
     private inner class CompactBubbleTouchListener : View.OnTouchListener {
         private var startX = 0
         private var startY = 0
@@ -987,11 +1041,11 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (moved) saveGeometry() else exitCompactMode()
+                    if (moved) animateCompactBubbleToNearestEdge() else exitCompactMode()
                     return true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    if (moved) saveGeometry()
+                    if (moved) animateCompactBubbleToNearestEdge()
                     return true
                 }
             }
