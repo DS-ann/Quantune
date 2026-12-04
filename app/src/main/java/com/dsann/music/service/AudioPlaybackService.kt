@@ -2156,7 +2156,10 @@ class AudioPlaybackService : MediaSessionService() {
                     val result = when {
                         useWebRemixRetry && !hasRememberedPlaybackClient ->
                             YouTubeMusic.getStreamUrlFromWebRemix(videoId)
-                        useCompatibleFallbackRetry && !hasRememberedPlaybackClient ->
+                        // Stage 2 is intentionally a different resolver, not another pass through
+                        // the saved/general route order. Otherwise a remembered client can cause
+                        // the failed InnerTube route to be selected again instead of AAC fallback.
+                        useCompatibleFallbackRetry ->
                             YouTubeMusic.getCompatibleFallbackStreamUrl(videoId)
                         else ->
                             YouTubeMusic.getStreamUrlForPlayback(
@@ -2184,8 +2187,12 @@ class AudioPlaybackService : MediaSessionService() {
                     return@launch
                 }
 
-                if (streamUrl.isNullOrEmpty() && hasRememberedPlaybackClient) {
-                    Log.w(TAG, "Remembered playback client and all fallback routes failed for $videoId")
+                if (
+                    streamUrl.isNullOrEmpty() &&
+                    hasRememberedPlaybackClient &&
+                    !useCompatibleFallbackRetry
+                ) {
+                    Log.w(TAG, "Remembered playback client and all alternative resolver routes failed for $videoId")
                 } else if (streamUrl.isNullOrEmpty()) {
                     when {
                         useWebRemixRetry -> {
