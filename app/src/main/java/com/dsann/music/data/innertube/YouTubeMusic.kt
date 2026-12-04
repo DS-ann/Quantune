@@ -33,6 +33,12 @@ object YouTubeMusic {
     private const val PLAYBACK_CLIENT_PREFS = "AppSettings"
     private const val PLAYBACK_CLIENT_KEY = "preferred_playback_client"
 
+    fun hasRememberedPlaybackClient(): Boolean = runCatching {
+        com.dsann.music.DsmusicApplication.instance
+            .getSharedPreferences(PLAYBACK_CLIENT_PREFS, android.content.Context.MODE_PRIVATE)
+            .contains(PLAYBACK_CLIENT_KEY)
+    }.getOrDefault(false)
+
     private fun preferredPlaybackClient(): String = runCatching {
         com.dsann.music.DsmusicApplication.instance
             .getSharedPreferences(PLAYBACK_CLIENT_PREFS, android.content.Context.MODE_PRIVATE)
