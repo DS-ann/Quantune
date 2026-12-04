@@ -89,29 +89,31 @@
     });
   };
 
-  // Current BotGuard returns a Promise for the minter factory result.
-  // The previous implementation treated it as a synchronous function,
-  // so every token request failed before a PO token could be minted.
-  window.createPoTokenMinter = async function (webPoSignalOutput, integrityToken) {
+  // Keep the asynchronous BotGuard contract without async/await syntax so the
+  // runtime also works in older Android System WebView builds (Android 6 devices).
+  window.createPoTokenMinter = function (webPoSignalOutput, integrityToken) {
     var getMinter = webPoSignalOutput && webPoSignalOutput[0];
     if (typeof getMinter !== "function") {
-      throw new Error("BotGuard minter factory is unavailable");
+      return Promise.reject(new Error("BotGuard minter factory is unavailable"));
     }
-    poTokenMinter = await getMinter(integrityToken);
-    if (typeof poTokenMinter !== "function") {
-      throw new Error("BotGuard minter is unavailable");
-    }
+    return Promise.resolve(getMinter(integrityToken)).then(function (minter) {
+      if (typeof minter !== "function") {
+        throw new Error("BotGuard minter is unavailable");
+      }
+      poTokenMinter = minter;
+    });
   };
 
-  window.obtainPoToken = async function (identifier) {
+  window.obtainPoToken = function (identifier) {
     if (typeof poTokenMinter !== "function") {
-      throw new Error("BotGuard minter has not been initialized");
+      return Promise.reject(new Error("BotGuard minter has not been initialized"));
     }
-    var result = await poTokenMinter(identifier);
-    if (!(result instanceof Uint8Array)) {
-      throw new Error("BotGuard returned an invalid token");
-    }
-    return result;
+    return Promise.resolve(poTokenMinter(identifier)).then(function (result) {
+      if (!(result instanceof Uint8Array)) {
+        throw new Error("BotGuard returned an invalid token");
+      }
+      return result;
+    });
   };
 })();
 </script>
