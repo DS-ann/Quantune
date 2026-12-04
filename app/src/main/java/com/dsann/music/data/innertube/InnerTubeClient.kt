@@ -936,22 +936,34 @@ object InnerTubeClient {
  
         return@withContext try {
             val response = httpClient.executeSuspended(request)
-            val responseBody = response.body.string()
- 
-            if (!response.isSuccessful) {
-                Log.w(TAG, "HTTP ${response.code} for $url [${clientType.name}] (skipping response body parsing)")
-                JsonObject()
-            } else {
-                val parsed = JsonParser.parseString(responseBody).asJsonObject
-                // Extract visitor data from response if available
-                parsed.getAsJsonObject("responseContext")
-                    ?.get("visitorData")?.asString?.let {
-                        if (visitorData == null) {
-                            visitorData = it
-                            Log.d(TAG, "Got visitor data from response")
+            response.use {
+                val responseBody = it.body.string()
+                val parsed = runCatching {
+                    JsonParser.parseString(responseBody).asJsonObject
+                }.getOrElse { parseError ->
+                    Log.w(TAG, "Invalid JSON from $url [${clientType.name}]: ${parseError.message}")
+                    JsonObject()
+                }
+
+                if (!it.isSuccessful) {
+                    val errorMessage = parsed.getAsJsonObject("error")?.get("message")?.asString
+                    Log.w(
+                        TAG,
+                        "HTTP ${it.code} for $url [${clientType.name}]: " +
+                            (errorMessage ?: responseBody.take(240))
+                    )
+                    parsed
+                } else {
+                    // Extract visitor data from response if available.
+                    parsed.getAsJsonObject("responseContext")
+                        ?.get("visitorData")?.asString?.let { returnedVisitor ->
+                            if (visitorData == null) {
+                                visitorData = returnedVisitor
+                                Log.d(TAG, "Got visitor data from response")
+                            }
                         }
-                    }
-                parsed
+                    parsed
+                }
             }
         } catch (e: Exception) {
             Log.e(TAG, "Request failed [${clientType.name}]: ${e.message}", e)
