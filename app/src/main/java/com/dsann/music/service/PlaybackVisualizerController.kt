@@ -332,7 +332,7 @@ class PlaybackVisualizerController(
                         }
                         val samplingRate = runCatching { candidate.samplingRate }
                             .getOrDefault(DEFAULT_SAMPLE_RATE_MILLI_HZ)
-                        publishBands(run, buffer.copyOf(), samplingRate)
+                        publishBands(run, buffer, samplingRate)
                     } else if (run.fftPollFrameCount == 0 && !run.pollErrorLogged) {
                         run.pollErrorLogged = true
                         Log.w(TAG, "Visualizer.getFft() returned $result for session $sessionId")

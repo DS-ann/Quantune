@@ -60,7 +60,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     private static final String PREF_ARTWORK_CACHE_FILE_PREFIX = "widget_artwork_file_";
     private static final String PREF_ARTWORK_LOADED_KEY_PREFIX = "widget_artwork_loaded_key_";
     private static final String PREF_SMALL_ART_DIRECTION = "small_art_transition_direction";
-    private static final int MAX_RETAINED_WIDGET_ARTWORKS = 8;
+    private static final int MAX_RETAINED_WIDGET_ARTWORKS = 4;
     private static final long[] WIDGET_ARTWORK_RETRY_DELAYS_MS =
             new long[]{2_000L, 5_000L, 12_000L, 25_000L, 45_000L, 60_000L};
 
