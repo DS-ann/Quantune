@@ -3,19 +3,16 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@android:color/transparent"
-    android:clipChildren="false"
-    android:clipToPadding="false">
+    android:clipChildren="true"
+    android:clipToPadding="true">
 
     <ImageView
         android:id="@+id/widget_album_art"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_gravity="center"
-        android:background="@android:color/transparent"
-        android:adjustViewBounds="true"
-        android:clipToOutline="false"
+        android:background="@drawable/widget_art_circle_clip"
         android:contentDescription="Tap to play or pause; double-tap left for previous or right for next"
-        android:scaleType="fitCenter"
+        android:scaleType="centerCrop"
         android:src="@drawable/widget_idle_art" />
 
     <LinearLayout
