@@ -708,6 +708,12 @@ onNavigateToLibrary = {
                                     val targetRoute = targetState.destination.route.orEmpty()
                                     val initialIndex = rootTabIndices[initialRoute]
                                     val targetIndex = rootTabIndices[targetRoute]
+                                    // Root tabs already animate in the retained root-tab track above.
+                                    // Animating the invisible NavHost anchor at the same time creates
+                                    // a second moving/fading layer and flashes the page at transition start.
+                                    if (initialIndex != null && targetIndex != null) {
+                                        androidx.compose.animation.EnterTransition.None
+                                    } else {
                                     val direction = when {
                                         initialIndex != null && targetIndex != null ->
                                             if (targetIndex >= initialIndex) 1 else -1
@@ -729,12 +735,19 @@ onNavigateToLibrary = {
                                                 easing = androidx.compose.animation.core.FastOutSlowInEasing
                                             )
                                         )
+                                    }
                                 },
                                 exitTransition = {
                                     val initialRoute = initialState.destination.route.orEmpty()
                                     val targetRoute = targetState.destination.route.orEmpty()
                                     val initialIndex = rootTabIndices[initialRoute]
                                     val targetIndex = rootTabIndices[targetRoute]
+                                    // Root tabs already animate in the retained root-tab track above.
+                                    // Animating the invisible NavHost anchor at the same time creates
+                                    // a second moving/fading layer and flashes the page at transition start.
+                                    if (initialIndex != null && targetIndex != null) {
+                                        androidx.compose.animation.ExitTransition.None
+                                    } else {
                                     val direction = when {
                                         initialIndex != null && targetIndex != null ->
                                             if (targetIndex >= initialIndex) 1 else -1
@@ -756,12 +769,19 @@ onNavigateToLibrary = {
                                                 easing = androidx.compose.animation.core.FastOutSlowInEasing
                                             )
                                         )
+                                    }
                                 },
                                 popEnterTransition = {
                                     val initialRoute = initialState.destination.route.orEmpty()
                                     val targetRoute = targetState.destination.route.orEmpty()
                                     val initialIndex = rootTabIndices[initialRoute]
                                     val targetIndex = rootTabIndices[targetRoute]
+                                    // Root tabs already animate in the retained root-tab track above.
+                                    // Animating the invisible NavHost anchor at the same time creates
+                                    // a second moving/fading layer and flashes the page at transition start.
+                                    if (initialIndex != null && targetIndex != null) {
+                                        androidx.compose.animation.EnterTransition.None
+                                    } else {
                                     val direction = when {
                                         initialIndex != null && targetIndex != null ->
                                             if (targetIndex >= initialIndex) 1 else -1
@@ -783,12 +803,20 @@ onNavigateToLibrary = {
                                                 easing = androidx.compose.animation.core.FastOutSlowInEasing
                                             )
                                         )
+                                    }
+                                    }
                                 },
                                 popExitTransition = {
                                     val initialRoute = initialState.destination.route.orEmpty()
                                     val targetRoute = targetState.destination.route.orEmpty()
                                     val initialIndex = rootTabIndices[initialRoute]
                                     val targetIndex = rootTabIndices[targetRoute]
+                                    // Root tabs already animate in the retained root-tab track above.
+                                    // Animating the invisible NavHost anchor at the same time creates
+                                    // a second moving/fading layer and flashes the page at transition start.
+                                    if (initialIndex != null && targetIndex != null) {
+                                        androidx.compose.animation.ExitTransition.None
+                                    } else {
                                     val direction = when {
                                         initialIndex != null && targetIndex != null ->
                                             if (targetIndex >= initialIndex) 1 else -1
