@@ -413,13 +413,15 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         controls.addView(centeredControls, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
         sizeLabel = TextView(this).apply {
             text = "↘"
-            textSize = 12f
-            // Center the resize glyph inside its circular affordance. The larger
-            // parent remains the touch target; the visible circle sits at bottom-right.
+            textSize = 14f
+            // Keep the full-size touch target, but reduce the visible circle from
+            // 24dp to 12dp and position the larger glyph over the circle's center.
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 0)
+            translationX = dp(16).toFloat()
+            translationY = dp(10).toFloat()
             setTextColor(contentColorOverride ?: 0xFFB7C1D2.toInt())
-            background = InsetDrawable(playerControlButtonBackground(), dp(30), dp(22), dp(2), dp(2))
+            background = InsetDrawable(playerControlButtonBackground(), dp(42), dp(34), dp(2), dp(2))
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
