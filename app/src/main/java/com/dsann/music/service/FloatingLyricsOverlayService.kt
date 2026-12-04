@@ -444,29 +444,24 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             }
 
             override fun onDraw(canvas: Canvas) {
-                // Draw the visible grip directly at the bottom-right of the
-                // large transparent touch target. No inset/background text
-                // alignment is involved, so the icon remains inside its circle.
+                // Draw an unmistakable diagonal resize arrow in the bottom-right
+                // corner. The icon stays anchored to the corner at every panel size.
                 val cx = width - dp(12).toFloat()
                 val cy = height - dp(12).toFloat()
                 val color = currentTextColor
                 gripPaint.color = Color.argb(
-                    60, Color.red(color), Color.green(color), Color.blue(color)
+                    54, Color.red(color), Color.green(color), Color.blue(color)
                 )
                 canvas.drawCircle(cx, cy, dp(10).toFloat(), gripPaint)
-                gripPaint.style = Paint.Style.STROKE
-                gripPaint.strokeWidth = dp(1).toFloat()
-                gripPaint.color = Color.argb(
-                    220, Color.red(color), Color.green(color), Color.blue(color)
-                )
-                canvas.drawCircle(cx, cy, dp(10).toFloat(), gripPaint)
-                gripPaint.style = Paint.Style.FILL
 
                 arrowPaint.color = color
-                val half = dp(4).toFloat()
-                canvas.drawLine(cx - half, cy - half, cx + half, cy + half, arrowPaint)
-                canvas.drawLine(cx + half, cy + half, cx + half, cy, arrowPaint)
-                canvas.drawLine(cx + half, cy + half, cx, cy + half, arrowPaint)
+                arrowPaint.strokeWidth = dp(2).toFloat()
+                val start = dp(6).toFloat()
+                val end = dp(7).toFloat()
+                canvas.drawLine(cx - start, cy - start, cx + end, cy + end, arrowPaint)
+                // Arrow head points into the bottom-right corner.
+                canvas.drawLine(cx + end, cy + end, cx + end, cy + dp(1).toFloat(), arrowPaint)
+                canvas.drawLine(cx + end, cy + end, cx + dp(1).toFloat(), cy + end, arrowPaint)
             }
         }.apply {
             text = ""
@@ -476,8 +471,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
-        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(56), dp(48), Gravity.BOTTOM or Gravity.END))
-        root.addView(controls, LinearLayout.LayoutParams(-1, dp(48)))
+        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(44), dp(38), Gravity.BOTTOM or Gravity.END))
+        root.addView(controls, LinearLayout.LayoutParams(-1, dp(38)))
 
         panel = root
         root.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
@@ -544,16 +539,16 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             button.setPadding(inset, inset, inset, inset)
         }
         sizeLabel?.textSize = (12f * scale).coerceIn(4f, 12f)
+        val controlsHeight = dp((38f * scale).toInt().coerceIn(24, 40))
         sizeLabel?.layoutParams = sizeLabel?.layoutParams?.apply {
-            // Keep a generous, stable horizontal hit target even at the smallest
-            // minimizer scale; only the glyph itself scales with the overlay.
-            width = dp(56)
-            height = dp(48)
+            // Match the resize hit target to the transport-button row height.
+            // Its visible arrow is drawn in the bottom-right corner.
+            width = dp(44)
+            height = controlsHeight
         }
         controlsRow?.layoutParams = controlsRow?.layoutParams?.apply {
-            // sizeLabel is a 56x48dp touch surface and draws its grip near the
-            // bottom-right. Keep the parent at 48dp so small overlays cannot clip it.
-            height = dp(48)
+            // The lower strip is exactly as tall as the transport buttons.
+            height = controlsHeight
         }
         root.requestLayout()
     }
