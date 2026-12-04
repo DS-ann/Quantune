@@ -174,6 +174,7 @@ class AudioPlaybackService : MediaSessionService() {
         const val ACTION_WIDGET_REFRESH_STATE = "com.dsann.music.ACTION_WIDGET_REFRESH_STATE"
         const val ACTION_WIDGET_REFRESH_LYRIC_COLOR = "com.dsann.music.ACTION_WIDGET_REFRESH_LYRIC_COLOR"
         const val ACTION_WIDGET_TOGGLE_PLAY_PAUSE = "com.dsann.music.ACTION_WIDGET_TOGGLE_PLAY_PAUSE"
+        const val ACTION_WIDGET_TOGGLE_SHUFFLE = "com.dsann.music.ACTION_WIDGET_TOGGLE_SHUFFLE"
 
         private const val PREFS_NAME = "AppSettings"
         private const val KEY_CROSSFADE_ENABLED = "crossfade_enabled"
@@ -1497,6 +1498,12 @@ class AudioPlaybackService : MediaSessionService() {
             action == ACTION_WIDGET_TOGGLE_PLAY_PAUSE -> {
                 DsmusicWidgetProvider.animateSmallWidgetArtwork(applicationContext)
                 if (player.isPlaying || player.playWhenReady) pause() else play()
+            }
+            action == ACTION_WIDGET_TOGGLE_SHUFFLE -> {
+                val enabled = !player.shuffleModeEnabled
+                player.shuffleModeEnabled = enabled
+                viewModel?.setShuffleEnabled(enabled)
+                updateWidgetState(player.isPlaying)
             }
             action == ACTION_PLAY -> play()
             action == ACTION_PAUSE -> pause()

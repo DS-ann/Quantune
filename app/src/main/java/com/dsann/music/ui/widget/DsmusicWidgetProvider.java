@@ -52,6 +52,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     private static final String ACTION_PAUSE = "com.dsann.music.ACTION_PAUSE";
     private static final String ACTION_PREVIOUS = "com.dsann.music.ACTION_PREVIOUS";
     private static final String ACTION_NEXT = "com.dsann.music.ACTION_NEXT";
+    private static final String ACTION_WIDGET_TOGGLE_SHUFFLE =
+            "com.dsann.music.ACTION_WIDGET_TOGGLE_SHUFFLE";
     private static final String ACTION_WIDGET_TOGGLE_PLAY_PAUSE =
             "com.dsann.music.ACTION_WIDGET_TOGGLE_PLAY_PAUSE";
     private static final String ACTION_SMALL_LEFT_TAP = "com.dsann.music.ACTION_SMALL_LEFT_TAP";
@@ -752,6 +754,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         if (layoutId == R.layout.widget_medium || layoutId == R.layout.widget_large) {
             setWidgetIcon(views, R.id.widget_prev, R.drawable.widget_ic_previous);
             setWidgetIcon(views, R.id.widget_next, R.drawable.widget_ic_next);
+        }
+        if (layoutId == R.layout.widget_medium) {
+            setWidgetIcon(views, R.id.widget_shuffle, R.drawable.ic_notification_shuffle);
         }
 
         if (layoutId == R.layout.widget_large) {
@@ -1754,6 +1759,12 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         PendingIntent piPlayPause = getServicePendingIntent(context, isPlaying ? ACTION_PAUSE : ACTION_PLAY, 10);
         views.setOnClickPendingIntent(R.id.widget_play_pause, piPlayPause);
         
+        if (layoutId == R.layout.widget_medium) {
+            PendingIntent piShuffle = getServicePendingIntent(
+                    context, ACTION_WIDGET_TOGGLE_SHUFFLE, 15);
+            views.setOnClickPendingIntent(R.id.widget_shuffle, piShuffle);
+        }
+
         if (layoutId == R.layout.widget_small ||
                 layoutId == R.layout.widget_medium ||
                 layoutId == R.layout.widget_large) {
