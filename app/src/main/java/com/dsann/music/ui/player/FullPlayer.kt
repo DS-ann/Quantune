@@ -1538,20 +1538,17 @@ fun FullPlayer(
             } else {
                 titleGroupTopSpacerWeight
             }
-        // Match the exact height factor used to position the shared artwork layer.
-        // Multi-window mode may compact controls, but must not shrink the artwork slot.
-        // When a narrow phone displays the inline lyric, give the lyric/control area
-        // more real height by reducing only the reserved album-art slot. The shared
-        // ArtworkPager uses the same responsive calculation.
-        // Reserve the same portrait artwork height for a given window height,
-        // regardless of device width. The cover itself may become narrower, but
-        // title and control anchors must not shift on same-height screens.
-        // Portrait artwork height is determined by window height only. Width may
-        // constrain the cover's square dimensions, but never changes vertical spacing.
+        // Keep this calculation identical to the shared artwork layer in
+        // PlayerBottomSheetCompose. Different target sizes can resize the cover while
+        // its shared-element transition is running, leaving it short of its endpoint.
+        val compactPhoneLyricsArtwork = showSyncedLyricsInPlayer &&
+            !isLandscapeWindow &&
+            !useWidePlayer &&
+            maxWidth < 480.dp
         val portraitArtHeightFactor = when {
-            screenHeight < 680.dp -> 0.40f
-            screenHeight < 760.dp -> 0.46f
-            else -> 0.60f
+            screenHeight < 680.dp -> if (compactPhoneLyricsArtwork) 0.30f else 0.35f
+            screenHeight < 760.dp -> if (compactPhoneLyricsArtwork) 0.33f else 0.39f
+            else -> if (compactPhoneLyricsArtwork) 0.43f else 0.52f
         }
         val landscapeArtHeightFactor = when {
             screenHeight < 520.dp -> 0.22f
@@ -1604,9 +1601,12 @@ fun FullPlayer(
             minOf(screenHeight * widePortraitArtHeightFactor, screenWidth * 0.42f) *
                 (albumArtScale / 0.9f)
         } else {
+            // Match the shared cover's height-derived slot exactly. The previous
+            // portraitArtworkSpace formula produced a different transition endpoint,
+            // particularly while the one-line lyric preview was enabled.
             minOf(
                 screenWidth * (albumArtScale / 0.9f) * 0.98f,
-                portraitArtworkSpace
+                portraitArtHeightLimit
             )
         }
 
