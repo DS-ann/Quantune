@@ -940,7 +940,12 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     if (moved) {
                         p.x = startX + dx.toInt()
                         p.y = startY + dy.toInt()
-                        compactBubble?.let { runCatching { windowManager.updateViewLayout(it, p) } }
+                        // The WindowManager owns the FrameLayout touch surface, not its ImageView child.
+                        // Updating the child with WindowManager.LayoutParams replaces its
+                        // FrameLayout.LayoutParams and crashes FrameLayout.measureChildWithMargins.
+                        compactBubbleTouchArea?.let { touchArea ->
+                            runCatching { windowManager.updateViewLayout(touchArea, p) }
+                        }
                     }
                     return true
                 }
