@@ -349,9 +349,8 @@ class MainActivity : AppCompatActivity() {
                     // Library cards set this flag again when they open an online detail.
                     exploreViewModel.cameFromLibrary = false
                     val activeRoute = currentNavController.currentDestination?.route
-                    if (activeRoute == "search" && route != "search") {
-                        searchViewModel.clearSearch()
-                    }
+                    // Keep the Search tab's query and results when switching root tabs.
+                    // Clearing them here forced a blank/reload flash on every return.
                     if (route == "explore" && activeRoute == "explore" && showListenTogetherSubpage) {
                         showListenTogetherSubpage = false
                     }
