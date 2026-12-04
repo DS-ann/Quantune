@@ -1810,7 +1810,11 @@ private fun UnifiedLibraryContent(
     val isOfflineError by accountViewModel?.offlineError?.collectAsStateWithLifecycle(false)
         ?: remember { mutableStateOf(false) }
     val hasValidatedInternet = rememberLyricsInternetAvailable()
-    val shouldShowOfflineState = isOfflineError || !hasValidatedInternet
+    val isLoadingLibrary by accountViewModel?.isLoading?.collectAsStateWithLifecycle(true)
+        ?: remember { mutableStateOf(true) }
+    // Connectivity can report unavailable during its first composition before validation.
+    // Do not render the offline/empty library state until the initial account request settles.
+    val shouldShowOfflineState = !isLoadingLibrary && (isOfflineError || !hasValidatedInternet)
     val onlinePodcasts by accountViewModel?.podcasts?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
     val onlineSongs by accountViewModel?.songs?.collectAsStateWithLifecycle(emptyList()) ?: remember { mutableStateOf(emptyList()) }
     // Keep category callbacks current without rebuilding all library tiles on parent recomposition.
