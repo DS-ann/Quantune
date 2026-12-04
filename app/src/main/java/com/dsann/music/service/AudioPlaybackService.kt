@@ -2153,7 +2153,10 @@ class AudioPlaybackService : MediaSessionService() {
                                 videoId,
                                 promptForFormatChoice = true,
                                 skipRememberedClient = hasRememberedPlaybackClient &&
-                                    (useWebRemixRetry || useCompatibleFallbackRetry)
+                                    (useWebRemixRetry || useCompatibleFallbackRetry),
+                                onResolverTrace = { message ->
+                                    com.dsann.music.ui.SnackbarController.showMessage(message)
+                                }
                             )
                     }
                     formatChoiceCancelled =
@@ -2182,7 +2185,12 @@ class AudioPlaybackService : MediaSessionService() {
                             }.await()
                             if (streamUrl.isNullOrEmpty()) {
                                 streamUrl = async(Dispatchers.IO) {
-                                    rememberStreamResult(YouTubeMusic.getStreamUrlForPlayback(videoId))
+                                    rememberStreamResult(YouTubeMusic.getStreamUrlForPlayback(
+                                    videoId,
+                                    onResolverTrace = { message ->
+                                        com.dsann.music.ui.SnackbarController.showMessage(message)
+                                    }
+                                ))
                                 }.await()
                             }
                         }

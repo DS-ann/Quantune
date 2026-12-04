@@ -77,7 +77,8 @@ object YouTubeMusic {
     suspend fun getStreamUrlForPlayback(
         videoId: String?,
         promptForFormatChoice: Boolean = false,
-        skipRememberedClient: Boolean = false
+        skipRememberedClient: Boolean = false,
+        onResolverTrace: ((String) -> Unit)? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         val id = videoId?.takeIf { it.isNotBlank() }
             ?: return@withContext Result.failure(IllegalArgumentException("Video ID is blank"))
@@ -89,6 +90,7 @@ object YouTubeMusic {
             (listOf(preferred) + availableRoutes).distinct()
         }
         var lastFailure: Throwable? = null
+        val failedResolvers = ArrayList<String>()
         for (client in order) {
             val result = when (client) {
                 "WEB_REMIX" -> getStreamUrlFromWebRemix(id)
@@ -98,12 +100,19 @@ object YouTubeMusic {
             }
             if (result.isSuccess) {
                 Log.d(TAG, "Playback resolver selected $client first (saved preference=$preferred)")
+                if (failedResolvers.isNotEmpty()) {
+                    onResolverTrace?.invoke("${failedResolvers.joinToString(", ")} failed · using $client")
+                }
                 return@withContext result
             }
             val failure = result.exceptionOrNull()
             if (failure is AudioFormatSelectionCancelledException) return@withContext result
+            failedResolvers.add(client)
             if (failure != null) lastFailure = failure
             Log.w(TAG, "Playback client $client failed for $id: ${failure?.message}")
+        }
+        if (failedResolvers.isNotEmpty()) {
+            onResolverTrace?.invoke("${failedResolvers.joinToString(", ")} failed")
         }
         Result.failure(lastFailure ?: IllegalStateException("All playback clients failed for $id"))
     }
