@@ -22,6 +22,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.FrameLayout
@@ -118,6 +120,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var minimizeButton: TextView? = null
     private var compactBubble: ImageView? = null
     private var compactMode = false
+    private var modeTransitioning = false
     private val controlButtons = mutableListOf<ImageButton>()
     private var controlsRow: View? = null
     private var overlayFontScale = mutableStateOf(0.55f)
@@ -751,7 +754,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private fun enterCompactMode() {
         val p = params ?: return
         val expanded = panel ?: return
-        if (compactMode) return
+        if (compactMode || modeTransitioning) return
         saveGeometry()
         val bubble = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
@@ -767,20 +770,52 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         }
         artwork?.drawable?.let { bubble.setImageDrawable(it) }
         compactBubble = bubble
-        compactMode = true
-        runCatching {
-            windowManager.removeView(expanded)
-            p.width = compactArtworkSizePx()
-            p.height = compactArtworkSizePx()
-            windowManager.addView(bubble, p)
-        }.onFailure {
-            compactMode = false
-            compactBubble = null
-            val prefs = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE)
-            p.width = prefs.getInt("width", dp(320))
-            p.height = prefs.getInt("height", dp(250))
-            runCatching { windowManager.addView(expanded, p) }
-        }
+        modeTransitioning = true
+
+        // Shrink/fade the panel first, then morph the artwork into the bubble.
+        expanded.animate().cancel()
+        expanded.animate()
+            .scaleX(0.88f).scaleY(0.88f).alpha(0f)
+            .setDuration(170L)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                try {
+                    windowManager.removeView(expanded)
+                    p.width = compactArtworkSizePx()
+                    p.height = compactArtworkSizePx()
+                    bubble.scaleX = 0.72f
+                    bubble.scaleY = 0.72f
+                    bubble.alpha = 0f
+                    windowManager.addView(bubble, p)
+                    compactMode = true
+                    bubble.animate().cancel()
+                    bubble.animate()
+                        .scaleX(1.06f).scaleY(1.06f).alpha(1f)
+                        .setDuration(230L)
+                        .setInterpolator(OvershootInterpolator(1.15f))
+                        .withEndAction {
+                            bubble.animate().scaleX(1f).scaleY(1f)
+                                .setDuration(90L)
+                                .setInterpolator(DecelerateInterpolator())
+                                .withEndAction { modeTransitioning = false }
+                                .start()
+                        }
+                        .start()
+                } catch (_: Throwable) {
+                    compactMode = false
+                    compactBubble = null
+                    p.width = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE)
+                        .getInt("width", dp(320))
+                    p.height = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE)
+                        .getInt("height", dp(250))
+                    expanded.scaleX = 1f
+                    expanded.scaleY = 1f
+                    expanded.alpha = 1f
+                    runCatching { windowManager.addView(expanded, p) }
+                    modeTransitioning = false
+                }
+            }
+            .start()
     }
 
     private fun resizeCompactBubble() {
@@ -793,27 +828,52 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     }
 
     private fun exitCompactMode() {
-        if (!compactMode) return
+        if (!compactMode || modeTransitioning) return
         val p = params ?: return
         val bubble = compactBubble ?: return
         val expanded = panel ?: return
         val prefs = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE)
         val expandedWidth = prefs.getInt("width", dp(320)).coerceIn(dp(240), dp(520))
         val expandedHeight = prefs.getInt("height", dp(250)).coerceIn(dp(170), dp(600))
-        runCatching {
-            windowManager.removeView(bubble)
-            p.width = expandedWidth
-            p.height = expandedHeight
-            windowManager.addView(expanded, p)
-            compactMode = false
-            compactBubble = null
-            saveGeometry()
-        }.onFailure {
-            compactMode = true
-            p.width = compactArtworkSizePx()
-            p.height = compactArtworkSizePx()
-            runCatching { windowManager.updateViewLayout(bubble, p) }
-        }
+        modeTransitioning = true
+
+        // Collapse the bubble away before bringing the full lyrics panel back.
+        bubble.animate().cancel()
+        bubble.animate()
+            .scaleX(0.72f).scaleY(0.72f).alpha(0f)
+            .setDuration(160L)
+            .setInterpolator(DecelerateInterpolator())
+            .withEndAction {
+                try {
+                    windowManager.removeView(bubble)
+                    p.width = expandedWidth
+                    p.height = expandedHeight
+                    expanded.scaleX = 0.92f
+                    expanded.scaleY = 0.92f
+                    expanded.alpha = 0f
+                    windowManager.addView(expanded, p)
+                    compactMode = false
+                    compactBubble = null
+                    saveGeometry()
+                    expanded.animate().cancel()
+                    expanded.animate()
+                        .scaleX(1f).scaleY(1f).alpha(1f)
+                        .setDuration(240L)
+                        .setInterpolator(OvershootInterpolator(0.8f))
+                        .withEndAction { modeTransitioning = false }
+                        .start()
+                } catch (_: Throwable) {
+                    compactMode = true
+                    p.width = compactArtworkSizePx()
+                    p.height = compactArtworkSizePx()
+                    bubble.scaleX = 1f
+                    bubble.scaleY = 1f
+                    bubble.alpha = 1f
+                    runCatching { windowManager.addView(bubble, p) }
+                    modeTransitioning = false
+                }
+            }
+            .start()
     }
 
     private inner class CompactBubbleTouchListener : View.OnTouchListener {
