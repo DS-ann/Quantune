@@ -412,22 +412,18 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             marginStart = dp(18)
         })
         controls.addView(centeredControls, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
-        sizeLabel = object : TextView(this) {
-            override fun onDraw(canvas: Canvas) {
-                canvas.save()
-                canvas.translate(dp(16).toFloat(), dp(10).toFloat())
-                super.onDraw(canvas)
-                canvas.restore()
-            }
-        }.apply {
+        sizeLabel = TextView(this).apply {
             text = "↘"
-            textSize = 14f
-            // Keep the original touch target. The visible circle is reduced from
-            // 24dp to 12dp; only the larger arrow is offset into its center.
-            gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 0)
+            // Keep the 56×48dp touch target, but place a 10dp glyph centrally
+            // inside the 12dp resize-grip circle at the bottom-right corner.
+            textSize = 10f
+            gravity = Gravity.BOTTOM or Gravity.END
+            setPadding(0, 0, dp(3), dp(3))
             setTextColor(contentColorOverride ?: 0xFFB7C1D2.toInt())
-            background = InsetDrawable(playerControlButtonBackground(), dp(42), dp(34), dp(2), dp(2))
+            background = InsetDrawable(
+                playerControlButtonBackground(),
+                dp(42), dp(34), dp(2), dp(2)
+            )
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
