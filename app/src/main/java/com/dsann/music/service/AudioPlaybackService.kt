@@ -3799,6 +3799,10 @@ class AudioPlaybackService : MediaSessionService() {
     private fun setupProgressTracking() {
         progressUpdateRunnable = object : Runnable {
             override fun run() {
+                // Position persistence, telemetry and widget reconciliation are only
+                // meaningful during active playback. Paused seeks are handled directly
+                // by onPositionDiscontinuity(), so do not keep a periodic Handler alive.
+                if (!player.isPlaying) return
                 if (player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) {
                     val pos = getStablePlaybackPositionMs()
                     val dur = player.duration
