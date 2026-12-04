@@ -439,7 +439,7 @@ object InnerTubeClient {
      */
     suspend fun playerWebRemix(
         videoId: String,
-        poToken: org.schabi.newpipe.extractor.services.youtube.PoTokenResult? = null
+        poToken: WebRemixPoTokenResult? = null
     ): JsonObject = withContext(Dispatchers.IO) {
         refreshWebRemixIdentity()
         val context = webRemixContext().apply {
@@ -449,9 +449,7 @@ object InnerTubeClient {
         }
         val body = JsonObject().apply {
             add("context", context)
-            poToken?.playerRequestPoToken?.takeIf { it.isNotBlank() }?.let { token ->
-                add("serviceIntegrityDimensions", JsonObject().apply { addProperty("poToken", token) })
-            }
+            // Current WEB_REMIX enforcement is GVS-only. Do not send a playerRequestPoToken.
             addProperty("videoId", videoId)
             
             // Add playbackContext containing signatureTimestamp to prevent HTTP 400/403
