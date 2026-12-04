@@ -187,13 +187,23 @@ object YouTubeMusic {
                 playbackRoutes).distinct()
         }
         val order = when {
-            // NewPipe owns Quantune's interactive format chooser; keep it first when that dialog is requested.
-            promptForFormatChoice -> (listOf("NEWPIPE") + playbackRoutes).distinct()
-            // A manually selected resolver is attempted first, but other routes remain available as recovery.
+            // An explicit user choice always wins, including when the NewPipe format chooser
+            // is enabled. Previously this branch ran first and silently forced NewPipe for
+            // every normal playback request, making all other manual resolver choices inert.
             configuredResolver != "AUTO" && !skipRememberedClient ->
                 (listOf(configuredResolver) + automaticOrder).distinct()
+            // In Auto mode, NewPipe owns the interactive format chooser. Keep it first so
+            // the chooser is presented only when automatic routing reaches NewPipe.
+            promptForFormatChoice ->
+                (listOf("NEWPIPE") + automaticOrder).distinct()
             else -> automaticOrder
         }
+        Log.i(
+            TAG,
+            "Playback resolver order for $id: configured=$configuredResolver, " +
+                "remembered=$preferred, network=$networkPreferred, " +
+                "formatChooser=$promptForFormatChoice, order=${order.joinToString(" -> ")}"
+        )
         var lastFailure: Throwable? = null
         val failedResolvers = ArrayList<String>()
         for (client in order) {
