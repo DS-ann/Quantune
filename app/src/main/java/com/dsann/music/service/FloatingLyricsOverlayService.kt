@@ -742,7 +742,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     }
 
     private fun compactArtworkSizePx(): Int =
-        dp(settingsPreferences.getInt("minimizer_compact_artwork_size", 72).coerceIn(44, 120))
+        dp(settingsPreferences.getInt("minimizer_compact_artwork_size", 72).coerceIn(10, 90))
 
     private fun enterCompactMode() {
         val p = params ?: return
