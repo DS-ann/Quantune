@@ -2051,7 +2051,7 @@ class AudioPlaybackService : MediaSessionService() {
                 preferWebRemixForFirstOnlineResolve &&
                     !useWebRemixRetry &&
                     !useCompatibleFallbackRetry &&
-                    NewPipeStreamExtractor.getPlaybackAudioFormat() == "auto"
+                    com.dsann.music.data.innertube.NewPipeStreamExtractor.getPlaybackAudioFormat() == "auto"
             if (useWebRemixRetry) forceWebRemixOnNextResolveVideoId = null
             if (useCompatibleFallbackRetry) forceCompatibleFallbackOnNextResolveVideoId = null
             
