@@ -1060,6 +1060,14 @@ class AudioPlaybackService : MediaSessionService() {
 
             if (state == Player.STATE_BUFFERING) viewModel?.setLoading(true)
             if (state == Player.STATE_READY) {
+                val readySong = viewModel?.currentSong?.value
+                if (
+                    player.playWhenReady &&
+                    readySong != null &&
+                    player.currentMediaItem?.mediaId == readySong.id.toString()
+                ) {
+                    YouTubeMusic.rememberSuccessfulPlaybackClient(readySong.videoId)
+                }
                 // A successful cache retry clears the one-shot guard for any later incident.
                 cachedPlaybackRetrySongId = null
                 viewModel?.setLoading(false)
@@ -2131,7 +2139,7 @@ class AudioPlaybackService : MediaSessionService() {
                         useWebRemixRetry ->
                             YouTubeMusic.getStreamUrlFromWebRemix(videoId)
                         useCompatibleFallbackRetry -> YouTubeMusic.getCompatibleFallbackStreamUrl(videoId)
-                        else -> YouTubeMusic.getStreamUrl(videoId, promptForFormatChoice = true)
+                        else -> YouTubeMusic.getStreamUrlForPlayback(videoId, promptForFormatChoice = true)
                     }
                     formatChoiceCancelled =
                         result.exceptionOrNull() is com.dsann.music.data.innertube.AudioFormatSelectionCancelledException
@@ -2157,7 +2165,7 @@ class AudioPlaybackService : MediaSessionService() {
                             }.await()
                             if (streamUrl.isNullOrEmpty()) {
                                 streamUrl = async(Dispatchers.IO) {
-                                    rememberStreamResult(YouTubeMusic.getStreamUrl(videoId))
+                                    rememberStreamResult(YouTubeMusic.getStreamUrlForPlayback(videoId))
                                 }.await()
                             }
                         }
@@ -2169,7 +2177,7 @@ class AudioPlaybackService : MediaSessionService() {
                             withContext(Dispatchers.IO) { YouTubeMusic.invalidateStreamUrl(videoId) }
                             delay(250L)
                             streamUrl = async(Dispatchers.IO) {
-                                rememberStreamResult(YouTubeMusic.getStreamUrl(videoId))
+                                rememberStreamResult(YouTubeMusic.getStreamUrlForPlayback(videoId))
                             }.await()
                         }
                     }
@@ -2353,7 +2361,7 @@ class AudioPlaybackService : MediaSessionService() {
                     !targetVideoId.isNullOrEmpty()
                 ) {
                     val resolvedUrl = withContext(Dispatchers.IO) {
-                        YouTubeMusic.getStreamUrl(targetVideoId).getOrNull()
+                        YouTubeMusic.getStreamUrlForPlayback(targetVideoId).getOrNull()
                     }
                     ensureActive()
                     if (!isQueuePreloadCurrent(
