@@ -867,32 +867,54 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             expanded.animate().cancel()
             bubble.animate().cancel()
             expanded.alpha = 1f
+            expanded.visibility = View.VISIBLE
             expanded.scaleX = 1f
             expanded.scaleY = 1f
 
             params = compactParams
             compactMode = true
 
-            expanded.animate()
-                .alpha(0f)
-                .scaleX(0.96f)
-                .scaleY(0.96f)
-                .setDuration(360L)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
-
-            bubble.animate()
-                .alpha(1f)
-                .scaleX(1f)
-                .scaleY(1f)
-                .setDuration(360L)
-                .setInterpolator(DecelerateInterpolator())
-                .withEndAction {
-                    runCatching { windowManager.removeView(expanded) }
-                    modeTransitioning = false
-                    animateCompactBubbleToNearestEdge()
+            // Drive both surfaces from one clock. Separate ViewPropertyAnimators can
+            // finish on adjacent frames, briefly revealing the expanded minimizer
+            // after the bubble has already reached full opacity.
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 360L
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { animator ->
+                    val fraction = animator.animatedValue as Float
+                    expanded.alpha = 1f - fraction
+                    expanded.scaleX = 1f - (0.04f * fraction)
+                    expanded.scaleY = 1f - (0.04f * fraction)
+                    bubble.alpha = fraction
+                    bubble.scaleX = 0.92f + (0.08f * fraction)
+                    bubble.scaleY = 0.92f + (0.08f * fraction)
                 }
-                .start()
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        // Hide synchronously before removing the old window so no
+                        // final opaque frame can be drawn during the hand-off.
+                        expanded.alpha = 0f
+                        expanded.visibility = View.INVISIBLE
+                        runCatching { windowManager.removeView(expanded) }
+                        bubble.alpha = 1f
+                        bubble.scaleX = 1f
+                        bubble.scaleY = 1f
+                        modeTransitioning = false
+                        animateCompactBubbleToNearestEdge()
+                    }
+
+                    override fun onAnimationCancel(animation: Animator) {
+                        expanded.alpha = 0f
+                        expanded.visibility = View.INVISIBLE
+                        runCatching { windowManager.removeView(expanded) }
+                        bubble.alpha = 1f
+                        bubble.scaleX = 1f
+                        bubble.scaleY = 1f
+                        modeTransitioning = false
+                    }
+                })
+                start()
+            }
         } catch (_: Throwable) {
             runCatching { windowManager.removeView(touchArea) }
             params = p
