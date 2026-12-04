@@ -32,37 +32,88 @@ object YouTubeMusic {
     private val pendingPlaybackClients = ConcurrentHashMap<String, String>()
     private const val PLAYBACK_CLIENT_PREFS = "AppSettings"
     private const val PLAYBACK_CLIENT_KEY = "preferred_playback_client"
+    private const val NETWORK_ROUTE_PREFIX = "playback_route_network:"
+    private const val MAX_REMEMBERED_NETWORKS = 20
+    private val pendingPlaybackNetworks = ConcurrentHashMap<String, String>()
+    private val playbackRoutes = listOf("VISIONOS", "NEWPIPE", "ACCOUNT", "WEB_REMIX", "INNERTUBE", "COMPATIBLE")
 
-    fun hasRememberedPlaybackClient(): Boolean = runCatching {
-        com.dsann.music.DsmusicApplication.instance
-            .getSharedPreferences(PLAYBACK_CLIENT_PREFS, android.content.Context.MODE_PRIVATE)
-            .contains(PLAYBACK_CLIENT_KEY)
-    }.getOrDefault(false)
+    private fun appPreferences() =
+        com.dsann.music.DsmusicApplication.instance.getSharedPreferences(
+            PLAYBACK_CLIENT_PREFS, android.content.Context.MODE_PRIVATE
+        )
+
+    /** Scope a successful route to Android's current network handle, not a single global preference. */
+    private fun currentPlaybackNetworkKey(): String? = runCatching {
+        val manager = com.dsann.music.DsmusicApplication.instance
+            .getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        manager?.activeNetwork?.toString()?.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    private fun rememberedNetworkRoute(): String? = runCatching {
+        val network = currentPlaybackNetworkKey() ?: return@runCatching null
+        val prefs = appPreferences()
+        val key = NETWORK_ROUTE_PREFIX + network
+        val parts = prefs.getString(key, null)?.split('|') ?: return@runCatching null
+        val route = parts.getOrNull(0)
+        if (route !in playbackRoutes) {
+            prefs.edit().remove(key).apply()
+            null
+        } else route
+    }.getOrNull()
+
+    fun hasRememberedPlaybackClient(): Boolean =
+        runCatching { appPreferences().contains(PLAYBACK_CLIENT_KEY) || rememberedNetworkRoute() != null }
+            .getOrDefault(false)
 
     private fun preferredPlaybackClient(): String = runCatching {
-        com.dsann.music.DsmusicApplication.instance
-            .getSharedPreferences(PLAYBACK_CLIENT_PREFS, android.content.Context.MODE_PRIVATE)
-            .getString(PLAYBACK_CLIENT_KEY, "NEWPIPE")
-            ?.takeIf { it in setOf("NEWPIPE", "WEB_REMIX", "INNERTUBE", "COMPATIBLE") }
-            ?: "NEWPIPE"
+        appPreferences().getString(PLAYBACK_CLIENT_KEY, "NEWPIPE")
+            ?.takeIf { it in playbackRoutes } ?: "NEWPIPE"
     }.getOrDefault("NEWPIPE")
 
     private fun recordResolvedPlaybackClient(videoId: String, client: String) {
         pendingPlaybackClients[videoId] = client
+        currentPlaybackNetworkKey()?.let { pendingPlaybackNetworks[videoId] = it }
         streamUrlClientCache[videoId] = client
         Log.d(TAG, "Resolved $videoId using playback client=$client; awaiting Media3 READY")
+    }
+
+    private fun cacheResolvedPlaybackUrl(videoId: String, client: String, url: String) {
+        val now = System.currentTimeMillis()
+        val signedExpiry = runCatching {
+            android.net.Uri.parse(url).getQueryParameter("expire")?.toLongOrNull()?.times(1000L)
+        }.getOrNull()
+        val expiry = signedExpiry?.let { minOf(now + CACHE_TTL, it - 60_000L) } ?: (now + CACHE_TTL)
+        if (expiry > now) {
+            streamUrlCache[videoId] = url to expiry
+            streamUrlClientCache[videoId] = client
+        }
+    }
+
+    private fun rememberRouteForNetwork(network: String, client: String) {
+        if (client !in playbackRoutes) return
+        runCatching {
+            val prefs = appPreferences()
+            val now = System.currentTimeMillis()
+            prefs.edit().putString(NETWORK_ROUTE_PREFIX + network, "$client|$now").apply()
+            val entries = prefs.all.entries
+                .filter { it.key.startsWith(NETWORK_ROUTE_PREFIX) }
+                .mapNotNull { entry ->
+                    val parts = (entry.value as? String)?.split('|') ?: return@mapNotNull null
+                    Triple(entry.key, parts.getOrNull(1)?.toLongOrNull() ?: 0L, parts.getOrNull(0))
+                }
+                .sortedByDescending { it.second }
+            entries.drop(MAX_REMEMBERED_NETWORKS).forEach { prefs.edit().remove(it.first).apply() }
+        }.onFailure { Log.w(TAG, "Could not persist network playback route", it) }
     }
 
     /** Persist only after Media3 confirms that the resolved stream is playable. */
     fun rememberSuccessfulPlaybackClient(videoId: String?) {
         if (videoId.isNullOrBlank()) return
         val client = pendingPlaybackClients.remove(videoId) ?: return
+        val network = pendingPlaybackNetworks.remove(videoId)
         runCatching {
-            com.dsann.music.DsmusicApplication.instance
-                .getSharedPreferences(PLAYBACK_CLIENT_PREFS, android.content.Context.MODE_PRIVATE)
-                .edit()
-                .putString(PLAYBACK_CLIENT_KEY, client)
-                .apply()
+            appPreferences().edit().putString(PLAYBACK_CLIENT_KEY, client).apply()
+            if (!network.isNullOrBlank()) rememberRouteForNetwork(network, client)
         }.onSuccess {
             Log.i(TAG, "Saved preferred playback client=$client after successful playback of $videoId")
         }.onFailure {
@@ -82,24 +133,37 @@ object YouTubeMusic {
     ): Result<String> = withContext(Dispatchers.IO) {
         val id = videoId?.takeIf { it.isNotBlank() }
             ?: return@withContext Result.failure(IllegalArgumentException("Video ID is blank"))
+        cleanExpiredCache()
+        if (!skipRememberedClient) {
+            val cached = streamUrlCache[id]
+            if (cached != null && cached.second > System.currentTimeMillis()) {
+                val cachedClient = streamUrlClientCache[id] ?: preferredPlaybackClient()
+                recordResolvedPlaybackClient(id, cachedClient)
+                return@withContext Result.success(cached.first)
+            }
+        }
         val preferred = preferredPlaybackClient()
-        val availableRoutes = listOf("NEWPIPE", "WEB_REMIX", "INNERTUBE", "COMPATIBLE")
+        val networkPreferred = rememberedNetworkRoute()
         val order = if (skipRememberedClient) {
-            availableRoutes.filterNot { it == preferred }
+            playbackRoutes.filterNot { it == networkPreferred || it == preferred }
         } else {
-            (listOf(preferred) + availableRoutes).distinct()
+            (listOfNotNull(networkPreferred, if (networkPreferred == null) "VISIONOS" else null, preferred) +
+                playbackRoutes).distinct()
         }
         var lastFailure: Throwable? = null
         val failedResolvers = ArrayList<String>()
         for (client in order) {
             val result = when (client) {
+                "VISIONOS" -> getStreamUrlFromVisionOS(id)
+                "ACCOUNT" -> getStreamUrlFromSignedInClients(id)
                 "WEB_REMIX" -> getStreamUrlFromWebRemix(id)
                 "INNERTUBE" -> getStreamUrlFromInnerTube(id)
                 "COMPATIBLE" -> getCompatibleFallbackStreamUrl(id)
                 else -> getStreamUrl(id, promptForFormatChoice)
             }
             if (result.isSuccess) {
-                Log.d(TAG, "Playback resolver selected $client first (saved preference=$preferred)")
+                cacheResolvedPlaybackUrl(id, client, result.getOrThrow())
+                Log.d(TAG, "Playback resolver selected $client (network preference=$networkPreferred, global preference=$preferred)")
                 if (failedResolvers.isNotEmpty()) {
                     onResolverTrace?.invoke("${failedResolvers.joinToString(", ")} failed · using $client")
                 }
@@ -146,11 +210,11 @@ object YouTubeMusic {
     @JvmStatic
     fun prefetch(videoId: String?) {
         if (videoId.isNullOrEmpty()) return
-        // Fire-and-forget resolution call leveraging our deduplicated cache chain
+        // Prefetch through the same adaptive route order used by foreground playback.
         appScope.launch {
             try {
-                getStreamUrl(videoId)
-                Log.d(TAG, "Successfully prefetched stream cache for: $videoId")
+                getStreamUrlForPlayback(videoId)
+                Log.d(TAG, "Successfully prefetched playback route and stream cache for: $videoId")
             } catch (_: Exception) {
                 // Prefetch failures are non-critical, silent ignore
             }
@@ -528,6 +592,40 @@ object YouTubeMusic {
         }?.url
     }
 
+    /** Resolve the fast anonymous VISIONOS route before NewPipe's broader extractor. */
+    suspend fun getStreamUrlFromVisionOS(videoId: String?): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val id = videoId?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalArgumentException("Video ID is blank")
+                val response = InnerTubeClient.playerVisionOS(id)
+                val parsed = InnerTubeParser.parsePlayerResponse(response)
+                    ?: throw IllegalStateException(
+                        "VISIONOS player unavailable: " +
+                            (response.getAsJsonObject("playabilityStatus")?.get("reason")?.asString ?: "no playable formats")
+                    )
+                chooseInnerTubeStream(parsed)
+                    ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                    ?: throw IllegalStateException("VISIONOS returned no usable audio stream for $id")
+            }.onSuccess { recordResolvedPlaybackClient(videoId.orEmpty().trim(), "VISIONOS") }
+        }
+
+    /** Ask signed-in clients only after anonymous routes cannot provide a playable stream. */
+    private suspend fun getStreamUrlFromSignedInClients(videoId: String?): Result<String> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val id = videoId?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalArgumentException("Video ID is blank")
+                val accountResponse = InnerTubeClient.playerSignedIn(id)
+                    ?: throw IllegalStateException("No signed-in YouTube session is available")
+                val parsed = InnerTubeParser.parsePlayerResponse(accountResponse.first)
+                    ?: throw IllegalStateException("Signed-in ${accountResponse.second} player returned no playable formats")
+                chooseInnerTubeStream(parsed)
+                    ?.takeIf { it.startsWith("http", ignoreCase = true) }
+                    ?: throw IllegalStateException("Signed-in ${accountResponse.second} returned no usable audio stream")
+            }.onSuccess { recordResolvedPlaybackClient(videoId.orEmpty().trim(), "ACCOUNT") }
+        }
+
     /**
      * Resolve an alternate audio URL through InnerTube directly, bypassing NewPipe and both
      * URL caches. This is deliberately reserved for recovery after Media3 rejected an extracted
@@ -589,6 +687,7 @@ object YouTubeMusic {
         streamUrlCache.remove(videoId)
         streamUrlClientCache.remove(videoId)
         pendingPlaybackClients.remove(videoId)
+        pendingPlaybackNetworks.remove(videoId)
         NewPipeStreamExtractor.clearVideoCache(videoId)
     }
 
@@ -600,6 +699,7 @@ object YouTubeMusic {
         streamUrlCache.clear()
         streamUrlClientCache.clear()
         pendingPlaybackClients.clear()
+        pendingPlaybackNetworks.clear()
         synchronized(activeStreamRequests) {
             activeStreamRequests.clear()
         }
