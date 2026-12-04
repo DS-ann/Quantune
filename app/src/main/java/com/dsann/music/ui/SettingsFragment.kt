@@ -3649,6 +3649,10 @@ private fun AppearanceScreen(
                 ?.takeIf { it in listOf("Theme", "Artwork") } ?: "Theme"
         )
     }
+    var minimizerCompactArtworkSize by remember {
+        mutableStateOf(minimizerPrefs.getInt("minimizer_compact_artwork_size", 72)
+            .coerceIn(44, 120).toFloat())
+    }
     Scaffold(
         topBar = { SettingsDetailTopBar("Customize") { navController.popBackStack() } }
     ) { paddingValues ->
@@ -3732,6 +3736,30 @@ private fun AppearanceScreen(
                             minimizerPrefs.edit { putString("minimizer_background_style", style) }
                         }
                     )
+                })
+                SettingsGroupCard(listOf {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text(
+                            "Compact artwork size · ${minimizerCompactArtworkSize.toInt()}dp",
+                            style = DsmusicTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Slider(
+                            value = minimizerCompactArtworkSize,
+                            onValueChange = { value ->
+                                minimizerCompactArtworkSize = value
+                                minimizerPrefs.edit {
+                                    putInt("minimizer_compact_artwork_size", value.toInt())
+                                }
+                            },
+                            valueRange = 44f..120f
+                        )
+                        Text(
+                            "Controls the diameter of the draggable artwork bubble.",
+                            style = DsmusicTheme.typography.bodySmall,
+                            color = DsmusicTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 })
             }
 

@@ -114,6 +114,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private val appearanceRevision = mutableStateOf(0)
     private var artworkRequest: CustomTarget<Bitmap>? = null
     private var closeButton: TextView? = null
+    private var minimizeButton: TextView? = null
+    private var compactBubble: ImageView? = null
+    private var compactMode = false
     private val controlButtons = mutableListOf<ImageButton>()
     private var controlsRow: View? = null
     private var overlayFontScale = mutableStateOf(0.55f)
@@ -132,6 +135,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 appearanceRevision.value++
                 if (key == "theme_mode" || key == "minimizer_background_style") {
                     refreshArtworkDerivedBackground()
+                }
+                if (key == "minimizer_compact_artwork_size" && compactMode) {
+                    resizeCompactBubble()
                 }
                 applyMinimizerBackground()
             }
@@ -255,6 +261,17 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             contentDescription = "Close floating lyrics"
             setOnClickListener { stopSelf() }
         }
+        minimizeButton = TextView(this).apply {
+            text = "−"
+            textSize = 16f
+            typeface = Typeface.DEFAULT
+            gravity = Gravity.CENTER
+            setTextColor(contentColorOverride ?: Color.WHITE)
+            background = playerControlButtonBackground()
+            contentDescription = "Minimize to artwork bubble"
+            setOnClickListener { enterCompactMode() }
+        }
+        header.addView(minimizeButton, LinearLayout.LayoutParams(dp(22), dp(26)))
         header.addView(closeButton, LinearLayout.LayoutParams(dp(22), dp(26)))
         header.setOnTouchListener(DragTouchListener())
         root.addView(header)
@@ -463,6 +480,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         title?.textSize = (15f * scale).coerceIn(7.5f, 16f)
         artist?.textSize = (12f * scale).coerceIn(6f, 13f)
         closeButton?.textSize = (16f * scale).coerceIn(10f, 16f)
+        minimizeButton?.textSize = (16f * scale).coerceIn(10f, 16f)
         controlButtons.forEachIndexed { index, button ->
             val size = ((if (index == 1) 42f else 38f) * scale).toInt().coerceIn(24, 44)
             button.layoutParams = button.layoutParams?.apply {
@@ -556,6 +574,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             190, Color.red(secondaryColor), Color.green(secondaryColor), Color.blue(secondaryColor)
         ))
         closeButton?.setTextColor(contentColor)
+        minimizeButton?.setTextColor(contentColor)
+        minimizeButton?.background = playerControlButtonBackground(contentColor)
         sizeLabel?.setTextColor(contentColor)
         sizeLabel?.background = InsetDrawable(
             playerControlButtonBackground(contentColor), dp(30), dp(22), dp(2), dp(2)
@@ -714,9 +734,126 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
 
     private fun saveGeometry() {
         params?.let { p ->
-            getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE).edit()
-                .putInt("width", p.width).putInt("height", p.height)
-                .putInt("x", p.x).putInt("y", p.y).apply()
+            val edit = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE).edit()
+                .putInt("x", p.x).putInt("y", p.y)
+            if (!compactMode) edit.putInt("width", p.width).putInt("height", p.height)
+            edit.apply()
+        }
+    }
+
+    private fun compactArtworkSizePx(): Int =
+        dp(settingsPreferences.getInt("minimizer_compact_artwork_size", 72).coerceIn(44, 120))
+
+    private fun enterCompactMode() {
+        val p = params ?: return
+        val expanded = panel ?: return
+        if (compactMode) return
+        saveGeometry()
+        val bubble = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(resolveMinimizerThemeBackground())
+                setStroke(dp(1), resolveMinimizerOutlineColor(resolveMinimizerThemeBackground()))
+            }
+            clipToOutline = true
+            elevation = dp(12).toFloat()
+            contentDescription = "Restore minimizer"
+            setOnTouchListener(CompactBubbleTouchListener())
+        }
+        artwork?.drawable?.let { bubble.setImageDrawable(it) }
+        compactBubble = bubble
+        compactMode = true
+        runCatching {
+            windowManager.removeView(expanded)
+            p.width = compactArtworkSizePx()
+            p.height = compactArtworkSizePx()
+            windowManager.addView(bubble, p)
+        }.onFailure {
+            compactMode = false
+            compactBubble = null
+            val prefs = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE)
+            p.width = prefs.getInt("width", dp(320))
+            p.height = prefs.getInt("height", dp(250))
+            runCatching { windowManager.addView(expanded, p) }
+        }
+    }
+
+    private fun resizeCompactBubble() {
+        if (!compactMode) return
+        val p = params ?: return
+        val bubble = compactBubble ?: return
+        p.width = compactArtworkSizePx()
+        p.height = compactArtworkSizePx()
+        runCatching { windowManager.updateViewLayout(bubble, p) }
+    }
+
+    private fun exitCompactMode() {
+        if (!compactMode) return
+        val p = params ?: return
+        val bubble = compactBubble ?: return
+        val expanded = panel ?: return
+        val prefs = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE)
+        val expandedWidth = prefs.getInt("width", dp(320)).coerceIn(dp(240), dp(520))
+        val expandedHeight = prefs.getInt("height", dp(250)).coerceIn(dp(170), dp(600))
+        runCatching {
+            windowManager.removeView(bubble)
+            p.width = expandedWidth
+            p.height = expandedHeight
+            windowManager.addView(expanded, p)
+            compactMode = false
+            compactBubble = null
+            saveGeometry()
+        }.onFailure {
+            compactMode = true
+            p.width = compactArtworkSizePx()
+            p.height = compactArtworkSizePx()
+            runCatching { windowManager.updateViewLayout(bubble, p) }
+        }
+    }
+
+    private inner class CompactBubbleTouchListener : View.OnTouchListener {
+        private var startX = 0
+        private var startY = 0
+        private var touchX = 0f
+        private var touchY = 0f
+        private var moved = false
+        private val touchSlop = android.view.ViewConfiguration.get(this@FloatingLyricsOverlayService)
+            .scaledTouchSlop
+
+        override fun onTouch(view: View, event: MotionEvent): Boolean {
+            val p = params ?: return false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = p.x
+                    startY = p.y
+                    touchX = event.rawX
+                    touchY = event.rawY
+                    moved = false
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - touchX
+                    val dy = event.rawY - touchY
+                    if (!moved && (kotlin.math.abs(dx) > touchSlop ||
+                                kotlin.math.abs(dy) > touchSlop)) moved = true
+                    if (moved) {
+                        p.x = startX + dx.toInt()
+                        p.y = startY + dy.toInt()
+                        compactBubble?.let { runCatching { windowManager.updateViewLayout(it, p) } }
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (moved) saveGeometry() else exitCompactMode()
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    if (moved) saveGeometry()
+                    return true
+                }
+            }
+            return true
         }
     }
 
@@ -735,6 +872,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             if (uri == null) {
                 artwork?.tag = null
                 artwork?.setImageDrawable(null)
+                compactBubble?.setImageDrawable(null)
                 artworkPaletteBaseColor = null
                 artworkDerivedBackground = null
                 minimizerAccentColor.value = null
@@ -752,6 +890,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 val target = object : CustomTarget<Bitmap>() {
                     override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
                         artwork?.setImageBitmap(resource)
+                        compactBubble?.setImageBitmap(resource)
                         val extracted = runCatching {
                             val palette = Palette.from(resource).maximumColorCount(24).generate()
                             palette.getDarkVibrantColor(
@@ -806,6 +945,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             }
         } else {
             artwork?.setImageDrawable(null)
+            compactBubble?.setImageDrawable(null)
             artworkPaletteBaseColor = null
             artworkDerivedBackground = null
             minimizerAccentColor.value = null
@@ -866,6 +1006,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         panelBackground = null
         lyricsComposeView = null
         closeButton = null
+        minimizeButton = null
+        compactBubble?.let { runCatching { windowManager.removeView(it) } }
+        compactBubble = null
+        compactMode = false
         controlsRow = null
         controlButtons.clear()
         overlaySnapshotState = null
