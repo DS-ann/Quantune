@@ -58,6 +58,8 @@
 
     <!-- Native Quantune launch screen (dark appearance). -->
     <style name="Theme.Dsmusic.Splash" parent="Theme.SplashScreen">
+        <item name="windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
         <item name="windowSplashScreenBackground">#FF000000</item>
         <item name="android:statusBarColor">#FF000000</item>
         <item name="android:navigationBarColor">#FF000000</item>
