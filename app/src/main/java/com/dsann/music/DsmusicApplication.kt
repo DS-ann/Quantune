@@ -48,9 +48,9 @@ class DsmusicApplication : Application(), ImageLoaderFactory {
             .okHttpClient { InnerTubeClient.httpClient }
             .memoryCache {
                 MemoryCache.Builder(this)
-                    // Use a larger decoded-artwork cache to reduce repeated image decoding.
-                    // Android's critical-memory callbacks below still release the cache when needed.
-                    .maxSizePercent(0.20)
+                    // Keep decoded artwork bounded on low-memory devices; Glide is also used by
+                    // legacy/widget paths, so avoid reserving a large second image cache.
+                    .maxSizePercent(0.12)
                     .strongReferencesEnabled(true)
                     .weakReferencesEnabled(true)
                     .build()
