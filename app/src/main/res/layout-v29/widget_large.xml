@@ -160,6 +160,14 @@
                 android:textStyle="bold" />
         </FrameLayout>
 
+        <View
+            android:id="@+id/widget_lyrics_panel_strip"
+            android:layout_width="match_parent"
+            android:layout_height="5dp"
+            android:layout_marginTop="3dp"
+            android:background="@drawable/widget_lyrics_background"
+            android:contentDescription="Lyrics panel" />
+
         <ProgressBar
             android:id="@+id/widget_progress"
             style="?android:attr/progressBarStyleHorizontal"
