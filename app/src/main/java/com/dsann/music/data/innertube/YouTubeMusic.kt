@@ -29,7 +29,9 @@ object YouTubeMusic {
     // Intelligent Streaming Performance Caches
     private val streamUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
     private val streamUrlClientCache = ConcurrentHashMap<String, String>()
+    private val streamUrlResolverDetailCache = ConcurrentHashMap<String, String>()
     private val pendingPlaybackClients = ConcurrentHashMap<String, String>()
+    private const val PLAYBACK_RESOLVER_KEY = "playback_resolver"
     private const val PLAYBACK_CLIENT_PREFS = "AppSettings"
     private const val PLAYBACK_CLIENT_KEY = "preferred_playback_client"
     private const val NETWORK_ROUTE_PREFIX = "playback_route_network:"
@@ -70,10 +72,40 @@ object YouTubeMusic {
             ?.takeIf { it in playbackRoutes } ?: "NEWPIPE"
     }.getOrDefault("NEWPIPE")
 
-    private fun recordResolvedPlaybackClient(videoId: String, client: String) {
+    private val resolverPreferences = listOf("AUTO", "VISIONOS", "NEWPIPE", "ACCOUNT", "WEB_REMIX", "INNERTUBE", "COMPATIBLE")
+
+    fun getPlaybackResolverPreference(): String = runCatching {
+        appPreferences().getString(PLAYBACK_RESOLVER_KEY, "AUTO")
+            ?.uppercase()?.takeIf { it in resolverPreferences } ?: "AUTO"
+    }.getOrDefault("AUTO")
+
+    fun setPlaybackResolverPreference(value: String) {
+        val safe = value.uppercase().takeIf { it in resolverPreferences } ?: "AUTO"
+        appPreferences().edit().putString(PLAYBACK_RESOLVER_KEY, safe).apply()
+        invalidateAllStreamUrls()
+    }
+
+    /** Actual resolver used for this track's current/most recent online stream. */
+    fun getPlaybackResolverInfo(videoId: String?): String? {
+        if (videoId.isNullOrBlank()) return null
+        val route = streamUrlClientCache[videoId] ?: return null
+        return streamUrlResolverDetailCache[videoId] ?: when (route) {
+            "VISIONOS" -> "VISIONOS"
+            "NEWPIPE" -> "NewPipe"
+            "ACCOUNT" -> "Signed-in clients"
+            "WEB_REMIX" -> "Web Remix"
+            "INNERTUBE" -> "InnerTube"
+            "COMPATIBLE" -> "Compatible fallback"
+            else -> route
+        }
+    }
+
+    private fun recordResolvedPlaybackClient(videoId: String, client: String, detail: String? = null) {
         pendingPlaybackClients[videoId] = client
         currentPlaybackNetworkKey()?.let { pendingPlaybackNetworks[videoId] = it }
         streamUrlClientCache[videoId] = client
+        if (!detail.isNullOrBlank()) streamUrlResolverDetailCache[videoId] = detail
+        else streamUrlResolverDetailCache.remove(videoId)
         Log.d(TAG, "Resolved $videoId using playback client=$client; awaiting Media3 READY")
     }
 
@@ -147,12 +179,20 @@ object YouTubeMusic {
         }
         val preferred = preferredPlaybackClient()
         val networkPreferred = rememberedNetworkRoute()
+        val configuredResolver = getPlaybackResolverPreference()
+        val automaticOrder = if (skipRememberedClient) {
+            playbackRoutes.filterNot { it == networkPreferred || it == preferred }
+        } else {
+            (listOfNotNull(networkPreferred, if (networkPreferred == null) "VISIONOS" else null, preferred) +
+                playbackRoutes).distinct()
+        }
         val order = when {
             // NewPipe owns Quantune's interactive format chooser; keep it first when that dialog is requested.
             promptForFormatChoice -> (listOf("NEWPIPE") + playbackRoutes).distinct()
-            skipRememberedClient -> playbackRoutes.filterNot { it == networkPreferred || it == preferred }
-            else -> (listOfNotNull(networkPreferred, if (networkPreferred == null) "VISIONOS" else null, preferred) +
-                playbackRoutes).distinct()
+            // A manually selected resolver is attempted first, but other routes remain available as recovery.
+            configuredResolver != "AUTO" && !skipRememberedClient ->
+                (listOf(configuredResolver) + automaticOrder).distinct()
+            else -> automaticOrder
         }
         var lastFailure: Throwable? = null
         val failedResolvers = ArrayList<String>()
@@ -627,7 +667,13 @@ object YouTubeMusic {
                 chooseInnerTubeStream(parsed)
                     ?.takeIf { it.startsWith("http", ignoreCase = true) }
                     ?: throw IllegalStateException("Signed-in ${accountResponse.second} returned no usable audio stream")
-            }.onSuccess { recordResolvedPlaybackClient(videoId.orEmpty().trim(), "ACCOUNT") }
+            }.onSuccess {
+                recordResolvedPlaybackClient(
+                    videoId.orEmpty().trim(),
+                    "ACCOUNT",
+                    "Signed-in ${accountResponse.second.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }}"
+                )
+            }
         }
 
     /**
@@ -702,6 +748,7 @@ object YouTubeMusic {
         streamSelectionGeneration.incrementAndGet()
         streamUrlCache.clear()
         streamUrlClientCache.clear()
+        streamUrlResolverDetailCache.clear()
         pendingPlaybackClients.clear()
         pendingPlaybackNetworks.clear()
         synchronized(activeStreamRequests) {
