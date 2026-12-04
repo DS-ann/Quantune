@@ -382,8 +382,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         root.addView(lyricsComposeView, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val controls = FrameLayout(this).apply {
-            // The unused lower strip between transport controls and the resize grip
-            // is also a drag surface. Child buttons and the resize grip keep priority.
+            // Keep the resize grip's full 48dp drawing/touch region inside this parent.
+            // The rest of the strip remains a drag surface; child controls keep priority.
+            clipChildren = false
+            clipToPadding = false
             setOnTouchListener(PanelMoveTouchListener())
         }
         controlsRow = controls
@@ -449,13 +451,13 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 val cy = height - dp(12).toFloat()
                 val color = currentTextColor
                 gripPaint.color = Color.argb(
-                    42, Color.red(color), Color.green(color), Color.blue(color)
+                    60, Color.red(color), Color.green(color), Color.blue(color)
                 )
                 canvas.drawCircle(cx, cy, dp(10).toFloat(), gripPaint)
                 gripPaint.style = Paint.Style.STROKE
                 gripPaint.strokeWidth = dp(1).toFloat()
                 gripPaint.color = Color.argb(
-                    170, Color.red(color), Color.green(color), Color.blue(color)
+                    220, Color.red(color), Color.green(color), Color.blue(color)
                 )
                 canvas.drawCircle(cx, cy, dp(10).toFloat(), gripPaint)
                 gripPaint.style = Paint.Style.FILL
@@ -549,7 +551,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             height = dp(48)
         }
         controlsRow?.layoutParams = controlsRow?.layoutParams?.apply {
-            height = dp((40f * scale).toInt().coerceIn(28, 42))
+            // sizeLabel is a 56x48dp touch surface and draws its grip near the
+            // bottom-right. Keep the parent at 48dp so small overlays cannot clip it.
+            height = dp(48)
         }
         root.requestLayout()
     }
@@ -853,37 +857,50 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         )
         bubble.scaleX = 0.92f
         bubble.scaleY = 0.92f
-        bubble.alpha = 1f
+        bubble.alpha = 0f
         compactParams.alpha = 1f
         try {
-            // Add and remove both WindowManager surfaces in the same main-thread
-            // turn. This avoids independently fading/compositing two windows,
-            // which caused the opacity flash at the end of the old transition.
+            // Keep both surfaces attached during a real cross-fade. The expanded
+            // panel fades out while the artwork bubble fades in, preventing the
+            // abrupt hand-off and preserving a continuously visible overlay.
             windowManager.addView(touchArea, compactParams)
             expanded.animate().cancel()
+            bubble.animate().cancel()
             expanded.alpha = 1f
             expanded.scaleX = 1f
             expanded.scaleY = 1f
-            windowManager.removeView(expanded)
 
             params = compactParams
             compactMode = true
-            modeTransitioning = false
 
-            // Only the bubble itself animates after the surface swap. Dock it
-            // once the scale animation finishes so the two motions cannot race.
-            bubble.animate()
-                .scaleX(1f).scaleY(1f)
-                .setDuration(180L)
+            expanded.animate()
+                .alpha(0f)
+                .scaleX(0.96f)
+                .scaleY(0.96f)
+                .setDuration(360L)
                 .setInterpolator(DecelerateInterpolator())
-                .withEndAction { animateCompactBubbleToNearestEdge() }
+                .start()
+
+            bubble.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(360L)
+                .setInterpolator(DecelerateInterpolator())
+                .withEndAction {
+                    runCatching { windowManager.removeView(expanded) }
+                    modeTransitioning = false
+                    animateCompactBubbleToNearestEdge()
+                }
                 .start()
         } catch (_: Throwable) {
             runCatching { windowManager.removeView(touchArea) }
+            params = p
             compactMode = false
             compactBubble = null
             compactBubbleTouchArea = null
             expanded.animate().cancel()
+            bubble.animate().cancel()
             expanded.scaleX = 1f
             expanded.scaleY = 1f
             expanded.alpha = 1f
