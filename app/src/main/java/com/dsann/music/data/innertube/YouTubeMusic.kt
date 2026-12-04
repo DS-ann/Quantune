@@ -671,7 +671,16 @@ object YouTubeMusic {
                     }.getOrDefault(false))
             }
         if (url == null) {
-            throw IllegalStateException("$resolver returned no directly playable audio URL")
+            val status = response.path("playabilityStatus.status")?.asString
+            val reason = response.path("playabilityStatus.reason")?.asString
+            val apiError = response.path("error.message")?.asString
+            val detail = listOfNotNull(status, reason, apiError)
+                .filter { it.isNotBlank() }
+                .joinToString(" · ")
+            throw IllegalStateException(
+                "$resolver returned no directly playable audio URL" +
+                    if (detail.isNotBlank()) " ($detail)" else ""
+            )
         }
         val existingPoToken = runCatching {
             android.net.Uri.parse(url).getQueryParameter("pot")
