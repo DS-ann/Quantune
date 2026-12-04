@@ -34,6 +34,9 @@ object InnerTubeClient {
     private const val VISIONOS_VERSION = "1.02"
     private const val DEFAULT_WEB_REMIX_VERSION = "1.20260707.12.00"
     @Volatile private var webRemixClientVersion = DEFAULT_WEB_REMIX_VERSION
+    @Volatile private var webRemixApiKey = INNER_TUBE_API_KEY
+    @Volatile private var youtubeApiKey = INNER_TUBE_API_KEY
+    @Volatile private var youtubeApiKeyFetchedAtMs = 0L
     @Volatile private var webRemixIdentityFetchedAtMs = 0L
     private val webRemixIdentityLock = kotlinx.coroutines.sync.Mutex()
     @Volatile private var visionOsVisitorData: String? = null
@@ -367,6 +370,9 @@ object InnerTubeClient {
                     Regex("\\\"INNERTUBE_CLIENT_VERSION\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
                         .find(html)?.groupValues?.getOrNull(1)?.takeIf { value -> value.isNotBlank() }
                         ?.let { value -> webRemixClientVersion = value }
+                    Regex("\\\"INNERTUBE_API_KEY\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
+                        .find(html)?.groupValues?.getOrNull(1)?.takeIf { value -> value.isNotBlank() }
+                        ?.let { value -> webRemixApiKey = value }
                     Regex("\\\"VISITOR_DATA\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
                         .find(html)?.groupValues?.getOrNull(1)?.takeIf { value -> value.isNotBlank() }
                         ?.let { value -> visitorData = value }
@@ -376,6 +382,33 @@ object InnerTubeClient {
             } catch (error: Exception) {
                 Log.w(TAG, "WEB_REMIX identity refresh failed; retaining cached identity", error)
             }
+        }
+    }
+
+    /** Refresh the standard YouTube API key from the live web client configuration. */
+    private suspend fun refreshYoutubeApiKey() = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        if (now - youtubeApiKeyFetchedAtMs < TimeUnit.HOURS.toMillis(12)) return@withContext
+        try {
+            val request = Request.Builder()
+                .url("https://www.youtube.com/")
+                .header("User-Agent", WEB_REMIX_UA)
+                .header("Accept-Language", Locale.getDefault().language + ",en;q=0.9")
+                .build()
+            val response = httpClient.executeSuspended(request)
+            response.use {
+                if (!it.isSuccessful) {
+                    Log.w(TAG, "YouTube API-key refresh returned HTTP " + it.code + "; retaining cached key")
+                    return@use
+                }
+                val html = it.body.string()
+                Regex("\\\"INNERTUBE_API_KEY\\\"\\s*:\\s*\\\"([^\\\"]+)\\\"")
+                    .find(html)?.groupValues?.getOrNull(1)?.takeIf { value -> value.isNotBlank() }
+                    ?.let { value -> youtubeApiKey = value }
+                youtubeApiKeyFetchedAtMs = System.currentTimeMillis()
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "YouTube API-key refresh failed; retaining cached key", error)
         }
     }
 
@@ -675,7 +708,7 @@ object InnerTubeClient {
         val headerMap = buildHeaders(clientType, isYoutube = isYoutubeHost)
 
         val request = Request.Builder()
-            .url("$baseUrl/player?key=$INNER_TUBE_API_KEY&prettyPrint=false")
+            .url("$baseUrl/player?key=$youtubeApiKey&prettyPrint=false")
             .post(requestBody)
             .apply {
                 headerMap.forEach { (k, v) -> header(k, v) }
@@ -814,14 +847,15 @@ object InnerTubeClient {
         anonymous: Boolean = false,
         visitorDataOverride: String? = null
     ): JsonObject = withContext(Dispatchers.IO) {
+        val isYoutube = url.contains("www.youtube.com")
+        if (isYoutube) refreshYoutubeApiKey() else if (clientType == ClientType.WEB_REMIX) refreshWebRemixIdentity()
+        val apiKey = if (isYoutube) youtubeApiKey else webRemixApiKey
         val mediaType = JSON_MEDIA_TYPE.toMediaType()
         val requestBody = gson.toJson(body).toRequestBody(mediaType)
- 
+
         val requestBuilder = Request.Builder()
-            .url("$url?key=$INNER_TUBE_API_KEY&prettyPrint=false")
+            .url("$url?key=$apiKey&prettyPrint=false")
             .post(requestBody)
- 
-        val isYoutube = url.contains("www.youtube.com")
         buildHeaders(clientType, isYoutube).forEach { (key, value) ->
             // Signed-out searches must not be biased by
             // account search history or change the user's YouTube search history.
