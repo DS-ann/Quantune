@@ -375,7 +375,7 @@ private fun PortraitSyncedLyricPreview(
                 style = previewTextStyle.copy(fontSize = fittedText.first.sp),
                 color = when (lyricsColorStyle) {
                     "Home Studio Gradient" -> Color.Unspecified
-                    "UI Matching" -> ensureLyricsHighlightContrast(
+                    "UI Matching" -> uiMatchingLyricsColor(
                         accentColor,
                         DsmusicTheme.colorScheme.background
                     )
