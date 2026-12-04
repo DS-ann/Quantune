@@ -37,7 +37,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     private const val GENERATE_IT_URL = "https://www.youtube.com/api/jnn/v1/GenerateIT"
     private const val BOTGUARD_API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
     private const val REQUEST_KEY = "O43z0dpjhgX20SCx4KAo"
-    private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.3"
+    private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private const val BRIDGE_NAME = "QuantunePoTokenBridge"
     private const val TIMEOUT_SECONDS = 35L
 
@@ -97,8 +97,8 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         return try {
             synchronized(lock) {
                 if (webViewDisabled) return null
-                ensureReady()
                 val visitor = visitorData ?: fetchVisitorData().also { visitorData = it }
+                ensureReady()
                 val streaming = streamingPoToken ?: generateToken(visitor).also { streamingPoToken = it }
                 val player = generateToken(videoId)
                 PoTokenResult(visitor, player, streaming)
