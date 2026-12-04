@@ -55,7 +55,7 @@ object YouTubeMusic {
         val key = NETWORK_ROUTE_PREFIX + network
         val parts = prefs.getString(key, null)?.split('|') ?: return@runCatching null
         val route = parts.getOrNull(0)
-        if (route !in playbackRoutes) {
+        if (route == null || route !in playbackRoutes) {
             prefs.edit().remove(key).apply()
             null
         } else route
