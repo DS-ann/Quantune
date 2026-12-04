@@ -677,6 +677,34 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 markerTravelPx * (clampedProgress / 100f));
     }
 
+    /**
+     * Reflect shuffle state in the fixed 2x1 controller without rebuilding artwork or text.
+     */
+    public static void updateShuffleState(Context context, boolean enabled) {
+        final Context appContext = context.getApplicationContext();
+        try {
+            PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
+                try {
+                    AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
+                    int[] ids = manager.getAppWidgetIds(
+                            new ComponentName(appContext, WidgetMediumProvider.class));
+                    if (ids.length == 0) return;
+                    RemoteViews update = new RemoteViews(
+                            appContext.getPackageName(), R.layout.widget_medium);
+                    int tint = enabled
+                            ? appContext.getResources().getColor(R.color.widget_accent_default)
+                            : Color.WHITE;
+                    update.setInt(R.id.widget_shuffle, "setColorFilter", tint);
+                    manager.partiallyUpdateAppWidget(ids, update);
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "Could not update medium-widget shuffle state", error);
+                }
+            });
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not schedule medium-widget shuffle update", error);
+        }
+    }
+
     private static void updateWidgetProgress(
             Context context,
             AppWidgetManager manager,

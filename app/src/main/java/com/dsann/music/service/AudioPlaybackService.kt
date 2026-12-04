@@ -1874,6 +1874,7 @@ class AudioPlaybackService : MediaSessionService() {
                     player.shuffleModeEnabled = enabled
                 }
                 updateMediaSessionCustomLayout()
+                DsmusicWidgetProvider.updateShuffleState(applicationContext, enabled)
             }
         }
 
