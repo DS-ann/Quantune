@@ -2052,9 +2052,6 @@ class AudioPlaybackService : MediaSessionService() {
                     !useWebRemixRetry &&
                     !useCompatibleFallbackRetry &&
                     NewPipeStreamExtractor.getPlaybackAudioFormat() == "auto"
-            if (useWebRemixForColdStart) {
-                preferWebRemixForFirstOnlineResolve = false
-            }
             if (useWebRemixRetry) forceWebRemixOnNextResolveVideoId = null
             if (useCompatibleFallbackRetry) forceCompatibleFallbackOnNextResolveVideoId = null
             
@@ -2127,6 +2124,12 @@ class AudioPlaybackService : MediaSessionService() {
                         loadAudioInternal(cachedUri, keepPlayingUntilReady = true)
                         return@launch
                     }
+                }
+
+                // Consume the cold-start preference only once we know this is an online
+                // resolution; offline/downloaded/cache hits must not use up the first attempt.
+                if (useWebRemixForColdStart) {
+                    preferWebRemixForFirstOnlineResolve = false
                 }
 
                 // Fetch stream URL only, don't wait for position yet. Cancelling a format-choice
