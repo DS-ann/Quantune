@@ -52,7 +52,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     private static final String ACTION_PAUSE = "com.dsann.music.ACTION_PAUSE";
     private static final String ACTION_PREVIOUS = "com.dsann.music.ACTION_PREVIOUS";
     private static final String ACTION_NEXT = "com.dsann.music.ACTION_NEXT";
-    private static final String ACTION_TOGGLE_LYRICS = "com.dsann.music.ACTION_TOGGLE_LYRICS";
     private static final String ACTION_WIDGET_TOGGLE_PLAY_PAUSE =
             "com.dsann.music.ACTION_WIDGET_TOGGLE_PLAY_PAUSE";
     private static final String ACTION_SMALL_LEFT_TAP = "com.dsann.music.ACTION_SMALL_LEFT_TAP";
@@ -96,46 +95,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
     
     private static final String PREFS_NAME = "dsmusic_widget_prefs";
-    private static final String PREF_LYRICS_MODE = "lyrics_mode_";
-
-    /**
-     * Carries widget lyrics-page choices to the current preference file.
-     * The previous file is located by its own widget setting keys.
-     */
-    private static void migrateWidgetPreferences(Context context) {
-        SharedPreferences target = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        if (target.getBoolean("_dsmusic_storage_migrated", false)) return;
-
-        File directory = new File(context.getApplicationInfo().dataDir, "shared_prefs");
-        File[] files = directory.listFiles();
-        if (files != null) {
-            for (File file : files) {
-                String filename = file.getName();
-                if (!filename.endsWith(".xml") || filename.equals(PREFS_NAME + ".xml")) continue;
-
-                String sourceName = filename.substring(0, filename.length() - 4);
-                SharedPreferences source = context.getSharedPreferences(sourceName, Context.MODE_PRIVATE);
-                SharedPreferences.Editor destination = target.edit();
-                SharedPreferences.Editor cleanup = source.edit();
-                boolean copied = false;
-
-                for (Map.Entry<String, ?> entry : source.getAll().entrySet()) {
-                    String key = entry.getKey();
-                    Object value = entry.getValue();
-                    if (!key.startsWith(PREF_LYRICS_MODE) || !(value instanceof Boolean)) continue;
-                    if (!target.contains(key)) destination.putBoolean(key, (Boolean) value);
-                    cleanup.remove(key);
-                    copied = true;
-                }
-
-                if (copied && destination.commit()) {
-                    cleanup.commit();
-                    if (source.getAll().isEmpty()) file.delete();
-                }
-            }
-        }
-        target.edit().putBoolean("_dsmusic_storage_migrated", true).apply();
-    }
 
     // Keep RemoteViews/AppWidgetManager Binder work away from the activity's main looper.
     // A single worker also preserves update order across rapid playback/lyrics callbacks.
@@ -190,7 +149,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
                     CACHED_HAS_ANY_WIDGETS.set(
                             smallIds.length > 0 || mediumIds.length > 0 || largeIds.length > 0);
-                    CACHED_HAS_LYRICS_WIDGET.set(mediumIds.length > 0 || largeIds.length > 0);
+                    CACHED_HAS_LYRICS_WIDGET.set(largeIds.length > 0);
                     LAST_WIDGET_CACHE_REFRESH_AT_MS.set(SystemClock.elapsedRealtime());
                 } catch (RuntimeException error) {
                     // Keep the last known snapshot on Binder failure. Treating a transient
@@ -248,11 +207,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         // widget-ID Binder queries and RemoteViews publication to the serial worker.
         try {
             PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
-                try {
-                    migrateWidgetPreferences(appContext);
-                } catch (RuntimeException migrationError) {
-                    Log.w(TAG, "Widget preference migration failed; using current defaults", migrationError);
-                }
                 try {
                     AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
                     for (int appWidgetId : widgetIds) {
@@ -389,8 +343,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             reportedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         }
 
-        // These are the actual minimum vertical content budgets of the revised XML layouts,
-        // including root padding, artwork/lyrics, progress and transport controls.
+        // The compact medium widget is a 2x1 artwork-and-controls layout.
         float baseHeightDp = layoutId == R.layout.widget_medium ? 49f : 228f;
         return reportedHeight > 0
                 ? Math.max(0.20f, Math.min(3f, reportedHeight / baseHeightDp))
@@ -418,21 +371,20 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (layoutId == R.layout.widget_medium) {
-                setScaledViewSize(views, R.id.widget_album_art, 28f, 28f, scale);
-                setScaledViewSize(views, R.id.widget_toggle_lyrics, 22f, 22f, scale);
+                setScaledViewSize(views, R.id.widget_album_art, 40f, 40f, scale);
                 setScaledViewSize(views, R.id.widget_progress, -1f, 1f, scale);
-                setScaledViewSize(views, R.id.widget_controls_row, -1f, 16f, scale);
-                setScaledViewSize(views, R.id.widget_prev, 16f, 16f, scale);
-                setScaledViewSize(views, R.id.widget_play_pause, 20f, 16f, scale);
-                setScaledViewSize(views, R.id.widget_next, 16f, 16f, scale);
+                setScaledViewSize(views, R.id.widget_controls_row, -1f, 20f, scale);
+                setScaledViewSize(views, R.id.widget_prev, 20f, 20f, scale);
+                setScaledViewSize(views, R.id.widget_play_pause, 22f, 20f, scale);
+                setScaledViewSize(views, R.id.widget_next, 20f, 20f, scale);
 
-                setScaledViewMargin(views, R.id.widget_flipper, RemoteViews.MARGIN_START, 5f, scale);
-                setScaledViewMargin(views, R.id.widget_flipper, RemoteViews.MARGIN_END, 3f, scale);
-                setScaledViewMargin(views, R.id.widget_song_title, RemoteViews.MARGIN_TOP, 2f, scale);
+                setScaledViewMargin(views, R.id.widget_info_column, RemoteViews.MARGIN_START, 6f, scale);
+                setScaledViewMargin(views, R.id.widget_song_title, RemoteViews.MARGIN_TOP, 1f, scale);
                 setScaledViewMargin(views, R.id.widget_artist_name, RemoteViews.MARGIN_TOP, 1f, scale);
-                setScaledViewMargin(views, R.id.widget_lyrics_text, RemoteViews.MARGIN_TOP, 1f, scale);
                 setScaledViewMargin(views, R.id.widget_progress, RemoteViews.MARGIN_TOP, 1f, scale);
                 setScaledViewMargin(views, R.id.widget_controls_row, RemoteViews.MARGIN_TOP, 1f, scale);
+                setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_START, 3f, scale);
+                setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_END, 3f, scale);
             } else {
                 setScaledViewSize(views, R.id.widget_album_art, 96f, 96f, scale);
                 setScaledViewSize(views, R.id.widget_lyrics_text, -1f, 46f, scale);
@@ -457,16 +409,12 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             }
         }
 
-        float titleSize = (layoutId == R.layout.widget_medium ? 10f : 22f) * scale;
-        float artistSize = (layoutId == R.layout.widget_medium ? 8f : 14f) * scale;
+        float titleSize = (layoutId == R.layout.widget_medium ? 11f : 22f) * scale;
+        float artistSize = (layoutId == R.layout.widget_medium ? 8.5f : 14f) * scale;
         float headerSize = (layoutId == R.layout.widget_medium ? 6f : 9f) * scale;
         views.setTextViewTextSize(R.id.widget_song_title, TypedValue.COMPLEX_UNIT_SP, titleSize);
         views.setTextViewTextSize(R.id.widget_artist_name, TypedValue.COMPLEX_UNIT_SP, artistSize);
         views.setTextViewTextSize(R.id.widget_now_playing_label, TypedValue.COMPLEX_UNIT_SP, headerSize);
-        if (layoutId == R.layout.widget_medium) {
-            views.setTextViewTextSize(
-                    R.id.widget_live_lyrics_label, TypedValue.COMPLEX_UNIT_SP, 6f * scale);
-        }
     }
 
     private static void setScaledViewSize(
@@ -492,13 +440,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
         String size = appearance.getString("lyrics_text_size", "Standard");
         float textSize;
-        if (layoutId == R.layout.widget_medium) {
-            // The 4x2 lyrics page intentionally has larger karaoke-style text.
-            textSize = ("Small".equals(size) ? 18.5f : "Large".equals(size) ? 23.5f : 21f) * 0.8f;
-        } else {
-            // The large widget has a two-line panel; keep both lines inside its fixed height.
-            textSize = ("Small".equals(size) ? 11.5f : "Large".equals(size) ? 14f : 12.5f) * 1.4f;
-        }
+        // Large widget lyrics are a single line; increase the existing size by a further 40%.
+        textSize = ("Small".equals(size) ? 11.5f : "Large".equals(size) ? 14f : 12.5f) * 1.96f;
         float scale = getWidgetHeightScale(manager, widgetId, layoutId);
         views.setTextViewTextSize(
                 R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, textSize * scale);
@@ -670,15 +613,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         Context appContext = update.context;
         AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
         try {
-            int[] mediumIds = manager.getAppWidgetIds(
-                    new ComponentName(appContext, WidgetMediumProvider.class));
             int[] largeIds = manager.getAppWidgetIds(
                     new ComponentName(appContext, WidgetLargeProvider.class));
 
-            for (int id : mediumIds) {
-                updateWidgetLyrics(
-                        appContext, manager, id, update.currentLyric, R.layout.widget_medium);
-            }
             for (int id : largeIds) {
                 updateWidgetLyrics(
                         appContext, manager, id, update.currentLyric, R.layout.widget_large);
@@ -728,9 +665,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             setWidgetIcon(views, R.id.widget_next, R.drawable.widget_ic_next);
         }
 
-        if (layoutId == R.layout.widget_medium) {
-            setWidgetIcon(views, R.id.widget_toggle_lyrics, R.drawable.widget_ic_lyrics);
-        } else if (layoutId == R.layout.widget_large) {
+        if (layoutId == R.layout.widget_large) {
             setWidgetIcon(views, R.id.widget_favorite, R.drawable.widget_ic_favorite);
             if (repeatIconResId != 0) {
                 setWidgetIcon(views, R.id.widget_repeat, repeatIconResId);
@@ -801,12 +736,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                         R.id.widget_progress, 100, Math.max(0, Math.min(100, progress)), false);
             }
 
-            if (layoutId == R.layout.widget_medium) {
-                applyLyricsPresentation(context, manager, id, views, currentLyric, layoutId);
-                boolean isLyricsMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                        .getBoolean(PREF_LYRICS_MODE + id, false);
-                views.setDisplayedChild(R.id.widget_flipper, isLyricsMode ? 1 : 0);
-            } else if (layoutId == R.layout.widget_large) {
+            if (layoutId == R.layout.widget_large) {
                 applyLyricsPresentation(context, manager, id, views, currentLyric, layoutId);
             }
 
@@ -1732,18 +1662,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
         views.setOnClickPendingIntent(R.id.widget_album_art, piLaunch);
 
-        // Lyrics Toggle (Medium Widget only)
-        if (layoutId == R.layout.widget_medium) {
-            Intent toggleIntent = new Intent(context, providerClass);
-            toggleIntent.setAction(ACTION_TOGGLE_LYRICS);
-            toggleIntent.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);
-            PendingIntent piToggle = PendingIntent.getBroadcast(
-                    context, 20_000 + widgetId, toggleIntent,
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-            views.setOnClickPendingIntent(R.id.widget_toggle_lyrics, piToggle);
-            views.setOnClickPendingIntent(R.id.widget_lyrics_text, piToggle);
-        }
-        
         // Playback Controls
         PendingIntent piPlayPause = getServicePendingIntent(context, isPlaying ? ACTION_PAUSE : ACTION_PLAY, 10);
         views.setOnClickPendingIntent(R.id.widget_play_pause, piPlayPause);
@@ -1771,7 +1689,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        migrateWidgetPreferences(context);
         super.onReceive(context, intent);
         if (ACTION_SMALL_LEFT_TAP.equals(intent.getAction())) {
             handleSmallArtworkTap(context, intent, -1);
@@ -1781,35 +1698,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             handleSmallArtworkTap(context, intent, 1);
             return;
         }
-        if (ACTION_TOGGLE_LYRICS.equals(intent.getAction())) {
-            AppWidgetManager manager = AppWidgetManager.getInstance(context);
-            int requestedWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
-            int[] ids = requestedWidgetId >= 0
-                    ? new int[] { requestedWidgetId }
-                    : manager.getAppWidgetIds(new ComponentName(context, WidgetMediumProvider.class));
-            android.content.SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
 
-            for (int id : ids) {
-                // Toggle the saved state
-                boolean currentMode = prefs.getBoolean(PREF_LYRICS_MODE + id, false);
-                prefs.edit().putBoolean(PREF_LYRICS_MODE + id, !currentMode).apply();
-                
-                // Toggle the saved page without replacing the current RemoteViews layout.
-                RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_medium);
-                views.setDisplayedChild(R.id.widget_flipper, !currentMode ? 1 : 0);
-                manager.partiallyUpdateAppWidget(id, views);
-            }
-
-            // The old implementation only switched the ViewFlipper page. It never fetched
-            // lyrics, so a newly opened lyrics page could remain "..." forever.
-            try {
-                Intent lyricsIntent = new Intent(context, com.dsann.music.service.AudioPlaybackService.class);
-                lyricsIntent.setAction("com.dsann.music.ACTION_WIDGET_FETCH_LYRICS");
-                context.startService(lyricsIntent);
-            } catch (Exception e) {
-                Log.w(TAG, "Could not request lyrics for widget", e);
-            }
-        }
     }
 
     /**
