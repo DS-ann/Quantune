@@ -698,7 +698,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     private val _scrubberStyle = MutableStateFlow(
-        prefs.getString("scrubber_style", "Waveform")
+        prefs.getString("scrubber_style", "Segmented Block")
             ?.let {
                 when (it) {
                     "Wave" -> "Waveform"
@@ -707,7 +707,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 }
             }
             ?.takeIf { it in listOf("Hairline", "Line", "Waveform", "Segmented Block") }
-            ?: "Waveform"
+            ?: "Segmented Block"
     )
     val scrubberStyle: StateFlow<String> = _scrubberStyle.asStateFlow()
     fun setScrubberStyle(value: String) {
@@ -3907,7 +3907,9 @@ private fun AppearanceScreen(
                         description = "Choose the progress marker: dot, line, ring or none.",
                         selected = scrubberThumbStyle,
                         options = listOf("Dot", "Line", "Ring", "None"),
-                        onSelected = onScrubberThumbStyleChange
+                        onSelected = onScrubberThumbStyleChange,
+                        enabled = scrubberStyle != "Segmented Block",
+                        disabledMessage = "Cannot be set while segmented block is selected."
                     )
                 },
             ))
@@ -4630,11 +4632,14 @@ private fun SettingsChoiceRow(
     description: String,
     selected: String,
     options: List<String>,
-    onSelected: (String) -> Unit
+    onSelected: (String) -> Unit,
+    enabled: Boolean = true,
+    disabledMessage: String? = null
 ) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .graphicsLayer { alpha = if (enabled) 1f else 0.42f }
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -4651,6 +4656,14 @@ private fun SettingsChoiceRow(
                 color = DsmusicTheme.colorScheme.onSurfaceVariant
             )
         )
+        if (!enabled && !disabledMessage.isNullOrBlank()) {
+            BasicText(
+                disabledMessage,
+                style = DsmusicTheme.typography.labelSmall.copy(
+                    color = DsmusicTheme.colorScheme.onSurfaceVariant
+                )
+            )
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -4675,7 +4688,7 @@ private fun SettingsChoiceRow(
                                 pillShape
                             ) else Modifier
                         )
-                        .clickable { onSelected(option) }
+                        .then(if (enabled) Modifier.clickable { onSelected(option) } else Modifier)
                         .padding(horizontal = 13.dp, vertical = 9.dp)
                 ) {
                     BasicText(
