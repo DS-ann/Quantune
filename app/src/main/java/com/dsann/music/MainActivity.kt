@@ -962,8 +962,13 @@ onNavigateToLibrary = {
                                         val showingLibraryDetail =
                                             currentDestination?.route == "explore" &&
                                                 exploreViewModel.cameFromLibrary
-                                        val selected = currentDestination?.route == route ||
-                                            (route == "library" && showingLibraryDetail)
+                                        // A Library-origin online playlist/detail is rendered on the Explore route,
+                                        // but it must replace Explore selection rather than add a second highlight.
+                                        val selected = if (showingLibraryDetail) {
+                                            route == "library"
+                                        } else {
+                                            currentDestination?.route == route
+                                        }
                                         val tint = if (selected) DsmusicTheme.colorScheme.primary
                                             else DsmusicTheme.colorScheme.onSurfaceVariant
                                         Column(
@@ -1065,7 +1070,10 @@ onNavigateToLibrary = {
                                     DsmusicNavigationDestination("local_music", "Local Music", R.drawable.ic_music_note),
                                     DsmusicNavigationDestination("settings", "Settings", R.drawable.ic_settings)
                                 ),
-                                currentRoute = currentDestination?.route,
+                                currentRoute = if (
+                                    currentDestination?.route == "explore" &&
+                                    exploreViewModel.cameFromLibrary
+                                ) "library" else currentDestination?.route,
                                 labelsMode = navLabelsMode,
                                 iconSize = navIconSize,
                                 bottomInset = bottomPadding,
