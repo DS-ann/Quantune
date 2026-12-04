@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Canvas
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
@@ -430,26 +431,46 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         })
         controls.addView(centeredControls, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
         sizeLabel = object : TextView(this) {
+            private val gripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+            }
+            private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = dp(1.6f)
+                strokeCap = Paint.Cap.ROUND
+                strokeJoin = Paint.Join.ROUND
+            }
+
             override fun onDraw(canvas: Canvas) {
-                // The full 56×48dp view remains the resize hit target. Its visible
-                // 16dp grip sits at the bottom-right, so offset only the glyph
-                // canvas to center the arrow in that drawable rather than the
-                // much larger transparent touch area.
-                val save = canvas.save()
-                canvas.translate(dp(18).toFloat(), dp(14).toFloat())
-                super.onDraw(canvas)
-                canvas.restoreToCount(save)
+                // Draw the visible grip directly at the bottom-right of the
+                // large transparent touch target. No inset/background text
+                // alignment is involved, so the icon remains inside its circle.
+                val cx = width - dp(12).toFloat()
+                val cy = height - dp(12).toFloat()
+                val color = currentTextColor
+                gripPaint.color = Color.argb(
+                    42, Color.red(color), Color.green(color), Color.blue(color)
+                )
+                canvas.drawCircle(cx, cy, dp(10).toFloat(), gripPaint)
+                gripPaint.style = Paint.Style.STROKE
+                gripPaint.strokeWidth = dp(1).toFloat()
+                gripPaint.color = Color.argb(
+                    170, Color.red(color), Color.green(color), Color.blue(color)
+                )
+                canvas.drawCircle(cx, cy, dp(10).toFloat(), gripPaint)
+                gripPaint.style = Paint.Style.FILL
+
+                arrowPaint.color = color
+                val half = dp(4).toFloat()
+                canvas.drawLine(cx - half, cy - half, cx + half, cy + half, arrowPaint)
+                canvas.drawLine(cx + half, cy + half, cx + half, cy, arrowPaint)
+                canvas.drawLine(cx + half, cy + half, cx, cy + half, arrowPaint)
             }
         }.apply {
-            text = "↘"
-            textSize = 10f
-            gravity = Gravity.CENTER
+            text = ""
             setPadding(0, 0, 0, 0)
             setTextColor(contentColorOverride ?: 0xFFB7C1D2.toInt())
-            background = InsetDrawable(
-                playerControlButtonBackground(),
-                dp(38), dp(30), dp(2), dp(2)
-            )
+            background = null
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
@@ -607,9 +628,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         minimizeButton?.setTextColor(contentColor)
         minimizeButton?.background = playerControlButtonBackground(contentColor)
         sizeLabel?.setTextColor(contentColor)
-        sizeLabel?.background = InsetDrawable(
-            playerControlButtonBackground(contentColor), dp(30), dp(22), dp(2), dp(2)
-        )
+        sizeLabel?.background = null
         controlButtons.forEach { button ->
             button.setColorFilter(contentColor)
             button.background = playerControlButtonBackground(contentColor)
@@ -832,38 +851,32 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             compactParams.width,
             compactParams.height
         )
-        bubble.scaleX = 0.88f
-        bubble.scaleY = 0.88f
-        // Keep the incoming bubble fully opaque throughout the hand-off. The
-        // previous simultaneous alpha cross-fade made the last frame depend on
-        // two independently composited WindowManager surfaces and could flash
-        // as the expanded window was detached.
+        bubble.scaleX = 0.92f
+        bubble.scaleY = 0.92f
         bubble.alpha = 1f
+        compactParams.alpha = 1f
         try {
+            // Add and remove both WindowManager surfaces in the same main-thread
+            // turn. This avoids independently fading/compositing two windows,
+            // which caused the opacity flash at the end of the old transition.
             windowManager.addView(touchArea, compactParams)
             expanded.animate().cancel()
-            bubble.animate().cancel()
-            // Fade the old surface away first; the bubble is already visible
-            // underneath it. Detach the old window while the bubble continues
-            // its scale settle, avoiding a final-frame opacity discontinuity.
-            expanded.animate()
-                .scaleX(0.96f).scaleY(0.96f).alpha(0f)
-                .setDuration(160L)
-                .setInterpolator(DecelerateInterpolator())
-                .withEndAction {
-                    runCatching { windowManager.removeView(expanded) }
-                    params = compactParams
-                    compactMode = true
-                    modeTransitioning = false
-                    // Once the hand-off is complete, settle the visible artwork
-                    // bubble against whichever horizontal screen edge is closest.
-                    animateCompactBubbleToNearestEdge()
-                }
-                .start()
+            expanded.alpha = 1f
+            expanded.scaleX = 1f
+            expanded.scaleY = 1f
+            windowManager.removeView(expanded)
+
+            params = compactParams
+            compactMode = true
+            modeTransitioning = false
+
+            // Only the bubble itself animates after the surface swap. Dock it
+            // once the scale animation finishes so the two motions cannot race.
             bubble.animate()
                 .scaleX(1f).scaleY(1f)
-                .setDuration(230L)
+                .setDuration(180L)
                 .setInterpolator(DecelerateInterpolator())
+                .withEndAction { animateCompactBubbleToNearestEdge() }
                 .start()
         } catch (_: Throwable) {
             runCatching { windowManager.removeView(touchArea) }
