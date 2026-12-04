@@ -677,10 +677,7 @@ object InnerTubeClient {
             var response = requestPlayer()
             val retries = if (type == ClientType.TV_SAMSUNG || type == ClientType.TV_OLD) 1 else 0
             if (retries > 0 && response.getAsJsonObject("playabilityStatus")?.get("status")?.asString == "UNPLAYABLE") {
-                try { Thread.sleep(300L) } catch (_: InterruptedException) {
-                    Thread.currentThread().interrupt()
-                    throw IllegalStateException("Signed-in player retry was interrupted")
-                }
+                kotlinx.coroutines.delay(300L)
                 response = requestPlayer()
             }
             if (isPlayerResponseValid(response)) return@withContext response to type.name
