@@ -109,34 +109,69 @@ internal object QuantuneBotGuardPageParser {
         ) { "BotGuard returned an untrusted interpreter URL" }
     }
 
+    private data class JavaScriptScan(
+        val value: String?,
+        val end: Int
+    )
+
     private fun extractYtAtN(page: String): String? {
         val marker = Regex("""window\s*\.\s*ytAtN""")
         var offset = 0
-
         while (offset < page.length) {
             val match = marker.find(page, offset) ?: return null
-            val open = page.indexOf('(', match.range.last + 1)
-            if (open < 0) return null
-
-            val wrapper = extractJavaScriptObject(page, open + 1)
-            if (wrapper != null) {
-                val key = Regex("""(?:["']R["']|\bR)\s*:""").find(wrapper)
-                if (key != null) {
-                    var position = key.range.last + 1
-                    while (position < wrapper.length && wrapper[position].isWhitespace()) position++
-
-                    val raw = when (wrapper.getOrNull(position)) {
-                        '{' -> extractJavaScriptObject(wrapper, position)
-                        '"', '\'' -> decodeJavaScriptString(wrapper, position)
-                        else -> null
-                    }
-                    validateAttestation(raw)?.let { return it }
-                }
-            }
-
-            offset = open + 1
+            val scan = extractYtAtNCall(page, match.range.last + 1)
+            validateAttestation(scan.value)?.let { return it }
+            offset = maxOf(scan.end, match.range.last + 1)
         }
         return null
+    }
+
+    /**
+     * YouTube may put non-object arguments before the wrapper carrying R.
+     * Scan the call while respecting quoted strings, then read its first object argument.
+     */
+    private fun extractYtAtNCall(page: String, callEnd: Int): JavaScriptScan {
+        val open = page.indexOf('(', callEnd)
+        if (open < 0) return JavaScriptScan(null, page.length)
+
+        var position = open + 1
+        var quote: Char? = null
+        var escaped = false
+        while (position < page.length) {
+            val ch = page[position]
+            if (quote != null) {
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == quote) {
+                    quote = null
+                }
+            } else {
+                when (ch) {
+                    '"', '\'' -> quote = ch
+                    '{' -> break
+                    ')' -> return JavaScriptScan(null, position + 1)
+                }
+            }
+            position++
+        }
+        if (position >= page.length) return JavaScriptScan(null, page.length)
+
+        val wrapper = extractJavaScriptObject(page, position)
+            ?: return JavaScriptScan(null, page.length)
+        return JavaScriptScan(extractRawChallenge(wrapper), position + wrapper.length)
+    }
+
+    private fun extractRawChallenge(wrapper: String): String? {
+        val key = Regex("""(?:["']R["']|\bR)\s*:""").find(wrapper) ?: return null
+        var position = key.range.last + 1
+        while (position < wrapper.length && wrapper[position].isWhitespace()) position++
+        return when (wrapper.getOrNull(position)) {
+            '{' -> extractJavaScriptObject(wrapper, position)
+            '"', '\'' -> decodeJavaScriptString(wrapper, position)
+            else -> null
+        }
     }
 
     private fun extractYtAtR(page: String): String? {
