@@ -143,14 +143,14 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
                 view.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String) {
                         if (challengeStarted.compareAndSet(false, true)) {
-                            executor.execute { requestBotGuardChallenge() }
+                            QuantunePoTokenProvider.executor.execute { requestBotGuardChallenge() }
                         }
                     }
                 }
                 val html = context.assets.open("quantune_po_token.html").bufferedReader().use { it.readText() }
                 view.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
             } catch (t: Throwable) {
-                failInitialization(t)
+                QuantunePoTokenProvider.failInitialization(t)
             }
         }
 
@@ -179,18 +179,18 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         }
     }
 
-    inner class Bridge {
+    class Bridge {
         @JavascriptInterface
         fun onBotGuardResult(botguardResponse: String) {
             executor.execute {
                 try {
-                    val raw = postBotGuard(GENERATE_IT_URL, "[\"$REQUEST_KEY\",\"$botguardResponse\"]")
+                    val raw = QuantunePoTokenProvider.postBotGuard(GENERATE_IT_URL, "[\"$REQUEST_KEY\",\"$botguardResponse\"]")
                     val integrity = parseIntegrityToken(raw)
                     val expirySeconds = integrity.second
                     val safeExpiry = (expirySeconds - 600L).coerceAtLeast(60L)
-                    expiresAtMs = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(safeExpiry)
-                    evaluate("window.integrityToken = ${integrity.first}") {
-                        initialization?.complete(Unit)
+                    QuantunePoTokenProvider.expiresAtMs = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(safeExpiry)
+                    QuantunePoTokenProvider.evaluate("window.integrityToken = ${integrity.first}") {
+                        QuantunePoTokenProvider.initialization?.complete(Unit)
                     }
                 } catch (t: Throwable) {
                     failInitialization(t)
@@ -200,17 +200,17 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
 
         @JavascriptInterface
         fun onInitializationError(message: String) {
-            failInitialization(IllegalStateException(message.take(1200)))
+            QuantunePoTokenProvider.failInitialization(IllegalStateException(message.take(1200)))
         }
 
         @JavascriptInterface
         fun onPoTokenResult(requestId: String, bytes: String) {
-            pendingTokens.remove(requestId)?.complete(bytesToBase64(bytes))
+            QuantunePoTokenProvider.pendingTokens.remove(requestId)?.complete(QuantunePoTokenProvider.bytesToBase64(bytes))
         }
 
         @JavascriptInterface
         fun onPoTokenError(requestId: String, message: String) {
-            pendingTokens.remove(requestId)?.fail(
+            QuantunePoTokenProvider.pendingTokens.remove(requestId)?.fail(
                 IllegalStateException(message.take(1200))
             )
         }
@@ -218,7 +218,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
 
     private fun generateToken(identifier: String): String {
         val id = requestIds.incrementAndGet().toString()
-        val result = CompletableFuture<String>()
+        val result = Waiter<String>()
         pendingTokens[id] = result
         val byteArray = identifier.toByteArray(StandardCharsets.UTF_8)
         val jsBytes = "new Uint8Array([" + byteArray.joinToString(",") { (it.toInt() and 0xff).toString() } + "])"
