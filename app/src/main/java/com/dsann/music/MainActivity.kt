@@ -457,6 +457,14 @@ class MainActivity : AppCompatActivity() {
                                     visitedRootTabs.add(targetRoute)
                                 }
                                 incomingRootTab = targetRoute
+                                // Mount and measure the incoming tab while it is still parked
+                                // off-screen. Starting the slide in the same frame that a new
+                                // Explore/Search/Library tree is composed can expose its first
+                                // layout or restored-state pass as a one-frame flash.
+                                // Two frame boundaries let Compose commit the incoming tree
+                                // and its initial layout before any pixels begin moving.
+                                androidx.compose.runtime.withFrameNanos { }
+                                androidx.compose.runtime.withFrameNanos { }
                                 rootTabSlideProgress.snapTo(0f)
                                 rootTabOpacity.snapTo(1f)
                                 // Keep the outgoing and incoming pages fully opaque during
