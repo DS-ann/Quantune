@@ -241,10 +241,9 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
 
             val script = StringBuilder()
                 .append("try {\n")
-                .append("globalThis.yt = { config_: { EVENT_ID: ")
+                .append("window.yt = { config_: { EVENT_ID: ")
                 .append(encodedEventId)
                 .append(" } };\n")
-                .append("window.yt = globalThis.yt;\n")
                 .append("window.runBotGuard(")
                 .append(challenge)
                 .append(").then(function(result) {\n")
