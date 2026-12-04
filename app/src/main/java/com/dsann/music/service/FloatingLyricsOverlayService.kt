@@ -1043,6 +1043,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             .scaledTouchSlop
 
         override fun onTouch(view: View, event: MotionEvent): Boolean {
+            // Ignore drags/taps until the cross-fade finishes. This prevents the
+            // touch surface from moving while its two WindowManager views overlap.
+            if (modeTransitioning) return true
             val p = params ?: return false
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
