@@ -18,9 +18,10 @@ import org.schabi.newpipe.extractor.services.youtube.PoTokenProvider
 import org.schabi.newpipe.extractor.services.youtube.PoTokenResult
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import java.nio.charset.StandardCharsets
-import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -44,16 +45,42 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     private val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val requestIds = AtomicLong()
     private val challengeStarted = AtomicBoolean(false)
-    private val pendingTokens = ConcurrentHashMap<String, CompletableFuture<String>>()
+    private val pendingTokens = ConcurrentHashMap<String, Waiter<String>>()
     private val lock = Any()
 
     @Volatile private var appContext: Context? = null
     private var webView: WebView? = null
-    private var initialization: CompletableFuture<Unit>? = null
+    private var initialization: Waiter<Unit>? = null
     private var visitorData: String? = null
     private var streamingPoToken: String? = null
     private var expiresAtMs: Long = 0L
     private var webViewDisabled = false
+
+    /** CountDownLatch is used instead of CompletableFuture to retain Android 6/API 23 support. */
+    private class Waiter<T : Any> {
+        private val latch = CountDownLatch(1)
+        private val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        @Volatile private var result: T? = null
+        @Volatile private var failure: Throwable? = null
+        val isSuccessful: Boolean get() = completed.get() && failure == null
+        fun complete(value: T) {
+            if (completed.compareAndSet(false, true)) {
+                result = value
+                latch.countDown()
+            }
+        }
+        fun fail(error: Throwable) {
+            if (completed.compareAndSet(false, true)) {
+                failure = error
+                latch.countDown()
+            }
+        }
+        fun await(timeout: Long, unit: TimeUnit): T {
+            if (!latch.await(timeout, unit)) throw TimeoutException("Timed out waiting for PO token generation")
+            failure?.let { throw it }
+            return result ?: throw IllegalStateException("PO token operation completed without a result")
+        }
+    }
 
     fun initialize(context: Context) {
         appContext = context.applicationContext
@@ -85,11 +112,11 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     override fun getWebEmbedClientPoToken(videoId: String): PoTokenResult? = null
 
     private fun ensureReady() {
-        if (webView != null && initialization?.isDone == true &&
-            !initialization!!.isCompletedExceptionally && System.currentTimeMillis() < expiresAtMs
+        if (webView != null && initialization?.isSuccessful == true &&
+            System.currentTimeMillis() < expiresAtMs
         ) return
 
-        val future = CompletableFuture<Unit>()
+        val future = Waiter<Unit>()
         initialization = future
         val context = appContext ?: throw IllegalStateException("Application context is unavailable")
 
@@ -97,6 +124,8 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
             try {
                 destroyWebView()
                 challengeStarted.set(false)
+                visitorData = null
+                streamingPoToken = null
                 val view = WebView(context)
                 webView = view
                 view.settings.javaScriptEnabled = true
@@ -125,7 +154,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
             }
         }
 
-        future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        future.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)
     }
 
     private fun requestBotGuardChallenge() {
@@ -181,7 +210,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
 
         @JavascriptInterface
         fun onPoTokenError(requestId: String, message: String) {
-            pendingTokens.remove(requestId)?.completeExceptionally(
+            pendingTokens.remove(requestId)?.fail(
                 IllegalStateException(message.take(1200))
             )
         }
@@ -204,7 +233,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         """.trimIndent()
         evaluate(script)
         return try {
-            result.get(15, TimeUnit.SECONDS)
+            result.await(15, TimeUnit.SECONDS)
         } finally {
             pendingTokens.remove(id)
         }
@@ -248,7 +277,6 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         } else {
             outer[0].asJsonArray
         }
-        val interpreter = JsonObject()
         val safeScript = firstString(challenge.get(1) as? JsonArray)
         val trustedUrl = firstString(challenge.get(2) as? JsonArray)
         val interpreterJavascript = JsonObject().apply {
@@ -314,7 +342,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     private fun failInitialization(error: Throwable) {
         Log.w(TAG, "BotGuard initialization failed", error)
         webViewDisabled = error.message?.contains("SyntaxError", ignoreCase = true) == true
-        initialization?.completeExceptionally(error)
+        initialization?.fail(error)
     }
 
     private fun destroyWebView() {
