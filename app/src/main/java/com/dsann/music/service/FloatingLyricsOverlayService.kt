@@ -971,6 +971,11 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             softInputMode = p.softInputMode
             windowAnimations = p.windowAnimations
         }
+        // enterCompactMode() marks the expanded window INVISIBLE before removing
+        // it. WindowManager preserves that View visibility when it is re-attached, so
+        // the restore cross-fade would fade the bubble out over an invisible panel.
+        // Make the panel visible before mounting it, then animate its alpha from zero.
+        expanded.visibility = View.VISIBLE
         expanded.scaleX = 0.92f
         expanded.scaleY = 0.92f
         expanded.alpha = 0f
