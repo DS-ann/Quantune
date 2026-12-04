@@ -3811,9 +3811,6 @@ class AudioPlaybackService : MediaSessionService() {
                         )
                     }
                     val nowMs = System.currentTimeMillis()
-                    // On API 23, publish only a 4 Hz UI snapshot. The full-player seek track
-                    // and mini-player artwork ring read Media3 directly in their draw passes,
-                    // so a 60 Hz StateFlow emission only recomposes unrelated UI for no gain.
                     if (dur > 0) viewModel?.setDuration(dur.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
 
                     // Telemetry has second-level heartbeat semantics; update it once per second.
