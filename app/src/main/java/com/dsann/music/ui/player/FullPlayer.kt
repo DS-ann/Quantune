@@ -2655,11 +2655,13 @@ fun FullPlayer(
                 }
                 val onlinePlaybackResolver by produceState<String?>(
                     initialValue = null,
-                    key1 = song.videoId,
-                    key2 = isVideoMode,
-                    key3 = songFileMetadata.isRemote,
-                    key4 = song.isDownloadedOffline,
-                    key5 = song.isCachedTrack
+                    key1 = listOf(
+                        song.videoId,
+                        isVideoMode,
+                        songFileMetadata.isRemote,
+                        song.isDownloadedOffline,
+                        song.isCachedTrack
+                    )
                 ) {
                     value = null
                     val isOnlineAudio = !isVideoMode &&
