@@ -1099,6 +1099,16 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     )
     val audioQuality: StateFlow<String> = _audioQuality.asStateFlow()
 
+    private val _playbackResolver = MutableStateFlow(
+        com.dsann.music.data.innertube.YouTubeMusic.getPlaybackResolverPreference()
+    )
+    val playbackResolver: StateFlow<String> = _playbackResolver.asStateFlow()
+
+    fun setPlaybackResolver(value: String) {
+        com.dsann.music.data.innertube.YouTubeMusic.setPlaybackResolverPreference(value)
+        _playbackResolver.value = com.dsann.music.data.innertube.YouTubeMusic.getPlaybackResolverPreference()
+    }
+
     private val _downloadAudioFormat = MutableStateFlow(
         com.dsann.music.data.innertube.NewPipeStreamExtractor.normalizeDownloadAudioFormat(
             prefs.getString(KEY_DOWNLOAD_FORMAT, "m4a")
@@ -1919,6 +1929,7 @@ fun SettingsScreenContent(
 
     val dataSaver by viewModel.dataSaver.collectAsStateWithLifecycle()
     val audioQuality by viewModel.audioQuality.collectAsStateWithLifecycle()
+    val playbackResolver by viewModel.playbackResolver.collectAsStateWithLifecycle()
     val downloadAudioFormat by viewModel.downloadAudioFormat.collectAsStateWithLifecycle()
     val downloadBitrate by viewModel.downloadBitrate.collectAsStateWithLifecycle()
     val playerFrameRate by viewModel.playerFrameRate.collectAsStateWithLifecycle()
@@ -2320,6 +2331,8 @@ fun SettingsScreenContent(
                 },
                 audioQuality = audioQuality,
                 onAudioQualityChange = { viewModel.setAudioQuality(it) },
+                playbackResolver = playbackResolver,
+                onPlaybackResolverChange = { viewModel.setPlaybackResolver(it) },
                 downloadAudioFormat = downloadAudioFormat,
                 onDownloadAudioFormatChange = { viewModel.setDownloadAudioFormat(it) },
                 downloadBitrate = downloadBitrate,
@@ -4842,6 +4855,8 @@ private fun PlaybackScreen(
     onSetEndOfSong: (Boolean) -> Unit,
     audioQuality: String,
     onAudioQualityChange: (String) -> Unit,
+    playbackResolver: String,
+    onPlaybackResolverChange: (String) -> Unit,
     downloadAudioFormat: String,
     onDownloadAudioFormatChange: (String) -> Unit,
     downloadBitrate: String,
@@ -4941,6 +4956,35 @@ private fun PlaybackScreen(
             })
 
             
+            }
+            SettingsAccordionSection("Stream resolver") {
+                SettingsGroupCard(listOf {
+                    SettingsChoiceRow(
+                        title = "Playback resolver",
+                        description = "Auto adapts to the current network and remembers the route that worked. A selected resolver is tried first; Quantune still falls back to other routes if it fails.",
+                        selected = when (playbackResolver) {
+                            "VISIONOS" -> "VISIONOS"
+                            "NEWPIPE" -> "NewPipe"
+                            "ACCOUNT" -> "Signed-in clients"
+                            "WEB_REMIX" -> "Web Remix"
+                            "INNERTUBE" -> "InnerTube"
+                            "COMPATIBLE" -> "Compatible fallback"
+                            else -> "Auto"
+                        },
+                        options = listOf("Auto", "VISIONOS", "NewPipe", "Signed-in clients", "Web Remix", "InnerTube", "Compatible fallback"),
+                        onSelected = { selected ->
+                            onPlaybackResolverChange(when (selected) {
+                                "VISIONOS" -> "VISIONOS"
+                                "NewPipe" -> "NEWPIPE"
+                                "Signed-in clients" -> "ACCOUNT"
+                                "Web Remix" -> "WEB_REMIX"
+                                "InnerTube" -> "INNERTUBE"
+                                "Compatible fallback" -> "COMPATIBLE"
+                                else -> "AUTO"
+                            })
+                        }
+                    )
+                })
             }
             SettingsAccordionSection("Playback quality") {
             SettingsGroupCard(listOf(
