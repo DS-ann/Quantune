@@ -135,7 +135,9 @@ object YouTubeMusic {
         val id = videoId?.takeIf { it.isNotBlank() }
             ?: return@withContext Result.failure(IllegalArgumentException("Video ID is blank"))
         cleanExpiredCache()
-        if (!skipRememberedClient) {
+        val explicitFormat = NewPipeStreamExtractor.getPlaybackAudioFormat() != "auto"
+        val canUseCachedUrl = !promptForFormatChoice || !explicitFormat
+        if (!skipRememberedClient && canUseCachedUrl) {
             val cached = streamUrlCache[id]
             if (cached != null && cached.second > System.currentTimeMillis()) {
                 val cachedClient = streamUrlClientCache[id] ?: preferredPlaybackClient()
@@ -145,10 +147,11 @@ object YouTubeMusic {
         }
         val preferred = preferredPlaybackClient()
         val networkPreferred = rememberedNetworkRoute()
-        val order = if (skipRememberedClient) {
-            playbackRoutes.filterNot { it == networkPreferred || it == preferred }
-        } else {
-            (listOfNotNull(networkPreferred, if (networkPreferred == null) "VISIONOS" else null, preferred) +
+        val order = when {
+            // NewPipe owns Quantune's interactive format chooser; keep it first when that dialog is requested.
+            promptForFormatChoice -> (listOf("NEWPIPE") + playbackRoutes).distinct()
+            skipRememberedClient -> playbackRoutes.filterNot { it == networkPreferred || it == preferred }
+            else -> (listOfNotNull(networkPreferred, if (networkPreferred == null) "VISIONOS" else null, preferred) +
                 playbackRoutes).distinct()
         }
         var lastFailure: Throwable? = null
