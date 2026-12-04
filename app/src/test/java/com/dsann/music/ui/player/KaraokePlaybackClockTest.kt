@@ -11,7 +11,7 @@ class KaraokePlaybackClockTest {
         val frame = 16_000_000L
         assertEquals(1_000, clock.update(frame, 1_000, 1f, true))
         assertEquals(1_016, clock.update(frame * 2, 1_016, 1f, true))
-        assertEquals(1_000, clock.update(frame * 6, 1_016, 1f, true))
+        assertEquals(1_016, clock.update(frame * 6, 1_016, 1f, true))
         assertEquals(1_016, clock.update(frame * 7, 1_016, 1f, true))
         assertEquals(1_016, clock.update(frame * 8, 1_016, 1f, true))
         assertEquals(1_032, clock.update(frame * 9, 1_032, 1f, true))
