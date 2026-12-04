@@ -10,13 +10,7 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Typeface;
-import android.text.Layout;
-import android.text.StaticLayout;
-import android.text.TextPaint;
 import android.net.Uri;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -45,7 +39,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Base Widget Provider for Quantune.
- * Handles common playback control intents and updates all widget variants.
+ * Handles common playback control intents and updates all 3 widget sizes.
  */
 public class DsmusicWidgetProvider extends AppWidgetProvider {
 
@@ -283,27 +277,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     @Override
-    public void onAppWidgetOptionsChanged(
-            Context context,
-            AppWidgetManager appWidgetManager,
-            int appWidgetId,
-            Bundle newOptions
-    ) {
-        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions);
-        // Rebuild the selected widget after a resize so artwork, lyrics panel height,
-        // and lyric text sizing all use the launcher's new dimensions.
-        try {
-            Intent refreshIntent = new Intent(
-                    context.getApplicationContext(),
-                    com.dsann.music.service.AudioPlaybackService.class);
-            refreshIntent.setAction("com.dsann.music.ACTION_WIDGET_REFRESH_STATE");
-            context.getApplicationContext().startService(refreshIntent);
-        } catch (Exception error) {
-            Log.w(TAG, "Could not refresh widget after resize", error);
-        }
-    }
-
-    @Override
     public void onEnabled(Context context) {
         super.onEnabled(context);
         refreshInstalledWidgetCache(context, true);
@@ -383,107 +356,24 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         return CACHED_HAS_LYRICS_WIDGET.get();
     }
 
-    private static Bitmap createWidgetLyricsPanel(int accent) {
-        float[] hsv = new float[3];
-        Color.colorToHSV(accent, hsv);
-        hsv[1] = Math.min(0.62f, hsv[1] * 0.72f);
-        hsv[2] = 0.34f;
-        int panelColor = Color.HSVToColor(hsv);
-        Bitmap bitmap = Bitmap.createBitmap(320, 100, Bitmap.Config.ARGB_8888);
-        android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
-        android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(panelColor);
-        canvas.drawRoundRect(new android.graphics.RectF(0f, 0f, 320f, 100f), 18f, 18f, paint);
-        paint.setStyle(android.graphics.Paint.Style.STROKE);
-        paint.setStrokeWidth(2f);
-        paint.setColor(Color.argb(105, Color.red(accent), Color.green(accent), Color.blue(accent)));
-        canvas.drawRoundRect(new android.graphics.RectF(1f, 1f, 319f, 99f), 18f, 18f, paint);
-        return bitmap;
-    }
-
-    private static void applyLyricsPresentation(
-            Context context, RemoteViews views, CharSequence lyrics, int layoutId, int widgetId) {
-        CharSequence displayedLyrics = lyrics != null ? lyrics : "...";
-        views.setTextViewText(R.id.widget_lyrics_text, displayedLyrics);
-        int artworkAccent = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getInt("widget_lyrics_dynamic_accent", Color.rgb(124, 156, 255));
+    private static void applyLyricsPresentation(Context context, RemoteViews views, CharSequence lyrics, int layoutId) {
+        views.setTextViewText(R.id.widget_lyrics_text, lyrics != null ? lyrics : "...");
         SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
-        Bundle options = AppWidgetManager.getInstance(context).getAppWidgetOptions(widgetId);
-        int minWidth = options != null
-                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 110) : 110;
-        int minHeight = options != null
-                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110) : 110;
-        float widthProgress = Math.max(0f, Math.min(1f, (minWidth - 110f) / 140f));
-
-        String lyricString = displayedLyrics.toString().trim();
-        android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
-        float density = metrics.density;
-        int horizontalPadding = Math.round((minHeight <= 110 ? 2f : 9f) * density);
-        views.setViewPadding(R.id.widget_lyrics_text, horizontalPadding, 0, horizontalPadding, 0);
-
         String size = appearance.getString("lyrics_text_size", "Standard");
-        float textSize = layoutId == R.layout.widget_large
-                ? 16f + (widthProgress * 2f)
-                : 12f + (widthProgress * 4f);
-        if ("Small".equals(size)) textSize -= 1.5f;
-        else if ("Large".equals(size)) textSize += 1.5f;
-
-        // Use the actual content column width. The previous estimates subtracted
-        // too much width (especially on the large widget), causing StaticLayout to
-        // wrap short lyrics onto extra lines and keep the panel unnecessarily tall.
-        float availableWidthDp = layoutId == R.layout.widget_large
-                ? Math.max(24f, minWidth - 16f)
-                : Math.max(24f, (minWidth - 14f) * 0.5f);
-        int maxVisibleLines = layoutId == R.layout.widget_large ? 2
-                : (layoutId == R.layout.widget_medium ? 4 : (minHeight <= 110 ? 2 : 3));
-        if (minHeight <= 110) {
-            textSize = Math.min(textSize, 7f);
+        float textSize;
+        if (layoutId == R.layout.widget_medium) {
+            // The switchable 4x2 widget uses oversized lyrics; its TextView consumes
+            // the available text-column height and wraps the full lyric without a card.
+            textSize = ("Small".equals(size) ? 18.5f : "Large".equals(size) ? 23.5f : 21f) * 2f;
+        } else {
+            textSize = "Small".equals(size) ? 16.5f : "Large".equals(size) ? 21.5f : 19f;
         }
-        // Avoid a high minimum font size forcing the lyrics card to stay tall.
-        // The regular size remains unchanged; only genuinely narrow/small widgets
-        // are allowed to scale down to a compact readable floor.
-        float minTextSize = minHeight <= 110 ? 4.5f
-                : (layoutId == R.layout.widget_large ? 9f : 8f);
-        float maxTextSize = layoutId == R.layout.widget_large ? 19f : 17.5f;
-        float finalTextSize = Math.max(minTextSize, Math.min(maxTextSize, textSize));
         views.setTextViewTextSize(
-                R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, finalTextSize);
-        views.setInt(R.id.widget_lyrics_text, "setMaxLines", maxVisibleLines);
-
-        // Measure the actual lyric string with the same font metrics and available
-        // width as the TextView. Character-count estimates overcounted short lines
-        // and made the lyric panel remain unnecessarily tall.
-        TextPaint lyricPaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
-        lyricPaint.setTextSize(finalTextSize * metrics.scaledDensity);
-        lyricPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        int availableWidthPx = Math.max(1,
-                Math.round((availableWidthDp * density) - (horizontalPadding * 2f)));
-        StaticLayout measuredLyrics = StaticLayout.Builder
-                .obtain(lyricString.isEmpty() ? " " : lyricString, 0,
-                        lyricString.isEmpty() ? 1 : lyricString.length(),
-                        lyricPaint, availableWidthPx)
-                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
-                .setIncludePad(false)
-                .setMaxLines(maxVisibleLines)
-                .setEllipsize(android.text.TextUtils.TruncateAt.END)
-                .build();
-        float measuredTextHeightDp = measuredLyrics.getHeight() / density;
-        int renderedLineCount = Math.max(1, Math.min(maxVisibleLines, measuredLyrics.getLineCount()));
-        float lyricHeightDp = layoutId == R.layout.widget_large
-                ? (renderedLineCount <= 1 ? 8f : 14f)
-                : measuredTextHeightDp + 3f;
-        int lyricHeightPx = Math.max(1, Math.round(lyricHeightDp * density));
-        // Large uses the requested compact total panel heights; medium remains
-        // content-sized and supports up to four visible lyric lines.
-        // TextView.setHeight() is supported by RemoteViews. The surrounding
-        // FrameLayout is wrap_content and derives its height from this child;
-        // calling a nonexistent FrameLayout.setHeight() makes launchers reject
-        // the complete RemoteViews update with "Cannot load widget".
-        views.setInt(R.id.widget_lyrics_text, "setHeight", lyricHeightPx);
+                R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, textSize);
         String alignment = appearance.getString("lyrics_alignment", "Original");
-        int horizontalGravity = "Center".equals(alignment)
-                ? Gravity.CENTER_HORIZONTAL : Gravity.START;
-        views.setInt(R.id.widget_lyrics_text, "setGravity",
+        int horizontalGravity = "Center".equals(alignment) ? Gravity.CENTER_HORIZONTAL : Gravity.START;
+        views.setInt(
+                R.id.widget_lyrics_text, "setGravity",
                 horizontalGravity | Gravity.CENTER_VERTICAL);
     }
 
@@ -675,7 +565,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     ) {
         try {
             RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
-            applyLyricsPresentation(context, views, currentLyric, layoutId, id);
+            applyLyricsPresentation(context, views, currentLyric, layoutId);
             manager.partiallyUpdateAppWidget(id, views);
         } catch (Exception error) {
             Log.w(TAG, "Error applying widget lyrics for " + id, error);
@@ -750,28 +640,17 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             }
 
             if (layoutId == R.layout.widget_medium) {
-                applyLyricsPresentation(context, views, currentLyric, layoutId, id);
+                applyLyricsPresentation(context, views, currentLyric, layoutId);
                 boolean isLyricsMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .getBoolean(PREF_LYRICS_MODE + id, false);
-                views.setDisplayedChild(R.id.widget_flipper, 0);
+                views.setDisplayedChild(R.id.widget_flipper, isLyricsMode ? 1 : 0);
             } else if (layoutId == R.layout.widget_large) {
-                applyLyricsPresentation(context, views, currentLyric, layoutId, id);
+                applyLyricsPresentation(context, views, currentLyric, layoutId);
             }
 
             // Apply icon resources, tint, and click actions on every full refresh,
             // including the initial empty-state refresh before a song is selected.
             applyWidgetActionIcons(views, isPlaying, layoutId, repeatIconResId);
-            if (layoutId == R.layout.widget_medium) {
-                boolean lyricsMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                        .getBoolean(PREF_LYRICS_MODE + id, false);
-                views.setInt(R.id.widget_toggle_lyrics, "setColorFilter",
-                        lyricsMode ? Color.rgb(70, 190, 170) : Color.rgb(233, 241, 255));
-            } else if (layoutId == R.layout.widget_large && song != null) {
-                boolean isFavorite = new com.dsann.music.util.FavoritesManager(context)
-                        .isFavorite(song.id);
-                views.setInt(R.id.widget_favorite, "setColorFilter",
-                        isFavorite ? Color.rgb(255, 92, 122) : Color.rgb(233, 241, 255));
-            }
             setupPendingIntents(context, views, isPlaying, layoutId, providerClass, id);
             Uri artworkUri = null;
             if (song != null) {
@@ -818,10 +697,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 Bitmap retainedArtwork = getWidgetArtworkForSnapshot(
                         context, id, String.valueOf(song.id), artworkKey);
                 if (retainedArtwork != null) {
-                    views.setImageViewBitmap(R.id.widget_album_art,
-                            layoutId == R.layout.widget_small
-                                    ? createCircularWidgetArtwork(retainedArtwork)
-                                    : retainedArtwork);
+                    views.setImageViewBitmap(R.id.widget_album_art, retainedArtwork);
                 } else if (layoutId == R.layout.widget_small) {
                     views.setImageViewResource(R.id.widget_album_art, R.drawable.widget_idle_art);
                 } else {
@@ -879,22 +755,19 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                             R.id.widget_progress, 100, Math.max(0, Math.min(100, progress)), false);
                 }
                 if (layoutId == R.layout.widget_medium) {
-                    applyLyricsPresentation(context, fallback, currentLyric, R.layout.widget_medium, id);
+                    applyLyricsPresentation(context, fallback, currentLyric, R.layout.widget_medium);
                     boolean isLyricsMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                             .getBoolean(PREF_LYRICS_MODE + id, false);
-                    fallback.setDisplayedChild(R.id.widget_flipper, 0);
+                    fallback.setDisplayedChild(R.id.widget_flipper, isLyricsMode ? 1 : 0);
                 } else if (layoutId == R.layout.widget_large) {
-                    applyLyricsPresentation(context, fallback, currentLyric, R.layout.widget_large, id);
+                    applyLyricsPresentation(context, fallback, currentLyric, R.layout.widget_large);
                 }
                 applyWidgetActionIcons(fallback, isPlaying, layoutId, repeatIconResId);
                 setupPendingIntents(context, fallback, isPlaying, layoutId, providerClass, id);
                 if (song != null) {
                     Bitmap retainedArtwork = getRetainedWidgetArtwork(context, id);
                     if (retainedArtwork != null) {
-                        fallback.setImageViewBitmap(R.id.widget_album_art,
-                                layoutId == R.layout.widget_small
-                                        ? createCircularWidgetArtwork(retainedArtwork)
-                                        : retainedArtwork);
+                        fallback.setImageViewBitmap(R.id.widget_album_art, retainedArtwork);
                     }
                 }
                 manager.updateAppWidget(id, fallback);
@@ -1249,22 +1122,16 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 if (!isWidgetArtworkCurrent(appContext, widgetId, expectedArtworkKey)) return;
                 clearActiveWidgetArtworkRequest(widgetId, expectedArtworkKey);
                 cancelWidgetArtworkRetry(widgetId);
-                // RemoteViews outline clipping is inconsistent across Android 12 launchers.
-                // Bake the circular alpha mask into the small-widget bitmap itself so the
-                // artwork remains circular regardless of the host launcher implementation.
-                Bitmap displayResource = smallWidget
-                        ? createCircularWidgetArtwork(resource)
-                        : resource;
-                rememberWidgetArtwork(widgetId, expectedArtworkKey, displayResource);
+                rememberWidgetArtwork(widgetId, expectedArtworkKey, resource);
 
                 if (smallWidget) {
                     if (animateSmallCover) {
                         animateSmallArtworkArrival(
-                                appContext, widgetId, displayResource, direction, expectedArtworkKey);
+                                appContext, widgetId, resource, direction, expectedArtworkKey);
                     } else {
                         RemoteViews cover = new RemoteViews(
                                 appContext.getPackageName(), R.layout.widget_small);
-                        cover.setImageViewBitmap(R.id.widget_album_art, displayResource);
+                        cover.setImageViewBitmap(R.id.widget_album_art, resource);
                         AppWidgetManager.getInstance(appContext)
                                 .partiallyUpdateAppWidget(widgetId, cover);
                     }
@@ -1278,7 +1145,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 try {
                     PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() ->
                             persistWidgetArtwork(appContext, widgetId, songId,
-                                    expectedArtworkKey, displayResource));
+                                    expectedArtworkKey, resource));
                 } catch (RuntimeException persistError) {
                     Log.w(TAG, "Could not schedule widget artwork persistence", persistError);
                 }
@@ -1317,58 +1184,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                     layoutId, expectedArtworkKey, retryAttempt + 1);
             Log.w(TAG, "Widget artwork load failed to start", loadError);
         }
-    }
-
-    /**
-     * Applies a real alpha mask to widget artwork. Android 12 launchers do not all honor
-     * ImageView outline clipping consistently when rendering RemoteViews.
-     */
-    private static Bitmap createCircularWidgetArtwork(Bitmap source) {
-        if (source == null || source.getWidth() <= 0 || source.getHeight() <= 0) {
-            return source;
-        }
-
-        // Keep a transparent safety margin around the circle. A few Android 12
-        // widget hosts crop ImageView content to its rectangular bounds; the margin
-        // prevents the circle edge from touching those bounds and exposes the
-        // transparent corners consistently.
-        int sourceSide = Math.min(source.getWidth(), source.getHeight());
-        int inset = Math.max(2, Math.round(sourceSide * 0.025f));
-        int outputSide = sourceSide + inset * 2;
-        Bitmap circular = Bitmap.createBitmap(outputSide, outputSide, Bitmap.Config.ARGB_8888);
-        android.graphics.Canvas canvas = new android.graphics.Canvas(circular);
-        canvas.drawColor(Color.TRANSPARENT, android.graphics.PorterDuff.Mode.CLEAR);
-
-        android.graphics.Paint bitmapPaint = new android.graphics.Paint(
-                android.graphics.Paint.ANTI_ALIAS_FLAG | android.graphics.Paint.FILTER_BITMAP_FLAG);
-        android.graphics.Rect sourceRect = new android.graphics.Rect(
-                (source.getWidth() - sourceSide) / 2,
-                (source.getHeight() - sourceSide) / 2,
-                (source.getWidth() + sourceSide) / 2,
-                (source.getHeight() + sourceSide) / 2);
-        android.graphics.RectF destinationRect = new android.graphics.RectF(
-                inset, inset, inset + sourceSide, inset + sourceSide);
-
-        // Clip the bitmap draw itself to the circle. Drawing a DST_IN circle over
-        // an already rectangular bitmap does not clear pixels outside the primitive
-        // on every Canvas implementation, which is why some hosts still showed a square.
-        float radius = sourceSide / 2f;
-        float center = outputSide / 2f;
-        android.graphics.Path circlePath = new android.graphics.Path();
-        circlePath.addCircle(center, center, radius, android.graphics.Path.Direction.CW);
-        int saveCount = canvas.save();
-        canvas.clipPath(circlePath);
-        canvas.drawBitmap(source, sourceRect, destinationRect, bitmapPaint);
-        canvas.restoreToCount(saveCount);
-
-        android.graphics.Paint borderPaint = new android.graphics.Paint(
-                android.graphics.Paint.ANTI_ALIAS_FLAG);
-        borderPaint.setStyle(android.graphics.Paint.Style.STROKE);
-        borderPaint.setStrokeWidth(Math.max(1f, sourceSide / 180f));
-        borderPaint.setColor(Color.argb(105, 143, 181, 210));
-        canvas.drawCircle(center, center, Math.max(0f, radius - borderPaint.getStrokeWidth() / 2f),
-                borderPaint);
-        return circular;
     }
 
     private static void animateSmallArtworkArrival(
@@ -1436,12 +1251,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 if (!isWidgetArtworkCurrent(appContext, widgetId, expectedArtworkKey)) return;
                 RemoteViews aura = new RemoteViews(appContext.getPackageName(), layoutId);
                 aura.setImageViewBitmap(R.id.widget_aura, resource);
-                int artworkAccent = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                        .getInt("widget_lyrics_dynamic_accent", Color.rgb(124, 156, 255));
-                if (layoutId == R.layout.widget_large) {
-                    aura.setImageViewBitmap(R.id.widget_lyrics_panel_bg,
-                            createWidgetLyricsPanel(artworkAccent));
-                }
                 AppWidgetManager.getInstance(appContext)
                         .partiallyUpdateAppWidget(widgetId, aura);
             }
@@ -1723,27 +1532,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         return (bitmap);
     }
 
-    /** Refreshes the large-widget like state without rebuilding artwork or playback controls. */
-    public static void updateFavoriteState(Context context, boolean isFavorite) {
-        final Context appContext = context.getApplicationContext();
-        try {
-            PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
-                AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
-                int[] ids = manager.getAppWidgetIds(
-                        new ComponentName(appContext, WidgetLargeProvider.class));
-                for (int id : ids) {
-                    RemoteViews views = new RemoteViews(
-                            appContext.getPackageName(), R.layout.widget_large);
-                    views.setInt(R.id.widget_favorite, "setColorFilter",
-                            isFavorite ? Color.rgb(255, 92, 122) : Color.rgb(233, 241, 255));
-                    manager.partiallyUpdateAppWidget(id, views);
-                }
-            });
-        } catch (RuntimeException error) {
-            Log.w(TAG, "Could not refresh widget favorite state", error);
-        }
-    }
-
     private static void setupPendingIntents(Context context, RemoteViews views, boolean isPlaying, int layoutId, Class<?> providerClass, int widgetId) {
         if (layoutId == R.layout.widget_small) {
             Intent leftTap = new Intent(context, providerClass);
@@ -1771,9 +1559,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         PendingIntent piLaunch = PendingIntent.getActivity(context, 0, launchIntent,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
-        int artworkClickViewId = layoutId == R.layout.widget_small
-                ? R.id.widget_album_art : R.id.widget_art_container;
-        views.setOnClickPendingIntent(artworkClickViewId, piLaunch);
+        views.setOnClickPendingIntent(R.id.widget_album_art, piLaunch);
 
         // Lyrics Toggle (Medium Widget only)
         if (layoutId == R.layout.widget_medium) {
@@ -1839,9 +1625,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 
                 // Toggle the saved page without replacing the current RemoteViews layout.
                 RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_medium);
-                views.setDisplayedChild(R.id.widget_flipper, 0);
-                views.setInt(R.id.widget_toggle_lyrics, "setColorFilter",
-                        !currentMode ? Color.rgb(70, 190, 170) : Color.rgb(233, 241, 255));
+                views.setDisplayedChild(R.id.widget_flipper, !currentMode ? 1 : 0);
                 manager.partiallyUpdateAppWidget(id, views);
             }
 
