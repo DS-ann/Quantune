@@ -113,22 +113,57 @@ fun ArtworkPager(
         songList.size.coerceAtLeast(1)
     }
 
-    // Sync Pager Page with VM when active song changes externally
-    LaunchedEffect(currentSong.id, currentSongIndex, pagerState.pageCount) {
-        if (currentSongIndex >= 0 &&
+    // The restored song, queue and index can arrive in separate StateFlow emissions.
+    // Do not move the pager until all three identify the same queue entry.
+    val selectionIsConsistent = currentSongIndex >= 0 &&
+        songList.getOrNull(currentSongIndex)?.id == currentSong.id
+    var hasEstablishedInitialPage by remember { mutableStateOf(false) }
+    var isProgrammaticPageChange by remember { mutableStateOf(false) }
+
+    // Establish the restored page without an opening animation. Later external skips keep
+    // the normal animated transition. Mark programmatic movement so it can never be
+    // mistaken for a user swipe and fed back into playback.
+    LaunchedEffect(currentSong.id, currentSongIndex, pagerState.pageCount, selectionIsConsistent) {
+        if (
+            selectionIsConsistent &&
             currentSongIndex < pagerState.pageCount &&
             pagerState.currentPage != currentSongIndex
         ) {
-            // Track identity and queue index can update in adjacent StateFlow emissions.
-            // Retarget the animation when either changes so an interrupted skip cannot
-            // leave the pager between pages with part of the outgoing cover visible.
-            pagerState.animateScrollToPage(page = currentSongIndex, pageOffsetFraction = 0f)
+            isProgrammaticPageChange = true
+            try {
+                if (!hasEstablishedInitialPage) {
+                    pagerState.scrollToPage(currentSongIndex)
+                } else {
+                    pagerState.animateScrollToPage(
+                        page = currentSongIndex,
+                        pageOffsetFraction = 0f
+                    )
+                }
+            } finally {
+                hasEstablishedInitialPage = true
+                isProgrammaticPageChange = false
+            }
+        } else if (selectionIsConsistent) {
+            hasEstablishedInitialPage = true
         }
     }
 
-    // Sync VM when swiped in Pager (only when settling/finished scrolling to avoid race conditions)
-    LaunchedEffect(pagerState.currentPage, pagerState.isScrollInProgress) {
-        if (!pagerState.isScrollInProgress && currentSongIndex >= 0 && pagerState.currentPage != currentSongIndex) {
+    // Only a settled, user-driven pager movement may select another song.
+    LaunchedEffect(
+        pagerState.currentPage,
+        pagerState.isScrollInProgress,
+        isProgrammaticPageChange,
+        hasEstablishedInitialPage,
+        selectionIsConsistent
+    ) {
+        if (
+            hasEstablishedInitialPage &&
+            selectionIsConsistent &&
+            !isProgrammaticPageChange &&
+            !pagerState.isScrollInProgress &&
+            currentSongIndex >= 0 &&
+            pagerState.currentPage != currentSongIndex
+        ) {
             viewModel.playSongAtIndex(pagerState.currentPage)
         }
     }
