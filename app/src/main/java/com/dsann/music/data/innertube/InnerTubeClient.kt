@@ -703,10 +703,9 @@ object InnerTubeClient {
             addProperty("clientVersion", clientVersion)
             addProperty("hl", Locale.getDefault().language)
             addProperty("gl", Locale.getDefault().country.ifEmpty { "US" })
+            // Prism includes each selected client UA in both the HTTP header and client context.
+            addProperty("userAgent", userAgent)
             visitorData?.let { addProperty("visitorData", it) }
-            if (clientType in setOf(ClientType.TV_SAMSUNG, ClientType.WEB_EMBEDDED, ClientType.TV_OLD, ClientType.TV)) {
-                addProperty("userAgent", userAgent)
-            }
             extraContext(this)
         }
         val context = JsonObject().apply { add("client", clientContext) }
@@ -718,17 +717,15 @@ object InnerTubeClient {
             addProperty("contentCheckOk", true)
             addProperty("racyCheckOk", true)
             
-            // Inject official signature timestamp if available to generate valid, unblocked cipher URLs
-            if (signatureTimestamp != null) {
-                val contentContext = JsonObject().apply {
-                    addProperty("html5Preference", "HTML5_PREF_WANTS")
-                    addProperty("signatureTimestamp", signatureTimestamp)
-                }
-                val playbackCtx = JsonObject().apply {
-                    add("contentPlaybackContext", contentContext)
-                }
-                add("playbackContext", playbackCtx)
+            // Match Prism: include playbackContext consistently and add the player-JS
+            // signature timestamp whenever NewPipe can extract it.
+            val contentContext = JsonObject().apply {
+                addProperty("html5Preference", "HTML5_PREF_WANTS")
+                signatureTimestamp?.let { addProperty("signatureTimestamp", it) }
             }
+            add("playbackContext", JsonObject().apply {
+                add("contentPlaybackContext", contentContext)
+            })
         }
 
         val mediaType = JSON_MEDIA_TYPE.toMediaType()
