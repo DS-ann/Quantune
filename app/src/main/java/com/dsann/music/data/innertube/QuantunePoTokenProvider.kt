@@ -86,6 +86,9 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         appContext = context.applicationContext
     }
 
+    /** Supplies the real WEB BotGuard tokens for the WEB_REMIX player and GVS URLs. */
+    fun getWebRemixPoToken(videoId: String): PoTokenResult? = getWebClientPoToken(videoId)
+
     override fun getWebClientPoToken(videoId: String): PoTokenResult? {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             Log.w(TAG, "Skipping synchronous PO token generation on the main thread")
@@ -130,7 +133,9 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
                 webView = view
                 view.settings.javaScriptEnabled = true
                 view.settings.domStorageEnabled = false
-                view.settings.blockNetworkLoads = true
+                // BotGuard loads its signed interpreter from YouTube. Blocking network loads
+                // prevents the challenge from ever completing and silently disables PO tokens.
+                view.settings.blockNetworkLoads = false
                 view.addJavascriptInterface(Bridge(), BRIDGE_NAME)
                 view.webChromeClient = object : WebChromeClient() {
                     override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
