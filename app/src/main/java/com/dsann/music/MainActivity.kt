@@ -430,12 +430,12 @@ class MainActivity : AppCompatActivity() {
                         val to = rootTabIndices[transitionIncomingRootTab] ?: from
                         if (to >= from) 1f else -1f
                     } else 1f
-                    val transitionSlideProgress = if (
-                        incomingRootTab == null && transitionIncomingRootTab != null
-                    ) 0f else rootTabSlideProgress.value
                     var rootTabSlideDirection by remember { mutableStateOf(1f) }
                     val rootTabSlideProgress = remember { androidx.compose.animation.core.Animatable(1f) }
                     val rootTabOpacity = remember { androidx.compose.animation.core.Animatable(1f) }
+                    val transitionSlideProgress = if (
+                        incomingRootTab == null && transitionIncomingRootTab != null
+                    ) 0f else rootTabSlideProgress.value
                     LaunchedEffect(activeCachedRootTab, rootTabSelectionVersion, pageTransitionDurationMillis) {
                         val targetRoute = activeCachedRootTab
 
