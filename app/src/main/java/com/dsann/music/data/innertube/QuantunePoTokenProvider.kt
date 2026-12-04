@@ -33,11 +33,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 internal object QuantunePoTokenProvider : PoTokenProvider {
     private const val TAG = "QuantunePoToken"
-    private const val CREATE_URL = "https://www.youtube.com/api/jnn/v1/Create"
     private const val GENERATE_IT_URL = "https://www.youtube.com/api/jnn/v1/GenerateIT"
     private const val BOTGUARD_API_KEY = "AIzaSyDyT5W0Jh49F30Pqqtyfdf7pDLFKLJoAnw"
     private const val REQUEST_KEY = "O43z0dpjhgX20SCx4KAo"
-    private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.3"
+    private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private const val BRIDGE_NAME = "QuantunePoTokenBridge"
     private const val TIMEOUT_SECONDS = 35L
 
@@ -52,6 +51,8 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     private var webView: WebView? = null
     private var initialization: Waiter<Unit>? = null
     private var visitorData: String? = null
+    private var challengeVideoId: String? = null
+    private var challengeVisitorData: String? = null
     private var streamingPoToken: String? = null
     private var expiresAtMs: Long = 0L
     private var webViewDisabled = false
@@ -97,8 +98,9 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         return try {
             synchronized(lock) {
                 if (webViewDisabled) return null
-                ensureReady()
-                val visitor = visitorData ?: fetchVisitorData().also { visitorData = it }
+                val visitor = visitorData?.takeIf { it.isNotBlank() }
+                    ?: fetchVisitorData().also { visitorData = it }
+                ensureReady(videoId, visitor)
                 val streaming = streamingPoToken ?: generateToken(visitor).also { streamingPoToken = it }
                 val player = generateToken(videoId)
                 PoTokenResult(visitor, player, streaming)
@@ -114,9 +116,10 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     override fun getIosClientPoToken(videoId: String): PoTokenResult? = null
     override fun getWebEmbedClientPoToken(videoId: String): PoTokenResult? = null
 
-    private fun ensureReady() {
+    private fun ensureReady(videoId: String, visitor: String) {
         if (webView != null && initialization?.isSuccessful == true &&
-            System.currentTimeMillis() < expiresAtMs
+            System.currentTimeMillis() < expiresAtMs &&
+            challengeVideoId == videoId && challengeVisitorData == visitor
         ) return
 
         val future = Waiter<Unit>()
@@ -127,22 +130,24 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
             try {
                 destroyWebView()
                 challengeStarted.set(false)
-                visitorData = null
                 streamingPoToken = null
+                challengeVideoId = videoId
+                challengeVisitorData = visitor
+                expiresAtMs = 0L
+
                 val view = WebView(context)
                 webView = view
                 view.settings.javaScriptEnabled = true
                 view.settings.domStorageEnabled = false
-                // Keep the WebView identity identical to the WEB_REMIX player request.
                 view.settings.userAgentString = USER_AGENT
-                // BotGuard loads its signed interpreter from YouTube. Blocking network loads
-                // prevents the challenge from ever completing and silently disables PO tokens.
                 view.settings.blockNetworkLoads = false
                 view.addJavascriptInterface(Bridge(), BRIDGE_NAME)
                 view.webChromeClient = object : WebChromeClient() {
                     override fun onConsoleMessage(message: android.webkit.ConsoleMessage): Boolean {
                         if (message.message().contains("Uncaught", ignoreCase = true)) {
-                            failInitialization(IllegalStateException("WebView JavaScript error: ${message.message()}"))
+                            failInitialization(
+                                IllegalStateException("WebView JavaScript error: " + message.message())
+                            )
                         }
                         return super.onConsoleMessage(message)
                     }
@@ -150,40 +155,111 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
                 view.webViewClient = object : WebViewClient() {
                     override fun onPageFinished(view: WebView, url: String) {
                         if (challengeStarted.compareAndSet(false, true)) {
-                            QuantunePoTokenProvider.executor.execute { requestBotGuardChallenge() }
+                            executor.execute {
+                                requestBotGuardChallenge(videoId, visitor)
+                            }
                         }
                     }
                 }
                 val html = context.assets.open("quantune_po_token.html").bufferedReader().use { it.readText() }
                 view.loadDataWithBaseURL("https://www.youtube.com", html, "text/html", "UTF-8", null)
             } catch (t: Throwable) {
-                QuantunePoTokenProvider.failInitialization(t)
+                failInitialization(t)
             }
         }
-
         future.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)
     }
 
-    private fun requestBotGuardChallenge() {
+    private fun requestBotGuardChallenge(videoId: String, visitor: String) {
         try {
-            val response = postBotGuard(CREATE_URL, "[\"$REQUEST_KEY\"]")
-            val challenge = parseChallengeData(response)
-            val script = """
-                try {
-                    window.runBotGuard($challenge).then(function(result) {
-                        window.webPoSignalOutput = result.webPoSignalOutput;
-                        window.$BRIDGE_NAME.onBotGuardResult(result.botguardResponse);
-                    }, function(error) {
-                        window.$BRIDGE_NAME.onInitializationError(String(error) + "\\n" + (error.stack || ""));
-                    });
-                } catch (error) {
-                    window.$BRIDGE_NAME.onInitializationError(String(error) + "\\n" + (error.stack || ""));
-                }
-            """.trimIndent()
+            val watchPage = fetchWatchPage(videoId, visitor)
+            val pageContext = QuantuneBotGuardPageParser.parsePage(watchPage)
+            val interpreterUrl = QuantuneBotGuardPageParser.interpreterUrl(pageContext.attestationJson)
+            val interpreter = fetchInterpreter(interpreterUrl)
+            val challenge = QuantuneBotGuardPageParser.buildChallengeData(
+                pageContext.attestationJson,
+                interpreter
+            )
+            val encodedEventId = com.google.gson.Gson().toJson(pageContext.eventId)
+
+            val script = StringBuilder()
+                .append("try {\n")
+                .append("window.yt = { config_: { EVENT_ID: ")
+                .append(encodedEventId)
+                .append(" } };\n")
+                .append("window.runBotGuard(")
+                .append(challenge)
+                .append(").then(function(result) {\n")
+                .append("window.webPoSignalOutput = result.webPoSignalOutput;\n")
+                .append("window.").append(BRIDGE_NAME)
+                .append(".onBotGuardResult(result.botguardResponse);\n")
+                .append("}).catch(function(error) {\n")
+                .append("window.").append(BRIDGE_NAME)
+                .append(".onInitializationError(String(error) + \"\\\\n\" + (error.stack || \"\"));\n")
+                .append("});\n")
+                .append("} catch (error) {\n")
+                .append("window.").append(BRIDGE_NAME)
+                .append(".onInitializationError(String(error) + \"\\\\n\" + (error.stack || \"\"));\n")
+                .append("}")
+                .toString()
             evaluate(script)
+            Log.d(TAG, "Page-bound BotGuard challenge loaded for video " + videoId)
         } catch (t: Throwable) {
             failInitialization(t)
         }
+    }
+
+    private fun fetchWatchPage(videoId: String, visitor: String): String {
+        val cookieHeader = listOfNotNull(
+            InnerTubeClient.cookie?.takeIf { it.isNotBlank() },
+            "SOCS=CAI"
+        ).joinToString("; ")
+        val headers = mapOf(
+            "User-Agent" to listOf(USER_AGENT),
+            "Accept" to listOf("text/html"),
+            "X-Goog-Visitor-Id" to listOf(visitor),
+            "Cookie" to listOf(cookieHeader)
+        )
+        val url = "https://www.youtube.com/watch?v=" +
+            android.net.Uri.encode(videoId) + "&app=desktop"
+        val response = NewPipeDownloader.getInstance().get(url, headers)
+        if (response.responseCode() != 200) {
+            throw IllegalStateException(
+                "BotGuard watch page returned HTTP " + response.responseCode()
+            )
+        }
+        val body = response.responseBody()?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("BotGuard watch page was empty")
+        require(body.length <= 4 * 1024 * 1024) { "BotGuard watch page exceeded its size limit" }
+        return body
+    }
+
+    private fun fetchInterpreter(url: String): String {
+        val uri = android.net.Uri.parse(url)
+        val host = uri.host.orEmpty().lowercase()
+        val path = uri.path.orEmpty()
+        val trustedHost = host == "www.google.com" || host == "www.gstatic.com"
+        val trustedPath = path == "/botguard.js" ||
+            (host == "www.google.com" &&
+                Regex("^/js/th/[A-Za-z0-9_-]{20,256}\\.js$").matches(path))
+        require(
+            uri.scheme.equals("https", ignoreCase = true) &&
+                (uri.port == -1 || uri.port == 443) &&
+                trustedHost && trustedPath && uri.userInfo == null
+        ) { "BotGuard returned an untrusted interpreter URL" }
+
+        val response = NewPipeDownloader.getInstance().get(
+            url, mapOf("User-Agent" to listOf(USER_AGENT))
+        )
+        if (response.responseCode() != 200) {
+            throw IllegalStateException(
+                "BotGuard interpreter returned HTTP " + response.responseCode()
+            )
+        }
+        val body = response.responseBody()?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("BotGuard interpreter was empty")
+        require(body.length <= 8 * 1024 * 1024) { "BotGuard interpreter exceeded its size limit" }
+        return body
     }
 
     class Bridge {
@@ -294,43 +370,9 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         return response.responseBody() ?: throw IllegalStateException("BotGuard endpoint returned an empty body")
     }
 
-    private fun parseChallengeData(raw: String): String {
-        val outer = JsonParser.parseString(raw).asJsonArray
-        val challenge = if (outer.size() > 1 && outer[1].isJsonPrimitive &&
-            outer[1].asJsonPrimitive.isString
-        ) {
-            JsonParser.parseString(descramble(outer[1].asString)).asJsonArray
-        } else {
-            outer[0].asJsonArray
-        }
-        val safeScript = firstString(challenge.get(1) as? JsonArray)
-        val trustedUrl = firstString(challenge.get(2) as? JsonArray)
-        val interpreterJavascript = JsonObject().apply {
-            addProperty("privateDoNotAccessOrElseSafeScriptWrappedValue", safeScript)
-            addProperty("privateDoNotAccessOrElseTrustedResourceUrlWrappedValue", trustedUrl)
-        }
-        return JsonObject().apply {
-            addProperty("messageId", challenge[0].asString)
-            add("interpreterJavascript", interpreterJavascript)
-            addProperty("interpreterHash", challenge[3].asString)
-            addProperty("program", challenge[4].asString)
-            addProperty("globalName", challenge[5].asString)
-            addProperty("clientExperimentsStateBlob", challenge[7].asString)
-        }.toString()
-    }
-
-    private fun firstString(array: JsonArray?): String? =
-        array?.firstOrNull { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
-
     private fun parseIntegrityToken(raw: String): Pair<String, Long> {
         val data = JsonParser.parseString(raw).asJsonArray
         return base64ToUint8Array(data[0].asString) to data[1].asLong
-    }
-
-    private fun descramble(value: String): String {
-        val bytes = decodeYoutubeBase64(value)
-        val descrambled = ByteArray(bytes.size) { index -> (bytes[index].toInt() + 97).toByte() }
-        return String(descrambled, StandardCharsets.UTF_8)
     }
 
     private fun base64ToUint8Array(value: String): String {
