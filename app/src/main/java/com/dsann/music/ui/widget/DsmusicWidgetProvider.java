@@ -848,12 +848,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                     fallback.setProgressBar(
                             R.id.widget_progress, 100, Math.max(0, Math.min(100, progress)), false);
                 }
-                if (layoutId == R.layout.widget_medium) {
-                    applyLyricsPresentation(context, manager, id, fallback, currentLyric, R.layout.widget_medium);
-                    boolean isLyricsMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                            .getBoolean(PREF_LYRICS_MODE + id, false);
-                    fallback.setDisplayedChild(R.id.widget_flipper, isLyricsMode ? 1 : 0);
-                } else if (layoutId == R.layout.widget_large) {
+                if (layoutId == R.layout.widget_large) {
                     applyLyricsPresentation(context, manager, id, fallback, currentLyric, R.layout.widget_large);
                 }
                 applyResponsiveWidgetSizing(context, manager, id, fallback, layoutId);
