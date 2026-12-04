@@ -746,10 +746,9 @@ object YouTubeMusic {
                     id,
                     "WEB_REMIX",
                     response,
-                    detail = "WEB_REMIX · BotGuard PO token",
+                    detail = "WEB_REMIX · video-bound GVS PO token",
                     requireGvsPoToken = true,
-                    streamingPoToken = poToken.streamingDataPoToken
-                        ?: throw IllegalStateException("WEB_REMIX streaming PO token is missing")
+                    streamingPoToken = poToken.gvsPoToken
                 )
             }
         }
