@@ -2653,6 +2653,30 @@ fun FullPlayer(
                         delay(250L)
                     }
                 }
+                val onlinePlaybackResolver by produceState<String?>(
+                    initialValue = null,
+                    key1 = song.videoId,
+                    key2 = isVideoMode,
+                    key3 = songFileMetadata.isRemote,
+                    key4 = song.isDownloadedOffline,
+                    key5 = song.isCachedTrack
+                ) {
+                    value = null
+                    val isOnlineAudio = !isVideoMode &&
+                        !song.videoId.isNullOrBlank() &&
+                        songFileMetadata.isRemote &&
+                        !song.isDownloadedOffline
+                    if (isOnlineAudio) {
+                        repeat(24) {
+                            val resolver = YouTubeMusic.getPlaybackResolverInfo(song.videoId)
+                            if (!resolver.isNullOrBlank()) {
+                                value = resolver
+                                return@produceState
+                            }
+                            delay(250L)
+                        }
+                    }
+                }
                 val onlineStreamMetadata by produceState<OnlineStreamMetadata?>(
                     initialValue = null,
                     key1 = song.videoId,
@@ -2822,6 +2846,7 @@ fun FullPlayer(
                     }
                 } else {
                     onlineStreamMetadata?.audioQuality?.let { details.add("Source audio quality" to it) }
+                    onlinePlaybackResolver?.let { details.add("Resolver" to it) }
                     streamFormat?.sampleRateHz?.takeIf { it > 0 }?.let {
                         details.add("Sample rate" to "${it} Hz")
                     }
