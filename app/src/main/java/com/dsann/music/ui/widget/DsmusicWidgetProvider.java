@@ -796,12 +796,12 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             }
 
             if (layoutId == R.layout.widget_medium) {
-                applyLyricsPresentation(context, views, currentLyric, layoutId);
+                applyLyricsPresentation(context, manager, id, views, currentLyric, layoutId);
                 boolean isLyricsMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .getBoolean(PREF_LYRICS_MODE + id, false);
                 views.setDisplayedChild(R.id.widget_flipper, isLyricsMode ? 1 : 0);
             } else if (layoutId == R.layout.widget_large) {
-                applyLyricsPresentation(context, views, currentLyric, layoutId);
+                applyLyricsPresentation(context, manager, id, views, currentLyric, layoutId);
             }
 
             applyResponsiveWidgetSizing(context, manager, id, views, layoutId);
@@ -920,6 +920,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 } else if (layoutId == R.layout.widget_large) {
                     applyLyricsPresentation(context, manager, id, fallback, currentLyric, R.layout.widget_large);
                 }
+                applyResponsiveWidgetSizing(context, manager, id, fallback, layoutId);
                 applyWidgetActionIcons(fallback, isPlaying, layoutId, repeatIconResId);
                 setupPendingIntents(context, fallback, isPlaying, layoutId, providerClass, id);
                 if (song != null) {
