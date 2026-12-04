@@ -303,9 +303,8 @@ class AudioPlaybackService : MediaSessionService() {
                 StandaloneDatabaseProvider(appContext)
             )
             try {
-                // SimpleCache already reports its loaded spans to the evictor during construction.
-                // Configure limits without rescanning every cache key a second time.
-                evictor.configure(createdCache, enabled, limitBytes)
+                // Reconcile spans restored from disk before ExoPlayer starts writing.
+                evictor.configure(createdCache, enabled, limitBytes, rebuildIndex = true)
                 cacheEvictor = evictor
                 cache = createdCache
                 return createdCache
@@ -5714,14 +5713,23 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
         }
         if (initialized) evictIfNeeded(cache)
     }
-    fun configure(cache: Cache, enabled: Boolean, maxBytes: Long) {
+    fun configure(
+        cache: Cache,
+        enabled: Boolean,
+        maxBytes: Long,
+        rebuildIndex: Boolean = false
+    ) {
         this.enabled = enabled
         this.maxBytes = maxBytes.coerceAtLeast(1L)
         activeCache = cache
-        // SimpleCache does not guarantee that an evictor receives onSpanAdded callbacks
-        // for every span restored from disk. Rebuild the LRU index from the real cache so
-        // lowering the limit and reopening the app can evict already-saved songs too.
-        refresh(cache)
+        if (rebuildIndex) {
+            // SimpleCache does not guarantee onSpanAdded callbacks for spans restored from disk.
+            // Build the LRU index once during initialization; later slider changes can use the
+            // live callback-maintained index without scanning storage on the UI thread.
+            refresh(cache)
+        } else if (initialized) {
+            evictIfNeeded(cache)
+        }
     }
     fun refresh(cache: Cache) {
         activeCache = cache
