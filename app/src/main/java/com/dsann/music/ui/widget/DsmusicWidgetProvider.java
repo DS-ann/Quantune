@@ -753,7 +753,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 applyLyricsPresentation(context, views, currentLyric, layoutId, id);
                 boolean isLyricsMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                         .getBoolean(PREF_LYRICS_MODE + id, false);
-                views.setDisplayedChild(R.id.widget_flipper, isLyricsMode ? 1 : 0);
+                views.setDisplayedChild(R.id.widget_flipper, 0);
             } else if (layoutId == R.layout.widget_large) {
                 applyLyricsPresentation(context, views, currentLyric, layoutId, id);
             }
@@ -882,7 +882,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                     applyLyricsPresentation(context, fallback, currentLyric, R.layout.widget_medium, id);
                     boolean isLyricsMode = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                             .getBoolean(PREF_LYRICS_MODE + id, false);
-                    fallback.setDisplayedChild(R.id.widget_flipper, isLyricsMode ? 1 : 0);
+                    fallback.setDisplayedChild(R.id.widget_flipper, 0);
                 } else if (layoutId == R.layout.widget_large) {
                     applyLyricsPresentation(context, fallback, currentLyric, R.layout.widget_large, id);
                 }
