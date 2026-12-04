@@ -2134,12 +2134,15 @@ class AudioPlaybackService : MediaSessionService() {
                     return result.getOrNull()
                 }
 
+                val hasRememberedPlaybackClient = YouTubeMusic.hasRememberedPlaybackClient()
                 var streamUrl = async(Dispatchers.IO) {
                     val result = when {
-                        useWebRemixRetry ->
+                        useWebRemixRetry && !hasRememberedPlaybackClient ->
                             YouTubeMusic.getStreamUrlFromWebRemix(videoId)
-                        useCompatibleFallbackRetry -> YouTubeMusic.getCompatibleFallbackStreamUrl(videoId)
-                        else -> YouTubeMusic.getStreamUrlForPlayback(videoId, promptForFormatChoice = true)
+                        useCompatibleFallbackRetry && !hasRememberedPlaybackClient ->
+                            YouTubeMusic.getCompatibleFallbackStreamUrl(videoId)
+                        else ->
+                            YouTubeMusic.getStreamUrlForPlayback(videoId, promptForFormatChoice = true)
                     }
                     formatChoiceCancelled =
                         result.exceptionOrNull() is com.dsann.music.data.innertube.AudioFormatSelectionCancelledException
@@ -2156,7 +2159,9 @@ class AudioPlaybackService : MediaSessionService() {
                     return@launch
                 }
 
-                if (streamUrl.isNullOrEmpty()) {
+                if (streamUrl.isNullOrEmpty() && hasRememberedPlaybackClient) {
+                    Log.w(TAG, "Remembered playback client and all fallback routes failed for $videoId")
+                } else if (streamUrl.isNullOrEmpty()) {
                     when {
                         useWebRemixRetry -> {
                             Log.w(TAG, "WEB_REMIX URL unavailable for $videoId; trying Android/iOS InnerTube")
