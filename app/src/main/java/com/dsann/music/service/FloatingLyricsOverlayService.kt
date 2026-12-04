@@ -119,6 +119,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var closeButton: TextView? = null
     private var minimizeButton: TextView? = null
     private var compactBubble: ImageView? = null
+    private var compactBubbleTouchArea: FrameLayout? = null
+    private val compactTouchExtensionPx: Int get() = dp(40)
     private var compactMode = false
     private var modeTransitioning = false
     private val controlButtons = mutableListOf<ImageButton>()
@@ -742,10 +744,14 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private fun saveGeometry() {
         params?.let { p ->
             val edit = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE).edit()
-                .putInt("x", p.x).putInt("y", p.y)
+                .putInt("x", p.x + if (compactMode) compactTouchExtensionPx else 0).putInt("y", p.y)
             if (!compactMode) edit.putInt("width", p.width).putInt("height", p.height)
             edit.apply()
         }
+    }
+
+    private fun FrameLayout.updateViewLayoutParams(width: Int, height: Int) {
+        layoutParams = FrameLayout.LayoutParams(width, height)
     }
 
     private fun compactArtworkSizePx(): Int =
@@ -756,6 +762,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val expanded = panel ?: return
         if (compactMode || modeTransitioning) return
         saveGeometry()
+        val bubbleSize = compactArtworkSizePx()
         val bubble = ImageView(this).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             background = GradientDrawable().apply {
@@ -769,7 +776,16 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             setOnTouchListener(CompactBubbleTouchListener())
         }
         artwork?.drawable?.let { bubble.setImageDrawable(it) }
+        // Extend the invisible touch target 40dp to the left while keeping the
+        // visible artwork bubble at exactly its previous screen position.
+        val touchArea = FrameLayout(this).apply {
+            clipChildren = false
+            clipToPadding = false
+            setOnTouchListener(CompactBubbleTouchListener())
+            addView(bubble, FrameLayout.LayoutParams(bubbleSize, bubbleSize, Gravity.END or Gravity.CENTER_VERTICAL))
+        }
         compactBubble = bubble
+        compactBubbleTouchArea = touchArea
         modeTransitioning = true
 
         // Shrink/fade the panel first, then morph the artwork into the bubble.
@@ -781,12 +797,14 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             .withEndAction {
                 try {
                     windowManager.removeView(expanded)
-                    p.width = compactArtworkSizePx()
+                    p.x -= compactTouchExtensionPx
+                    p.width = compactArtworkSizePx() + compactTouchExtensionPx
                     p.height = compactArtworkSizePx()
+                    touchArea.layoutParams = FrameLayout.LayoutParams(p.width, p.height)
                     bubble.scaleX = 0.72f
                     bubble.scaleY = 0.72f
                     bubble.alpha = 0f
-                    windowManager.addView(bubble, p)
+                    windowManager.addView(touchArea, p)
                     compactMode = true
                     bubble.animate().cancel()
                     bubble.animate()
@@ -821,16 +839,20 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private fun resizeCompactBubble() {
         if (!compactMode) return
         val p = params ?: return
-        val bubble = compactBubble ?: return
-        p.width = compactArtworkSizePx()
-        p.height = compactArtworkSizePx()
-        runCatching { windowManager.updateViewLayout(bubble, p) }
+        compactBubble ?: return
+        val touchArea = compactBubbleTouchArea ?: return
+        val size = compactArtworkSizePx()
+        p.width = size + compactTouchExtensionPx
+        p.height = size
+        touchArea.updateViewLayoutParams(p.width, p.height)
+        runCatching { windowManager.updateViewLayout(touchArea, p) }
     }
 
     private fun exitCompactMode() {
         if (!compactMode || modeTransitioning) return
         val p = params ?: return
         val bubble = compactBubble ?: return
+        val touchArea = compactBubbleTouchArea ?: return
         val expanded = panel ?: return
         val prefs = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE)
         val expandedWidth = prefs.getInt("width", dp(320)).coerceIn(dp(240), dp(520))
@@ -845,7 +867,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             .setInterpolator(DecelerateInterpolator())
             .withEndAction {
                 try {
-                    windowManager.removeView(bubble)
+                    windowManager.removeView(touchArea)
+                    p.x += compactTouchExtensionPx
                     p.width = expandedWidth
                     p.height = expandedHeight
                     expanded.scaleX = 0.92f
@@ -854,6 +877,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     windowManager.addView(expanded, p)
                     compactMode = false
                     compactBubble = null
+                    compactBubbleTouchArea = null
                     saveGeometry()
                     expanded.animate().cancel()
                     expanded.animate()
@@ -864,12 +888,13 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         .start()
                 } catch (_: Throwable) {
                     compactMode = true
-                    p.width = compactArtworkSizePx()
+                    p.x -= compactTouchExtensionPx
+                    p.width = compactArtworkSizePx() + compactTouchExtensionPx
                     p.height = compactArtworkSizePx()
                     bubble.scaleX = 1f
                     bubble.scaleY = 1f
                     bubble.alpha = 1f
-                    runCatching { windowManager.addView(bubble, p) }
+                    runCatching { windowManager.addView(touchArea, p) }
                     modeTransitioning = false
                 }
             }
