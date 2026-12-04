@@ -1268,6 +1268,13 @@ class AudioPlaybackService : MediaSessionService() {
                         val nextSong = songs.getOrNull(nextIdx)
                         cleanupEndedVideoCacheIfNeeded(vm.currentSong.value, nextSong)
                         vm.updateSongIndexOnly(nextIdx)
+                        if (
+                            player.playWhenReady &&
+                            player.playbackState == Player.STATE_READY &&
+                            mediaItem?.mediaId == nextSong?.id?.toString()
+                        ) {
+                            YouTubeMusic.rememberSuccessfulPlaybackClient(nextSong?.videoId)
+                        }
                         // The native queue item has already been prepared by Media3. An
                         // automatic media transition can remain STATE_READY without a fresh
                         // state callback, so explicitly sync the ViewModel's loading state.
