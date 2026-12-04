@@ -48,6 +48,17 @@
             android:gravity="center_vertical"
             android:orientation="vertical">
 
+            <TextView
+                android:id="@+id/widget_now_playing_label"
+                android:layout_width="wrap_content"
+                android:layout_height="8dp"
+                android:includeFontPadding="false"
+                android:letterSpacing="0.12"
+                android:text="QUANTUNE"
+                android:textColor="#AFC5FF"
+                android:textSize="6sp"
+                android:textStyle="bold" />
+
             <LinearLayout
                 android:id="@+id/widget_identity_column"
                 android:layout_width="match_parent"
@@ -55,16 +66,6 @@
                 android:gravity="center_vertical"
                 android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/widget_now_playing_label"
-                    android:layout_width="wrap_content"
-                    android:layout_height="8dp"
-                    android:includeFontPadding="false"
-                    android:letterSpacing="0.12"
-                    android:text="QUANTUNE"
-                    android:textColor="#AFC5FF"
-                    android:textSize="6sp"
-                    android:textStyle="bold" />
 
                 <TextView
                     android:id="@+id/widget_song_title"
@@ -163,45 +164,49 @@
 
                 <ImageButton
                     android:id="@+id/widget_shuffle"
-                    android:layout_width="12dp"
-                    android:layout_height="15dp"
+                    android:layout_width="0dp"
+                    android:layout_height="16dp"
+                    android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Toggle shuffle"
-                    android:padding="2dp"
+                    android:padding="1dp"
                     android:src="@drawable/ic_notification_shuffle"
                     android:tint="#FFFFFFFF" />
 
                 <ImageButton
                     android:id="@+id/widget_prev"
-                    android:layout_width="10dp"
-                    android:layout_height="14dp"
-                    android:layout_marginStart="2dp"
+                    android:layout_width="0dp"
+                    android:layout_height="16dp"
+                    android:layout_marginStart="1dp"
+                    android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Previous"
-                    android:padding="3dp"
+                    android:padding="1dp"
                     android:src="@drawable/widget_ic_previous"
                     android:tint="#FFFFFFFF" />
 
                 <ImageButton
                     android:id="@+id/widget_play_pause"
-                    android:layout_width="16dp"
-                    android:layout_height="15dp"
-                    android:layout_marginStart="2dp"
-                    android:layout_marginEnd="2dp"
+                    android:layout_width="0dp"
+                    android:layout_height="16dp"
+                    android:layout_marginStart="1dp"
+                    android:layout_marginEnd="1dp"
+                    android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Play or Pause"
-                    android:padding="3dp"
+                    android:padding="1dp"
                     android:src="@drawable/widget_ic_play"
                     android:tint="#FFFFFFFF" />
 
                 <ImageButton
                     android:id="@+id/widget_next"
-                    android:layout_width="10dp"
-                    android:layout_height="14dp"
-                    android:layout_marginStart="2dp"
+                    android:layout_width="0dp"
+                    android:layout_height="16dp"
+                    android:layout_marginStart="1dp"
+                    android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Next"
-                    android:padding="3dp"
+                    android:padding="1dp"
                     android:src="@drawable/widget_ic_next"
                     android:tint="#FFFFFFFF" />
             </LinearLayout>
