@@ -660,8 +660,16 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         int widgetWidthDp = options != null
                 ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
                 : 0;
-        if (widgetWidthDp <= 0 && options != null) {
-            widgetWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+        int widgetHeightDp = options != null
+                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+                : 0;
+        if (options != null) {
+            if (widgetWidthDp <= 0) {
+                widgetWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+            }
+            if (widgetHeightDp <= 0) {
+                widgetHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+            }
         }
         if (widgetWidthDp <= 0) {
             views.setFloat(R.id.widget_progress_marker, "setTranslationX", 0f);
@@ -669,10 +677,15 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
 
         float density = context.getResources().getDisplayMetrics().density;
-        // Medium layout: 8dp total root padding + 36dp artwork + 5dp gap,
-        // then 3dp track inset on each side and a 6dp marker.
-        // The resulting travel is widget width minus 61dp.
-        float markerTravelPx = Math.max(0f, (widgetWidthDp - 61f) * density);
+        // The left artwork is square and fills the available widget height. Its
+        // side is therefore the widget height minus the root's 2dp top/bottom inset.
+        // The right-hand track starts after 4dp horizontal padding, the artwork,
+        // and the 5dp inter-column gap; 12dp are reserved for track/marker insets.
+        float artworkSideDp = widgetHeightDp > 0
+                ? Math.max(0f, widgetHeightDp - 4f)
+                : 36f;
+        float markerTravelPx = Math.max(
+                0f, (widgetWidthDp - artworkSideDp - 25f) * density);
         views.setFloat(
                 R.id.widget_progress_marker,
                 "setTranslationX",
