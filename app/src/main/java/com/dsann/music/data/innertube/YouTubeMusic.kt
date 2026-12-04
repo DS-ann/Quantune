@@ -736,6 +736,7 @@ object YouTubeMusic {
         if (videoId.isNullOrBlank()) return
         streamUrlCache.remove(videoId)
         streamUrlClientCache.remove(videoId)
+        streamUrlResolverDetailCache.remove(videoId)
         pendingPlaybackClients.remove(videoId)
         pendingPlaybackNetworks.remove(videoId)
         NewPipeStreamExtractor.clearVideoCache(videoId)
