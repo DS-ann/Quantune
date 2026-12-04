@@ -665,6 +665,7 @@ object InnerTubeClient {
         signatureTimestamp: Int? = null,
         extraContext: (JsonObject) -> Unit = {}
     ): JsonObject = withContext(Dispatchers.IO) {
+        refreshYoutubeApiKey()
         val clientContext = JsonObject().apply {
             addProperty("clientName", clientName)
             addProperty("clientVersion", clientVersion)
