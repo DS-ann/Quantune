@@ -31,8 +31,9 @@
 
         <ImageView
             android:id="@+id/widget_album_art"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:adjustViewBounds="true"
             android:background="@drawable/shape_album_art_round"
             android:scaleType="centerCrop"
             android:src="@drawable/widget_idle_art" />
