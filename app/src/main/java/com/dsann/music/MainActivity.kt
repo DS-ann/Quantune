@@ -345,6 +345,9 @@ class MainActivity : AppCompatActivity() {
 
                 fun navigateToRootTab(route: String) {
                     rootTabSelectionVersion += 1
+                    // A direct tab selection leaves any Library-origin detail context.
+                    // Library cards set this flag again when they open an online detail.
+                    exploreViewModel.cameFromLibrary = false
                     val activeRoute = currentNavController.currentDestination?.route
                     if (activeRoute == "search" && route != "search") {
                         searchViewModel.clearSearch()
@@ -944,7 +947,15 @@ onNavigateToLibrary = {
                                         Triple("settings", "Settings", R.drawable.ic_settings)
                                     )
                                     items.forEach { (route, label, iconResId) ->
-                                        val selected = currentDestination?.route == route
+                                        // Online details opened from Library are rendered by ExploreScreen,
+                                        // but they remain part of the Library navigation context. Keep the
+                                        // Library dock item selected until the detail is dismissed or the
+                                        // user explicitly chooses another root tab.
+                                        val showingLibraryDetail =
+                                            currentDestination?.route == "explore" &&
+                                                exploreViewModel.cameFromLibrary
+                                        val selected = currentDestination?.route == route ||
+                                            (route == "library" && showingLibraryDetail)
                                         val tint = if (selected) DsmusicTheme.colorScheme.primary
                                             else DsmusicTheme.colorScheme.onSurfaceVariant
                                         Column(
