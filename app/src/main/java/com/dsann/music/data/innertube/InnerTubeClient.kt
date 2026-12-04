@@ -918,8 +918,7 @@ object InnerTubeClient {
         val requestBuilder = Request.Builder()
             .url(requestUrl)
             .post(requestBody)
- 
-        val isYoutube = url.contains("www.youtube.com")
+
         buildHeaders(clientType, isYoutube).forEach { (key, value) ->
             // Player endpoints omit the legacy format-version header, matching Prism's request shape.
             if (includeApiKey || key != "X-Goog-Api-Format-Version") {
