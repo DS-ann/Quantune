@@ -606,6 +606,36 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    /**
+     * Updates the large widget's favorite indicator after a favorite toggle.
+     * Keep AppWidgetManager Binder work on the serial widget worker, not the playback thread.
+     */
+    public static void updateFavoriteState(Context context, boolean isFavorite) {
+        final Context appContext = context.getApplicationContext();
+        try {
+            PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
+                try {
+                    AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
+                    int[] ids = manager.getAppWidgetIds(
+                            new ComponentName(appContext, WidgetLargeProvider.class));
+                    if (ids.length == 0) return;
+
+                    RemoteViews update = new RemoteViews(
+                            appContext.getPackageName(), R.layout.widget_large);
+                    update.setInt(
+                            R.id.widget_favorite,
+                            "setColorFilter",
+                            isFavorite ? Color.RED : Color.WHITE);
+                    manager.partiallyUpdateAppWidget(ids, update);
+                } catch (RuntimeException error) {
+                    Log.w(TAG, "Could not update widget favorite indicator", error);
+                }
+            });
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not schedule widget favorite indicator update", error);
+        }
+    }
+
     private static void updateWidget(
             Context context,
             AppWidgetManager manager,
