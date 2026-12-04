@@ -133,7 +133,10 @@ fun LocalMusicScreen(viewModel: PlayerSharedViewModel) {
         animationSpec = tween(durationMillis = 220),
         label = "localMusicSortDirection"
     )
-    var isScanning by remember { mutableStateOf(false) }
+    // The first composition can happen one frame before the tab-activation scan starts.
+    // Treat an empty, not-yet-populated list as loading so the empty-state message never
+    // flashes at the beginning of the root-tab transition.
+    var isScanning by remember { mutableStateOf(localSongs.isEmpty()) }
     var selectedLocalSongForMenu by remember { mutableStateOf<SongItem?>(null) }
 
     LaunchedEffect(storageRootPath) {
