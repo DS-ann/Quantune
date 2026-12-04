@@ -613,7 +613,7 @@ object InnerTubeClient {
         )
         for ((type, name, version) in candidates) {
             val ua = buildHeaders(type, isYoutube = true)["User-Agent"] ?: continue
-            fun requestPlayer(): JsonObject = kotlinx.coroutines.runBlocking {
+            suspend fun requestPlayer(): JsonObject =
                 playerWithClient(
                     videoId = videoId,
                     playlistId = null,
@@ -632,7 +632,6 @@ object InnerTubeClient {
                         }
                     }
                 )
-            }
             var response = requestPlayer()
             val retries = if (type == ClientType.TV_SAMSUNG || type == ClientType.TV_OLD) 1 else 0
             if (retries > 0 && response.getAsJsonObject("playabilityStatus")?.get("status")?.asString == "UNPLAYABLE") {
@@ -698,9 +697,8 @@ object InnerTubeClient {
         val mediaType = JSON_MEDIA_TYPE.toMediaType()
         val requestBody = gson.toJson(body).toRequestBody(mediaType)
 
-        // Match Origin/Referer to the host actually receiving this player request.
-        // The generic post() path already appends the InnerTube API key; this direct
-        // player path must do the same or YouTube may reject it at the gateway.
+        // Match Prism's player request shape: player calls use the client headers and
+        // do not append the static API key used by general browse/search requests.
         val isYoutubeHost = baseUrl.contains("www.youtube.com", ignoreCase = true)
         val headerMap = buildHeaders(clientType, isYoutube = isYoutubeHost)
 
