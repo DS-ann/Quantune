@@ -427,8 +427,11 @@ internal fun PlayerLyricsContent(
                         textAlign = plainLyricsTextAlign
                     )
                     val plainLyricsColor = when (lyricsColorStyle) {
-                        "Home Studio Gradient" -> Color.White.copy(alpha = 0.14f)
-                        "UI Matching" -> dynamicAccentColor
+                        "Home Studio Gradient" -> Color.White.copy(alpha = 0.168f)
+                        "UI Matching" -> uiMatchingLyricsColor(
+                            dynamicAccentColor,
+                            DsmusicTheme.colorScheme.background
+                        )
                         "White" -> Color.White
                         else -> contentColor.copy(alpha = 0.9f)
                     }
