@@ -391,17 +391,16 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         sizeLabel = TextView(this).apply {
             text = "↘"
             textSize = 12f
-            // Keep the 56dp resize hit target anchored at the right edge, while
-            // shifting only the visible resize glyph to the far-right side.
-            gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(0, 0, dp(2), 0)
+            // Center the resize glyph inside its circular affordance. The larger
+            // parent remains the touch target; the visible circle sits at bottom-right.
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
             setTextColor(contentColorOverride ?: 0xFFB7C1D2.toInt())
-            // Shrink the visible affordance while preserving the full resize touch target.
-            background = InsetDrawable(playerControlButtonBackground(), dp(17), dp(14), dp(17), dp(14))
+            background = InsetDrawable(playerControlButtonBackground(), dp(16), dp(12), dp(16), dp(12))
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
-        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(48), dp(48), Gravity.END or Gravity.CENTER_VERTICAL))
+        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(56), dp(48), Gravity.BOTTOM or Gravity.END))
         root.addView(controls, LinearLayout.LayoutParams(-1, dp(48)))
 
         panel = root
@@ -527,7 +526,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         closeButton?.setTextColor(contentColor)
         sizeLabel?.setTextColor(contentColor)
         sizeLabel?.background = InsetDrawable(
-            playerControlButtonBackground(contentColor), dp(17), dp(14), dp(17), dp(14)
+            playerControlButtonBackground(contentColor), dp(16), dp(12), dp(16), dp(12)
         )
         controlButtons.forEach { button ->
             button.setColorFilter(contentColor)
