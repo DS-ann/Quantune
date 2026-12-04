@@ -441,7 +441,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         // Compact single-line lyric panel; expand only when the current lyric contains
         // an explicit second line. Keep both sizes available on Android 12+ via RemoteViews.
         String lyricText = displayedLyrics.toString();
-        boolean hasSecondLine = lyricText.indexOf('\\n') >= 0;
+        boolean hasSecondLine = lyricText.indexOf('\n') >= 0;
         views.setInt(R.id.widget_lyrics_text, "setMaxLines", hasSecondLine ? 2 : 1);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             views.setViewLayoutHeight(
