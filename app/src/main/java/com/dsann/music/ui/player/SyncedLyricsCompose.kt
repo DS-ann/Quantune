@@ -1193,8 +1193,8 @@ private fun LyricLineItem(
     // graphics layer. Text alpha is cheaper and avoids an off-screen surface per row.
     val alpha = when {
         isActive -> 1f
-        isPast -> 0.50f
-        else -> 0.40f
+        isPast -> 0.60f
+        else -> 0.48f
     }
 
 
@@ -1257,14 +1257,14 @@ private fun LyricLineItem(
     } else if (isLightLyricsSurface) {
         DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.504f * alpha)
     } else {
-        renderedColor.copy(alpha = 0.20f * alpha)
+        renderedColor.copy(alpha = 0.24f * alpha)
     }
     // Ordinary synced lines must not inherit a faint version of the selected
     // highlight hue. Keep their inactive paint neutral; karaoke keeps dimColor.
     val syncedInactiveColor = if (lyricsColorStyle == "UI Matching") {
-        Color.White.copy(alpha = 0.20f * alpha)
+        Color.White.copy(alpha = 0.24f * alpha)
     } else if (isLightLyricsSurface) {
-        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.42f * alpha)
+        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.504f * alpha)
     } else {
         contentColor.copy(alpha = 0.24f * alpha)
     }
