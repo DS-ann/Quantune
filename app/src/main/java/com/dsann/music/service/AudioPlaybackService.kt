@@ -1162,14 +1162,10 @@ class AudioPlaybackService : MediaSessionService() {
                     playbackRecoveryStage = 1
                     forceWebRemixOnNextResolveVideoId = videoId
                     Log.w(TAG, "Playback recovery 1/2: retrying $videoId with a fresh WEB_REMIX URL")
-                    // This is an automatic recovery, not a final playback failure.
-                    // Keep the user informed without presenting a recoverable URL rejection as an error.
-                    showPlaybackRecoveryStatus(stage = 1)
                 } else {
                     playbackRecoveryStage = 2
                     forceCompatibleFallbackOnNextResolveVideoId = videoId
                     Log.w(TAG, "Playback recovery 2/2: retrying $videoId with an AAC-compatible stream")
-                    showPlaybackRecoveryStatus(stage = 2)
                 }
 
                 val resumePosition = getStablePlaybackPositionMs()
@@ -2166,9 +2162,6 @@ class AudioPlaybackService : MediaSessionService() {
                                 promptForFormatChoice = true,
                                 skipRememberedClient = hasRememberedPlaybackClient &&
                                     (useWebRemixRetry || useCompatibleFallbackRetry),
-                                onResolverTrace = { message ->
-                                    com.dsann.music.ui.SnackbarController.showMessage(message)
-                                }
                             )
                     }
                     formatChoiceCancelled =
@@ -2203,9 +2196,6 @@ class AudioPlaybackService : MediaSessionService() {
                                 streamUrl = async(Dispatchers.IO) {
                                     rememberStreamResult(YouTubeMusic.getStreamUrlForPlayback(
                                     videoId,
-                                    onResolverTrace = { message ->
-                                        com.dsann.music.ui.SnackbarController.showMessage(message)
-                                    }
                                 ))
                                 }.await()
                             }
@@ -3224,83 +3214,57 @@ class AudioPlaybackService : MediaSessionService() {
             causes.add(current)
             current = current.cause
         }
-        if (causes.isEmpty()) return "Unknown"
+        if (causes.isEmpty()) return "Unknown playback failure"
+
+        // Prefer a concrete transport/decoder cause when Media3 wraps it in a generic
+        // PlaybackException. This avoids reporting a vague Media3 code for a known cause.
+        val causeLabel = causes.firstNotNullOfOrNull { cause ->
+            when (cause.javaClass.simpleName) {
+                "UnknownHostException", "NoRouteToHostException" -> "Network unavailable"
+                "SocketTimeoutException" -> "Connection timed out"
+                "ConnectException" -> "Connection failed"
+                "SSLHandshakeException", "SSLException" -> "Secure connection failed"
+                "InvalidResponseCodeException" -> "HTTP response rejected"
+                "FileNotFoundException" -> "Stream not found"
+                "SecurityException" -> "Permission denied"
+                "IOException" -> "Network I/O error"
+                "IllegalArgumentException" -> "Invalid playback source"
+                "IllegalStateException" -> {
+                    val message = cause.message.orEmpty().lowercase()
+                    if (
+                        message.contains("stream extraction") ||
+                        message.contains("no usable audio stream") ||
+                        message.contains("no compatible fallback")
+                    ) "No playable stream found" else null
+                }
+                else -> null
+            }
+        }
+        if (causeLabel != null) return causeLabel
 
         val media3Error = causes.filterIsInstance<PlaybackException>().firstOrNull()
-        if (media3Error != null) {
-            val code = media3Error.errorCodeName
-            val label = when {
-                code.contains("NETWORK", ignoreCase = true) -> "Network error"
-                code.contains("BAD_HTTP_STATUS", ignoreCase = true) -> "HTTP response error"
-                code.contains("TIMEOUT", ignoreCase = true) -> "Timeout"
-                code.contains("FILE_NOT_FOUND", ignoreCase = true) -> "File not found"
-                code.contains("NO_PERMISSION", ignoreCase = true) -> "Permission denied"
-                code.contains("DECODER_INIT", ignoreCase = true) ||
-                    code.contains("DECODING", ignoreCase = true) -> "Decoder error"
-                code.contains("PARSING", ignoreCase = true) -> "Unsupported media format"
-                code.contains("AUDIO_TRACK", ignoreCase = true) -> "Audio output error"
-                else -> code.removePrefix("ERROR_CODE_")
-                    .lowercase()
-                    .split('_')
-                    .joinToString(" ") { part ->
-                        part.replaceFirstChar { char -> char.uppercase() }
-                    }
-            }
-            return if (code.isBlank() || code == "ERROR_CODE_UNSPECIFIED") {
-                "PlaybackException"
-            } else {
-                "$label ($code)"
-            }
-        }
-
-        val usefulCause = causes.firstOrNull { cause ->
-            cause.javaClass.simpleName in setOf(
-                "UnknownHostException",
-                "SocketTimeoutException",
-                "ConnectException",
-                "NoRouteToHostException",
-                "SSLHandshakeException",
-                "SSLException",
-                "InvalidResponseCodeException",
-                "FileNotFoundException",
-                "SecurityException"
-            )
-        } ?: causes.last()
-
-        val type = usefulCause.javaClass.simpleName.ifBlank { "Unknown" }
-        return when (type) {
-            "UnknownHostException", "NoRouteToHostException" -> "Network / DNS ($type)"
-            "SocketTimeoutException" -> "Network timeout ($type)"
-            "ConnectException" -> "Connection failed ($type)"
-            "SSLHandshakeException", "SSLException" -> "Secure connection failed ($type)"
-            "InvalidResponseCodeException" -> "HTTP response rejected ($type)"
-            "FileNotFoundException" -> "File not found ($type)"
-            "SecurityException" -> "Permission denied ($type)"
-            "IOException" -> "I/O error ($type)"
-            "IllegalStateException" -> {
-                val message = usefulCause.message.orEmpty().lowercase()
-                if (
-                    message.contains("stream extraction") ||
-                    message.contains("no usable audio stream") ||
-                    message.contains("no compatible fallback")
-                ) {
-                    "Stream unavailable"
-                } else {
-                    "Illegal state ($type)"
+            ?: return causes.firstOrNull { it !is PlaybackException }
+                ?.javaClass?.simpleName?.takeIf { it.isNotBlank() }
+                ?: "Unknown playback failure"
+        val code = media3Error.errorCodeName
+        return when {
+            code.contains("NETWORK", ignoreCase = true) -> "Network error"
+            code.contains("BAD_HTTP_STATUS", ignoreCase = true) -> "HTTP response error"
+            code.contains("TIMEOUT", ignoreCase = true) -> "Connection timed out"
+            code.contains("FILE_NOT_FOUND", ignoreCase = true) -> "Stream not found"
+            code.contains("NO_PERMISSION", ignoreCase = true) -> "Permission denied"
+            code.contains("DECODER_INIT", ignoreCase = true) ||
+                code.contains("DECODING", ignoreCase = true) -> "Decoder error"
+            code.contains("PARSING", ignoreCase = true) -> "Unsupported media format"
+            code.contains("AUDIO_TRACK", ignoreCase = true) -> "Audio output error"
+            code.isBlank() || code == "ERROR_CODE_UNSPECIFIED" -> "Unknown playback failure"
+            else -> code.removePrefix("ERROR_CODE_")
+                .lowercase()
+                .split('_')
+                .joinToString(" ") { part ->
+                    part.replaceFirstChar { char -> char.uppercase() }
                 }
-            }
-            "IllegalArgumentException" -> "Invalid playback source ($type)"
-            else -> type
         }
-    }
-
-    private fun showPlaybackRecoveryStatus(stage: Int) {
-        val message = if (stage <= 1) {
-            "Reconnecting to the audio stream…"
-        } else {
-            "Trying a compatible audio stream…"
-        }
-        com.dsann.music.ui.SnackbarController.showMessage(message)
     }
 
     private fun showPlaybackFailure(
