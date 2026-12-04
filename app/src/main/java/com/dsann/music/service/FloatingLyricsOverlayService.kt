@@ -822,6 +822,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 } catch (_: Throwable) {
                     compactMode = false
                     compactBubble = null
+                    compactBubbleTouchArea = null
+                    p.x += compactTouchExtensionPx
                     p.width = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE)
                         .getInt("width", dp(320))
                     p.height = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE)
