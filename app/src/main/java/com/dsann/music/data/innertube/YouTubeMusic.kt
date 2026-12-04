@@ -376,7 +376,7 @@ object YouTubeMusic {
         if (cached != null && cached.second > System.currentTimeMillis() &&
             streamSelectionGeneration.get() == requestGeneration
         ) {
-            recordResolvedPlaybackClient(id, streamUrlClientCache[id] ?: preferredPlaybackClient())
+            recordResolvedPlaybackClient(videoId, streamUrlClientCache[videoId] ?: preferredPlaybackClient())
             return@coroutineScope Result.success(cached.first)
         }
 
@@ -578,6 +578,8 @@ object YouTubeMusic {
     fun invalidateAllStreamUrls() {
         streamSelectionGeneration.incrementAndGet()
         streamUrlCache.clear()
+        streamUrlClientCache.clear()
+        pendingPlaybackClients.clear()
         synchronized(activeStreamRequests) {
             activeStreamRequests.clear()
         }
