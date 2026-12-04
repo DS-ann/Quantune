@@ -800,6 +800,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
         if (layoutId == R.layout.widget_medium) {
             setWidgetIcon(views, R.id.widget_shuffle, R.drawable.ic_notification_shuffle);
+            setWidgetIcon(views, R.id.widget_favorite, R.drawable.widget_ic_favorite);
         }
 
         if (layoutId == R.layout.widget_large) {
@@ -820,17 +821,26 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
                 try {
                     AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
-                    int[] ids = manager.getAppWidgetIds(
+                    int[] mediumIds = manager.getAppWidgetIds(
+                            new ComponentName(appContext, WidgetMediumProvider.class));
+                    int[] largeIds = manager.getAppWidgetIds(
                             new ComponentName(appContext, WidgetLargeProvider.class));
-                    if (ids.length == 0) return;
-
-                    RemoteViews update = new RemoteViews(
-                            appContext.getPackageName(), R.layout.widget_large);
-                    update.setInt(
-                            R.id.widget_favorite,
-                            "setColorFilter",
-                            isFavorite ? Color.RED : Color.WHITE);
-                    manager.partiallyUpdateAppWidget(ids, update);
+                    if (mediumIds.length > 0) {
+                        RemoteViews mediumUpdate = new RemoteViews(
+                                appContext.getPackageName(), R.layout.widget_medium);
+                        mediumUpdate.setInt(
+                                R.id.widget_favorite, "setColorFilter",
+                                isFavorite ? Color.RED : Color.WHITE);
+                        manager.partiallyUpdateAppWidget(mediumIds, mediumUpdate);
+                    }
+                    if (largeIds.length > 0) {
+                        RemoteViews largeUpdate = new RemoteViews(
+                                appContext.getPackageName(), R.layout.widget_large);
+                        largeUpdate.setInt(
+                                R.id.widget_favorite, "setColorFilter",
+                                isFavorite ? Color.RED : Color.WHITE);
+                        manager.partiallyUpdateAppWidget(largeIds, largeUpdate);
+                    }
                 } catch (RuntimeException error) {
                     Log.w(TAG, "Could not update widget favorite indicator", error);
                 }
@@ -1806,6 +1816,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             PendingIntent piShuffle = getServicePendingIntent(
                     context, ACTION_WIDGET_TOGGLE_SHUFFLE, 15);
             views.setOnClickPendingIntent(R.id.widget_shuffle, piShuffle);
+            PendingIntent piFavorite = getServicePendingIntent(
+                    context, "com.dsann.music.ACTION_TOGGLE_FAV", 13);
+            views.setOnClickPendingIntent(R.id.widget_favorite, piFavorite);
         }
 
         if (layoutId == R.layout.widget_small ||
