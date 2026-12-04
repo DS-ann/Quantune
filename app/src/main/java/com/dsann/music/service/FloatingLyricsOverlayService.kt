@@ -105,6 +105,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var backgroundColorOverride: Int? = null
     private var panelBackground: View? = null
     private var artworkDerivedBackground: Int? = null
+    // Keep the unmodified palette sample so theme changes can derive a fresh tint.
+    private var artworkPaletteBaseColor: Int? = null
     private val minimizerBackgroundColor = mutableStateOf(0xFF242528.toInt())
     // UI Matching lyrics and loading indicators follow the current track's artwork palette.
     private val minimizerAccentColor = mutableStateOf<Int?>(null)
@@ -122,11 +124,15 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
     }
     private val settingsChangeListener =
-        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
-            // Recompose the complete overlay for every preference change, then refresh
-            // native views whose colors are outside the Compose tree.
+        android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            // Theme and artwork-matching preferences affect both Compose and the native
+            // WindowManager shell. Re-derive the tint from the raw artwork sample rather
+            // than reusing a tint calculated for the previous theme.
             handler.post {
                 appearanceRevision.value++
+                if (key == "theme_mode" || key == "minimizer_background_style") {
+                    refreshArtworkDerivedBackground()
+                }
                 applyMinimizerBackground()
             }
         }
@@ -479,6 +485,32 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         root.requestLayout()
     }
 
+    private fun refreshArtworkDerivedBackground() {
+        val baseColor = artworkPaletteBaseColor ?: run {
+            artworkDerivedBackground = null
+            return
+        }
+        val isLightTheme = ColorUtils.calculateLuminance(
+            resolveMinimizerThemeBackground()
+        ) >= 0.5
+        artworkDerivedBackground = if (isLightTheme) {
+            ColorUtils.blendARGB(baseColor, Color.WHITE, 0.76f)
+        } else {
+            ColorUtils.blendARGB(baseColor, Color.BLACK, 0.18f)
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // "System" theme changes do not necessarily modify AppSettings, so observe
+        // Android's night-mode configuration change separately.
+        handler.post {
+            appearanceRevision.value++
+            refreshArtworkDerivedBackground()
+            applyMinimizerBackground()
+        }
+    }
+
     private fun resolveMinimizerThemeBackground(): Int {
         val mode = settingsPreferences.getString("theme_mode", "system") ?: "system"
         val isDark = when (mode) {
@@ -703,6 +735,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             if (uri == null) {
                 artwork?.tag = null
                 artwork?.setImageDrawable(null)
+                artworkPaletteBaseColor = null
                 artworkDerivedBackground = null
                 minimizerAccentColor.value = null
                 artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
@@ -727,17 +760,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                                 )
                             )
                         }.getOrDefault(0xFF343434.toInt())
-                        // Artwork matching keeps the same extracted artwork hue in both
-                        // themes. Dark theme uses a deep tint; light theme uses a soft,
-                        // high-luminance tint so the minimizer does not become a dark panel.
-                        val isLightTheme = ColorUtils.calculateLuminance(
-                            resolveMinimizerThemeBackground()
-                        ) >= 0.5
-                        artworkDerivedBackground = if (isLightTheme) {
-                            ColorUtils.blendARGB(extracted, Color.WHITE, 0.76f)
-                        } else {
-                            ColorUtils.blendARGB(extracted, Color.BLACK, 0.18f)
-                        }
+                        // Retain the raw artwork sample; derive the actual surface tint
+                        // from the current theme each time the theme or style changes.
+                        artworkPaletteBaseColor = extracted
+                        refreshArtworkDerivedBackground()
                         val artworkAccent = runCatching {
                             val palette = Palette.from(resource).maximumColorCount(24).generate()
                             val isLightSurface = ColorUtils.calculateLuminance(
@@ -780,6 +806,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             }
         } else {
             artwork?.setImageDrawable(null)
+            artworkPaletteBaseColor = null
             artworkDerivedBackground = null
             minimizerAccentColor.value = null
         }
