@@ -76,13 +76,18 @@ object YouTubeMusic {
      */
     suspend fun getStreamUrlForPlayback(
         videoId: String?,
-        promptForFormatChoice: Boolean = false
+        promptForFormatChoice: Boolean = false,
+        skipRememberedClient: Boolean = false
     ): Result<String> = withContext(Dispatchers.IO) {
         val id = videoId?.takeIf { it.isNotBlank() }
             ?: return@withContext Result.failure(IllegalArgumentException("Video ID is blank"))
         val preferred = preferredPlaybackClient()
-        val order = (listOf(preferred) + listOf("NEWPIPE", "WEB_REMIX", "INNERTUBE", "COMPATIBLE"))
-            .distinct()
+        val availableRoutes = listOf("NEWPIPE", "WEB_REMIX", "INNERTUBE", "COMPATIBLE")
+        val order = if (skipRememberedClient) {
+            availableRoutes.filterNot { it == preferred }
+        } else {
+            (listOf(preferred) + availableRoutes).distinct()
+        }
         var lastFailure: Throwable? = null
         for (client in order) {
             val result = when (client) {
