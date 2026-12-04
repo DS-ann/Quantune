@@ -577,6 +577,9 @@ object InnerTubeClient {
             addProperty("hl", Locale.getDefault().language)
             addProperty("gl", Locale.getDefault().country.ifEmpty { "US" })
             visitorData?.let { addProperty("visitorData", it) }
+            if (clientType in setOf(ClientType.TV_SAMSUNG, ClientType.WEB_EMBEDDED, ClientType.TV_OLD)) {
+                addProperty("userAgent", userAgent)
+            }
             extraContext(this)
         }
         val context = JsonObject().apply { add("client", clientContext) }
@@ -591,6 +594,7 @@ object InnerTubeClient {
             // Inject official signature timestamp if available to generate valid, unblocked cipher URLs
             if (signatureTimestamp != null) {
                 val contentContext = JsonObject().apply {
+                    addProperty("html5Preference", "HTML5_PREF_WANTS")
                     addProperty("signatureTimestamp", signatureTimestamp)
                 }
                 val playbackCtx = JsonObject().apply {
