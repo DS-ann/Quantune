@@ -382,28 +382,10 @@ fun ExploreScreen(
         }
     }
 
-    LaunchedEffect(rootTabActive, hasValidatedInternet, isSearchDestination) {
-        if (!rootTabActive || !hasValidatedInternet) return@LaunchedEffect
-        delay(500L)
-        if (!hasValidatedInternet) return@LaunchedEffect
-
-        val state = viewModel.uiState.value
-        if (isSearchDestination) {
-            if (state.searchOfflineError && state.searchQuery.isNotBlank() && !state.isSearching) {
-                viewModel.search(state.searchQuery)
-            }
-        } else if (
-            !state.isLoadingHome &&
-            !state.isRefreshing &&
-            // Keep a restored Explore snapshot on screen across app launches. An earlier
-            // transient network error must not trigger an automatic full-feed reload when
-            // cached shelves are already available; users can still pull to refresh.
-            state.homeSections.isEmpty() &&
-            (state.homeFeedOfflineError || state.homeFeedError != null || state.homeSections.isEmpty())
-        ) {
-            viewModel.refreshHomeFeed()
-        }
-    }
+    // Do not auto-retry Search or refresh the Explore feed when a root tab becomes
+    // visible. Tab activation is a presentation change, not a refresh gesture.
+    // Initial loading is owned by ExploreViewModel; subsequent refreshes stay explicit
+    // (pull-to-refresh), preventing a network request from replacing the page at transition start.
     LaunchedEffect(rootTabActive) {
         if (!rootTabActive) return@LaunchedEffect
         viewModel.playbackTriggerEvent.collect {
