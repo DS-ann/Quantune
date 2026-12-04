@@ -32,6 +32,13 @@ object InnerTubeClient {
     private const val YOUTUBE_BASE_URL = "https://www.youtube.com/youtubei/v1"
     private const val JSON_MEDIA_TYPE = "application/json; charset=utf-8"
     private const val VISIONOS_VERSION = "1.02"
+    private const val TV_CLIENT_VERSION = "7.20260707.07.00"
+    private const val TV_OLD_CLIENT_VERSION = "5.20260707"
+    private const val WEB_EMBEDDED_CLIENT_VERSION = "2.20260708.00.00"
+    private const val TV_SAMSUNG_UA = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1"
+    private const val TV_OLD_UA = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
+    private const val TV_UA = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/25.lts.30.1034943-gold (unlike Gecko), Unknown_TV_Unknown_0/Unknown (Unknown, Unknown)"
+    private const val WEB_EMBEDDED_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)"
     private const val DEFAULT_WEB_REMIX_VERSION = "1.20260707.12.00"
     @Volatile private var webRemixClientVersion = DEFAULT_WEB_REMIX_VERSION
     @Volatile private var webRemixIdentityFetchedAtMs = 0L
@@ -202,19 +209,24 @@ object InnerTubeClient {
                 headers["X-YouTube-Client-Version"] = "21.26.4"
             }
             ClientType.TV_SAMSUNG -> {
-                headers["User-Agent"] = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1"
+                headers["User-Agent"] = TV_SAMSUNG_UA
                 headers["X-YouTube-Client-Name"] = "7"
-                headers["X-YouTube-Client-Version"] = "5.20260707"
+                headers["X-YouTube-Client-Version"] = TV_OLD_CLIENT_VERSION
             }
             ClientType.WEB_EMBEDDED -> {
-                headers["User-Agent"] = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)"
+                headers["User-Agent"] = WEB_EMBEDDED_UA
                 headers["X-YouTube-Client-Name"] = "56"
-                headers["X-YouTube-Client-Version"] = "2.20260708.00.00"
+                headers["X-YouTube-Client-Version"] = WEB_EMBEDDED_CLIENT_VERSION
             }
             ClientType.TV_OLD -> {
-                headers["User-Agent"] = "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version"
+                headers["User-Agent"] = TV_OLD_UA
                 headers["X-YouTube-Client-Name"] = "7"
-                headers["X-YouTube-Client-Version"] = "5.20260707"
+                headers["X-YouTube-Client-Version"] = TV_OLD_CLIENT_VERSION
+            }
+            ClientType.TV -> {
+                headers["User-Agent"] = TV_UA
+                headers["X-YouTube-Client-Name"] = "7"
+                headers["X-YouTube-Client-Version"] = TV_CLIENT_VERSION
             }
         }
 
@@ -222,7 +234,7 @@ object InnerTubeClient {
         // Mobile ANDROID/IOS and the anonymous VISIONOS route must not receive browser auth.
         if (clientType in setOf(
                 ClientType.WEB_REMIX, ClientType.WEB,
-                ClientType.TV_SAMSUNG, ClientType.WEB_EMBEDDED, ClientType.TV_OLD
+                ClientType.TV_SAMSUNG, ClientType.WEB_EMBEDDED, ClientType.TV_OLD, ClientType.TV
             )
         ) {
             cookie?.let { rawCookie ->
@@ -416,7 +428,13 @@ object InnerTubeClient {
                 add("playbackContext", playbackCtx)
             }
         }
-        post("$BASE_URL/player", body, ClientType.WEB_REMIX, visitorDataOverride = poToken?.visitorData)
+        post(
+            "$BASE_URL/player",
+            body,
+            ClientType.WEB_REMIX,
+            visitorDataOverride = poToken?.visitorData,
+            includeApiKey = false
+        )
     }
 
     /**
@@ -588,30 +606,42 @@ object InnerTubeClient {
             org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager.getSignatureTimestamp(videoId)
         }.getOrNull()
         val candidates = listOf(
-            Triple(ClientType.TV_SAMSUNG, "TVHTML5", "5.20260707"),
-            Triple(ClientType.WEB_EMBEDDED, "WEB_EMBEDDED_PLAYER", "2.20260708.00.00"),
-            Triple(ClientType.TV_OLD, "TVHTML5", "5.20260707")
+            Triple(ClientType.TV_SAMSUNG, "TVHTML5", TV_OLD_CLIENT_VERSION),
+            Triple(ClientType.WEB_EMBEDDED, "WEB_EMBEDDED_PLAYER", WEB_EMBEDDED_CLIENT_VERSION),
+            Triple(ClientType.TV_OLD, "TVHTML5", TV_OLD_CLIENT_VERSION),
+            Triple(ClientType.TV, "TVHTML5", TV_CLIENT_VERSION)
         )
         for ((type, name, version) in candidates) {
             val ua = buildHeaders(type, isYoutube = true)["User-Agent"] ?: continue
-            val response = playerWithClient(
-                videoId = videoId,
-                playlistId = null,
-                clientType = type,
-                clientName = name,
-                clientVersion = version,
-                userAgent = ua,
-                baseUrl = YOUTUBE_BASE_URL,
-                signatureTimestamp = signatureTimestamp,
-                extraContext = { ctx ->
-                    if (type == ClientType.TV_SAMSUNG) {
-                        ctx.addProperty("deviceMake", "Samsung")
-                        ctx.addProperty("deviceModel", "UKS9800")
-                        ctx.addProperty("osName", "Tizen")
-                        ctx.addProperty("osVersion", "2.4.0")
+            fun requestPlayer(): JsonObject = kotlinx.coroutines.runBlocking {
+                playerWithClient(
+                    videoId = videoId,
+                    playlistId = null,
+                    clientType = type,
+                    clientName = name,
+                    clientVersion = version,
+                    userAgent = ua,
+                    baseUrl = YOUTUBE_BASE_URL,
+                    signatureTimestamp = signatureTimestamp,
+                    extraContext = { ctx ->
+                        if (type == ClientType.TV_SAMSUNG) {
+                            ctx.addProperty("deviceMake", "Samsung")
+                            ctx.addProperty("deviceModel", "UKS9800")
+                            ctx.addProperty("osName", "Tizen")
+                            ctx.addProperty("osVersion", "2.4.0")
+                        }
                     }
+                )
+            }
+            var response = requestPlayer()
+            val retries = if (type == ClientType.TV_SAMSUNG || type == ClientType.TV_OLD) 1 else 0
+            if (retries > 0 && response.getAsJsonObject("playabilityStatus")?.get("status")?.asString == "UNPLAYABLE") {
+                try { Thread.sleep(300L) } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw IllegalStateException("Signed-in player retry was interrupted")
                 }
-            )
+                response = requestPlayer()
+            }
             if (isPlayerResponseValid(response)) return@withContext response to type.name
             logPlayerFailure(name, response)
         }
@@ -638,7 +668,7 @@ object InnerTubeClient {
             addProperty("hl", Locale.getDefault().language)
             addProperty("gl", Locale.getDefault().country.ifEmpty { "US" })
             visitorData?.let { addProperty("visitorData", it) }
-            if (clientType in setOf(ClientType.TV_SAMSUNG, ClientType.WEB_EMBEDDED, ClientType.TV_OLD)) {
+            if (clientType in setOf(ClientType.TV_SAMSUNG, ClientType.WEB_EMBEDDED, ClientType.TV_OLD, ClientType.TV)) {
                 addProperty("userAgent", userAgent)
             }
             extraContext(this)
@@ -675,7 +705,7 @@ object InnerTubeClient {
         val headerMap = buildHeaders(clientType, isYoutube = isYoutubeHost)
 
         val request = Request.Builder()
-            .url("$baseUrl/player?key=$INNER_TUBE_API_KEY&prettyPrint=false")
+            .url("$baseUrl/player?prettyPrint=false")
             .post(requestBody)
             .apply {
                 headerMap.forEach { (k, v) -> header(k, v) }
@@ -812,13 +842,19 @@ object InnerTubeClient {
         body: JsonObject,
         clientType: ClientType,
         anonymous: Boolean = false,
-        visitorDataOverride: String? = null
+        visitorDataOverride: String? = null,
+        includeApiKey: Boolean = true
     ): JsonObject = withContext(Dispatchers.IO) {
         val mediaType = JSON_MEDIA_TYPE.toMediaType()
         val requestBody = gson.toJson(body).toRequestBody(mediaType)
- 
+        val requestUrl = if (includeApiKey) {
+            "$url?key=$INNER_TUBE_API_KEY&prettyPrint=false"
+        } else {
+            "$url?prettyPrint=false"
+        }
+
         val requestBuilder = Request.Builder()
-            .url("$url?key=$INNER_TUBE_API_KEY&prettyPrint=false")
+            .url(requestUrl)
             .post(requestBody)
  
         val isYoutube = url.contains("www.youtube.com")
@@ -1046,6 +1082,7 @@ object InnerTubeClient {
         ANDROID,
         TV_SAMSUNG,
         WEB_EMBEDDED,
-        TV_OLD
+        TV_OLD,
+        TV
     }
 }
