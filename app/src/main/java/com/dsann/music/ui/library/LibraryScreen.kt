@@ -4770,6 +4770,74 @@ private fun isDsmusicDownloadedLocation(relativePathValue: String?, rawPath: Str
 
 // A single scanner serves Library and Local Music. Repeated refresh signals reuse the
 // in-flight job instead of launching overlapping MediaStore queries and metadata reads.
+/**
+ * Small persistent preview of the first MediaStore rows. The full scan remains
+ * authoritative, but this lets Local Music paint useful rows immediately after
+ * process/activity recreation instead of showing an empty page during indexing.
+ */
+private object LocalMusicPreviewCache {
+    private const val FILE_NAME = "local_music_preview_v1.json"
+    private const val MAX_PREVIEW_SONGS = 80
+
+    fun read(context: Context): List<SongItem> = runCatching {
+        val file = java.io.File(context.filesDir, FILE_NAME)
+        if (!file.isFile || file.length() <= 0L || file.length() > 512L * 1024L) {
+            return@runCatching emptyList()
+        }
+        val array = org.json.JSONArray(file.readText())
+        buildList {
+            for (index in 0 until minOf(array.length(), MAX_PREVIEW_SONGS)) {
+                val item = array.optJSONObject(index) ?: continue
+                val path = item.optString("path").takeIf { it.isNotBlank() && it != "null" }
+                val song = SongItem(
+                    item.optLong("id"),
+                    item.optString("title", "Unknown Title"),
+                    item.optString("artist", "Unknown Artist"),
+                    item.optLong("albumId"),
+                    path,
+                    item.optLong("duration"),
+                    item.optLong("dateAdded")
+                )
+                song.thumbnailUrl = item.optString("thumbnailUrl").takeIf { it.isNotBlank() && it != "null" }
+                song.mediaStoreRelativePath = item.optString("relativePath").takeIf { it.isNotBlank() && it != "null" }
+                song.albumName = item.optString("albumName").takeIf { it.isNotBlank() && it != "null" }
+                song.videoId = item.optString("videoId").takeIf { it.isNotBlank() && it != "null" }
+                song.isDownloadedOffline = item.optBoolean("downloadedOffline", false)
+                add(song)
+            }
+        }
+    }.getOrDefault(emptyList())
+
+    fun write(context: Context, songs: List<SongItem>) {
+        runCatching {
+            val array = org.json.JSONArray()
+            songs.take(MAX_PREVIEW_SONGS).forEach { song ->
+                array.put(org.json.JSONObject().apply {
+                    put("id", song.id)
+                    put("title", song.title)
+                    put("artist", song.artist)
+                    put("albumId", song.albumId)
+                    put("path", song.path)
+                    put("duration", song.duration)
+                    put("dateAdded", song.dateAdded)
+                    put("thumbnailUrl", song.thumbnailUrl)
+                    put("relativePath", song.mediaStoreRelativePath)
+                    put("albumName", song.albumName)
+                    put("videoId", song.videoId)
+                    put("downloadedOffline", song.isDownloadedOffline)
+                })
+            }
+            val target = java.io.File(context.filesDir, FILE_NAME)
+            val temporary = java.io.File(context.filesDir, "$FILE_NAME.tmp")
+            temporary.writeText(array.toString())
+            if (!temporary.renameTo(target)) {
+                target.writeText(temporary.readText())
+                temporary.delete()
+            }
+        }
+    }
+}
+
 private object LocalMusicScanCoordinator {
     private data class ScanEntry(val owner: String, val job: Job)
 
@@ -4803,6 +4871,19 @@ private object LocalMusicScanCoordinator {
             lateinit var scanJob: Job
             scanJob = coordinatorScope.launch(start = CoroutineStart.LAZY) {
                 try {
+                    // Hydrate a bounded preview before querying MediaStore. This is only
+                    // a first-paint cache; the completed scan replaces it with the full,
+                    // current library and refreshes the preview for the next visit.
+                    if (viewModel.localSongs.value.isEmpty()) {
+                        val preview = LocalMusicPreviewCache.read(context.applicationContext)
+                        if (preview.isNotEmpty()) {
+                            withContext(Dispatchers.Main) {
+                                if (viewModel.localSongs.value.isEmpty()) {
+                                    viewModel.setLocalSongs(preview)
+                                }
+                            }
+                        }
+                    }
                     val completed = scanMutex.withLock {
                         performLocalFilesScan(context.applicationContext, viewModel)
                     }
@@ -5016,6 +5097,9 @@ private suspend fun performLocalFilesScan(context: Context, viewModel: PlayerSha
 
             // Never publish a partial list if this scan was interrupted or failed.
             currentCoroutineContext().ensureActive()
+            // Save only the first visible batch; do not persist an unbounded copy of
+            // large music libraries or make app startup wait for a full MediaStore scan.
+            LocalMusicPreviewCache.write(context, songs)
             withContext(kotlinx.coroutines.Dispatchers.Main) {
                 viewModel.setLocalSongs(songs)
             }
