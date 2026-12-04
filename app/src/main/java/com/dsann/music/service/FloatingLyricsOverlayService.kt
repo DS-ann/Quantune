@@ -727,9 +727,17 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                                 )
                             )
                         }.getOrDefault(0xFF343434.toInt())
-                        // Use the same dark-vibrant -> dark-muted -> dominant extraction
-                        // fallback used by the app's artwork palette surfaces.
-                        artworkDerivedBackground = ColorUtils.blendARGB(extracted, Color.BLACK, 0.24f)
+                        // Artwork matching keeps the same extracted artwork hue in both
+                        // themes. Dark theme uses a deep tint; light theme uses a soft,
+                        // high-luminance tint so the minimizer does not become a dark panel.
+                        val isLightTheme = ColorUtils.calculateLuminance(
+                            resolveMinimizerThemeBackground()
+                        ) >= 0.5
+                        artworkDerivedBackground = if (isLightTheme) {
+                            ColorUtils.blendARGB(extracted, Color.WHITE, 0.76f)
+                        } else {
+                            ColorUtils.blendARGB(extracted, Color.BLACK, 0.24f)
+                        }
                         val artworkAccent = runCatching {
                             val palette = Palette.from(resource).maximumColorCount(24).generate()
                             val isLightSurface = ColorUtils.calculateLuminance(
