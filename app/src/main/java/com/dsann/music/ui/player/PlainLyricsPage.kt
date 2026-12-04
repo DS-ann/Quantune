@@ -220,26 +220,14 @@ internal fun FloatingLyricsPopupContent(
                     itemsIndexed(lines, key = { index, _ -> "floating-plain-$index" }) { _, line ->
                         Text(
                             text = line.ifEmpty { " " },
-                            color = if (lyricsColorStyle == "Home Studio Gradient") {
-                                Color.White
-                            } else if (lyricsColorStyle == "UI Matching") {
-                                uiMatchingLyricsColor(
-                                    accentColor, DsmusicTheme.colorScheme.background
-                                )
-                            } else if (lyricsColorStyle == "White") {
-                                Color.White
-                            } else {
-                                contentColor
-                            },
+                            color = Color.Unspecified,
                             style = DsmusicTheme.typography.bodyLarge.copy(
                                 fontSize = 44.sp,
                                 lineHeight = 58.sp,
                                 fontFamily = fontFamily,
                                 fontWeight = FontWeight.ExtraBold,
                                 textAlign = textAlign,
-                                brush = if (lyricsColorStyle == "Home Studio Gradient") {
-                                    lyricsHomeStudioGradientBrush()
-                                } else null
+                                brush = dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1116,23 +1104,8 @@ internal fun PlainLyricsPage(
         ?: selectedProvider?.takeIf { it.isNotBlank() }
         ?: "Choose lyrics source"
 
-    // Plain provider lyrics must remain readable in both light and dark themes.
-    // The old 14%-white gradient-mode text disappeared almost completely on light
-    // surfaces; use the theme foreground there and a fully opaque white on dark.
-    val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
-    val plainLyricsBaseColor = when (lyricsColorStyle) {
-        "UI Matching" -> uiMatchingLyricsColor(
-            accentColor,
-            DsmusicTheme.colorScheme.background
-        )
-        "Home Studio Gradient", "White" -> Color.White
-        else -> contentColor
-    }
-    val plainLyricsTextColor = if (isLightLyricsSurface) {
-        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.16f)
-    } else {
-        plainLyricsBaseColor.copy(alpha = 0.12f)
-    }
+    // Plain lyrics use the same full karaoke gradient brush in every page layout.
+    val plainLyricsPageBrush = dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1426,9 +1399,7 @@ internal fun PlainLyricsPage(
                             } else {
                                 Text(
                                     text = line,
-                                    color = if (lyricsColorStyle == "Home Studio Gradient") {
-                                        Color.Unspecified
-                                    } else plainLyricsTextColor,
+                                    color = Color.Unspecified,
                                     style = DsmusicTheme.typography.bodyLarge.copy(
                                         fontSize = 44.sp * lyricsSizeScale * plainStyleScale,
                                         lineHeight = 58.sp * lyricsSizeScale * plainStyleScale,
@@ -1451,9 +1422,7 @@ internal fun PlainLyricsPage(
                                                 blurRadius = 12f
                                             )
                                         } else null,
-                                        brush = if (lyricsColorStyle == "Home Studio Gradient") {
-                                            lyricsHomeStudioGradientBrush()
-                                        } else null,
+                                        brush = plainLyricsPageBrush,
                                         platformStyle = androidx.compose.ui.text.PlatformTextStyle(
                                             includeFontPadding = false
                                         )
@@ -1789,9 +1758,7 @@ internal fun PlainLyricsSideView(
         else -> contentColor
     }
     val plainLyricsTextColor = plainLyricsHighlightColor.copy(alpha = 0.92f)
-    val plainLyricsBrush = if (lyricsColorStyle == "Home Studio Gradient") {
-        dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
-    } else null
+    val plainLyricsBrush = dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
     Column(
         modifier = modifier
             .background(backgroundBrush, RoundedCornerShape(22.dp))
