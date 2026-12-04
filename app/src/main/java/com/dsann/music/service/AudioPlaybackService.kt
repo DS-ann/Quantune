@@ -968,6 +968,9 @@ class AudioPlaybackService : MediaSessionService() {
     private var forceWebRemixOnNextResolveVideoId: String? = null
     private var forceCompatibleFallbackOnNextResolveVideoId: String? = null
     private var playbackRecoveryStage = 0
+    // Prefer the already-proven WEB_REMIX route for the first automatic-quality online
+    // resolution in each fresh service process; later tracks use the configured NewPipe path.
+    private var preferWebRemixForFirstOnlineResolve = true
     // Cache-playlist entries are offline-only. Retry their exact cache source once after a
     // transient read failure; never send them through the online YouTube URL recovery loop.
     private var cachedPlaybackRetrySongId: String? = null
@@ -1164,7 +1167,7 @@ class AudioPlaybackService : MediaSessionService() {
                 }
 
                 val resumePosition = getStablePlaybackPositionMs()
-                handler.postDelayed({
+                handler.post({
                     if (viewModel?.currentSong?.value?.videoId == videoId) {
                         // Invalidate both application-level and NewPipe URL/player caches before
                         // asking the next resolver. Media3 gets a new URI instead of reusing the
@@ -1177,7 +1180,7 @@ class AudioPlaybackService : MediaSessionService() {
                             isRecoveringPlaybackError = false
                         }
                     }
-                }, 250)
+                })
                 return
             }
 
@@ -2041,6 +2044,17 @@ class AudioPlaybackService : MediaSessionService() {
             }
             val useWebRemixRetry = forceWebRemixOnNextResolveVideoId == videoId
             val useCompatibleFallbackRetry = forceCompatibleFallbackOnNextResolveVideoId == videoId
+            // After process recreation, avoid the first NewPipe URL that has been repeatedly
+            // rejected by Media3. WEB_REMIX is the route that succeeds in the existing recovery
+            // chain. Keep explicit format selections on NewPipe so user quality preferences hold.
+            val useWebRemixForColdStart =
+                preferWebRemixForFirstOnlineResolve &&
+                    !useWebRemixRetry &&
+                    !useCompatibleFallbackRetry &&
+                    NewPipeStreamExtractor.getPlaybackAudioFormat() == "auto"
+            if (useWebRemixForColdStart) {
+                preferWebRemixForFirstOnlineResolve = false
+            }
             if (useWebRemixRetry) forceWebRemixOnNextResolveVideoId = null
             if (useCompatibleFallbackRetry) forceCompatibleFallbackOnNextResolveVideoId = null
             
@@ -2127,7 +2141,8 @@ class AudioPlaybackService : MediaSessionService() {
 
                 var streamUrl = async(Dispatchers.IO) {
                     val result = when {
-                        useWebRemixRetry -> YouTubeMusic.getStreamUrlFromWebRemix(videoId)
+                        useWebRemixRetry || useWebRemixForColdStart ->
+                            YouTubeMusic.getStreamUrlFromWebRemix(videoId)
                         useCompatibleFallbackRetry -> YouTubeMusic.getCompatibleFallbackStreamUrl(videoId)
                         else -> YouTubeMusic.getStreamUrl(videoId, promptForFormatChoice = true)
                     }
@@ -2148,8 +2163,8 @@ class AudioPlaybackService : MediaSessionService() {
 
                 if (streamUrl.isNullOrEmpty()) {
                     when {
-                        useWebRemixRetry -> {
-                            Log.w(TAG, "WEB_REMIX recovery URL unavailable for $videoId; trying Android/iOS InnerTube")
+                        useWebRemixRetry || useWebRemixForColdStart -> {
+                            Log.w(TAG, "WEB_REMIX URL unavailable for $videoId; trying Android/iOS InnerTube")
                             streamUrl = async(Dispatchers.IO) {
                                 rememberStreamResult(YouTubeMusic.getStreamUrlFromInnerTube(videoId))
                             }.await()
