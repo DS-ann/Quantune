@@ -28,6 +28,74 @@ object YouTubeMusic {
 
     // Intelligent Streaming Performance Caches
     private val streamUrlCache = ConcurrentHashMap<String, Pair<String, Long>>()
+    private val streamUrlClientCache = ConcurrentHashMap<String, String>()
+    private val pendingPlaybackClients = ConcurrentHashMap<String, String>()
+    private const val PLAYBACK_CLIENT_PREFS = "AppSettings"
+    private const val PLAYBACK_CLIENT_KEY = "preferred_playback_client"
+
+    private fun preferredPlaybackClient(): String = runCatching {
+        com.dsann.music.DsmusicApplication.instance
+            .getSharedPreferences(PLAYBACK_CLIENT_PREFS, android.content.Context.MODE_PRIVATE)
+            .getString(PLAYBACK_CLIENT_KEY, "NEWPIPE")
+            ?.takeIf { it in setOf("NEWPIPE", "WEB_REMIX", "INNERTUBE", "COMPATIBLE") }
+            ?: "NEWPIPE"
+    }.getOrDefault("NEWPIPE")
+
+    private fun recordResolvedPlaybackClient(videoId: String, client: String) {
+        pendingPlaybackClients[videoId] = client
+        streamUrlClientCache[videoId] = client
+        Log.d(TAG, "Resolved $videoId using playback client=$client; awaiting Media3 READY")
+    }
+
+    /** Persist only after Media3 confirms that the resolved stream is playable. */
+    fun rememberSuccessfulPlaybackClient(videoId: String?) {
+        if (videoId.isNullOrBlank()) return
+        val client = pendingPlaybackClients.remove(videoId) ?: return
+        runCatching {
+            com.dsann.music.DsmusicApplication.instance
+                .getSharedPreferences(PLAYBACK_CLIENT_PREFS, android.content.Context.MODE_PRIVATE)
+                .edit()
+                .putString(PLAYBACK_CLIENT_KEY, client)
+                .apply()
+        }.onSuccess {
+            Log.i(TAG, "Saved preferred playback client=$client after successful playback of $videoId")
+        }.onFailure {
+            Log.w(TAG, "Could not persist successful playback client=$client", it)
+        }
+    }
+
+    /**
+     * Resolve with the last client that reached Media3 STATE_READY first. Keep every
+     * alternative route available so a stale or newly blocked client cannot stop playback.
+     */
+    suspend fun getStreamUrlForPlayback(
+        videoId: String?,
+        promptForFormatChoice: Boolean = false
+    ): Result<String> = withContext(Dispatchers.IO) {
+        val id = videoId?.takeIf { it.isNotBlank() }
+            ?: return@withContext Result.failure(IllegalArgumentException("Video ID is blank"))
+        val preferred = preferredPlaybackClient()
+        val order = (listOf(preferred) + listOf("NEWPIPE", "WEB_REMIX", "INNERTUBE", "COMPATIBLE"))
+            .distinct()
+        var lastFailure: Throwable? = null
+        for (client in order) {
+            val result = when (client) {
+                "WEB_REMIX" -> getStreamUrlFromWebRemix(id)
+                "INNERTUBE" -> getStreamUrlFromInnerTube(id)
+                "COMPATIBLE" -> getCompatibleFallbackStreamUrl(id)
+                else -> getStreamUrl(id, promptForFormatChoice)
+            }
+            if (result.isSuccess) {
+                Log.d(TAG, "Playback resolver selected $client first (saved preference=$preferred)")
+                return@withContext result
+            }
+            val failure = result.exceptionOrNull()
+            if (failure is AudioFormatSelectionCancelledException) return@withContext result
+            if (failure != null) lastFailure = failure
+            Log.w(TAG, "Playback client $client failed for $id: ${failure?.message}")
+        }
+        Result.failure(lastFailure ?: IllegalStateException("All playback clients failed for $id"))
+    }
     private data class ActiveStreamRequest(
         val generation: Long,
         val deferred: Deferred<Result<String>>
@@ -308,6 +376,7 @@ object YouTubeMusic {
         if (cached != null && cached.second > System.currentTimeMillis() &&
             streamSelectionGeneration.get() == requestGeneration
         ) {
+            recordResolvedPlaybackClient(id, streamUrlClientCache[id] ?: preferredPlaybackClient())
             return@coroutineScope Result.success(cached.first)
         }
 
@@ -323,6 +392,7 @@ object YouTubeMusic {
                 val newDeferred = appScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 var extractionFailure: Throwable? = null
                 try {
+                    var resolvedClient = "NEWPIPE"
                     var bestUrl: String? = try {
                         NewPipeStreamExtractor.getStreamUrl(id, allowFormatChoice = promptForFormatChoice)
                     } catch (extractorEx: Exception) {
@@ -339,6 +409,7 @@ object YouTubeMusic {
                     }
 
                     if (bestUrl.isNullOrEmpty()) {
+                        resolvedClient = "INNERTUBE"
                         Log.d(TAG, "NewPipe extractor returned empty for $id. Falling back to native InnerTube player client...")
                         try {
                             val playerJson = InnerTubeClient.player(id)
@@ -358,6 +429,7 @@ object YouTubeMusic {
 
                     val resolvedUrl = bestUrl
                     if (!resolvedUrl.isNullOrEmpty()) {
+                        recordResolvedPlaybackClient(id, resolvedClient)
                         // Commit successfully resolved URL to memory cache
                         if (streamSelectionGeneration.get() == requestGeneration) {
                             val cachedAtMs = System.currentTimeMillis()
@@ -456,7 +528,7 @@ object YouTubeMusic {
                     ?.url
                     ?.takeIf { it.startsWith("http", ignoreCase = true) }
                     ?: throw IllegalStateException("InnerTube returned no usable audio stream for $id")
-            }
+            }.onSuccess { recordResolvedPlaybackClient(id, "INNERTUBE") }
         }
 
     /**
@@ -475,7 +547,7 @@ object YouTubeMusic {
                     ?.url
                     ?.takeIf { it.startsWith("https://", ignoreCase = true) }
                 url ?: throw IllegalStateException("WEB_REMIX returned no usable audio stream for $id")
-            }
+            }.onSuccess { recordResolvedPlaybackClient(id, "WEB_REMIX") }
         }
 
     /** Resolve a decoder-compatible NewPipe audio stream for the final recovery attempt. */
@@ -486,7 +558,7 @@ object YouTubeMusic {
                     ?: throw IllegalArgumentException("Video ID is blank")
                 NewPipeStreamExtractor.getFallbackAudioStreamUrl(id)
                     ?: throw IllegalStateException("No compatible fallback audio stream for $id")
-            }
+            }.onSuccess { recordResolvedPlaybackClient(id, "COMPATIBLE") }
         }
 
     /**
@@ -495,6 +567,8 @@ object YouTubeMusic {
     fun invalidateStreamUrl(videoId: String?) {
         if (videoId.isNullOrBlank()) return
         streamUrlCache.remove(videoId)
+        streamUrlClientCache.remove(videoId)
+        pendingPlaybackClients.remove(videoId)
         NewPipeStreamExtractor.clearVideoCache(videoId)
     }
 
