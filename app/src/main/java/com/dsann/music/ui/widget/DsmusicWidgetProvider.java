@@ -669,8 +669,10 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
 
         float density = context.getResources().getDisplayMetrics().density;
-        // XML has an 8dp root inset, 3dp track inset and a 6dp circular marker.
-        float markerTravelPx = Math.max(0f, (widgetWidthDp - 28f) * density);
+        // The medium layout places the progress track in the right-hand column:
+        // 12dp root horizontal padding + 44dp artwork + 7dp artwork gap +
+        // 6dp track insets + 6dp marker diameter. Move only across that track.
+        float markerTravelPx = Math.max(0f, (widgetWidthDp - 75f) * density);
         views.setFloat(
                 R.id.widget_progress_marker,
                 "setTranslationX",
