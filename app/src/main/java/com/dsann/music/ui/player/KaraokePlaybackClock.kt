@@ -38,10 +38,14 @@ internal class KaraokePlaybackClock(
     private var hasAnchor = false
     private var shownPositionMs = 0.0
     private var lastFrameNanos = Long.MIN_VALUE
+    private var lastActualPositionMs = Double.NaN
+    private var positionStalled = false
 
     fun reset(positionMs: Int) {
         shownPositionMs = positionMs.coerceAtLeast(0).toDouble()
         lastFrameNanos = Long.MIN_VALUE
+        lastActualPositionMs = positionMs.coerceAtLeast(0).toDouble()
+        positionStalled = false
         hasAnchor = false
     }
 
@@ -62,6 +66,8 @@ internal class KaraokePlaybackClock(
 
         if (!hasAnchor || lastFrameNanos == Long.MIN_VALUE || frameTimeNanos <= lastFrameNanos) {
             shownPositionMs = actual
+            lastActualPositionMs = actual
+            positionStalled = false
             lastFrameNanos = frameTimeNanos
             hasAnchor = true
             return actual.roundToInt()
@@ -72,6 +78,8 @@ internal class KaraokePlaybackClock(
             // A stalled frame clock must not be mistaken for elapsed audio time. Recover
             // from Media3's current playhead rather than animating through a hidden-screen gap.
             shownPositionMs = actual
+            lastActualPositionMs = actual
+            positionStalled = false
             lastFrameNanos = frameTimeNanos
             return actual.roundToInt()
         }
@@ -79,17 +87,39 @@ internal class KaraokePlaybackClock(
         val speed = playbackSpeed.takeIf { it.isFinite() && it > 0f }?.toDouble() ?: 1.0
         val predicted = shownPositionMs + elapsedMs * speed
         val phaseError = actual - predicted
+        val actualDelta = if (lastActualPositionMs.isFinite()) actual - lastActualPositionMs else 0.0
 
-        shownPositionMs = if (!phaseError.isFinite() || abs(phaseError) >= discontinuityThresholdMs) {
-            // Covers forward/backward seeks, decoder clock corrections and resumed playback.
-            actual
+        // Buffering can leave Media3's playhead unchanged while the UI still reports
+        // playback as active. Re-anchoring to that stale sample repeatedly makes the
+        // karaoke frontier jump backwards and forwards. Freeze once the discrepancy
+        // proves the playhead is stalled, then re-anchor exactly once when it advances.
+        if (positionStalled) {
+            if (actualDelta <= 2.0) {
+                shownPositionMs = actual
+                lastActualPositionMs = actual
+                lastFrameNanos = frameTimeNanos
+                return actual.roundToInt()
+            }
+            positionStalled = false
+            shownPositionMs = actual
+        } else if (
+            phaseError.isFinite() &&
+            phaseError <= -discontinuityThresholdMs &&
+            actualDelta <= 2.0
+        ) {
+            positionStalled = true
+            shownPositionMs = actual
         } else {
-            // A stronger bounded phase correction converges small errors in a few frames
-            // without turning millisecond-level Media3 quantization into visible jitter.
-            predicted + (phaseError * correctionFactor)
-                .coerceIn(-maxCorrectionPerFrameMs, maxCorrectionPerFrameMs)
+            shownPositionMs = if (!phaseError.isFinite() || abs(phaseError) >= discontinuityThresholdMs) {
+                // Genuine forward/backward seeks still take effect immediately.
+                actual
+            } else {
+                predicted + (phaseError * correctionFactor)
+                    .coerceIn(-maxCorrectionPerFrameMs, maxCorrectionPerFrameMs)
+            }
         }
 
+        lastActualPositionMs = actual
         lastFrameNanos = frameTimeNanos
         return shownPositionMs.roundToInt().coerceAtLeast(0)
     }
