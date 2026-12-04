@@ -420,6 +420,19 @@ class MainActivity : AppCompatActivity() {
                     // stay attached while the pair travels as one horizontal track.
                     var renderedRootTab by remember { mutableStateOf<String?>(null) }
                     var incomingRootTab by remember { mutableStateOf<String?>(null) }
+                    // Navigation updates currentRoute during composition, before LaunchedEffect
+                    // gets a chance to initialise the animation. Derive the pending incoming
+                    // tab immediately so it is never painted at the viewport origin for a frame.
+                    val transitionIncomingRootTab = incomingRootTab
+                        ?: activeCachedRootTab?.takeIf { it != renderedRootTab }
+                    val transitionSlideDirection = if (transitionIncomingRootTab != null) {
+                        val from = renderedRootTab?.let { rootTabIndices[it] } ?: 0
+                        val to = rootTabIndices[transitionIncomingRootTab] ?: from
+                        if (to >= from) 1f else -1f
+                    } else 1f
+                    val transitionSlideProgress = if (
+                        incomingRootTab == null && transitionIncomingRootTab != null
+                    ) 0f else rootTabSlideProgress.value
                     var rootTabSlideDirection by remember { mutableStateOf(1f) }
                     val rootTabSlideProgress = remember { androidx.compose.animation.core.Animatable(1f) }
                     val rootTabOpacity = remember { androidx.compose.animation.core.Animatable(1f) }
@@ -455,17 +468,16 @@ class MainActivity : AppCompatActivity() {
                                 if (isLegacyAndroid6 && targetRoute !in visitedRootTabs) {
                                     visitedRootTabs.add(targetRoute)
                                 }
-                                incomingRootTab = targetRoute
-                                // Mount and measure the incoming tab while it is still parked
-                                // off-screen. Starting the slide in the same frame that a new
-                                // Explore/Search/Library tree is composed can expose its first
-                                // layout or restored-state pass as a one-frame flash.
-                                // Two frame boundaries let Compose commit the incoming tree
-                                // and its initial layout before any pixels begin moving.
-                                androidx.compose.runtime.withFrameNanos { }
-                                androidx.compose.runtime.withFrameNanos { }
+                                // Put the track at its off-screen start BEFORE publishing
+                                // the incoming route to composition. Otherwise the newly
+                                // selected page is briefly drawn at x=0 for one frame.
                                 rootTabSlideProgress.snapTo(0f)
                                 rootTabOpacity.snapTo(1f)
+                                incomingRootTab = targetRoute
+                                // Give Compose two frame boundaries to mount and measure the
+                                // incoming cached tree while it remains parked off-screen.
+                                androidx.compose.runtime.withFrameNanos { }
+                                androidx.compose.runtime.withFrameNanos { }
                                 // Keep the outgoing and incoming pages fully opaque during
                                 // the slide. Fading both pages through a shared alpha created
                                 // a visible brightness pulse at the start of every tab change.
@@ -596,19 +608,19 @@ class MainActivity : AppCompatActivity() {
                             // rememberSaveableStateHolder restores their saveable UI state on return.
                             visitedRootTabs.forEach { cachedRoute ->
                                 val isOutgoingTab = cachedRoute == renderedRootTab
-                                val isIncomingTab = cachedRoute == incomingRootTab
+                                val isIncomingTab = cachedRoute == transitionIncomingRootTab
                                 val tabIsActive = isOutgoingTab || isIncomingTab
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .graphicsLayer {
                                             alpha = if (tabIsActive) rootTabOpacity.value else 0f
-                                            val progress = rootTabSlideProgress.value.coerceIn(0f, 1f)
+                                            val progress = transitionSlideProgress.coerceIn(0f, 1f)
                                             translationX = when {
                                                 isOutgoingTab && incomingRootTab != null ->
-                                                    -rootTabSlideDirection * progress * size.width
+                                                    -transitionSlideDirection * progress * size.width
                                                 isIncomingTab ->
-                                                    rootTabSlideDirection * (1f - progress) * size.width
+                                                    transitionSlideDirection * (1f - progress) * size.width
                                                 else -> 0f
                                             }
                                         }
