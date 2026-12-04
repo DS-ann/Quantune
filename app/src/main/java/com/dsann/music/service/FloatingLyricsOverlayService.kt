@@ -705,8 +705,12 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 minimizerAccentColor.value = null
                 artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
                 artworkRequest = null
-            } else if (artwork?.tag != uri.toString()) {
-                artwork?.tag = uri.toString()
+            } else {
+                // Album-art providers may reuse one URI for different tracks.
+                // Include media identity so each track refreshes its artwork palette.
+                val artworkKey = "${song.id}|${song.videoId.orEmpty()}|${song.path.orEmpty()}|${uri}"
+                if (artwork?.tag != artworkKey) {
+                artwork?.tag = artworkKey
                 // Do not keep the previous song's UI-Matching hue while the new cover loads.
                 minimizerAccentColor.value = null
                 artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
@@ -729,22 +733,28 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                             val isLightSurface = ColorUtils.calculateLuminance(
                                 resolveMinimizerThemeBackground()
                             ) >= 0.5
-                            if (isLightSurface) {
-                                // Light surfaces need a brighter artwork-derived accent in
-                                // the minimizer, matching the light-mode artwork treatment
-                                // used by the full lyrics page.
-                                val lightAccent = palette.getLightVibrantColor(
-                                    palette.getVibrantColor(
-                                        palette.getDominantColor(0xFF8294AE.toInt())
-                                    )
-                                )
-                                ColorUtils.blendARGB(lightAccent, Color.WHITE, 0.18f)
+                            // Select a swatch from this track's actual bitmap so its
+                            // lyrics accent follows the current artwork rather than a
+                            // cached colour from a previous track.
+                            val extractedAccent = if (isLightSurface) {
+                                palette.lightVibrantSwatch?.rgb
+                                    ?: palette.vibrantSwatch?.rgb
+                                    ?: palette.lightMutedSwatch?.rgb
+                                    ?: palette.mutedSwatch?.rgb
+                                    ?: palette.dominantSwatch?.rgb
+                                    ?: 0xFF8294AE.toInt()
                             } else {
-                                palette.getVibrantColor(
-                                    palette.getLightVibrantColor(
-                                        palette.getDominantColor(0xFF6C7A91.toInt())
-                                    )
-                                )
+                                palette.vibrantSwatch?.rgb
+                                    ?: palette.darkVibrantSwatch?.rgb
+                                    ?: palette.mutedSwatch?.rgb
+                                    ?: palette.darkMutedSwatch?.rgb
+                                    ?: palette.dominantSwatch?.rgb
+                                    ?: 0xFF6C7A91.toInt()
+                            }
+                            if (isLightSurface) {
+                                ColorUtils.blendARGB(extractedAccent, Color.WHITE, 0.18f)
+                            } else {
+                                extractedAccent
                             }
                         }.getOrDefault(0xFF8294AE.toInt())
                         minimizerAccentColor.value = artworkAccent
@@ -756,6 +766,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 }
                 artworkRequest = target
                 runCatching { Glide.with(applicationContext).asBitmap().load(uri).into(target) }
+                }
             }
         } else {
             artwork?.setImageDrawable(null)
