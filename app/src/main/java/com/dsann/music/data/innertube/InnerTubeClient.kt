@@ -97,6 +97,8 @@ object InnerTubeClient {
         val client = JsonObject().apply {
             addProperty("clientName", "WEB_REMIX")
             addProperty("clientVersion", "1.20260707.12.00")
+            addProperty("platform", "DESKTOP")
+            addProperty("userAgent", WEB_REMIX_UA)
             addProperty("hl", Locale.getDefault().language)
             addProperty("gl", Locale.getDefault().country.ifEmpty { "US" })
             visitorData?.let { addProperty("visitorData", it) }
@@ -139,7 +141,9 @@ object InnerTubeClient {
     // ========== User Agents ==========
 
     // Optimized with Zion's explicit compatibility strings
-    private const val WEB_REMIX_UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+    // Must match the browser identity used by QuantunePoTokenProvider when minting
+    // WEB_REMIX player/GVS PO tokens; mismatched user agents invalidate page-bound tokens.
+    private const val WEB_REMIX_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     private const val ANDROID_UA = "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip"
     private const val IOS_UA = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
 
