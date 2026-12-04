@@ -677,7 +677,9 @@ internal fun SyncedLyricsPageContent(
         else -> contentColor
     }
     val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
-    val inactiveLyricColor = if (isLightLyricsSurface) {
+    val inactiveLyricColor = if (lyricsColorStyle == "UI Matching") {
+        Color.White
+    } else if (isLightLyricsSurface) {
         DsmusicTheme.colorScheme.onSurface
     } else {
         lyricBaseColor
