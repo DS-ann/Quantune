@@ -1021,7 +1021,7 @@ private fun LyricLineItem(
             lowCostColor
         }
         val lowCostKaraokeBaseColor = lowCostInactiveColor.copy(
-            alpha = if (lowCostIsLightTheme) 0.42f else 0.18f
+            alpha = if (lowCostIsLightTheme) 0.504f else 0.216f
         )
         val lowCostSyncedInactiveColor = if (lyricsColorStyle == "UI Matching") {
             Color.White
@@ -1039,11 +1039,11 @@ private fun LyricLineItem(
         // active line is fully lit; surrounding lines stay deliberately subdued.
         val lowCostAlpha = when {
             isActive -> 1f
-            isPast -> 0.12f
-            else -> 0.08f
+            isPast -> 0.144f
+            else -> 0.096f
         }
         val lowCostInactiveAlpha = if (lowCostIsLightTheme) {
-            if (isPast) 0.16f else 0.12f
+            if (isPast) 0.192f else 0.144f
         } else {
             lowCostAlpha
         }
@@ -1155,7 +1155,7 @@ private fun LyricLineItem(
                         wordOffset = 0,
                         positionState = currentPositionState,
                         style = lowCostBackgroundStyle,
-                        baseColor = lowCostInactiveColor.copy(alpha = if (lowCostIsLightTheme) 0.24f else 0.14f),
+                        baseColor = lowCostInactiveColor.copy(alpha = if (lowCostIsLightTheme) 0.288f else 0.168f),
                         highlightBrush = lowCostHighlightBrush,
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                         maxLines = 2
@@ -1168,14 +1168,14 @@ private fun LyricLineItem(
                             lowCostColor.copy(alpha = 0.24f)
                         } else if (!isKaraoke && !isActive) {
                             lowCostSyncedInactiveColor.copy(
-                                alpha = if (lowCostIsLightTheme) 0.12f else 0.08f
+                                alpha = if (lowCostIsLightTheme) 0.144f else 0.096f
                             )
                         } else {
                             lowCostInactiveColor.copy(
                                 alpha = if (lowCostIsLightTheme) {
-                                    if (isActive) 0.24f else 0.12f
+                                    if (isActive) 0.24f else 0.144f
                                 } else {
-                                    if (isActive) 0.24f else 0.08f
+                                    if (isActive) 0.24f else 0.096f
                                 }
                             )
                         },
@@ -1239,7 +1239,7 @@ private fun LyricLineItem(
     } else null
     val lyricsBrush = karaokeHighlightBrush
     val selectedLyricsColor = when (lyricsColorStyle) {
-        "UI Matching" -> accentColor
+        "UI Matching" -> uiMatchingLyricsColor(accentColor, DsmusicTheme.colorScheme.background)
         "White", "Home Studio Gradient" -> Color.White
         else -> contentColor
     }
@@ -1253,9 +1253,9 @@ private fun LyricLineItem(
     // the selected lyric colour/gradient remains reserved for the sung sweep.
     val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
     val dimColor = if (lyricsColorStyle == "UI Matching") {
-        Color.White.copy(alpha = 0.20f * alpha)
+        Color.White.copy(alpha = 0.24f * alpha)
     } else if (isLightLyricsSurface) {
-        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.42f * alpha)
+        DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.504f * alpha)
     } else {
         renderedColor.copy(alpha = 0.20f * alpha)
     }
@@ -1266,7 +1266,7 @@ private fun LyricLineItem(
     } else if (isLightLyricsSurface) {
         DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.42f * alpha)
     } else {
-        contentColor.copy(alpha = 0.20f * alpha)
+        contentColor.copy(alpha = 0.24f * alpha)
     }
     val litColor = renderedColor
 
@@ -1447,7 +1447,7 @@ private fun LyricLineItem(
                         wordOffset = 0,
                         positionState = currentPositionState,
                         style = backgroundStyle,
-                        baseColor = contentColor.copy(alpha = 0.18f),
+                        baseColor = contentColor.copy(alpha = 0.216f),
                         highlightBrush = karaokeHighlightBrush ?: SolidColor(litColor),
                         modifier = Modifier.fillMaxWidth(),
                         lineCompletionTimeMs = lineCompletionTimeMs,
