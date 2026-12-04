@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -392,7 +393,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             textSize = 12f
             gravity = Gravity.CENTER
             setTextColor(contentColorOverride ?: 0xFFB7C1D2.toInt())
-            background = playerControlButtonBackground()
+            // Shrink the visible affordance while preserving the full resize touch target.
+            background = InsetDrawable(playerControlButtonBackground(), dp(17), dp(14), dp(17), dp(14))
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
         }
@@ -521,6 +523,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         ))
         closeButton?.setTextColor(contentColor)
         sizeLabel?.setTextColor(contentColor)
+        sizeLabel?.background = InsetDrawable(
+            playerControlButtonBackground(contentColor), dp(17), dp(14), dp(17), dp(14)
+        )
         controlButtons.forEach { button ->
             button.setColorFilter(contentColor)
             button.background = playerControlButtonBackground(contentColor)
