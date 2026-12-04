@@ -2027,42 +2027,29 @@ fun SettingsScreenContent(
     LaunchedEffect(Unit) { viewModel.calculateCacheSize() }
 
     val pageTransitionDurationMillis = LocalPageTransitionDurationMillis.current
+    // Seed a newly-created nested host with the last visible subpage. Starting at Main
+    // and navigating to the saved route in LaunchedEffect exposed Main for one frame
+    // whenever the Settings root was recreated during a root-tab transition.
+    val initialSettingsRoute = remember(viewModel) {
+        viewModel.currentSettingsRoute.value
+            .takeUnless { it.isBlank() || it == "song_recognizer" }
+            ?: SettingsRoute.Main.route
+    }
     val navController = rememberNavController()
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentSettingsRoute = currentBackStackEntry?.destination?.route
     val canPop = currentSettingsRoute != SettingsRoute.Main.route
-    var settingsRouteRestored by remember(navController) { mutableStateOf(false) }
 
-    // The nested NavController normally restores its complete back stack itself.
-    // If the host is rebuilt without that saved entry (for example during an older
-    // Android theme/configuration change), restore the last open Settings page.
-    LaunchedEffect(navController) {
-        val savedRoute = viewModel.currentSettingsRoute.value
-        val routeToRestore = savedRoute.takeUnless { it == "song_recognizer" }
-            ?: SettingsRoute.Main.route
-        val activeRoute = navController.currentDestination?.route
-        if (
-            (activeRoute == null || activeRoute == SettingsRoute.Main.route) &&
-            routeToRestore != SettingsRoute.Main.route
-        ) {
-            navController.navigate(routeToRestore) {
-                launchSingleTop = true
-            }
-        }
-        settingsRouteRestored = true
-    }
-
-    // Update the restoration anchor only after initial restoration, so the temporary
-    // "main" start destination cannot overwrite the page that was previously open.
-    LaunchedEffect(currentSettingsRoute, settingsRouteRestored) {
-        if (settingsRouteRestored) {
-            currentSettingsRoute?.let(viewModel::setCurrentSettingsRoute)
-        }
+    // Persist the active route during the same composition that observes navigation.
+    // This closes the timing gap where a fast root-tab switch could happen before a
+    // LaunchedEffect wrote the newly opened subpage into the restoration anchor.
+    SideEffect {
+        currentSettingsRoute?.let(viewModel::setCurrentSettingsRoute)
     }
 
     NavHost(
         navController = navController,
-        startDestination = SettingsRoute.Main.route,
+        startDestination = initialSettingsRoute,
         // Open settings sections with a right-to-left slide; Back reverses it.
         enterTransition = {
             androidx.compose.animation.slideInHorizontally(
