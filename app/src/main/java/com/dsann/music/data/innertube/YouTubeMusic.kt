@@ -730,9 +730,8 @@ object YouTubeMusic {
         }
 
     /**
-     * WEB_REMIX requires BotGuard player and GVS tokens. Generate both from the local
-     * WebView provider, send the player token in serviceIntegrityDimensions, and attach
-     * the streaming token to the selected googlevideo URL.
+     * WEB_REMIX currently uses page-bound BotGuard attestation for a video-bound GVS token.
+     * Do not send a WEB player-request token; attach the GVS token to the selected googlevideo URL.
      */
     suspend fun getStreamUrlFromWebRemix(videoId: String?): Result<String> =
         withContext(Dispatchers.IO) {
