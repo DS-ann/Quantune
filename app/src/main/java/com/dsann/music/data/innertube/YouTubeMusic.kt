@@ -85,7 +85,8 @@ object YouTubeMusic {
         val expiry = signedExpiry?.let { minOf(now + CACHE_TTL, it - 60_000L) } ?: (now + CACHE_TTL)
         if (expiry > now) {
             streamUrlCache[videoId] = url to expiry
-            streamUrlClientCache[videoId] = client
+            // Keep the actual inner route when NewPipe internally fell back to InnerTube.
+            streamUrlClientCache[videoId] = streamUrlClientCache[videoId] ?: client
         }
     }
 
