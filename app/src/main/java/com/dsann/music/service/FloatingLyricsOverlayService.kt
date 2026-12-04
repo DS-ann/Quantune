@@ -436,7 +436,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             }
             private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = dp(2)
+                strokeWidth = dp(2).toFloat()
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
             }
