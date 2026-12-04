@@ -969,9 +969,6 @@ class AudioPlaybackService : MediaSessionService() {
     private var forceWebRemixOnNextResolveVideoId: String? = null
     private var forceCompatibleFallbackOnNextResolveVideoId: String? = null
     private var playbackRecoveryStage = 0
-    // Prefer the already-proven WEB_REMIX route for the first automatic-quality online
-    // resolution in each fresh service process; later tracks use the configured NewPipe path.
-    private var preferWebRemixForFirstOnlineResolve = true
     // Cache-playlist entries are offline-only. Retry their exact cache source once after a
     // transient read failure; never send them through the online YouTube URL recovery loop.
     private var cachedPlaybackRetrySongId: String? = null
@@ -2045,14 +2042,6 @@ class AudioPlaybackService : MediaSessionService() {
             }
             val useWebRemixRetry = forceWebRemixOnNextResolveVideoId == videoId
             val useCompatibleFallbackRetry = forceCompatibleFallbackOnNextResolveVideoId == videoId
-            // After process recreation, avoid the first NewPipe URL that has been repeatedly
-            // rejected by Media3. WEB_REMIX is the route that succeeds in the existing recovery
-            // chain. Keep explicit format selections on NewPipe so user quality preferences hold.
-            val useWebRemixForColdStart =
-                preferWebRemixForFirstOnlineResolve &&
-                    !useWebRemixRetry &&
-                    !useCompatibleFallbackRetry &&
-                    NewPipeStreamExtractor.getPlaybackAudioFormat() == "opus"
             if (useWebRemixRetry) forceWebRemixOnNextResolveVideoId = null
             if (useCompatibleFallbackRetry) forceCompatibleFallbackOnNextResolveVideoId = null
             
@@ -2127,12 +2116,6 @@ class AudioPlaybackService : MediaSessionService() {
                     }
                 }
 
-                // Consume the cold-start preference only once we know this is an online
-                // resolution; offline/downloaded/cache hits must not use up the first attempt.
-                if (useWebRemixForColdStart) {
-                    preferWebRemixForFirstOnlineResolve = false
-                }
-
                 // Fetch stream URL only, don't wait for position yet. Cancelling a format-choice
                 // dialog is a user decision, not an extraction error: don't auto-switch formats
                 // or immediately show the same request again.
@@ -2145,7 +2128,7 @@ class AudioPlaybackService : MediaSessionService() {
 
                 var streamUrl = async(Dispatchers.IO) {
                     val result = when {
-                        useWebRemixRetry || useWebRemixForColdStart ->
+                        useWebRemixRetry ->
                             YouTubeMusic.getStreamUrlFromWebRemix(videoId)
                         useCompatibleFallbackRetry -> YouTubeMusic.getCompatibleFallbackStreamUrl(videoId)
                         else -> YouTubeMusic.getStreamUrl(videoId, promptForFormatChoice = true)
@@ -2167,7 +2150,7 @@ class AudioPlaybackService : MediaSessionService() {
 
                 if (streamUrl.isNullOrEmpty()) {
                     when {
-                        useWebRemixRetry || useWebRemixForColdStart -> {
+                        useWebRemixRetry -> {
                             Log.w(TAG, "WEB_REMIX URL unavailable for $videoId; trying Android/iOS InnerTube")
                             streamUrl = async(Dispatchers.IO) {
                                 rememberStreamResult(YouTubeMusic.getStreamUrlFromInnerTube(videoId))
