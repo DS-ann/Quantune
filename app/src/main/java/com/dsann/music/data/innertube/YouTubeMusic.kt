@@ -666,14 +666,17 @@ object YouTubeMusic {
         val url = chooseInnerTubeStream(InnerTubeParser.parsePlayerResponse(response))
             ?.takeIf { candidate ->
                 candidate.startsWith("https://", ignoreCase = true) &&
-                    (!requireGvsPoToken || runCatching {
+                    (!requireGvsPoToken || !streamingPoToken.isNullOrBlank() || runCatching {
                         !android.net.Uri.parse(candidate).getQueryParameter("pot").isNullOrBlank()
                     }.getOrDefault(false))
             }
         if (url == null) {
             throw IllegalStateException("$resolver returned no directly playable audio URL")
         }
-        val playableUrl = if (!streamingPoToken.isNullOrBlank()) {
+        val existingPoToken = runCatching {
+            android.net.Uri.parse(url).getQueryParameter("pot")
+        }.getOrNull()
+        val playableUrl = if (!streamingPoToken.isNullOrBlank() && existingPoToken.isNullOrBlank()) {
             android.net.Uri.parse(url).buildUpon()
                 .appendQueryParameter("pot", streamingPoToken)
                 .build().toString()
@@ -706,7 +709,7 @@ object YouTubeMusic {
             }
         }
 
-    /** Resolve with native InnerTube first, then use NewPipe if it exposes no usable audio URL. */
+    /** Resolve with the native ANDROID/IOS InnerTube player clients only. */
     suspend fun getStreamUrlFromInnerTube(videoId: String?): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
@@ -718,9 +721,9 @@ object YouTubeMusic {
         }
 
     /**
-     * WEB_REMIX stream URLs require a Web Music GVS PO token. Quantune currently generates
-     * desktop-Web tokens only, so accept a direct URL only when the response already includes
-     * its own pot query parameter; otherwise use the token-aware NewPipe route.
+     * WEB_REMIX requires BotGuard player and GVS tokens. Generate both from the local
+     * WebView provider, send the player token in serviceIntegrityDimensions, and attach
+     * the streaming token to the selected googlevideo URL.
      */
     suspend fun getStreamUrlFromWebRemix(videoId: String?): Result<String> =
         withContext(Dispatchers.IO) {
