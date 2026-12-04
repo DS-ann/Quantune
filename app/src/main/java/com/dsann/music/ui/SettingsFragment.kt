@@ -3108,8 +3108,6 @@ private fun MusicManagementScreen(
             }
             SettingsAccordionSection(stringResource(R.string.settings_header_storage)) {
                 StorageBreakdownCard()
-                SettingsGroupCard(listOf { SongCacheSizeRow(songCacheSize, songCacheMaxSize, onSongCacheMaxSizeChange, onClearSongCache) })
-                SettingsGroupCard(listOf { ImageCacheSizeRow(imageCacheSize, imageCacheMaxSize, onImageCacheMaxSizeChange, onClearImageCache) })
                 SettingsGroupCard(listOf {
                     DsmusicListItem(
                         modifier = Modifier.clickable { onMediaCacheToggle(!mediaCacheEnabled) },
