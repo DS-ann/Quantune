@@ -373,7 +373,9 @@ fun QueueBottomSheetContent(
                                 contentType = { _, _ -> "queue-song" }
                             ) { displayIndex, entry ->
                                 val recentlyDropped = entry.stableKey == dragDropState.recentlyDraggedItemKey
-                                val animatedModifier = if (recentlyDropped) Modifier else Modifier.animateItem(
+                                val animatedModifier = if (
+                                    recentlyDropped || entry.stableKey == dragDropState.draggedItemKey
+                                ) Modifier else Modifier.animateItem(
                                     fadeInSpec = null,
                                     fadeOutSpec = null,
                                     placementSpec = spring(
@@ -525,7 +527,9 @@ fun QueueBottomSheetContent(
                                     contentType = { _, _ -> "queue-song" }
                                 ) { displayIndex, entry ->
                                     val recentlyDropped = entry.stableKey == dragDropState.recentlyDraggedItemKey
-                                    val animatedModifier = if (recentlyDropped) Modifier else Modifier.animateItem(
+                                    val animatedModifier = if (
+                                    recentlyDropped || entry.stableKey == dragDropState.draggedItemKey
+                                ) Modifier else Modifier.animateItem(
                                         fadeInSpec = null,
                                         fadeOutSpec = null,
                                         placementSpec = spring(
