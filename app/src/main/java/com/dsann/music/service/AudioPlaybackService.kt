@@ -5634,6 +5634,9 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
         }
     })
     private val blockedKeys = HashSet<String>()
+    // Tracks cache callbacks so a disk snapshot can be installed without overwriting
+    // concurrent span additions/removals from an active playback writer.
+    private var spanRevision = 0L
     @Volatile private var enabled = initialEnabled
     @Volatile private var maxBytes = initialMaxBytes
     @Volatile private var initialized = false
@@ -5651,6 +5654,7 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
     override fun onSpanAdded(cache: Cache, span: CacheSpan) {
         activeCache = cache
         val blocked = synchronized(lock) {
+            spanRevision++
             if (span.key in blockedKeys) true else {
                 spans.add(span)
                 false
@@ -5670,7 +5674,9 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
     }
     fun blockKeys(cache: Cache, keys: Set<String>) {
         if (keys.isEmpty()) return
-        synchronized(lock) { blockedKeys.addAll(keys) }
+        synchronized(lock) {
+            if (blockedKeys.addAll(keys)) spanRevision++
+        }
         keys.forEach { key ->
             cache.getCachedSpans(key).forEach { span ->
                 try {
@@ -5683,28 +5689,65 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
     }
     override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
         activeCache = cache
-        synchronized(lock) { spans.remove(span) }
+        synchronized(lock) {
+            spanRevision++
+            spans.remove(span)
+        }
     }
     override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
         activeCache = cache
-        synchronized(lock) { spans.remove(oldSpan); spans.add(newSpan) }
+        synchronized(lock) {
+            spanRevision++
+            spans.remove(oldSpan)
+            if (newSpan.key !in blockedKeys) spans.add(newSpan)
+        }
         if (initialized) evictIfNeeded(cache)
     }
     fun configure(cache: Cache, enabled: Boolean, maxBytes: Long) {
         this.enabled = enabled
         this.maxBytes = maxBytes.coerceAtLeast(1L)
         activeCache = cache
-        // Spans are tracked by onSpanAdded/onSpanRemoved callbacks from SimpleCache. Avoid
-        // cache.keys/getCachedSpans scans here: they duplicate SimpleCache's startup index scan.
-        if (initialized) evictIfNeeded(cache)
+        // SimpleCache does not guarantee that an evictor receives onSpanAdded callbacks
+        // for every span restored from disk. Rebuild the LRU index from the real cache so
+        // lowering the limit and reopening the app can evict already-saved songs too.
+        refresh(cache)
     }
     fun refresh(cache: Cache) {
         activeCache = cache
-        synchronized(lock) {
-            spans.clear()
-            cache.keys.forEach { key ->
-                if (key !in blockedKeys) spans.addAll(cache.getCachedSpans(key))
+        repeat(4) {
+            val (revision, blockedSnapshot) = synchronized(lock) {
+                spanRevision to blockedKeys.toSet()
             }
+            // Read SimpleCache outside the evictor lock. Cache callbacks can be invoked
+            // while SimpleCache holds its own lock, so the opposite lock order can deadlock.
+            val cachedSpans = cache.keys.asSequence()
+                .filterNot { it in blockedSnapshot }
+                .flatMap { key -> cache.getCachedSpans(key).asSequence() }
+                .toList()
+            val installed = synchronized(lock) {
+                if (spanRevision != revision) {
+                    false
+                } else {
+                    spans.clear()
+                    cachedSpans.filterNot { it.key in blockedKeys }.forEach { spans.add(it) }
+                    true
+                }
+            }
+            if (installed) {
+                if (initialized) evictIfNeeded(cache)
+                return
+            }
+        }
+
+        // Under continuous writes, merge the latest disk snapshot with callback-tracked spans
+        // rather than replacing the live index with a snapshot that may already be stale.
+        val blockedSnapshot = synchronized(lock) { blockedKeys.toSet() }
+        val cachedSpans = cache.keys.asSequence()
+            .filterNot { it in blockedSnapshot }
+            .flatMap { key -> cache.getCachedSpans(key).asSequence() }
+            .toList()
+        synchronized(lock) {
+            cachedSpans.filterNot { it.key in blockedKeys }.forEach { spans.add(it) }
         }
         if (initialized) evictIfNeeded(cache)
     }
