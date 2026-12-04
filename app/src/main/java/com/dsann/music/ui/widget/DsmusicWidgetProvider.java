@@ -22,6 +22,7 @@ import android.widget.RemoteViews;
 import android.view.Gravity;
 
 import androidx.annotation.NonNull;
+import androidx.palette.graphics.Palette;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.request.target.AppWidgetTarget;
@@ -1392,9 +1393,21 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                         // Cache a vivid artwork-derived accent for the widget's UI-Matching
                         // lyrics mode before blurring the image for the background.
                         int lyricAccent = sampleWidgetAccent(toTransform);
-                        context.getApplicationContext()
-                                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                        Context appContext = context.getApplicationContext();
+                        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                                 .edit().putInt("widget_lyrics_dynamic_accent", lyricAccent).apply();
+                        // Artwork extraction completes after the first track-change lyric
+                        // update on some devices. Ask the service to re-style the current
+                        // line with this track's newly sampled accent.
+                        try {
+                            Intent refreshLyricsColor = new Intent(
+                                    appContext, com.dsann.music.service.AudioPlaybackService.class);
+                            refreshLyricsColor.setAction(
+                                    com.dsann.music.service.AudioPlaybackService.ACTION_WIDGET_REFRESH_LYRIC_COLOR);
+                            appContext.startService(refreshLyricsColor);
+                        } catch (RuntimeException refreshError) {
+                            Log.w(TAG, "Could not refresh widget lyric accent", refreshError);
+                        }
 
                         // 1. Zoom in (2x)
                         int zoomWidth = toTransform.getWidth() / 2;
@@ -1415,27 +1428,21 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
     private static int sampleWidgetAccent(Bitmap bitmap) {
         if (bitmap == null || bitmap.getWidth() <= 0 || bitmap.getHeight() <= 0) {
-            return Color.rgb(124, 156, 255);
+            return Color.rgb(108, 122, 145);
         }
-        long red = 0L, green = 0L, blue = 0L, count = 0L;
-        int stepX = Math.max(1, bitmap.getWidth() / 24);
-        int stepY = Math.max(1, bitmap.getHeight() / 24);
-        for (int y = 0; y < bitmap.getHeight(); y += stepY) {
-            for (int x = 0; x < bitmap.getWidth(); x += stepX) {
-                int pixel = bitmap.getPixel(x, y);
-                red += Color.red(pixel);
-                green += Color.green(pixel);
-                blue += Color.blue(pixel);
-                count++;
-            }
+        // Keep widget UI-Matching lyrics on the same artwork-derived dark-surface
+        // palette path as the floating minimizer: vibrant -> dark vibrant -> muted.
+        try {
+            Palette palette = Palette.from(bitmap).maximumColorCount(24).generate();
+            return palette.getVibrantColor(
+                    palette.getDarkVibrantColor(
+                            palette.getMutedColor(
+                                    palette.getDarkMutedColor(
+                                            palette.getDominantColor(Color.rgb(108, 122, 145))))));
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Could not sample widget lyric accent", error);
+            return Color.rgb(108, 122, 145);
         }
-        if (count == 0L) return Color.rgb(124, 156, 255);
-        int average = Color.rgb((int) (red / count), (int) (green / count), (int) (blue / count));
-        float[] hsv = new float[3];
-        Color.colorToHSV(average, hsv);
-        hsv[1] = Math.max(0.46f, Math.min(0.86f, hsv[1]));
-        hsv[2] = Math.max(0.78f, Math.min(0.94f, hsv[2]));
-        return Color.HSVToColor(hsv);
     }
 
     private static Bitmap blur(Bitmap image) {
