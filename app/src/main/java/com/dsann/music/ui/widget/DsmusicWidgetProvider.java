@@ -371,20 +371,20 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (layoutId == R.layout.widget_medium) {
-                setScaledViewSize(views, R.id.widget_album_art, 40f, 40f, scale);
+                setScaledViewSize(views, R.id.widget_album_art, 32f, 32f, scale);
                 setScaledViewSize(views, R.id.widget_progress, -1f, 1f, scale);
-                setScaledViewSize(views, R.id.widget_controls_row, -1f, 20f, scale);
-                setScaledViewSize(views, R.id.widget_prev, 20f, 20f, scale);
-                setScaledViewSize(views, R.id.widget_play_pause, 22f, 20f, scale);
-                setScaledViewSize(views, R.id.widget_next, 20f, 20f, scale);
+                setScaledViewSize(views, R.id.widget_controls_row, -1f, 16f, scale);
+                setScaledViewSize(views, R.id.widget_prev, 16f, 16f, scale);
+                setScaledViewSize(views, R.id.widget_play_pause, 18f, 16f, scale);
+                setScaledViewSize(views, R.id.widget_next, 16f, 16f, scale);
 
                 setScaledViewMargin(views, R.id.widget_info_column, RemoteViews.MARGIN_START, 6f, scale);
                 setScaledViewMargin(views, R.id.widget_song_title, RemoteViews.MARGIN_TOP, 1f, scale);
                 setScaledViewMargin(views, R.id.widget_artist_name, RemoteViews.MARGIN_TOP, 1f, scale);
-                setScaledViewMargin(views, R.id.widget_progress, RemoteViews.MARGIN_TOP, 1f, scale);
-                setScaledViewMargin(views, R.id.widget_controls_row, RemoteViews.MARGIN_TOP, 1f, scale);
-                setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_START, 3f, scale);
-                setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_END, 3f, scale);
+                setScaledViewMargin(views, R.id.widget_progress, RemoteViews.MARGIN_TOP, 0f, scale);
+                setScaledViewMargin(views, R.id.widget_controls_row, RemoteViews.MARGIN_TOP, 0f, scale);
+                setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_START, 2f, scale);
+                setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_END, 2f, scale);
             } else {
                 setScaledViewSize(views, R.id.widget_album_art, 96f, 96f, scale);
                 setScaledViewSize(views, R.id.widget_lyrics_text, -1f, 46f, scale);
