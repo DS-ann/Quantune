@@ -2366,18 +2366,10 @@ fun PlayerBottomSheetCompose(
                                 currentSongIndex = uiState.currentSongIndex,
                                 context = context,
                                 userScrollEnabled = isPlayerFullyExpanded && !isLyricsModeEnabled && !isQueuePresentationActive,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .then(
-                                        if (isPlayerFullyExpanded && !isLyricsModeEnabled && !isQueuePresentationActive) {
-                                            Modifier.clickable(
-                                                interactionSource = remember { MutableInteractionSource() },
-                                                indication = null
-                                            ) {
-                                                viewModel.setLyricsModeEnabled(true)
-                                            }
-                                        } else Modifier
-                                    )
+                                // The shared artwork layer above owns cover taps and gestures.
+                                // Do not attach a full-size Lyrics click target here: it intercepts
+                                // double-tap, long-press and swipe actions on the cover.
+                                modifier = Modifier.fillMaxSize()
                             )
                             MiniPlayerArtworkProgressOverlay(
                                 viewModel = viewModel,
