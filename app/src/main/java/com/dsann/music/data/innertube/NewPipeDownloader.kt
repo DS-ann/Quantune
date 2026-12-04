@@ -31,44 +31,53 @@ class NewPipeDownloader private constructor() : Downloader() {
         val requestBuilder = okhttp3.Request.Builder()
             .url(url)
             .method(httpMethod, dataToSend?.toRequestBody())
-            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0")
 
-        // Add all headers from NewPipe (override as needed)
+        // Preserve NewPipe's client headers. In particular, never append a second
+        // User-Agent: duplicate values can make YouTube classify the request incorrectly.
+        var hasUserAgent = false
         headers.forEach { (key, values) ->
-            values.forEach { value ->
-                requestBuilder.addHeader(key, value)
+            if (key.equals("User-Agent", ignoreCase = true)) {
+                hasUserAgent = true
+                values.lastOrNull()?.let { requestBuilder.header(key, it) }
+            } else {
+                values.forEach { value -> requestBuilder.addHeader(key, value) }
             }
         }
-
-        val response = client.newCall(requestBuilder.build()).execute()
-
-        // Collect response headers
-        val responseHeaders = mutableMapOf<String, List<String>>()
-        response.headers.names().forEach { name ->
-            responseHeaders[name] = response.headers.values(name)
+        if (!hasUserAgent) {
+            requestBuilder.header(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+            )
         }
 
-        val responseBody = response.body.string()
-        val latestUrl = response.request.url.toString()
+        client.newCall(requestBuilder.build()).execute().use { response ->
+            // Collect response headers before closing the response body.
+            val responseHeaders = mutableMapOf<String, List<String>>()
+            response.headers.names().forEach { name ->
+                responseHeaders[name] = response.headers.values(name)
+            }
 
-        return Response(
-            response.code,
-            response.message,
-            responseHeaders,
-            responseBody,
-            latestUrl
-        )
+            val responseBody = response.body.string()
+            val latestUrl = response.request.url.toString()
+
+            return Response(
+                response.code,
+                response.message,
+                responseHeaders,
+                responseBody,
+                latestUrl
+            )
+        }
     }
 
     companion object {
+        @Volatile
         private var instance: NewPipeDownloader? = null
 
         @JvmStatic
-        fun getInstance(): NewPipeDownloader {
-            if (instance == null) {
-                instance = NewPipeDownloader()
+        fun getInstance(): NewPipeDownloader =
+            instance ?: synchronized(this) {
+                instance ?: NewPipeDownloader().also { instance = it }
             }
-            return instance!!
-        }
     }
 }
