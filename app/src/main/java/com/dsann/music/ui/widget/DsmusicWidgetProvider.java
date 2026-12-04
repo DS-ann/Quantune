@@ -18,6 +18,9 @@ import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.util.TypedValue;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.widget.RemoteViews;
 import android.view.Gravity;
 
@@ -474,10 +477,22 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             Context context, AppWidgetManager manager, int widgetId,
             RemoteViews views, CharSequence lyrics, int layoutId) {
         CharSequence displayedLyrics = lyrics != null ? lyrics : "...";
+        SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
+        String colorStyle = appearance.getString("lyrics_color_style", "Home Studio Gradient");
+        if ("Home Studio Gradient".equals(colorStyle) ||
+                "Dynamic (Gradient)".equals(colorStyle)) {
+            // Use the same five-stop palette, theme-dependent contrast lift and
+            // saturation transform as dsmusicKaraokeHighlightBrush() on LyricsPage.
+            // ForegroundColorSpan is supported by RemoteViews on Android 6+; a
+            // per-codepoint interpolation gives the TextView the same left-to-right
+            // gradient without a custom View or a bitmap allocation.
+            boolean darkTheme = isDarkLyricsTheme(context, appearance);
+            int[] gradientStops = createLyricsPageGradientStops(darkTheme);
+            displayedLyrics = applyLyricsPageGradient(displayedLyrics, gradientStops);
+        }
         views.setTextViewText(R.id.widget_lyrics_text, displayedLyrics);
         // The larger 50dp panel supports two lyric lines without changing the layout mode.
         views.setInt(R.id.widget_lyrics_text, "setMaxLines", 2);
-        SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
         String size = appearance.getString("lyrics_text_size", "Standard");
         float textSize;
         // Reduce the prior two-line lyrics typography by 10% for better fit in the 50dp panel.
@@ -490,6 +505,72 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         views.setInt(
                 R.id.widget_lyrics_text, "setGravity",
                 horizontalGravity | Gravity.CENTER_VERTICAL);
+    }
+
+    private static boolean isDarkLyricsTheme(Context context, SharedPreferences appearance) {
+        String mode = appearance.getString("theme_mode", "system");
+        if ("dark".equalsIgnoreCase(mode)) return true;
+        if ("light".equalsIgnoreCase(mode)) return false;
+        boolean systemDark = (context.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+        return systemDark;
+    }
+
+    private static int[] createLyricsPageGradientStops(boolean darkTheme) {
+        int[] base = new int[]{
+                Color.rgb(0x53, 0xF6, 0xFF),
+                Color.rgb(0x69, 0x9D, 0xFF),
+                Color.rgb(0xAE, 0x7E, 0xFF),
+                Color.rgb(0xFF, 0x70, 0xCD),
+                Color.rgb(0xFF, 0xCF, 0x7F)
+        };
+        float adjustment = darkTheme ? 0.42f : 0.34f;
+        int target = darkTheme ? Color.WHITE : Color.BLACK;
+        int[] result = new int[base.length];
+        for (int i = 0; i < base.length; i++) {
+            int color = base[i];
+            int lifted = Color.rgb(
+                    Math.round(Color.red(color) +
+                            (Color.red(target) - Color.red(color)) * adjustment),
+                    Math.round(Color.green(color) +
+                            (Color.green(target) - Color.green(color)) * adjustment),
+                    Math.round(Color.blue(color) +
+                            (Color.blue(target) - Color.blue(color)) * adjustment));
+            float[] hsv = new float[3];
+            Color.colorToHSV(lifted, hsv);
+            hsv[1] = Math.min(1f, hsv[1] * 1.32f);
+            result[i] = Color.HSVToColor(hsv);
+        }
+        return result;
+    }
+
+    private static CharSequence applyLyricsPageGradient(CharSequence text, int[] stops) {
+        if (text == null || text.length() == 0) return text;
+        SpannableString gradientText = new SpannableString(text);
+        int codePointCount = Character.codePointCount(text, 0, text.length());
+        if (codePointCount == 0) return gradientText;
+        int charIndex = 0;
+        int codePointIndex = 0;
+        while (charIndex < text.length()) {
+            int codePoint = Character.codePointAt(text, charIndex);
+            int charCount = Character.charCount(codePoint);
+            float position = codePointCount <= 1
+                    ? 0f : (float) codePointIndex / (float) (codePointCount - 1);
+            float scaled = position * (stops.length - 1);
+            int segment = Math.min(stops.length - 2, (int) scaled);
+            float fraction = scaled - segment;
+            int color = androidx.core.graphics.ColorUtils.blendARGB(
+                    stops[segment], stops[segment + 1], fraction);
+            gradientText.setSpan(
+                    new ForegroundColorSpan(color),
+                    charIndex,
+                    Math.min(text.length(), charIndex + charCount),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            charIndex += charCount;
+            codePointIndex++;
+        }
+        return gradientText;
     }
 
     /** Queues a progress-only update. It never changes the displayed lyric line. */
