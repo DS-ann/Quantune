@@ -391,7 +391,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         sizeLabel = TextView(this).apply {
             text = "↘"
             textSize = 12f
-            gravity = Gravity.CENTER
+            // Keep the 56dp resize hit target anchored at the right edge, while
+            // shifting only the visible resize glyph to the far-right side.
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(0, 0, dp(2), 0)
             setTextColor(contentColorOverride ?: 0xFFB7C1D2.toInt())
             // Shrink the visible affordance while preserving the full resize touch target.
             background = InsetDrawable(playerControlButtonBackground(), dp(17), dp(14), dp(17), dp(14))
