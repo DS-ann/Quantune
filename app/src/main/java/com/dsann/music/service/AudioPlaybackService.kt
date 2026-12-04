@@ -172,6 +172,7 @@ class AudioPlaybackService : MediaSessionService() {
         const val ACTION_SESSION_CUSTOM_PREFIX = "com.dsann.music.ACTION_SESSION_CUSTOM."
         const val ACTION_WIDGET_FETCH_LYRICS = "com.dsann.music.ACTION_WIDGET_FETCH_LYRICS"
         const val ACTION_WIDGET_REFRESH_STATE = "com.dsann.music.ACTION_WIDGET_REFRESH_STATE"
+        const val ACTION_WIDGET_REFRESH_LYRIC_COLOR = "com.dsann.music.ACTION_WIDGET_REFRESH_LYRIC_COLOR"
         const val ACTION_WIDGET_TOGGLE_PLAY_PAUSE = "com.dsann.music.ACTION_WIDGET_TOGGLE_PLAY_PAUSE"
 
         private const val PREFS_NAME = "AppSettings"
@@ -1532,6 +1533,15 @@ class AudioPlaybackService : MediaSessionService() {
             action.startsWith(ACTION_SESSION_CUSTOM_PREFIX) ->
                 handleSessionAction(action.removePrefix(ACTION_SESSION_CUSTOM_PREFIX))
             action == ACTION_WIDGET_FETCH_LYRICS -> requestWidgetLyrics()
+            action == ACTION_WIDGET_REFRESH_LYRIC_COLOR -> {
+                if (player.currentMediaItem != null && hasLyricsWidgetInstalled()) {
+                    updateWidgetLyrics(
+                        player.currentPosition.coerceAtLeast(0L),
+                        player.duration.coerceAtLeast(0L),
+                        force = true
+                    )
+                }
+            }
             action == ACTION_WIDGET_REFRESH_STATE -> {
                 if (player.currentMediaItem == null && viewModel == null) {
                     // Rebuild the widget's labels/artwork from disk without resolving a stream
@@ -4242,7 +4252,11 @@ class AudioPlaybackService : MediaSessionService() {
             val blend = (scaled - lower).coerceIn(0f, 1f)
             val color = when (colourStyle) {
                 "White" -> android.graphics.Color.WHITE
-                "UI Matching" -> accentColor
+                "UI Matching" -> android.graphics.Color.rgb(
+                    (android.graphics.Color.red(accentColor) * 0.78f).toInt(),
+                    (android.graphics.Color.green(accentColor) * 0.78f).toInt(),
+                    (android.graphics.Color.blue(accentColor) * 0.78f).toInt()
+                )
                 else -> {
                     val start = gradientStops[lower]
                     val end = gradientStops[upper]
