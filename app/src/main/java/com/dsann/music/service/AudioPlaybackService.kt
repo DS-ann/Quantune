@@ -2142,7 +2142,12 @@ class AudioPlaybackService : MediaSessionService() {
                         useCompatibleFallbackRetry && !hasRememberedPlaybackClient ->
                             YouTubeMusic.getCompatibleFallbackStreamUrl(videoId)
                         else ->
-                            YouTubeMusic.getStreamUrlForPlayback(videoId, promptForFormatChoice = true)
+                            YouTubeMusic.getStreamUrlForPlayback(
+                                videoId,
+                                promptForFormatChoice = true,
+                                skipRememberedClient = hasRememberedPlaybackClient &&
+                                    (useWebRemixRetry || useCompatibleFallbackRetry)
+                            )
                     }
                     formatChoiceCancelled =
                         result.exceptionOrNull() is com.dsann.music.data.innertube.AudioFormatSelectionCancelledException
