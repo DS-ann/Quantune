@@ -182,10 +182,10 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     class Bridge {
         @JavascriptInterface
         fun onBotGuardResult(botguardResponse: String) {
-            executor.execute {
+            QuantunePoTokenProvider.executor.execute {
                 try {
-                    val raw = QuantunePoTokenProvider.postBotGuard(GENERATE_IT_URL, "[\"$REQUEST_KEY\",\"$botguardResponse\"]")
-                    val integrity = parseIntegrityToken(raw)
+                    val raw = QuantunePoTokenProvider.postBotGuard(QuantunePoTokenProvider.GENERATE_IT_URL, "[\"${QuantunePoTokenProvider.REQUEST_KEY}\",\"$botguardResponse\"]")
+                    val integrity = QuantunePoTokenProvider.parseIntegrityToken(raw)
                     val expirySeconds = integrity.second
                     val safeExpiry = (expirySeconds - 600L).coerceAtLeast(60L)
                     QuantunePoTokenProvider.expiresAtMs = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(safeExpiry)
@@ -193,7 +193,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
                         QuantunePoTokenProvider.initialization?.complete(Unit)
                     }
                 } catch (t: Throwable) {
-                    failInitialization(t)
+                    QuantunePoTokenProvider.failInitialization(t)
                 }
             }
         }
