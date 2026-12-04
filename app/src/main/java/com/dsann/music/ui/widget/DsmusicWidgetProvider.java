@@ -329,25 +329,31 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * Calculate a conservative scale from the lower bound of the widget's current height.
-     * The upper bound can describe a larger orientation and must not be used to size content
-     * that has to fit in the shorter available height.
+     * Use one uniform scale for the large widget so artwork, typography, controls and spacing
+     * keep their proportions as the host resizes it. Minimum bounds are conservative across
+     * supported orientations, preventing any row from being measured against a larger bound.
      */
-    private static float getWidgetHeightScale(
+    private static float getWidgetScale(
             AppWidgetManager manager, int widgetId, int layoutId) {
+        if (layoutId == R.layout.widget_medium) return 1f;
+
         Bundle options = manager.getAppWidgetOptions(widgetId);
+        int reportedWidth = options != null
+                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+                : 0;
         int reportedHeight = options != null
                 ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
                 : 0;
+        if (reportedWidth <= 0 && options != null) {
+            reportedWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+        }
         if (reportedHeight <= 0 && options != null) {
             reportedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         }
 
-        // The compact medium widget is a 2x1 artwork-and-controls layout.
-        float baseHeightDp = layoutId == R.layout.widget_medium ? 58f : 244f;
-        return reportedHeight > 0
-                ? Math.max(0.20f, Math.min(3f, reportedHeight / baseHeightDp))
-                : 1f;
+        float widthScale = reportedWidth > 0 ? reportedWidth / 280f : 1f;
+        float heightScale = reportedHeight > 0 ? reportedHeight / 244f : 1f;
+        return Math.max(0.64f, Math.min(1.50f, Math.min(widthScale, heightScale)));
     }
 
     /**
@@ -358,16 +364,39 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     private static void applyResponsiveWidgetSizing(
             Context context, AppWidgetManager manager, int widgetId,
             RemoteViews views, int layoutId) {
-        if (layoutId == R.layout.widget_small) return;
+        // The 2x1 medium widget uses fixed XML dimensions so its timestamps never get
+        // compressed or clipped by launcher-reported minimum bounds.
+        if (layoutId == R.layout.widget_small || layoutId == R.layout.widget_medium) return;
 
-        float scale = getWidgetHeightScale(manager, widgetId, layoutId);
-        float horizontalPaddingDp = (layoutId == R.layout.widget_medium ? 8f : 12f) * scale;
-        float verticalPaddingDp = (layoutId == R.layout.widget_medium ? 1f : 12f) * scale;
+        float scale = getWidgetScale(manager, widgetId, layoutId);
         float density = context.getResources().getDisplayMetrics().density;
-        int horizontalPx = Math.round(horizontalPaddingDp * density);
-        int verticalPx = Math.round(verticalPaddingDp * density);
+        int rootPaddingPx = Math.round(12f * scale * density);
         views.setViewPadding(
-                R.id.widget_content_root, horizontalPx, verticalPx, horizontalPx, verticalPx);
+                R.id.widget_content_root,
+                rootPaddingPx, rootPaddingPx, rootPaddingPx, rootPaddingPx);
+        int lyricHorizontalPaddingPx = Math.round(12f * scale * density);
+        int lyricVerticalPaddingPx = Math.round(2f * scale * density);
+        views.setViewPadding(
+                R.id.widget_lyrics_text,
+                lyricHorizontalPaddingPx, lyricVerticalPaddingPx,
+                lyricHorizontalPaddingPx, lyricVerticalPaddingPx);
+        int smallControlPaddingPx = Math.round(8f * scale * density);
+        int playControlPaddingPx = Math.round(10f * scale * density);
+        views.setViewPadding(R.id.widget_favorite,
+                smallControlPaddingPx, smallControlPaddingPx,
+                smallControlPaddingPx, smallControlPaddingPx);
+        views.setViewPadding(R.id.widget_prev,
+                smallControlPaddingPx, smallControlPaddingPx,
+                smallControlPaddingPx, smallControlPaddingPx);
+        views.setViewPadding(R.id.widget_next,
+                smallControlPaddingPx, smallControlPaddingPx,
+                smallControlPaddingPx, smallControlPaddingPx);
+        views.setViewPadding(R.id.widget_repeat,
+                smallControlPaddingPx, smallControlPaddingPx,
+                smallControlPaddingPx, smallControlPaddingPx);
+        views.setViewPadding(R.id.widget_play_pause,
+                playControlPaddingPx, playControlPaddingPx,
+                playControlPaddingPx, playControlPaddingPx);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             if (layoutId == R.layout.widget_medium) {
@@ -451,7 +480,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         float textSize;
         // Reduce the prior two-line lyrics typography by 10% for better fit in the 50dp panel.
         textSize = ("Small".equals(size) ? 11.5f : "Large".equals(size) ? 14f : 12.5f) * 1.764f;
-        float scale = getWidgetHeightScale(manager, widgetId, layoutId);
+        float scale = getWidgetScale(manager, widgetId, layoutId);
         views.setTextViewTextSize(
                 R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, textSize * scale);
         String alignment = appearance.getString("lyrics_alignment", "Original");
@@ -637,14 +666,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             return;
         }
 
-        float sizingScale = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-                ? getWidgetHeightScale(manager, widgetId, layoutId)
-                : 1f;
         float density = context.getResources().getDisplayMetrics().density;
-        float horizontalPaddingPx = 16f * sizingScale * density;
-        float markerWidthPx = 6f * sizingScale * density;
-        float contentWidthPx = Math.max(0f, widgetWidthDp * density - horizontalPaddingPx);
-        float markerTravelPx = Math.max(0f, contentWidthPx - markerWidthPx);
+        // XML has an 8dp root inset, 3dp track inset and a 6dp circular marker.
+        float markerTravelPx = Math.max(0f, (widgetWidthDp - 28f) * density);
         views.setFloat(
                 R.id.widget_progress_marker,
                 "setTranslationX",

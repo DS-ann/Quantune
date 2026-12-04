@@ -29,8 +29,7 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
+            android:layout_height="32dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -109,6 +108,7 @@
                 android:layout_width="6dp"
                 android:layout_height="6dp"
                 android:layout_gravity="start|center_vertical"
+                android:layout_marginStart="3dp"
                 android:contentDescription="Playback position"
                 android:src="@drawable/widget_progress_marker" />
         </FrameLayout>
@@ -116,7 +116,8 @@
         <LinearLayout
             android:id="@+id/widget_time_row"
             android:layout_width="match_parent"
-            android:layout_height="10dp"
+            android:layout_height="12dp"
+            android:layout_marginTop="1dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -128,7 +129,7 @@
                 android:includeFontPadding="false"
                 android:text="0:00"
                 android:textColor="#D5E5FF"
-                android:textSize="7sp" />
+                android:textSize="8sp" />
 
             <TextView
                 android:id="@+id/widget_total_time"
@@ -137,13 +138,14 @@
                 android:includeFontPadding="false"
                 android:text="0:00"
                 android:textColor="#D5E5FF"
-                android:textSize="7sp" />
+                android:textSize="8sp" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/widget_controls_row"
             android:layout_width="match_parent"
             android:layout_height="16dp"
+            android:layout_marginTop="3dp"
             android:gravity="center"
             android:orientation="horizontal">
 
