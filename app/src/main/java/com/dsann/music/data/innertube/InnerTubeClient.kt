@@ -459,8 +459,12 @@ object InnerTubeClient {
         }
 
     /** Direct anonymous VISIONOS player route, using the visitor id required by YouTube. */
-    private fun visionOsUserAgent(): String =
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+    private fun visionOsUserAgent(): String {
+        // Match the native VisionOS app identity used by Prism/NewPipe rather than
+        // impersonating desktop Safari. YouTube validates this identity as a set.
+        val region = Locale.getDefault().country.takeIf { it.matches(Regex("[A-Z]{2}")) } ?: "US"
+        return "com.google.visionos.youtube/$VISIONOS_VERSION(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; $region)"
+    }
 
     private suspend fun visionOsPost(endpoint: String, body: JsonObject, visitor: String?): JsonObject =
         withContext(Dispatchers.IO) {
@@ -470,12 +474,12 @@ object InnerTubeClient {
                 addProperty("clientScreen", "WATCH")
                 addProperty("platform", "MOBILE")
                 addProperty("deviceMake", "Apple")
-                addProperty("deviceModel", "RealityDevice17,1")
+                addProperty("deviceModel", "RealityDevice14,1")
                 addProperty("osName", "visionOS")
-                addProperty("osVersion", "26.5.23O471")
+                addProperty("osVersion", "25.6.0.23O471")
                 addProperty("hl", Locale.getDefault().language)
                 addProperty("gl", Locale.getDefault().country.ifEmpty { "US" })
-                addProperty("utcOffsetMinutes", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000)
+                addProperty("utcOffsetMinutes", 0)
                 visitor?.let { addProperty("visitorData", it) }
             }
             val payload = JsonObject().apply {
