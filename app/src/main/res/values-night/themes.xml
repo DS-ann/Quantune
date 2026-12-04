@@ -58,7 +58,9 @@
 
     <!-- Native Quantune launch screen (dark appearance). -->
     <style name="Theme.Dsmusic.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#FF202124</item>
+        <item name="windowSplashScreenBackground">#FF000000</item>
+        <item name="android:statusBarColor">#FF000000</item>
+        <item name="android:navigationBarColor">#FF000000</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_splash_icon</item>
         <item name="postSplashScreenTheme">@style/Theme.Dsmusic</item>
     </style>
