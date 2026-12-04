@@ -96,7 +96,7 @@ object InnerTubeClient {
     private fun webRemixContext(): JsonObject {
         val client = JsonObject().apply {
             addProperty("clientName", "WEB_REMIX")
-            addProperty("clientVersion", "1.20260531.05.00")
+            addProperty("clientVersion", "1.20260707.12.00")
             addProperty("hl", Locale.getDefault().language)
             addProperty("gl", Locale.getDefault().country.ifEmpty { "US" })
             visitorData?.let { addProperty("visitorData", it) }
@@ -124,7 +124,7 @@ object InnerTubeClient {
     private fun androidContext(): JsonObject {
         val client = JsonObject().apply {
             addProperty("clientName", "ANDROID")
-            addProperty("clientVersion", "20.10.38")
+            addProperty("clientVersion", "21.26.364")
             addProperty("androidSdkVersion", 30)
             addProperty("osName", "Android")
             addProperty("osVersion", "11")
@@ -140,8 +140,8 @@ object InnerTubeClient {
 
     // Optimized with Zion's explicit compatibility strings
     private const val WEB_REMIX_UA = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
-    private const val ANDROID_UA = "com.google.android.youtube/20.10.38 (Linux; U; Android 11) gzip"
-    private const val IOS_UA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+    private const val ANDROID_UA = "com.google.android.youtube/21.26.364 (Linux; U; Android 11) gzip"
+    private const val IOS_UA = "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
 
     // Restored standard public API key to authorize logged-in requests and bypass Gateway 400 failures
     private const val INNER_TUBE_API_KEY = "AIzaSyAO_JVGg4tq4r2T5Co2t8G3oG1d1dQ"
@@ -176,7 +176,7 @@ object InnerTubeClient {
             ClientType.WEB_REMIX -> {
                 headers["User-Agent"] = WEB_REMIX_UA
                 headers["X-YouTube-Client-Name"] = "67"
-                headers["X-YouTube-Client-Version"] = "1.20260531.05.00"
+                headers["X-YouTube-Client-Version"] = "1.20260707.12.00"
             }
             ClientType.WEB -> {
                 headers["User-Agent"] = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
@@ -186,12 +186,12 @@ object InnerTubeClient {
             ClientType.ANDROID -> {
                 headers["User-Agent"] = ANDROID_UA
                 headers["X-YouTube-Client-Name"] = "3"
-                headers["X-YouTube-Client-Version"] = "20.10.38"
+                headers["X-YouTube-Client-Version"] = "21.26.364"
             }
             ClientType.IOS -> {
                 headers["User-Agent"] = IOS_UA
                 headers["X-YouTube-Client-Name"] = "5"
-                headers["X-YouTube-Client-Version"] = "20.10.4"
+                headers["X-YouTube-Client-Version"] = "21.26.4"
             }
             ClientType.TV_SAMSUNG -> {
                 headers["User-Agent"] = "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1"
@@ -379,7 +379,7 @@ object InnerTubeClient {
         val androidResult = playerWithClient(
             videoId, playlistId,
             clientType = ClientType.ANDROID,
-            clientName = "ANDROID", clientVersion = "20.10.38",
+            clientName = "ANDROID", clientVersion = "21.26.364",
             userAgent = ANDROID_UA,
             baseUrl = YOUTUBE_BASE_URL,
             signatureTimestamp = sigTimestamp,
@@ -400,7 +400,7 @@ object InnerTubeClient {
         val iosResult = playerWithClient(
             videoId, playlistId,
             clientType = ClientType.IOS,
-            clientName = "IOS", clientVersion = "20.10.4",
+            clientName = "IOS", clientVersion = "21.26.4",
             userAgent = IOS_UA,
             baseUrl = YOUTUBE_BASE_URL,
             signatureTimestamp = sigTimestamp, // Pass to iOS too for resilience
@@ -449,7 +449,7 @@ object InnerTubeClient {
 
     /** Direct anonymous VISIONOS player route, using the visitor id required by YouTube. */
     private fun visionOsUserAgent(): String =
-        "com.google.visionos.youtube/$VISIONOS_VERSION(RealityDevice14,1; U; CPU visionOS 25_6_0 like Mac OS X; ${Locale.getDefault().country.ifEmpty { "US" }})"
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
 
     private suspend fun visionOsPost(endpoint: String, body: JsonObject, visitor: String?): JsonObject =
         withContext(Dispatchers.IO) {
@@ -459,9 +459,9 @@ object InnerTubeClient {
                 addProperty("clientScreen", "WATCH")
                 addProperty("platform", "MOBILE")
                 addProperty("deviceMake", "Apple")
-                addProperty("deviceModel", "RealityDevice14,1")
+                addProperty("deviceModel", "RealityDevice17,1")
                 addProperty("osName", "visionOS")
-                addProperty("osVersion", "25.6.0.23O471")
+                addProperty("osVersion", "26.5.23O471")
                 addProperty("hl", Locale.getDefault().language)
                 addProperty("gl", Locale.getDefault().country.ifEmpty { "US" })
                 addProperty("utcOffsetMinutes", java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000)
@@ -647,12 +647,26 @@ object InnerTubeClient {
     private fun isPlayerResponseValid(response: JsonObject): Boolean {
         if (response.entrySet().isEmpty()) return false
         val status = response.getAsJsonObject("playabilityStatus")?.get("status")?.asString
-        val streamingData = response.getAsJsonObject("streamingData")
-        val adaptiveFormats = streamingData?.getAsJsonArray("adaptiveFormats")
-        val progressiveFormats = streamingData?.getAsJsonArray("formats")
-        val hasAdaptive = adaptiveFormats != null && adaptiveFormats.size() > 0
-        val hasFormats = progressiveFormats != null && progressiveFormats.size() > 0
-        return status == "OK" && (hasAdaptive || hasFormats)
+        if (status != "OK") return false
+
+        // Do not accept video-only or SABR-only responses as usable audio clients.
+        // The native parser needs an ordinary audio format with a direct URL or decipherable cipher.
+        val streamingData = response.getAsJsonObject("streamingData") ?: return false
+        return sequenceOf(
+            streamingData.getAsJsonArray("adaptiveFormats"),
+            streamingData.getAsJsonArray("formats")
+        ).filterNotNull().any { formats ->
+            formats.any { element ->
+                runCatching {
+                    val format = element.asJsonObject
+                    val mimeType = format.get("mimeType")?.asString.orEmpty()
+                    mimeType.startsWith("audio/", ignoreCase = true) &&
+                        (!format.get("url")?.asString.isNullOrBlank() ||
+                            !format.get("signatureCipher")?.asString.isNullOrBlank() ||
+                            !format.get("cipher")?.asString.isNullOrBlank())
+                }.getOrDefault(false)
+            }
+        }
     }
 
     private fun logPlayerFailure(clientName: String, response: JsonObject) {

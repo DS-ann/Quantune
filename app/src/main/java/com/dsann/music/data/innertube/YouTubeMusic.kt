@@ -646,97 +646,141 @@ object YouTubeMusic {
         }?.url
     }
 
+    /**
+     * Use NewPipe's token-aware extractor only when a direct InnerTube client did not return
+     * a usable audio URL. Record the actual resolver so song info never reports a client
+     * that only returned metadata or formats that cannot be streamed.
+     */
+    private suspend fun newPipeFallbackForResolver(
+        videoId: String,
+        failedResolver: String,
+        cause: Throwable? = null
+    ): String {
+        val url = NewPipeStreamExtractor.getStreamUrl(videoId, allowFormatChoice = false)
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+            ?: throw IllegalStateException(
+                "$failedResolver returned no playable audio and the NewPipe fallback also failed",
+                cause
+            )
+        recordResolvedPlaybackClient(videoId, "NEWPIPE", "$failedResolver → NewPipe fallback")
+        return url
+    }
+
+    /**
+     * A valid player response is not enough: it must contain an audio URL that the app can
+     * actually pass to Media3. Video-only, SABR-only and unsupported responses fall back safely.
+     */
+    private suspend fun resolvePlayerAudio(
+        videoId: String,
+        resolver: String,
+        response: com.google.gson.JsonObject,
+        detail: String = resolver,
+        requireGvsPoToken: Boolean = false
+    ): String {
+        val url = chooseInnerTubeStream(InnerTubeParser.parsePlayerResponse(response))
+            ?.takeIf { candidate ->
+                candidate.startsWith("https://", ignoreCase = true) &&
+                    (!requireGvsPoToken || runCatching {
+                        !android.net.Uri.parse(candidate).getQueryParameter("pot").isNullOrBlank()
+                    }.getOrDefault(false))
+            }
+        if (url != null) {
+            recordResolvedPlaybackClient(videoId, resolver, detail)
+            return url
+        }
+        Log.w(TAG, "$resolver returned no directly playable audio for $videoId; trying NewPipe")
+        return newPipeFallbackForResolver(
+            videoId,
+            resolver,
+            IllegalStateException("No supported direct audio URL was returned")
+        )
+    }
+
     /** Resolve the fast anonymous VISIONOS route before NewPipe's broader extractor. */
     suspend fun getStreamUrlFromVisionOS(videoId: String?): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val id = videoId?.takeIf { it.isNotBlank() }
                     ?: throw IllegalArgumentException("Video ID is blank")
-                val response = InnerTubeClient.playerVisionOS(id)
-                val parsed = InnerTubeParser.parsePlayerResponse(response)
-                    ?: throw IllegalStateException(
-                        "VISIONOS player unavailable: " +
-                            (response.getAsJsonObject("playabilityStatus")?.get("reason")?.asString ?: "no playable formats")
-                    )
-                chooseInnerTubeStream(parsed)
-                    ?.takeIf { it.startsWith("https://", ignoreCase = true) }
-                    ?: throw IllegalStateException("VISIONOS returned no usable audio stream for $id")
-            }.onSuccess { recordResolvedPlaybackClient(videoId.orEmpty().trim(), "VISIONOS") }
+                val response = try {
+                    InnerTubeClient.playerVisionOS(id)
+                } catch (error: Exception) {
+                    return@runCatching newPipeFallbackForResolver(id, "VISIONOS", error)
+                }
+                resolvePlayerAudio(id, "VISIONOS", response)
+            }
         }
 
-    /** Ask signed-in clients only after anonymous routes cannot provide a playable stream. */
+    /** Try authenticated player clients, but never accept a response without usable audio. */
     private suspend fun getStreamUrlFromSignedInClients(videoId: String?): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val id = videoId?.takeIf { it.isNotBlank() }
                     ?: throw IllegalArgumentException("Video ID is blank")
                 val accountResponse = InnerTubeClient.playerSignedIn(id)
-                    ?: throw IllegalStateException("No signed-in YouTube session is available")
-                val parsed = InnerTubeParser.parsePlayerResponse(accountResponse.first)
-                    ?: throw IllegalStateException("Signed-in ${accountResponse.second} player returned no playable formats")
-                val streamUrl = chooseInnerTubeStream(parsed)
-                    ?.takeIf { it.startsWith("http", ignoreCase = true) }
-                    ?: throw IllegalStateException("Signed-in ${accountResponse.second} returned no usable audio stream")
-                recordResolvedPlaybackClient(
-                    id,
-                    "ACCOUNT",
-                    "Signed-in ${accountResponse.second.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }}"
-                )
-                streamUrl
+                    ?: return@runCatching newPipeFallbackForResolver(
+                        id,
+                        "Signed-in clients",
+                        IllegalStateException("No signed-in session or playable signed-in response")
+                    )
+                val detail = "Signed-in ${accountResponse.second.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }}"
+                resolvePlayerAudio(id, "ACCOUNT", accountResponse.first, detail)
             }
         }
 
-    /**
-     * Resolve an alternate audio URL through InnerTube directly, bypassing NewPipe and both
-     * URL caches. This is deliberately reserved for recovery after Media3 rejected an extracted
-     * URL; repeating the same resolver can otherwise return another URL of the same failing type.
-     */
+    /** Resolve with native InnerTube first, then use NewPipe if it exposes no usable audio URL. */
     suspend fun getStreamUrlFromInnerTube(videoId: String?): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val id = videoId?.takeIf { it.isNotBlank() }
                     ?: throw IllegalArgumentException("Video ID is blank")
-                val playerJson = InnerTubeClient.player(id)
-                val parsed = InnerTubeParser.parsePlayerResponse(playerJson)
-                val streams = parsed?.streams.orEmpty()
-                    .filter { it.mimeType.contains("audio", ignoreCase = true) && !it.url.isNullOrBlank() }
-                // The parser selects by configured format and bitrate, with a native-source
-                // fallback when the preferred format is unavailable.
-                streams.firstOrNull()
-                    ?.url
-                    ?.takeIf { it.startsWith("http", ignoreCase = true) }
-                    ?: throw IllegalStateException("InnerTube returned no usable audio stream for $id")
-            }.onSuccess { recordResolvedPlaybackClient(videoId.orEmpty().trim(), "INNERTUBE") }
+                val response = try {
+                    InnerTubeClient.player(id)
+                } catch (error: Exception) {
+                    return@runCatching newPipeFallbackForResolver(id, "InnerTube", error)
+                }
+                resolvePlayerAudio(id, "INNERTUBE", response)
+            }
         }
 
     /**
-     * Resolve a playback URL using YouTube Music's WEB_REMIX player client.
-     * This is a separate recovery route, used when Media3 rejects the initial stream.
+     * WEB_REMIX stream URLs require a Web Music GVS PO token. Quantune currently generates
+     * desktop-Web tokens only, so accept a direct URL only when the response already includes
+     * its own pot query parameter; otherwise use the token-aware NewPipe route.
      */
     suspend fun getStreamUrlFromWebRemix(videoId: String?): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val id = videoId?.takeIf { it.isNotBlank() }
                     ?: throw IllegalArgumentException("Video ID is blank")
-                val response = InnerTubeClient.playerWebRemix(id)
-                val parsed = InnerTubeParser.parsePlayerResponse(response)
-                val url = parsed?.streams.orEmpty()
-                    .firstOrNull { it.mimeType.contains("audio", ignoreCase = true) }
-                    ?.url
-                    ?.takeIf { it.startsWith("https://", ignoreCase = true) }
-                url ?: throw IllegalStateException("WEB_REMIX returned no usable audio stream for $id")
-            }.onSuccess { recordResolvedPlaybackClient(videoId.orEmpty().trim(), "WEB_REMIX") }
+                val response = try {
+                    InnerTubeClient.playerWebRemix(id)
+                } catch (error: Exception) {
+                    return@runCatching newPipeFallbackForResolver(id, "Web Remix", error)
+                }
+                resolvePlayerAudio(id, "WEB_REMIX", response, requireGvsPoToken = true)
+            }
         }
 
-    /** Resolve a decoder-compatible NewPipe audio stream for the final recovery attempt. */
+    /** Prefer AAC for the compatibility route; use ordinary NewPipe audio if AAC is absent. */
     suspend fun getCompatibleFallbackStreamUrl(videoId: String?): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
                 val id = videoId?.takeIf { it.isNotBlank() }
                     ?: throw IllegalArgumentException("Video ID is blank")
-                NewPipeStreamExtractor.getFallbackAudioStreamUrl(id)
-                    ?: throw IllegalStateException("No compatible fallback audio stream for $id")
-            }.onSuccess { recordResolvedPlaybackClient(videoId.orEmpty().trim(), "COMPATIBLE") }
+                val compatibleUrl = NewPipeStreamExtractor.getFallbackAudioStreamUrl(id)
+                    ?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                if (compatibleUrl != null) {
+                    recordResolvedPlaybackClient(id, "COMPATIBLE")
+                    compatibleUrl
+                } else {
+                    newPipeFallbackForResolver(
+                        id,
+                        "Compatible fallback",
+                        IllegalStateException("No AAC or compatible stream was returned")
+                    )
+                }
+            }
         }
 
     /**
