@@ -669,9 +669,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
 
         float density = context.getResources().getDisplayMetrics().density;
-        // The medium layout places the progress track in the right-hand column:
-        // 12dp root horizontal padding + 44dp artwork + 7dp artwork gap +
-        // 6dp track insets + 6dp marker diameter. Move only across that track.
+        // Medium layout: 8dp total root padding + 36dp artwork + 5dp gap,
+        // then 3dp track inset on each side and a 6dp marker.
+        // The resulting travel is widget width minus 61dp.
         float markerTravelPx = Math.max(0f, (widgetWidthDp - 61f) * density);
         views.setFloat(
                 R.id.widget_progress_marker,
