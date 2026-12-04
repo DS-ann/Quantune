@@ -708,33 +708,28 @@ onNavigateToLibrary = {
                                     val targetRoute = targetState.destination.route.orEmpty()
                                     val initialIndex = rootTabIndices[initialRoute]
                                     val targetIndex = rootTabIndices[targetRoute]
-                                    // Root tabs already animate in the retained root-tab track above.
-                                    // Animating the invisible NavHost anchor at the same time creates
-                                    // a second moving/fading layer and flashes the page at transition start.
                                     if (initialIndex != null && targetIndex != null) {
                                         androidx.compose.animation.EnterTransition.None
                                     } else {
-                                    val direction = when {
-                                        initialIndex != null && targetIndex != null ->
-                                            if (targetIndex >= initialIndex) 1 else -1
-                                        initialRoute == "onboarding" -> 1
-                                        initialIndex != null -> 1
-                                        targetIndex != null -> -1
-                                        else -> 1
-                                    }
-                                    androidx.compose.animation.slideInHorizontally(
-                                        animationSpec = androidx.compose.animation.core.tween(
-                                            durationMillis = pageTransitionDurationMillis,
-                                            easing = androidx.compose.animation.core.FastOutSlowInEasing
-                                        )
-                                    ) { width -> direction * width } +
-                                        androidx.compose.animation.fadeIn(
-                                            initialAlpha = 0.5f,
+                                        val direction = when {
+                                            initialRoute == "onboarding" -> 1
+                                            initialIndex != null -> 1
+                                            targetIndex != null -> -1
+                                            else -> 1
+                                        }
+                                        androidx.compose.animation.slideInHorizontally(
                                             animationSpec = androidx.compose.animation.core.tween(
                                                 durationMillis = pageTransitionDurationMillis,
                                                 easing = androidx.compose.animation.core.FastOutSlowInEasing
                                             )
-                                        )
+                                        ) { width -> direction * width } +
+                                            androidx.compose.animation.fadeIn(
+                                                initialAlpha = 0.5f,
+                                                animationSpec = androidx.compose.animation.core.tween(
+                                                    durationMillis = pageTransitionDurationMillis,
+                                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                                )
+                                            )
                                     }
                                 },
                                 exitTransition = {
@@ -742,33 +737,28 @@ onNavigateToLibrary = {
                                     val targetRoute = targetState.destination.route.orEmpty()
                                     val initialIndex = rootTabIndices[initialRoute]
                                     val targetIndex = rootTabIndices[targetRoute]
-                                    // Root tabs already animate in the retained root-tab track above.
-                                    // Animating the invisible NavHost anchor at the same time creates
-                                    // a second moving/fading layer and flashes the page at transition start.
                                     if (initialIndex != null && targetIndex != null) {
                                         androidx.compose.animation.ExitTransition.None
                                     } else {
-                                    val direction = when {
-                                        initialIndex != null && targetIndex != null ->
-                                            if (targetIndex >= initialIndex) 1 else -1
-                                        initialRoute == "onboarding" -> 1
-                                        initialIndex != null -> 1
-                                        targetIndex != null -> -1
-                                        else -> 1
-                                    }
-                                    androidx.compose.animation.slideOutHorizontally(
-                                        animationSpec = androidx.compose.animation.core.tween(
-                                            durationMillis = pageTransitionDurationMillis,
-                                            easing = androidx.compose.animation.core.FastOutSlowInEasing
-                                        )
-                                    ) { width -> -direction * width } +
-                                        androidx.compose.animation.fadeOut(
-                                            targetAlpha = 0.5f,
+                                        val direction = when {
+                                            initialRoute == "onboarding" -> 1
+                                            initialIndex != null -> 1
+                                            targetIndex != null -> -1
+                                            else -> 1
+                                        }
+                                        androidx.compose.animation.slideOutHorizontally(
                                             animationSpec = androidx.compose.animation.core.tween(
                                                 durationMillis = pageTransitionDurationMillis,
                                                 easing = androidx.compose.animation.core.FastOutSlowInEasing
                                             )
-                                        )
+                                        ) { width -> -direction * width } +
+                                            androidx.compose.animation.fadeOut(
+                                                targetAlpha = 0.5f,
+                                                animationSpec = androidx.compose.animation.core.tween(
+                                                    durationMillis = pageTransitionDurationMillis,
+                                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                                )
+                                            )
                                     }
                                 },
                                 popEnterTransition = {
@@ -776,34 +766,28 @@ onNavigateToLibrary = {
                                     val targetRoute = targetState.destination.route.orEmpty()
                                     val initialIndex = rootTabIndices[initialRoute]
                                     val targetIndex = rootTabIndices[targetRoute]
-                                    // Root tabs already animate in the retained root-tab track above.
-                                    // Animating the invisible NavHost anchor at the same time creates
-                                    // a second moving/fading layer and flashes the page at transition start.
                                     if (initialIndex != null && targetIndex != null) {
                                         androidx.compose.animation.EnterTransition.None
                                     } else {
-                                    val direction = when {
-                                        initialIndex != null && targetIndex != null ->
-                                            if (targetIndex >= initialIndex) 1 else -1
-                                        initialRoute == "onboarding" -> 1
-                                        initialIndex != null -> 1
-                                        targetIndex != null -> -1
-                                        else -> 1
-                                    }
-                                    androidx.compose.animation.slideInHorizontally(
-                                        animationSpec = androidx.compose.animation.core.tween(
-                                            durationMillis = pageTransitionDurationMillis,
-                                            easing = androidx.compose.animation.core.FastOutSlowInEasing
-                                        )
-                                    ) { width -> direction * width } +
-                                        androidx.compose.animation.fadeIn(
-                                            initialAlpha = 0.5f,
+                                        val direction = when {
+                                            initialRoute == "onboarding" -> 1
+                                            initialIndex != null -> 1
+                                            targetIndex != null -> -1
+                                            else -> 1
+                                        }
+                                        androidx.compose.animation.slideInHorizontally(
                                             animationSpec = androidx.compose.animation.core.tween(
                                                 durationMillis = pageTransitionDurationMillis,
                                                 easing = androidx.compose.animation.core.FastOutSlowInEasing
                                             )
-                                        )
-                                    }
+                                        ) { width -> direction * width } +
+                                            androidx.compose.animation.fadeIn(
+                                                initialAlpha = 0.5f,
+                                                animationSpec = androidx.compose.animation.core.tween(
+                                                    durationMillis = pageTransitionDurationMillis,
+                                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                                )
+                                            )
                                     }
                                 },
                                 popExitTransition = {
@@ -811,33 +795,29 @@ onNavigateToLibrary = {
                                     val targetRoute = targetState.destination.route.orEmpty()
                                     val initialIndex = rootTabIndices[initialRoute]
                                     val targetIndex = rootTabIndices[targetRoute]
-                                    // Root tabs already animate in the retained root-tab track above.
-                                    // Animating the invisible NavHost anchor at the same time creates
-                                    // a second moving/fading layer and flashes the page at transition start.
                                     if (initialIndex != null && targetIndex != null) {
                                         androidx.compose.animation.ExitTransition.None
                                     } else {
-                                    val direction = when {
-                                        initialIndex != null && targetIndex != null ->
-                                            if (targetIndex >= initialIndex) 1 else -1
-                                        initialRoute == "onboarding" -> 1
-                                        initialIndex != null -> 1
-                                        targetIndex != null -> -1
-                                        else -> 1
-                                    }
-                                    androidx.compose.animation.slideOutHorizontally(
-                                        animationSpec = androidx.compose.animation.core.tween(
-                                            durationMillis = pageTransitionDurationMillis,
-                                            easing = androidx.compose.animation.core.FastOutSlowInEasing
-                                        )
-                                    ) { width -> -direction * width } +
-                                        androidx.compose.animation.fadeOut(
-                                            targetAlpha = 0.5f,
+                                        val direction = when {
+                                            initialRoute == "onboarding" -> 1
+                                            initialIndex != null -> 1
+                                            targetIndex != null -> -1
+                                            else -> 1
+                                        }
+                                        androidx.compose.animation.slideOutHorizontally(
                                             animationSpec = androidx.compose.animation.core.tween(
                                                 durationMillis = pageTransitionDurationMillis,
                                                 easing = androidx.compose.animation.core.FastOutSlowInEasing
                                             )
-                                        )
+                                        ) { width -> -direction * width } +
+                                            androidx.compose.animation.fadeOut(
+                                                targetAlpha = 0.5f,
+                                                animationSpec = androidx.compose.animation.core.tween(
+                                                    durationMillis = pageTransitionDurationMillis,
+                                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                                )
+                                            )
+                                    }
                                 },
 
                             ) {
