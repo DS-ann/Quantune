@@ -231,13 +231,16 @@ object NewPipeStreamExtractor {
         appContext = context.applicationContext
         try {
             NewPipe.init(NewPipeDownloader.getInstance())
+            QuantunePoTokenProvider.initialize(appContext!!)
+            org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
+                .setPoTokenProvider(QuantunePoTokenProvider)
             // Enable NewPipe's built-in iOS-client fallback when the default YouTube
             // client cannot expose usable streams. This is a fallback, not a fabricated
             // PO token; videos requiring attestation still need a real token provider.
             org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
                 .setFetchIosClient(true)
             isInitialized = true
-            Log.d(TAG, "NewPipe Extractor initialized successfully (iOS fallback enabled)")
+            Log.d(TAG, "NewPipe Extractor initialized successfully (web PO token provider and iOS fallback enabled)")
         } catch (e: Exception) {
             isInitialized = false
             Log.e(TAG, "Failed to initialize NewPipe Extractor", e)
