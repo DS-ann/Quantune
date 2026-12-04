@@ -31,6 +31,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The token is generated locally by YouTube's BotGuard challenge inside an isolated WebView.
  * No token is hard-coded, fabricated, or sent to a third-party token service.
  */
+internal data class WebRemixPoTokenResult(
+    val visitorData: String,
+    val gvsPoToken: String
+)
+
 internal object QuantunePoTokenProvider : PoTokenProvider {
     private const val TAG = "QuantunePoToken"
     private const val GENERATE_IT_URL = "https://www.youtube.com/api/jnn/v1/GenerateIT"
@@ -54,6 +59,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     private var challengeVideoId: String? = null
     private var challengeVisitorData: String? = null
     private var streamingPoToken: String? = null
+    private var webRemixGvsPoToken: String? = null
     private var expiresAtMs: Long = 0L
     private var webViewDisabled = false
 
@@ -87,8 +93,30 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
         appContext = context.applicationContext
     }
 
-    /** Supplies the real WEB BotGuard tokens for the WEB_REMIX player and GVS URLs. */
-    fun getWebRemixPoToken(videoId: String): PoTokenResult? = getWebClientPoToken(videoId)
+    /**
+     * WEB_REMIX currently requires a video-bound token on GVS URLs only.
+     * It must not reuse the NewPipe WEB player's visitor-bound and player-request tokens.
+     */
+    fun getWebRemixPoToken(videoId: String): WebRemixPoTokenResult? {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            Log.w(TAG, "Skipping synchronous WEB_REMIX PO token generation on the main thread")
+            return null
+        }
+        return try {
+            synchronized(lock) {
+                if (webViewDisabled) return null
+                val visitor = visitorData?.takeIf { it.isNotBlank() }
+                    ?: fetchVisitorData().also { visitorData = it }
+                ensureReady(videoId, visitor)
+                val gvsToken = webRemixGvsPoToken
+                    ?: generateToken(videoId).also { webRemixGvsPoToken = it }
+                WebRemixPoTokenResult(visitor, gvsToken)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "WEB_REMIX GVS PO token generation failed", t)
+            null
+        }
+    }
 
     override fun getWebClientPoToken(videoId: String): PoTokenResult? {
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -131,6 +159,7 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
                 destroyWebView()
                 challengeStarted.set(false)
                 streamingPoToken = null
+                webRemixGvsPoToken = null
                 challengeVideoId = videoId
                 challengeVisitorData = visitor
                 expiresAtMs = 0L
