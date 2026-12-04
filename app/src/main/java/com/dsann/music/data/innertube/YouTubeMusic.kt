@@ -664,15 +664,15 @@ object YouTubeMusic {
                     ?: throw IllegalStateException("No signed-in YouTube session is available")
                 val parsed = InnerTubeParser.parsePlayerResponse(accountResponse.first)
                     ?: throw IllegalStateException("Signed-in ${accountResponse.second} player returned no playable formats")
-                chooseInnerTubeStream(parsed)
+                val streamUrl = chooseInnerTubeStream(parsed)
                     ?.takeIf { it.startsWith("http", ignoreCase = true) }
                     ?: throw IllegalStateException("Signed-in ${accountResponse.second} returned no usable audio stream")
-            }.onSuccess {
                 recordResolvedPlaybackClient(
-                    videoId.orEmpty().trim(),
+                    id,
                     "ACCOUNT",
                     "Signed-in ${accountResponse.second.replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }}"
                 )
+                streamUrl
             }
         }
 
