@@ -320,15 +320,31 @@ internal object CrashDiagnostics {
         val lastProcessCpuTime = AtomicLong(Process.getElapsedCpuTime())
         val lastPollCpuDelta = AtomicLong(0L)
 
-        // Android may suspend/freeze a cached background process. A heartbeat gap while
-        // no Quantune Activity is visible is not a user-facing main-thread ANR.
+        // Stop both watchdog wakeups while the app is backgrounded. A visible
+        // Activity restarts the heartbeat and wakes the polling thread on demand.
+        val watchdogMonitor = Object()
+        lateinit var heartbeat: Runnable
+        heartbeat = object : Runnable {
+            override fun run() {
+                if (startedActivities.get() <= 0) return
+                lastMainResponse.set(SystemClock.uptimeMillis())
+                mainHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
+            }
+        }
+
         application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
-                startedActivities.incrementAndGet()
+                val wasBackgrounded = startedActivities.getAndIncrement() == 0
                 activeActivityReference = WeakReference(activity)
                 activeActivityClass = activity.javaClass.name
                 // Give the UI a fresh response window when it becomes visible again.
                 lastMainResponse.set(SystemClock.uptimeMillis())
+                if (wasBackgrounded) {
+                    lastProcessCpuTime.set(Process.getElapsedCpuTime())
+                    mainHandler.removeCallbacks(heartbeat)
+                    mainHandler.post(heartbeat)
+                    synchronized(watchdogMonitor) { watchdogMonitor.notifyAll() }
+                }
             }
 
             override fun onActivityStopped(activity: Activity) {
@@ -338,6 +354,8 @@ internal object CrashDiagnostics {
                     startedActivities.set(0)
                     activeActivityClass = "None (background)"
                     lastMainResponse.set(SystemClock.uptimeMillis())
+                    mainHandler.removeCallbacks(heartbeat)
+                    synchronized(watchdogMonitor) { watchdogMonitor.notifyAll() }
                 }
             }
 
@@ -348,35 +366,32 @@ internal object CrashDiagnostics {
             override fun onActivityDestroyed(activity: Activity) = Unit
         })
 
-        val heartbeat = object : Runnable {
-            override fun run() {
-                lastMainResponse.set(SystemClock.uptimeMillis())
-                mainHandler.postDelayed(this, HEARTBEAT_INTERVAL_MS)
-            }
-        }
-        mainHandler.post(heartbeat)
-
         Thread({
             while (!Thread.currentThread().isInterrupted) {
                 try {
+                    synchronized(watchdogMonitor) {
+                        while (startedActivities.get() <= 0 &&
+                            !Thread.currentThread().isInterrupted
+                        ) {
+                            watchdogMonitor.wait()
+                        }
+                    }
+                    if (Thread.currentThread().isInterrupted) break
                     Thread.sleep(WATCHDOG_POLL_INTERVAL_MS)
                 } catch (_: InterruptedException) {
                     Thread.currentThread().interrupt()
                     break
                 }
 
+                // Activity stop may race with the final timed wait. Do not sample or
+                // touch diagnostics again until the next visible Activity starts.
+                if (startedActivities.get() <= 0) continue
+
                 // Sample process CPU at watchdog cadence to separate active CPU work
                 // from a mostly blocked main/UI thread.
                 val cpuNow = Process.getElapsedCpuTime()
                 val cpuBefore = lastProcessCpuTime.getAndSet(cpuNow)
                 lastPollCpuDelta.set((cpuNow - cpuBefore).coerceAtLeast(0L))
-
-                // Reset the baseline while backgrounded; cached/frozen time must not
-                // accumulate into a false ANR when Android schedules the process again.
-                if (startedActivities.get() <= 0) {
-                    lastMainResponse.set(SystemClock.uptimeMillis())
-                    continue
-                }
                 if (hasPendingReport(application)) continue
 
                 val now = SystemClock.uptimeMillis()

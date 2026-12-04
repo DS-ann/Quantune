@@ -151,7 +151,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private val refresh = object : Runnable {
         override fun run() {
             updateContent()
-            if (panel != null) handler.postDelayed(this, 180L)
+            if (panel != null) handler.postDelayed(this, 500L)
         }
     }
 
