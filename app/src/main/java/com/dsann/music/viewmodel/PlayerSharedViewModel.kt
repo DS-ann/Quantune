@@ -400,6 +400,8 @@ class PlayerSharedViewModel @Inject constructor(
 
     private val shuffleRandom = Random()
     private var favoritesManager: FavoritesManager? = null
+    // Preserve a user play/selection made before the playback service finishes binding.
+    private var pendingPlaybackForService: Pair<SongItem, Boolean>? = null
     @SuppressLint("StaticFieldLeak")
     var audioService: AudioPlaybackService? = null
         set(value) {
@@ -407,6 +409,16 @@ class PlayerSharedViewModel @Inject constructor(
             _audioServiceState.value = value
             val service = value ?: return
             service.setViewModel(this)
+
+            // A cold launch can still be binding the service when the user selects Play.
+            // Replay that exact latest selection as soon as the binder arrives; the service
+            // itself queues the request until ExoPlayer finishes its asynchronous setup.
+            pendingPlaybackForService?.let { (pendingSong, shouldAutoPlay) ->
+                pendingPlaybackForService = null
+                if (_currentSong.value?.id == pendingSong.id) {
+                    startSelectedSongPlayback(pendingSong, shouldAutoPlay)
+                }
+            }
 
             // Service binding can complete before its asynchronous cache/player initialization.
             // Never dereference service.player until the service announces readiness.
@@ -2073,7 +2085,12 @@ class PlayerSharedViewModel @Inject constructor(
             }
             updateRecentArtists(selectedSong.artist)
         } ?: run {
-            Log.w(TAG, "AudioService not bound yet, song queued for cold-start loading")
+            // Do not drop the first Play/track-selection request during cold startup.
+            // Keep only the latest selection so rapid taps cannot replay an obsolete song.
+            pendingPlaybackForService = selectedSong to autoPlay
+            _isLoading.value = autoPlay
+            _isPlaybackReady.value = false
+            Log.d(TAG, "Playback request retained until the audio service binds: ${selectedSong.title}")
         }
 
         savePlaybackState()
