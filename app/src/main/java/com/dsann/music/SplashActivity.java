@@ -92,6 +92,13 @@ public class SplashActivity extends androidx.activity.ComponentActivity {
     }
 
     private void setupFullScreen() {
+        // Android 15/16 enforces edge-to-edge for target-SDK 35+ apps. Explicitly
+        // mark this short-lived launch activity fullscreen as well, so the splash
+        // content is laid out from the physical top edge instead of leaving a
+        // status-bar-sized strip above the gradient.
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().setStatusBarColor(Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(Color.TRANSPARENT);
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         WindowInsetsControllerCompat controller =
                 WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
