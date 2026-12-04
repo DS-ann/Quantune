@@ -426,17 +426,26 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             marginStart = dp(18)
         })
         controls.addView(centeredControls, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
-        sizeLabel = TextView(this).apply {
+        sizeLabel = object : TextView(this) {
+            override fun onDraw(canvas: Canvas) {
+                // The full 56×48dp view remains the resize hit target. Its visible
+                // 16dp grip sits at the bottom-right, so offset only the glyph
+                // canvas to center the arrow in that drawable rather than the
+                // much larger transparent touch area.
+                val save = canvas.save()
+                canvas.translate(dp(18).toFloat(), dp(14).toFloat())
+                super.onDraw(canvas)
+                canvas.restoreToCount(save)
+            }
+        }.apply {
             text = "↘"
-            // Keep the 56×48dp touch target, but place a 10dp glyph centrally
-            // inside the 12dp resize-grip circle at the bottom-right corner.
             textSize = 10f
-            gravity = Gravity.BOTTOM or Gravity.END
-            setPadding(0, 0, dp(3), dp(3))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
             setTextColor(contentColorOverride ?: 0xFFB7C1D2.toInt())
             background = InsetDrawable(
                 playerControlButtonBackground(),
-                dp(42), dp(34), dp(2), dp(2)
+                dp(38), dp(30), dp(2), dp(2)
             )
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
@@ -822,19 +831,21 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         )
         bubble.scaleX = 0.88f
         bubble.scaleY = 0.88f
-        bubble.alpha = 0f
+        // Keep the incoming bubble fully opaque throughout the hand-off. The
+        // previous simultaneous alpha cross-fade made the last frame depend on
+        // two independently composited WindowManager surfaces and could flash
+        // as the expanded window was detached.
+        bubble.alpha = 1f
         try {
             windowManager.addView(touchArea, compactParams)
             expanded.animate().cancel()
             bubble.animate().cancel()
+            // Fade the old surface away first; the bubble is already visible
+            // underneath it. Detach the old window while the bubble continues
+            // its scale settle, avoiding a final-frame opacity discontinuity.
             expanded.animate()
-                .scaleX(0.92f).scaleY(0.92f).alpha(0f)
-                .setDuration(210L)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
-            bubble.animate()
-                .scaleX(1f).scaleY(1f).alpha(1f)
-                .setDuration(210L)
+                .scaleX(0.96f).scaleY(0.96f).alpha(0f)
+                .setDuration(160L)
                 .setInterpolator(DecelerateInterpolator())
                 .withEndAction {
                     runCatching { windowManager.removeView(expanded) }
@@ -842,6 +853,11 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     compactMode = true
                     modeTransitioning = false
                 }
+                .start()
+            bubble.animate()
+                .scaleX(1f).scaleY(1f)
+                .setDuration(230L)
+                .setInterpolator(DecelerateInterpolator())
                 .start()
         } catch (_: Throwable) {
             runCatching { windowManager.removeView(touchArea) }
