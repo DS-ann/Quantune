@@ -59,21 +59,21 @@ internal object QuantunePoTokenProvider : PoTokenProvider {
     /** CountDownLatch is used instead of CompletableFuture to retain Android 6/API 23 support. */
     private class Waiter<T : Any> {
         private val latch = CountDownLatch(1)
-        private val completed = java.util.concurrent.atomic.AtomicBoolean(false)
+        @Volatile private var finished = false
         @Volatile private var result: T? = null
         @Volatile private var failure: Throwable? = null
-        val isSuccessful: Boolean get() = completed.get() && failure == null
-        fun complete(value: T) {
-            if (completed.compareAndSet(false, true)) {
-                result = value
-                latch.countDown()
-            }
+        val isSuccessful: Boolean get() = finished && failure == null
+        @Synchronized fun complete(value: T) {
+            if (finished) return
+            result = value
+            finished = true
+            latch.countDown()
         }
-        fun fail(error: Throwable) {
-            if (completed.compareAndSet(false, true)) {
-                failure = error
-                latch.countDown()
-            }
+        @Synchronized fun fail(error: Throwable) {
+            if (finished) return
+            failure = error
+            finished = true
+            latch.countDown()
         }
         fun await(timeout: Long, unit: TimeUnit): T {
             if (!latch.await(timeout, unit)) throw TimeoutException("Timed out waiting for PO token generation")
