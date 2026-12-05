@@ -427,14 +427,15 @@ class PlayerSharedViewModel @Inject constructor(
             val service = value ?: return
             service.setViewModel(this)
 
-            // A cold launch can still be binding the service when the user selects Play.
-            // Replay that exact latest selection as soon as the binder arrives; the service
-            // itself queues the request until ExoPlayer finishes its asynchronous setup.
-            pendingPlaybackForService?.let { (pendingSong, shouldAutoPlay) ->
-                pendingPlaybackForService = null
-                if (_currentSong.value?.id == pendingSong.id) {
-                    startSelectedSongPlayback(pendingSong, shouldAutoPlay)
-                }
+            // A cold launch or notification-driven service restart can finish binding
+            // before ExoPlayer initialization. Preserve a queued Play/selection request and
+            // do not let the ordinary paused warm-preload callback overwrite that request.
+            val queuedPlayback = pendingPlaybackForService
+            pendingPlaybackForService = null
+            val hasMatchingQueuedPlayback = queuedPlayback != null &&
+                _currentSong.value?.id == queuedPlayback.first.id
+            if (hasMatchingQueuedPlayback) {
+                startSelectedSongPlayback(queuedPlayback!!.first, queuedPlayback.second)
             }
 
             // Service binding can complete before its asynchronous cache/player initialization.
@@ -453,9 +454,10 @@ class PlayerSharedViewModel @Inject constructor(
                             _isPlaybackReady.value = true
                         }
                     }
-                } else {
+                } else if (!hasMatchingQueuedPlayback) {
                     // Cold-start warm preloading: when the service connects, immediately
-                    // load the restored playback song so pressing Play works instantly.
+                    // load the restored song paused. A pending explicit Play request takes
+                    // precedence and must not be replaced by this warm preload.
                     val restoredSong = _currentSong.value
                     val restoredUri = _songUri.value
                     val restoredPos = _currentPosition.value.toLong()
