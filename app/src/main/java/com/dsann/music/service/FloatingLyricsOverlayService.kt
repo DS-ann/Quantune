@@ -861,7 +861,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         } else {
             (screenWidth - bubbleSize).coerceAtLeast(0)
         }
-        val targetBubbleY = p.y.coerceIn(0, (screenHeight - bubbleSize).coerceAtLeast(0))
+        // Use one canonical screen-space anchor: the exact vertical midpoint of the selected edge.
+        // Restoring the minimizer uses this same bubble center, so repeated minimize/restore
+        // cycles cannot progressively drift up or down the screen.
+        val targetBubbleY = ((screenHeight - bubbleSize) / 2).coerceAtLeast(0)
         val bubbleOnLeft = targetVisibleX == 0
         (bubble.layoutParams as? FrameLayout.LayoutParams)?.let { childParams ->
             childParams.gravity = (if (bubbleOnLeft) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
