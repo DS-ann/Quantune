@@ -332,6 +332,9 @@ fun ExploreScreen(
     var hasValidatedInternet by remember(context) {
         mutableStateOf(NetworkFailureClassifier.hasValidatedInternet(context))
     }
+    var wasInternetAvailable by remember(context) {
+        mutableStateOf(hasValidatedInternet)
+    }
 
     DisposableEffect(context, rootTabActive, viewModel, isSearchDestination) {
         if (!rootTabActive) {
@@ -379,6 +382,18 @@ fun ExploreScreen(
                     runCatching { connectivityManager.unregisterNetworkCallback(callback) }
                 }
             }
+        }
+    }
+
+    // An explicit retry made while offline is retained as an offline error state.
+    // Retry once when connectivity returns, rather than leaving the empty-state screen
+    // waiting for the user to press Refresh again.
+    LaunchedEffect(hasValidatedInternet, rootTabActive, homeFeedOfflineError) {
+        if (!rootTabActive) return@LaunchedEffect
+        val connectionRestored = !wasInternetAvailable && hasValidatedInternet
+        wasInternetAvailable = hasValidatedInternet
+        if (connectionRestored && homeFeedOfflineError && !isRefreshing) {
+            viewModel.refreshHomeFeed()
         }
     }
 
