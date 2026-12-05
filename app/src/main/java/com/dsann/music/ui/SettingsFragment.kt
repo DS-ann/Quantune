@@ -3471,11 +3471,11 @@ private fun DataSaverRow(checked: Boolean, onToggle: (Boolean) -> Unit) {
         content = {
             Column {
                 Text(
-                    text = "Data Saver (Wi-Fi Only)",
+                    text = "Data Saver",
                     style = DsmusicTheme.typography.bodyLarge
                 )
                 Text(
-                    text = "Use Wi-Fi only for music streaming and high-quality album covers",
+                    text = "Reduce audio streaming bitrate and album artwork resolution",
                     style = DsmusicTheme.typography.bodyMedium,
                     color = DsmusicTheme.colorScheme.onSurfaceVariant
                 )
