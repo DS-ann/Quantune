@@ -441,6 +441,23 @@ private fun LandscapePlayerDetailsPane(
     val panelShape = RoundedCornerShape(24.dp)
 
     val context = LocalContext.current
+    val playerOnlineStreamMetadata by produceState<OnlineStreamMetadata?>(
+        initialValue = null,
+        key1 = currentSongId,
+        key2 = uiState.currentSong?.videoId,
+        key3 = isVideoMode,
+        key4 = uiState.currentSong?.isCachedTrack,
+        key5 = uiState.currentSong?.isDownloadedOffline
+    ) {
+        value = null
+        val song = uiState.currentSong
+        val videoId = song?.videoId?.takeIf { it.isNotBlank() }
+        if (!isVideoMode && videoId != null && song?.isDownloadedOffline != true && song?.isCachedTrack != true) {
+            value = withContext(Dispatchers.IO) {
+                OnlineStreamMetadataReader.read(videoId)
+            }
+        }
+    }
     val translationSettingsStore = remember(context) {
         AiLyricsTranslationSettingsStore(context)
     }
@@ -1817,9 +1834,13 @@ fun FullPlayer(
                     Text(
                         text = if (isVideoMode) {
                             videoPlaybackMetadata?.uploader?.takeIf { it.isNotBlank() }
-                                ?: uiState.currentSong?.artist ?: "Unknown Artist"
+                                ?: uiState.currentSong?.artist?.takeIf { it.isNotBlank() && !it.equals("Unknown Artist", true) }
+                                ?: "Unknown Artist"
                         } else {
-                            uiState.currentSong?.artist ?: "Unknown Artist"
+                            uiState.currentSong?.artist?.takeIf {
+                                it.isNotBlank() && !it.equals("Unknown Artist", true) && !it.equals("<unknown>", true)
+                            } ?: playerOnlineStreamMetadata?.artist?.takeIf { it.isNotBlank() }
+                                ?: "Unknown Artist"
                         },
                         style = DsmusicTheme.typography.bodyMedium,
                         fontSize = if (isPhysicalLandscapeWindow) 12.sp * playerContentScale else DsmusicTheme.typography.bodyMedium.fontSize,
@@ -1844,7 +1865,11 @@ fun FullPlayer(
                                             val artist = artistOptions.first()
                                             onArtistClick(artist.id ?: song.artistId, artist.name)
                                         }
-                                        else -> onArtistClick(song.artistId, song.artist)
+                                        else -> onArtistClick(
+                                            song.artistId,
+                                            song.artist.takeIf { it.isNotBlank() && !it.equals("Unknown Artist", true) }
+                                                ?: playerOnlineStreamMetadata?.artist.orEmpty()
+                                        )
                                     }
                                 }
                             }
