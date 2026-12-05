@@ -564,7 +564,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, providerClass));
         for (int id : ids) {
             try {
-                RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
+                int renderedLayoutId = getEffectiveWidgetLayoutId(context, manager, id, layoutId);
+                RemoteViews views = new RemoteViews(context.getPackageName(), renderedLayoutId);
                 applyWidgetActionIcons(
                         views,
                         isPlaying,
@@ -660,6 +661,41 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     /**
+     * Returns the current host-reported height in dp. MIN/MAX bounds are
+     * orientation-dependent, so use the bound matching the current orientation.
+     */
+    private static int getWidgetHeightDp(
+            Context context, AppWidgetManager manager, int widgetId) {
+        Bundle options = manager.getAppWidgetOptions(widgetId);
+        if (options == null) return 0;
+        boolean landscape = context.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int heightDp = options.getInt(landscape
+                ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+                : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+        if (heightDp <= 0) {
+            heightDp = options.getInt(landscape
+                    ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+                    : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        }
+        return Math.max(0, heightDp);
+    }
+
+    /**
+     * The medium widget has a dedicated compact rendering for a single-row
+     * placement. Keeping the logical provider type as "medium" lets playback,
+     * progress and click handling remain identical across both layouts.
+     */
+    private static int getEffectiveWidgetLayoutId(
+            Context context, AppWidgetManager manager, int widgetId, int logicalLayoutId) {
+        if (logicalLayoutId != R.layout.widget_medium) return logicalLayoutId;
+        int heightDp = getWidgetHeightDp(context, manager, widgetId);
+        return heightDp > 0 && heightDp <= 112
+                ? R.layout.widget_medium_compact
+                : R.layout.widget_medium;
+    }
+
+    /**
      * Keeps the medium widget's circular progress marker aligned with the rendered track.
      * Travel distance follows the weighted artwork/info columns in both XML variants.
      */
@@ -692,12 +728,20 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
 
         float density = context.getResources().getDisplayMetrics().density;
-        // Medium layout: 2dp root insets, 116dp fixed artwork, then a
-        // 1:24 weighted gap/info split. The progress marker travels within the
-        // info column's track without exceeding its right edge.
-        float remainingWidthDp = Math.max(0f, widgetWidthDp - 4f - 116f);
-        float infoColumnWidthDp = remainingWidthDp * (24f / 25f);
-        float markerTravelPx = Math.max(0f, (infoColumnWidthDp - 14f) * density);
+        int renderedLayoutId = getEffectiveWidgetLayoutId(context, manager, widgetId, layoutId);
+        float markerTravelDp;
+        if (renderedLayoutId == R.layout.widget_medium_compact) {
+            // Compact 5x1 layout: 2dp root insets, 64dp artwork and a 6dp gap.
+            float infoColumnWidthDp = Math.max(0f, widgetWidthDp - 4f - 64f - 6f);
+            markerTravelDp = Math.max(0f, infoColumnWidthDp - 10f);
+        } else {
+            // Standard layout: 2dp root insets, 116dp artwork, then a 1:24
+            // weighted gap/info split. The marker ends at the progress track edge.
+            float remainingWidthDp = Math.max(0f, widgetWidthDp - 4f - 116f);
+            float infoColumnWidthDp = remainingWidthDp * (24f / 25f);
+            markerTravelDp = Math.max(0f, infoColumnWidthDp - 14f);
+        }
+        float markerTravelPx = markerTravelDp * density;
         // The 10dp circle's center starts at the track's first point and follows
         // the active line endpoint exactly as progress advances.
         views.setFloat(
@@ -715,7 +759,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             int layoutId
     ) {
         try {
-            RemoteViews views = new RemoteViews(context.getPackageName(), layoutId);
+            int renderedLayoutId = getEffectiveWidgetLayoutId(context, manager, id, layoutId);
+            RemoteViews views = new RemoteViews(context.getPackageName(), renderedLayoutId);
             int progress = duration > 0
                     ? (int) (((float) Math.max(0, position) / duration) * 100f)
                     : 0;
@@ -904,7 +949,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             Class<?> providerClass
     ) {
         try {
-            RemoteViews views = hideSkeleton(context, layoutId);
+            int renderedLayoutId = getEffectiveWidgetLayoutId(context, manager, id, layoutId);
+            RemoteViews views = hideSkeleton(context, renderedLayoutId);
             applyWidgetHeightScale(context, manager, id, views, layoutId);
 
             if (layoutId != R.layout.widget_small) {
@@ -1021,7 +1067,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         } catch (Exception error) {
             Log.e(TAG, "Failed to update widget " + id, error);
             try {
-                RemoteViews fallback = new RemoteViews(context.getPackageName(), layoutId);
+                int fallbackLayoutId = getEffectiveWidgetLayoutId(context, manager, id, layoutId);
+                RemoteViews fallback = new RemoteViews(context.getPackageName(), fallbackLayoutId);
                 if (layoutId != R.layout.widget_small) {
                     fallback.setTextViewText(
                             R.id.widget_song_title,
@@ -1416,7 +1463,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                                 .partiallyUpdateAppWidget(widgetId, cover);
                     }
                 } else {
-                    RemoteViews cover = new RemoteViews(appContext.getPackageName(), layoutId);
+                    int renderedLayoutId = getEffectiveWidgetLayoutId(
+                            appContext, AppWidgetManager.getInstance(appContext), widgetId, layoutId);
+                    RemoteViews cover = new RemoteViews(appContext.getPackageName(), renderedLayoutId);
                     cover.setImageViewBitmap(R.id.widget_album_art, resource);
                     AppWidgetManager.getInstance(appContext)
                             .partiallyUpdateAppWidget(widgetId, cover);
@@ -1529,7 +1578,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                     com.bumptech.glide.request.transition.Transition<? super Bitmap> transition
             ) {
                 if (!isWidgetArtworkCurrent(appContext, widgetId, expectedArtworkKey)) return;
-                RemoteViews aura = new RemoteViews(appContext.getPackageName(), layoutId);
+                int renderedLayoutId = getEffectiveWidgetLayoutId(
+                        appContext, AppWidgetManager.getInstance(appContext), widgetId, layoutId);
+                RemoteViews aura = new RemoteViews(appContext.getPackageName(), renderedLayoutId);
                 aura.setImageViewBitmap(R.id.widget_aura, resource);
                 AppWidgetManager.getInstance(appContext)
                         .partiallyUpdateAppWidget(widgetId, aura);
