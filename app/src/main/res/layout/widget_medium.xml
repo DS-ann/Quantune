@@ -31,8 +31,8 @@
 
         <ImageView
             android:id="@+id/widget_album_art"
-            android:layout_width="116dp"
-            android:layout_height="116dp"
+            android:layout_width="128dp"
+            android:layout_height="128dp"
             android:layout_gravity="center_vertical"
             android:background="@drawable/shape_album_art_round"
             android:clipToOutline="true"
@@ -163,54 +163,47 @@
             <LinearLayout
                 android:id="@+id/widget_controls_row"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:gravity="center"
+                android:layout_height="38dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <ImageButton
                     android:id="@+id/widget_prev"
-                    android:layout_width="42dp"
-                    android:layout_height="match_parent"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_weight="1"
+                    android:layout_marginEnd="1dp"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Previous"
-                    android:padding="1.5dp"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/widget_ic_previous"
                     android:tint="#FFFFFFFF" />
 
-                <TextView
-                    android:layout_width="42dp"
-                    android:layout_height="1dp"
-                    android:includeFontPadding="false"
-                    android:text="" />
-
-
-
                 <ImageButton
                     android:id="@+id/widget_play_pause"
-                    android:layout_width="42dp"
-                    android:layout_height="match_parent"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="1dp"
+                    android:layout_marginEnd="1dp"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Play or Pause"
-                    android:padding="1.5dp"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/widget_ic_play"
                     android:tint="#FFFFFFFF" />
 
-                <TextView
-                    android:layout_width="42dp"
-                    android:layout_height="1dp"
-                    android:includeFontPadding="false"
-                    android:text="" />
-
-
-
                 <ImageButton
                     android:id="@+id/widget_next"
-                    android:layout_width="42dp"
-                    android:layout_height="match_parent"
+                    android:layout_width="0dp"
+                    android:layout_height="32dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="1dp"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Next"
-                    android:padding="1.5dp"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
                     android:src="@drawable/widget_ic_next"
                     android:tint="#FFFFFFFF" />
             </LinearLayout>

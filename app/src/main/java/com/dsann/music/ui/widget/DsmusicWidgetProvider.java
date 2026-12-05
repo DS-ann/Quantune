@@ -690,7 +690,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             Context context, AppWidgetManager manager, int widgetId, int logicalLayoutId) {
         if (logicalLayoutId != R.layout.widget_medium) return logicalLayoutId;
         int heightDp = getWidgetHeightDp(context, manager, widgetId);
-        return heightDp > 0 && heightDp <= 112
+        return heightDp > 0 && heightDp <= 132
                 ? R.layout.widget_medium_compact
                 : R.layout.widget_medium;
     }
@@ -731,8 +731,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         int renderedLayoutId = getEffectiveWidgetLayoutId(context, manager, widgetId, layoutId);
         float markerTravelDp;
         if (renderedLayoutId == R.layout.widget_medium_compact) {
-            // Compact 5x1 layout: 2dp root insets, 64dp artwork and a 6dp gap.
-            float infoColumnWidthDp = Math.max(0f, widgetWidthDp - 4f - 60f - 6f);
+            // Compact 5x1 layout: 2dp horizontal insets, 64dp artwork and a 6dp gap.
+            float infoColumnWidthDp = Math.max(0f, widgetWidthDp - 4f - 64f - 6f);
             markerTravelDp = Math.max(0f, infoColumnWidthDp - 9f);
         } else {
             // Standard layout: 2dp root insets, 116dp artwork, then a 1:24
