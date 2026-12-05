@@ -1643,7 +1643,22 @@ class PlayerSharedViewModel @Inject constructor(
     // ========== PLAYBACK CONTROLS ==========
 
     fun playAudio(notifyListenTogether: Boolean = true) {
-        audioService?.play()
+        val service = audioService
+        if (service != null) {
+            try {
+                service.play()
+            } catch (error: Exception) {
+                Log.w(TAG, "Playback service is no longer usable; queuing a reconnect", error)
+                audioService = null
+                _currentSong.value?.let { pendingPlaybackForService = it to true }
+                requestPlaybackServiceStart()
+            }
+        } else {
+            // Do not discard a Play tap while MediaSessionService is being recreated.
+            // The ServiceConnection setter consumes this request as soon as it reconnects.
+            _currentSong.value?.let { pendingPlaybackForService = it to true }
+            requestPlaybackServiceStart()
+        }
         if (notifyListenTogether && isListenTogetherGuest) {
             DsmusicListenTogetherSession.client.sendGuestPlaybackControl(
                 isPlaying = true,
@@ -1651,6 +1666,16 @@ class PlayerSharedViewModel @Inject constructor(
             )
         }
     }
+    private fun requestPlaybackServiceStart() {
+        try {
+            appContext.startService(
+                android.content.Intent(appContext, AudioPlaybackService::class.java)
+            )
+        } catch (error: Exception) {
+            Log.w(TAG, "Could not restart the playback service from a Play request", error)
+        }
+    }
+
     fun pauseAudio(notifyListenTogether: Boolean = true) {
         audioService?.pause()
         if (notifyListenTogether && isListenTogetherGuest) {
