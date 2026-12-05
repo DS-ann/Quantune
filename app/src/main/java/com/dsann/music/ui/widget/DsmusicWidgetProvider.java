@@ -358,11 +358,10 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         String alignment = appearance.getString("lyrics_alignment", "Original");
         boolean darkTheme = isDarkLyricsTheme(context, appearance);
         if (layoutId == R.layout.widget_large) {
-            // Keep the lyrics panel in the same light/dark palette as the app rather
-            // than leaving its background on the legacy dark-only blue gradient.
+            // Use the established dark-mode lyrics panel in both app themes so
+            // the panel remains equally legible when the system is in light mode.
             views.setInt(R.id.widget_lyrics_text, "setBackgroundResource",
-                    darkTheme ? R.drawable.widget_lyrics_background
-                            : R.drawable.widget_lyrics_background_light);
+                    R.drawable.widget_lyrics_background);
         }
         if ("Home Studio Gradient".equals(colorStyle)) {
             // Match LyricsPage's horizontal Brush exactly: the same contrast-adjusted
