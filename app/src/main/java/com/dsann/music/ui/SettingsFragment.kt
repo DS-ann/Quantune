@@ -3665,7 +3665,7 @@ private fun AppearanceScreen(
     }
     var minimizerCompactArtworkSize by remember {
         mutableStateOf(minimizerPrefs.getInt("minimizer_compact_artwork_size", 72)
-            .coerceIn(10, 90).toFloat())
+            .coerceIn(20, 70).toFloat())
     }
     Scaffold(
         topBar = { SettingsDetailTopBar("Customize") { navController.popBackStack() } }
@@ -3766,7 +3766,7 @@ private fun AppearanceScreen(
                                     putInt("minimizer_compact_artwork_size", value.toInt())
                                 }
                             },
-                            valueRange = 10f..90f
+                            valueRange = 20f..70f
                         )
                         Text(
                             "Controls the diameter of the draggable artwork bubble.",
