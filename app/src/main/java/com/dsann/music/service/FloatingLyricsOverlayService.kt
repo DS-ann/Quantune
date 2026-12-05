@@ -455,7 +455,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 canvas.drawCircle(cx, cy, dp(10).toFloat(), gripPaint)
 
                 arrowPaint.color = color
-                arrowPaint.strokeWidth = dp(2.5f.toInt()).toFloat()
+                arrowPaint.strokeWidth = 2.5f * resources.displayMetrics.density
                 val start = dp(9).toFloat()
                 val end = dp(8).toFloat()
                 val tipX = cx + end
