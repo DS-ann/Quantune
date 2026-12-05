@@ -687,7 +687,23 @@ fun FullPlayerScreen(
     onHalfPaneArtworkBoundsChanged: (Rect?) -> Unit = {}
 ) {
     val listenTogetherRole by DsmusicListenTogetherSession.client.role.collectAsStateWithLifecycle()
-    val canSkipTracks = listenTogetherRole != "GUEST"
+    val queueSongs by viewModel.songList.collectAsStateWithLifecycle()
+    val activeQueueSong by viewModel.currentSong.collectAsStateWithLifecycle()
+    val shuffleEnabled by viewModel.isShuffleEnabled.collectAsStateWithLifecycle()
+    val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
+    val queueNavigationRevision by viewModel.queueNavigationRevision.collectAsStateWithLifecycle()
+    val canSkipPrevious = remember(
+        listenTogetherRole, queueSongs, activeQueueSong, shuffleEnabled, repeatMode,
+        queueNavigationRevision
+    ) {
+        listenTogetherRole != "GUEST" && viewModel.canPlayPreviousSong()
+    }
+    val canSkipNext = remember(
+        listenTogetherRole, queueSongs, activeQueueSong, shuffleEnabled, repeatMode,
+        queueNavigationRevision
+    ) {
+        listenTogetherRole != "GUEST" && viewModel.canPlayNextSong()
+    }
     val isLyricsModeEnabled by viewModel.isLyricsModeEnabled.collectAsStateWithLifecycle()
     val syncedLyrics by viewModel.syncedLyrics.collectAsStateWithLifecycle()
     val plainLyrics by viewModel.plainLyrics.collectAsStateWithLifecycle()
@@ -785,7 +801,7 @@ fun FullPlayerScreen(
             viewModel.playPreviousSong()
         },
         onNextClick = {
-            viewModel.playNextSong(force = true)
+            viewModel.playNextSong(force = true, allowAutoplayIfNoNext = false)
         },
         onLyricsModeChanged = { enabled ->
             viewModel.setLyricsModeEnabled(enabled)
@@ -814,7 +830,8 @@ fun FullPlayerScreen(
         onVisualizerVisibilityChanged = onVisualizerVisibilityChanged,
         onPlayPauseCenterY = onPlayPauseCenterY,
         onHalfPaneArtworkBoundsChanged = onHalfPaneArtworkBoundsChanged,
-        canSkipTracks = canSkipTracks
+        canSkipPrevious = canSkipPrevious,
+        canSkipNext = canSkipNext
     )
 }
 
@@ -884,7 +901,8 @@ fun FullPlayer(
     onVisualizerVisibilityChanged: (Boolean) -> Unit = {},
     onPlayPauseCenterY: (Float) -> Unit = {},
     onHalfPaneArtworkBoundsChanged: (Rect?) -> Unit = {},
-    canSkipTracks: Boolean = true
+    canSkipPrevious: Boolean = true,
+    canSkipNext: Boolean = true
 ) {
     val isDark = DsmusicTheme.colorScheme.background.luminance() < 0.5f
     val contentColor = if (isDark) Color.White else Color.Black
@@ -2317,15 +2335,15 @@ fun FullPlayer(
                     modifier = Modifier
                         .then(if (roundTransport) transportSizeModifier else Modifier.weight(1f).then(transportSizeModifier))
                         .clip(transportShape)
-                        .background(sideControlColor.copy(alpha = sideControlColor.alpha * if (canSkipTracks) 1f else 0.38f))
-                        .clickable(enabled = canSkipTracks, onClick = onPreviousClick),
+                        .background(sideControlColor.copy(alpha = sideControlColor.alpha * if (canSkipPrevious) 1f else 0.38f))
+                        .clickable(enabled = canSkipPrevious, onClick = onPreviousClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_skip_previous),
                         contentDescription = "Previous Song",
                         modifier = Modifier.size(34.dp * playerContentScale),
-                        tint = sideIconColor.copy(alpha = sideIconColor.alpha * if (canSkipTracks) 1f else 0.38f)
+                        tint = sideIconColor.copy(alpha = sideIconColor.alpha * if (canSkipNext) 1f else 0.38f)
                     )
                 }
 
@@ -2363,8 +2381,8 @@ fun FullPlayer(
                     modifier = Modifier
                         .then(if (roundTransport) transportSizeModifier else Modifier.weight(1f).then(transportSizeModifier))
                         .clip(transportShape)
-                        .background(sideControlColor.copy(alpha = sideControlColor.alpha * if (canSkipTracks) 1f else 0.38f))
-                        .clickable(enabled = canSkipTracks, onClick = onNextClick),
+                        .background(sideControlColor.copy(alpha = sideControlColor.alpha * if (canSkipNext) 1f else 0.38f))
+                        .clickable(enabled = canSkipNext, onClick = onNextClick),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -2575,7 +2593,8 @@ fun FullPlayer(
                 onPlayPauseClick = onPlayPauseClick,
                 onPreviousClick = onPreviousClick,
                 onNextClick = onNextClick,
-                canSkipTracks = canSkipTracks,
+                canSkipPrevious = canSkipPrevious,
+                canSkipNext = canSkipNext,
                 plainLyrics = visiblePlainLyrics,
                 isLoading = isLyricsLoading,
                 lyricsError = lyricsError,
