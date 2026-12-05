@@ -2998,6 +2998,21 @@ class AudioPlaybackService : MediaSessionService() {
         return queue.size > 1 && currentIndex in 0 until queue.lastIndex
     }
 
+    /** Refresh notification and widget transport availability after queue edits or mode changes. */
+    fun refreshQueueNavigationControls() {
+        val canPrevious = canPlayPreviousTrack()
+        val canNext = canPlayNextTrack()
+        if (DsmusicWidgetProvider.hasAnyWidgets(applicationContext)) {
+            DsmusicWidgetProvider.refreshAllWidgetControls(
+                this,
+                isPlayerInitialized && player.isPlaying,
+                canPrevious,
+                canNext
+            )
+        }
+        refreshMediaNotification()
+    }
+
     fun playPrevious() {
         if (!canPlayPreviousTrack()) return
         val vm = viewModel
