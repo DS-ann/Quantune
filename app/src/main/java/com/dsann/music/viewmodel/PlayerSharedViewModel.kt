@@ -521,6 +521,10 @@ class PlayerSharedViewModel @Inject constructor(
     // Song Library Management
     private val _songList = MutableStateFlow<List<SongItem>>(emptyList())
     val songList: StateFlow<List<SongItem>> = _songList.asStateFlow()
+    // Changes when a rapid Next/Previous tap changes its pending destination before the
+    // currentSong flow is committed. Player surfaces observe this to update boundary states.
+    private val _queueNavigationRevision = MutableStateFlow(0L)
+    val queueNavigationRevision: StateFlow<Long> = _queueNavigationRevision.asStateFlow()
 
     private val _isQueueExpanded = MutableStateFlow(false)
     val isQueueExpanded: StateFlow<Boolean> = _isQueueExpanded.asStateFlow()
@@ -1846,6 +1850,7 @@ class PlayerSharedViewModel @Inject constructor(
             previousSong?.videoId != song.videoId
 
         _currentSongIndex.value = index
+        _queueNavigationRevision.value++
         if (isDifferentTrack) advanceRepeatOnceCursor(index)
         if (isDifferentTrack) {
             lyricsController.clearForSongChange(song)
@@ -1960,6 +1965,7 @@ class PlayerSharedViewModel @Inject constructor(
         autoplayFetchGeneration = -1L
         autoplayFetchedVideoIds.clear()
         _songList.value = songs
+        _queueNavigationRevision.value++
         if (_repeatMode.value == REPEAT_ONCE) resetRepeatOnceCycleFromCurrent()
         Log.d(TAG, "Song list updated: ${songs.size} songs; reset Autoplay seed history")
         
@@ -2050,6 +2056,7 @@ class PlayerSharedViewModel @Inject constructor(
             previousSong?.videoId != song.videoId
 
         _currentSongIndex.value = index
+        _queueNavigationRevision.value++
         if (_repeatMode.value == REPEAT_ONCE && !preserveRepeatOnceCycle) {
             resetRepeatOnceCycleFromCurrent(index)
         }
@@ -2227,6 +2234,7 @@ class PlayerSharedViewModel @Inject constructor(
         pendingRapidNavigationJob?.cancel()
         pendingRapidNavigationSongId = song.id
         pendingRapidNavigationPreserveRepeatOnce = preserveRepeatOnceCycle
+        _queueNavigationRevision.value++
         pendingRapidNavigationJob = bgScope.launch {
             delay(RAPID_NAVIGATION_SETTLE_MS)
             val targetId = pendingRapidNavigationSongId ?: return@launch
@@ -2254,6 +2262,7 @@ class PlayerSharedViewModel @Inject constructor(
         pendingRapidNavigationJob = null
         pendingRapidNavigationSongId = null
         pendingRapidNavigationPreserveRepeatOnce = false
+        _queueNavigationRevision.value++
 
         val finalIndex = findSongIndexById(targetId)
         if (finalIndex < 0) return false
@@ -2269,6 +2278,7 @@ class PlayerSharedViewModel @Inject constructor(
         pendingRapidNavigationJob = null
         pendingRapidNavigationSongId = null
         pendingRapidNavigationPreserveRepeatOnce = false
+        _queueNavigationRevision.value++
     }
 
     private fun pendingRapidNavigationIndex(): Int? {
@@ -2291,10 +2301,64 @@ class PlayerSharedViewModel @Inject constructor(
             ?: -1
     }
 
-    fun playNextSong(force: Boolean = false) {
+    /** Queue-boundary state for every transport surface. Autoplay recommendations are not
+     * counted as an existing queue item, and repeat-one never makes the current item its own
+     * manual Next destination. */
+    fun canPlayPreviousSong(): Boolean {
+        if (listenTogetherQueueAuthoritative || isListenTogetherGuest) return false
+        val songs = _songList.value
+        if (songs.size < 2) return false
+        val currentIdx = pendingRapidNavigationIndex() ?: getCurrentSongQueueIndex()
+        if (currentIdx !in songs.indices) return false
+        return _isShuffleEnabled.value || currentIdx > 0
+    }
+
+    fun canPlayNextSong(): Boolean {
+        if (listenTogetherQueueAuthoritative || isListenTogetherGuest) return false
+        val songs = _songList.value
+        if (songs.size < 2) return false
+        val currentIdx = pendingRapidNavigationIndex() ?: getCurrentSongQueueIndex()
+        if (currentIdx !in songs.indices) return false
+        if (_repeatMode.value == REPEAT_ONCE) {
+            val next = getNextSongIndexFrom(currentIdx)
+            return next in songs.indices && next != currentIdx
+        }
+        return _isShuffleEnabled.value || currentIdx < songs.lastIndex
+    }
+
+    /** User-initiated skipping follows queue order even while Repeat One is enabled. */
+    private fun getManualNextSongIndexFrom(currentIdx: Int): Int {
+        val songs = _songList.value
+        if (songs.isEmpty() || currentIdx !in songs.indices) return -1
+        if (_repeatMode.value == REPEAT_ONCE) return getNextSongIndexFrom(currentIdx)
+        if (_isShuffleEnabled.value && songs.size > 1) {
+            var next = currentIdx
+            while (next == currentIdx) next = shuffleRandom.nextInt(songs.size)
+            return next
+        }
+        val next = currentIdx + 1
+        return if (next in songs.indices) next else -1
+    }
+
+    fun playNextSong(
+        force: Boolean = false,
+        allowAutoplayIfNoNext: Boolean = true
+    ) {
         if (listenTogetherQueueAuthoritative || isListenTogetherGuest) return
         val songs = _songList.value
         val navigationBaseIndex = pendingRapidNavigationIndex() ?: getCurrentSongQueueIndex()
+        val activeRepeatMode = _repeatMode.value
+        val nextIndex = if (allowAutoplayIfNoNext) {
+            getNextSongIndexFrom(navigationBaseIndex)
+        } else {
+            getManualNextSongIndexFrom(navigationBaseIndex)
+        }
+
+        // A manual Next tap is strictly a queue navigation action. Do not restart the
+        // current item, initiate Autoplay, or alter the sleep timer at the queue boundary.
+        if (!allowAutoplayIfNoNext && (nextIndex !in songs.indices || nextIndex == navigationBaseIndex)) {
+            return
+        }
 
         if (!force) {
             if (_sleepTimerMode.value == SleepTimerMode.END_OF_SONG) {
@@ -2314,8 +2378,6 @@ class PlayerSharedViewModel @Inject constructor(
             }
         }
 
-        val activeRepeatMode = _repeatMode.value
-        val nextIndex = getNextSongIndexFrom(navigationBaseIndex)
         if (nextIndex >= 0) {
             if (activeRepeatMode == REPEAT_ONCE) advanceRepeatOnceCursor(nextIndex)
             scheduleRapidNavigation(
@@ -2324,6 +2386,8 @@ class PlayerSharedViewModel @Inject constructor(
             )
             return
         }
+
+        if (!allowAutoplayIfNoNext) return
 
         // If a burst has already selected the last available track, let that target
         // commit instead of cancelling it or pausing the track that preceded the burst.
@@ -2383,14 +2447,14 @@ class PlayerSharedViewModel @Inject constructor(
     fun playPreviousSong() {
         if (listenTogetherQueueAuthoritative || isListenTogetherGuest) return
         val songs = _songList.value
-        if (songs.isEmpty()) return
+        if (songs.size < 2) return
 
         // Base subsequent taps on the pending destination, not the still-playing song.
         val currentIdx = pendingRapidNavigationIndex() ?: getCurrentSongQueueIndex()
         if (currentIdx !in songs.indices) return
         val shuffle = _isShuffleEnabled.value
 
-        if (shuffle && songs.size > 1) {
+        if (shuffle) {
             var previous = currentIdx
             while (previous == currentIdx) previous = shuffleRandom.nextInt(songs.size)
             scheduleRapidNavigation(songs[previous])
@@ -2398,12 +2462,8 @@ class PlayerSharedViewModel @Inject constructor(
         }
 
         val previousIndex = currentIdx - 1
-        if (previousIndex < 0) {
-            commitPendingRapidNavigation()
-            audioService?.seekTo(0)
-        } else {
-            scheduleRapidNavigation(songs[previousIndex])
-        }
+        if (previousIndex < 0) return
+        scheduleRapidNavigation(songs[previousIndex])
     }
 
     fun getNextSongIndex(): Int = getNextSongIndexFrom(getCurrentSongQueueIndex())
