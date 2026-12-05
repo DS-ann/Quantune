@@ -2343,7 +2343,7 @@ fun FullPlayer(
                         painter = painterResource(id = R.drawable.ic_skip_previous),
                         contentDescription = "Previous Song",
                         modifier = Modifier.size(34.dp * playerContentScale),
-                        tint = sideIconColor.copy(alpha = sideIconColor.alpha * if (canSkipNext) 1f else 0.38f)
+                        tint = sideIconColor.copy(alpha = sideIconColor.alpha * if (canSkipPrevious) 1f else 0.38f)
                     )
                 }
 
