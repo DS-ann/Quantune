@@ -933,9 +933,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     // interpolating it with scale makes the right edge drift inward and
                     // makes the panel collapse from its top instead of its midpoint.
                     expanded.translationX = if (morphFromLeft) {
-                        targetVisibleX - p.x
+                        (targetVisibleX - p.x).toFloat()
                     } else {
-                        targetVisibleX + bubbleSize - p.x - expanded.width
+                        (targetVisibleX + bubbleSize - p.x - expanded.width).toFloat()
                     }
                     expanded.translationY =
                         targetBubbleY + bubbleSize / 2f - p.y - expanded.pivotY
