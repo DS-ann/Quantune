@@ -455,13 +455,18 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 canvas.drawCircle(cx, cy, dp(10).toFloat(), gripPaint)
 
                 arrowPaint.color = color
-                arrowPaint.strokeWidth = dp(2).toFloat()
-                val start = dp(6).toFloat()
-                val end = dp(7).toFloat()
-                canvas.drawLine(cx - start, cy - start, cx + end, cy + end, arrowPaint)
-                // Arrow head points into the bottom-right corner.
-                canvas.drawLine(cx + end, cy + end, cx + end, cy + dp(1).toFloat(), arrowPaint)
-                canvas.drawLine(cx + end, cy + end, cx + dp(1).toFloat(), cy + end, arrowPaint)
+                arrowPaint.strokeWidth = dp(2.5f.toInt()).toFloat()
+                val start = dp(9).toFloat()
+                val end = dp(8).toFloat()
+                val tipX = cx + end
+                val tipY = cy + end
+                // Clear diagonal arrow pointing down-right, the conventional resize
+                // affordance. Its arrowhead is deliberately larger than the old corner
+                // mark so it remains recognizable at the smallest responsive panel size.
+                canvas.drawLine(cx - start, cy - start, tipX, tipY, arrowPaint)
+                val head = dp(6).toFloat()
+                canvas.drawLine(tipX, tipY, tipX - head, tipY, arrowPaint)
+                canvas.drawLine(tipX, tipY, tipX, tipY - head, arrowPaint)
             }
         }.apply {
             text = ""
