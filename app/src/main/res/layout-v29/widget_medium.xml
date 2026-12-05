@@ -149,7 +149,7 @@
                             android:includeFontPadding="false"
                             android:text="0:00"
                             android:textColor="#D5E5FF"
-                            android:textSize="7sp" />
+                            android:textSize="14sp" />
                     </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
