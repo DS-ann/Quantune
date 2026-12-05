@@ -349,149 +349,40 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
      * keep their proportions as the host resizes it. Minimum bounds are conservative across
      * supported orientations, preventing any row from being measured against a larger bound.
      */
+    /**
+     * The large widget uses height as its only scale input. The 244dp reference is
+     * the original 4-row design height: a widget twice as tall receives a 2x scale.
+     * Width is intentionally ignored, and there is no upper scale cap.
+     */
     private static float getWidgetScale(
             AppWidgetManager manager, int widgetId, int layoutId) {
-        if (layoutId == R.layout.widget_medium) return 1f;
+        if (layoutId != R.layout.widget_large) return 1f;
 
         Bundle options = manager.getAppWidgetOptions(widgetId);
-        int reportedWidth = options != null
-                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-                : 0;
         int reportedHeight = options != null
                 ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
                 : 0;
-        if (reportedWidth <= 0 && options != null) {
-            reportedWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
-        }
         if (reportedHeight <= 0 && options != null) {
             reportedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         }
-
-        float widthScale = reportedWidth > 0 ? reportedWidth / 280f : 1f;
-        float heightScale = reportedHeight > 0 ? reportedHeight / 244f : 1f;
-        return Math.max(0.64f, Math.min(1.50f, Math.min(widthScale, heightScale)));
+        return reportedHeight > 0 ? reportedHeight / 244f : 1f;
     }
 
     /**
-     * Scale fixed widget dimensions, margins, padding and typography to the available height.
-     * Android 12+ supports RemoteViews layout-param updates; the XML baseline is also compact
-     * enough to avoid the previous fixed-size overflow at the default medium/large sizes.
+     * Scale the complete large-widget content subtree as one unit. View.setScaleX/Y
+     * is available on every supported Android version (including Android 6), unlike
+     * RemoteViews layout-param mutations which are only available on newer releases.
+     * Scaling the root transforms every descendant's dimensions, margins, padding,
+     * typography, artwork and controls by the exact same height-derived factor.
      */
     private static void applyResponsiveWidgetSizing(
             Context context, AppWidgetManager manager, int widgetId,
             RemoteViews views, int layoutId) {
-        // The 2x1 medium widget uses fixed XML dimensions so its timestamps never get
-        // compressed or clipped by launcher-reported minimum bounds.
-        if (layoutId == R.layout.widget_small || layoutId == R.layout.widget_medium) return;
+        if (layoutId != R.layout.widget_large) return;
 
         float scale = getWidgetScale(manager, widgetId, layoutId);
-        float density = context.getResources().getDisplayMetrics().density;
-        int rootPaddingPx = Math.round(12f * scale * density);
-        views.setViewPadding(
-                R.id.widget_content_root,
-                rootPaddingPx, rootPaddingPx, rootPaddingPx, rootPaddingPx);
-        int lyricHorizontalPaddingPx = Math.round(12f * scale * density);
-        int lyricVerticalPaddingPx = Math.round(2f * scale * density);
-        views.setViewPadding(
-                R.id.widget_lyrics_text,
-                lyricHorizontalPaddingPx, lyricVerticalPaddingPx,
-                lyricHorizontalPaddingPx, lyricVerticalPaddingPx);
-        int smallControlPaddingPx = Math.round(8f * scale * density);
-        int playControlPaddingPx = Math.round(10f * scale * density);
-        views.setViewPadding(R.id.widget_favorite,
-                smallControlPaddingPx, smallControlPaddingPx,
-                smallControlPaddingPx, smallControlPaddingPx);
-        views.setViewPadding(R.id.widget_prev,
-                smallControlPaddingPx, smallControlPaddingPx,
-                smallControlPaddingPx, smallControlPaddingPx);
-        views.setViewPadding(R.id.widget_next,
-                smallControlPaddingPx, smallControlPaddingPx,
-                smallControlPaddingPx, smallControlPaddingPx);
-        views.setViewPadding(R.id.widget_repeat,
-                smallControlPaddingPx, smallControlPaddingPx,
-                smallControlPaddingPx, smallControlPaddingPx);
-        views.setViewPadding(R.id.widget_play_pause,
-                playControlPaddingPx, playControlPaddingPx,
-                playControlPaddingPx, playControlPaddingPx);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            Api31RemoteViewsSizing.apply(views, layoutId, scale);
-        }
-
-        float titleSize = (layoutId == R.layout.widget_medium ? 11f : 22f) * scale;
-        float artistSize = (layoutId == R.layout.widget_medium ? 8.5f : 14f) * scale;
-        float headerSize = (layoutId == R.layout.widget_medium ? 6f : 9f) * scale;
-        views.setTextViewTextSize(R.id.widget_song_title, TypedValue.COMPLEX_UNIT_SP, titleSize);
-        views.setTextViewTextSize(R.id.widget_artist_name, TypedValue.COMPLEX_UNIT_SP, artistSize);
-        views.setTextViewTextSize(R.id.widget_now_playing_label, TypedValue.COMPLEX_UNIT_SP, headerSize);
-    }
-
-    /**
-     * Android 12 introduced the RemoteViews layout-param APIs used for resized large widgets.
-     * Keep their method references in this isolated class so Android 6-11 never resolve them.
-     */
-    private static final class Api31RemoteViewsSizing {
-        static void apply(RemoteViews views, int layoutId, float scale) {
-                        if (layoutId == R.layout.widget_medium) {
-                            setScaledViewSize(views, R.id.widget_album_art, 32f, 32f, scale);
-                            setScaledViewSize(views, R.id.widget_progress_container, -1f, 6f, scale);
-                            setScaledViewSize(views, R.id.widget_progress, -1f, 2f, scale);
-                            setScaledViewSize(views, R.id.widget_progress_marker, 6f, 6f, scale);
-                            setScaledViewSize(views, R.id.widget_time_row, -1f, 10f, scale);
-                            setScaledViewSize(views, R.id.widget_controls_row, -1f, 16f, scale);
-                            setScaledViewSize(views, R.id.widget_prev, 16f, 16f, scale);
-                            setScaledViewSize(views, R.id.widget_play_pause, 18f, 16f, scale);
-                            setScaledViewSize(views, R.id.widget_next, 16f, 16f, scale);
-            
-                            setScaledViewMargin(views, R.id.widget_info_column, RemoteViews.MARGIN_START, 6f, scale);
-                            setScaledViewMargin(views, R.id.widget_progress, RemoteViews.MARGIN_START, 3f, scale);
-                            setScaledViewMargin(views, R.id.widget_progress, RemoteViews.MARGIN_END, 3f, scale);
-                            setScaledViewMargin(views, R.id.widget_song_title, RemoteViews.MARGIN_TOP, 1f, scale);
-                            setScaledViewMargin(views, R.id.widget_artist_name, RemoteViews.MARGIN_TOP, 1f, scale);
-                            setScaledViewMargin(views, R.id.widget_progress, RemoteViews.MARGIN_TOP, 0f, scale);
-                            setScaledViewMargin(views, R.id.widget_time_row, RemoteViews.MARGIN_TOP, 1f, scale);
-                            setScaledViewMargin(views, R.id.widget_controls_row, RemoteViews.MARGIN_TOP, 5f, scale);
-                            setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_START, 2f, scale);
-                            setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_END, 2f, scale);
-                        } else {
-                            setScaledViewSize(views, R.id.widget_album_art, 108f, 108f, scale);
-                            setScaledViewSize(views, R.id.widget_lyrics_text, -1f, 65f, scale);
-                            setScaledViewSize(views, R.id.widget_progress, -1f, 2f, scale);
-                            setScaledViewSize(views, R.id.widget_controls_row, -1f, 42f, scale);
-                            setScaledViewSize(views, R.id.widget_favorite, 40f, 34f, scale);
-                            setScaledViewSize(views, R.id.widget_prev, 42f, 36f, scale);
-                            setScaledViewSize(views, R.id.widget_play_pause, 52f, 40f, scale);
-                            setScaledViewSize(views, R.id.widget_next, 42f, 36f, scale);
-                            setScaledViewSize(views, R.id.widget_repeat, 40f, 34f, scale);
-            
-                            setScaledViewMargin(views, R.id.widget_info_column, RemoteViews.MARGIN_START, 12f, scale);
-                            setScaledViewMargin(views, R.id.widget_song_title, RemoteViews.MARGIN_TOP, 5f, scale);
-                            setScaledViewMargin(views, R.id.widget_artist_name, RemoteViews.MARGIN_TOP, 3f, scale);
-                            setScaledViewMargin(views, R.id.widget_lyrics_text, RemoteViews.MARGIN_TOP, 6f, scale);
-                            setScaledViewMargin(views, R.id.widget_progress, RemoteViews.MARGIN_TOP, 6f, scale);
-                            setScaledViewMargin(views, R.id.widget_controls_row, RemoteViews.MARGIN_TOP, 6f, scale);
-                            setScaledViewMargin(views, R.id.widget_prev, RemoteViews.MARGIN_START, 6f, scale);
-                            setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_START, 6f, scale);
-                            setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_END, 6f, scale);
-                            setScaledViewMargin(views, R.id.widget_next, RemoteViews.MARGIN_END, 6f, scale);
-                        }
-        }
-
-        private static void setScaledViewSize(
-                RemoteViews views, int viewId, float widthDp, float heightDp, float scale) {
-            if (widthDp >= 0f) {
-                views.setViewLayoutWidth(viewId, widthDp * scale, TypedValue.COMPLEX_UNIT_DIP);
-            }
-            if (heightDp >= 0f) {
-                views.setViewLayoutHeight(viewId, heightDp * scale, TypedValue.COMPLEX_UNIT_DIP);
-            }
-        }
-
-        private static void setScaledViewMargin(
-                RemoteViews views, int viewId, int marginType, float marginDp, float scale) {
-            views.setViewLayoutMargin(
-                    viewId, marginType, marginDp * scale, TypedValue.COMPLEX_UNIT_DIP);
-        }
+        views.setFloat(R.id.widget_content_root, "setScaleX", scale);
+        views.setFloat(R.id.widget_content_root, "setScaleY", scale);
     }
 
     private static void applyLyricsPresentation(
@@ -503,7 +394,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         String size = appearance.getString("lyrics_text_size", "Standard");
         float textSize = ("Small".equals(size) ? 11.5f : "Large".equals(size) ? 14f : 12.5f)
                 * 1.764f * 1.20f;
-        float scale = getWidgetScale(manager, widgetId, layoutId);
         String alignment = appearance.getString("lyrics_alignment", "Original");
         if ("Home Studio Gradient".equals(colorStyle)) {
             // Match LyricsPage's horizontal Brush exactly: the same contrast-adjusted
@@ -516,7 +406,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                         context, manager, widgetId, scale);
                 displayedLyrics = applyLyricsPageHorizontalGradient(
                         displayedLyrics, gradientStops, availableWidthPx,
-                        textSize * scale, "Center".equals(alignment));
+                        textSize, "Center".equals(alignment));
             } else {
                 displayedLyrics = applyLyricsPageGradient(displayedLyrics, gradientStops);
             }
@@ -525,7 +415,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         // The larger 50dp panel supports two lyric lines without changing the layout mode.
         views.setInt(R.id.widget_lyrics_text, "setMaxLines", 2);
         views.setTextViewTextSize(
-                R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, textSize * scale);
+                R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, textSize);
         int horizontalGravity = "Center".equals(alignment) ? Gravity.CENTER_HORIZONTAL : Gravity.START;
         views.setInt(
                 R.id.widget_lyrics_text, "setGravity",
@@ -580,10 +470,10 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
         }
         if (widthDp <= 0) return 0;
-        // The root and lyrics TextView each contribute 12dp of horizontal padding
-        // on both sides; apply the same responsive scale used by the actual widget.
+        // Measure in the unscaled layout coordinate space. The complete content root
+        // is transformed afterwards, so subtract the original 48dp of horizontal padding.
         float density = context.getResources().getDisplayMetrics().density;
-        return Math.max(1, Math.round((widthDp - 48f * scale) * density));
+        return Math.max(1, Math.round((widthDp - 48f) * density));
     }
 
     private static CharSequence applyLyricsPageHorizontalGradient(
