@@ -2040,6 +2040,19 @@ fun SettingsScreenContent(
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val currentSettingsRoute = currentBackStackEntry?.destination?.route
     val canPop = currentSettingsRoute != SettingsRoute.Main.route
+    val rootTabActive = LocalRootTabActive.current
+
+    // Settings subsections belong to the Settings tab. Leaving that tab resets
+    // the nested stack so returning always opens the main Settings page.
+    LaunchedEffect(rootTabActive) {
+        if (!rootTabActive && currentSettingsRoute != SettingsRoute.Main.route) {
+            navController.navigate(SettingsRoute.Main.route) {
+                popUpTo(navController.graph.startDestinationId) { inclusive = true }
+                launchSingleTop = true
+            }
+            viewModel.setCurrentSettingsRoute(SettingsRoute.Main.route)
+        }
+    }
 
     // Persist the active route during the same composition that observes navigation.
     // This closes the timing gap where a fast root-tab switch could happen before a
