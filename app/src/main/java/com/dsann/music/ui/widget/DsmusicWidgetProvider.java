@@ -349,9 +349,10 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
      * supported orientations, preventing any row from being measured against a larger bound.
      */
     /**
-     * The large widget uses height as its only scale input. The 244dp reference is
-     * the original 4-row design height: a widget twice as tall receives a 2x scale.
-     * Width is intentionally ignored, and there is no upper scale cap.
+     * The large widget uses height as its only scale input. Its fixed content root is
+     * 296dp tall: 278dp of content and vertical gaps, plus 18dp of root padding.
+     * Scaling that exact design height to the host-reported height removes unused
+     * space below the controls. Width is intentionally ignored; there is no upper cap.
      */
     private static float getWidgetScale(
             AppWidgetManager manager, int widgetId, int layoutId) {
@@ -369,7 +370,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         // is rendered in a much larger cell; using that value directly shrinks the
         // entire content root and creates a conspicuous inset inside the full-size
         // background. Larger heights still scale every descendant proportionally.
-        return reportedHeight > 0 ? Math.max(1f, reportedHeight / 302f) : 1f;
+        return reportedHeight > 0 ? Math.max(1f, reportedHeight / 296f) : 1f;
     }
 
     /**
