@@ -805,6 +805,13 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val p = params ?: return
         val expanded = panel ?: return
         if (compactMode || modeTransitioning) return
+        // Preserve the expanded minimizer's origin separately: bubble edge-snapping
+        // updates the ordinary x/y values while compact, but restore must morph back
+        // to the exact position the user minimized from.
+        getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE).edit()
+            .putInt("expanded_x", p.x)
+            .putInt("expanded_y", p.y)
+            .apply()
         saveGeometry()
         val bubbleSize = compactArtworkSizePx()
         val bubble = ImageView(this).apply {
@@ -982,8 +989,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
 
         // Mount the expanded panel underneath the visible bubble, then cross-fade
         // both windows together. This removes the blank-frame flash on restore.
-        val savedExpandedX = prefs.getInt("x", p.x + compactTouchExtensionPx)
-        val savedExpandedY = prefs.getInt("y", p.y)
+        val savedExpandedX = prefs.getInt(
+            "expanded_x", prefs.getInt("x", p.x + compactTouchExtensionPx)
+        )
+        val savedExpandedY = prefs.getInt("expanded_y", prefs.getInt("y", p.y))
         val bubbleVisibleX = p.x + compactTouchExtensionPx
         val expandedParams = WindowManager.LayoutParams(
             expandedWidth,
