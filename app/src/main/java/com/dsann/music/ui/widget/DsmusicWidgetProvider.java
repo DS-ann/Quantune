@@ -748,15 +748,14 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
 
         float density = context.getResources().getDisplayMetrics().density;
-        // The medium layout assigns 0.727 weight to artwork and 2.0 to the
-        // information column, with a 3dp gap and 2dp outer side insets.
+        // The medium layout uses 35:65 artwork/info weights, a 3dp column gap,
+        // and 2dp outer side insets. The progress track has 4dp insets on both sides.
         float contentWidthDp = Math.max(0f, widgetWidthDp - 4f);
         float weightedWidthDp = Math.max(0f, contentWidthDp - 3f);
-        float artworkColumnWidthDp = weightedWidthDp * (0.727f / 2.727f);
-        float infoColumnWidthDp = Math.max(0f, weightedWidthDp - artworkColumnWidthDp);
-        // The marker starts 4dp inside the track and stops before the far 4dp
-        // inset and its own 6dp width.
-        float markerTravelPx = Math.max(0f, (infoColumnWidthDp - 14f) * density);
+        float infoColumnWidthDp = weightedWidthDp * 0.65f;
+        float markerTravelPx = Math.max(0f, (infoColumnWidthDp - 8f) * density);
+        // The 10dp circle's center starts at the track's first point and follows
+        // the active line endpoint exactly as progress advances.
         views.setFloat(
                 R.id.widget_progress_marker,
                 "setTranslationX",
