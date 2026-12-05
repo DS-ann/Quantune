@@ -11,5 +11,5 @@
             <corners android:radius="14dp" />
         </shape>
     </item>
-    <item android:drawable="@mipmap/ic_launcher" />
+    <item android:drawable="@drawable/ic_launcher_icon" />
 </layer-list>
