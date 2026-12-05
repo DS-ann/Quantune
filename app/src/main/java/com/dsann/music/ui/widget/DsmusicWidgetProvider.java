@@ -729,25 +729,33 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
         float density = context.getResources().getDisplayMetrics().density;
         int renderedLayoutId = getEffectiveWidgetLayoutId(context, manager, widgetId, layoutId);
-        float markerTravelDp;
-        if (renderedLayoutId == R.layout.widget_medium_compact) {
-            // Compact 5x1 layout: 2dp horizontal insets, 64dp artwork and a 6dp gap.
-            float infoColumnWidthDp = Math.max(0f, widgetWidthDp - 4f - 64f - 6f);
-            markerTravelDp = Math.max(0f, infoColumnWidthDp - 9f);
+        final boolean compactLayout = renderedLayoutId == R.layout.widget_medium_compact;
+        final float markerSizeDp = compactLayout ? 5f : 10f;
+        final float infoColumnWidthDp;
+        if (compactLayout) {
+            // Compact layout: root has 2dp side insets, 64dp artwork and a fixed 6dp gap.
+            infoColumnWidthDp = Math.max(0f, widgetWidthDp - 4f - 64f - 6f);
         } else {
-            // Standard layout: 2dp root insets, 128dp artwork, then a 1:24
-            // weighted gap/info split. The marker ends at the progress track edge.
+            // Standard layout: root has 2dp side insets and 128dp artwork.
+            // The remaining width is split between a 1-weight spacer and 24-weight info column.
             float remainingWidthDp = Math.max(0f, widgetWidthDp - 4f - 128f);
-            float infoColumnWidthDp = remainingWidthDp * (24f / 25f);
-            markerTravelDp = Math.max(0f, infoColumnWidthDp - 14f);
+            infoColumnWidthDp = remainingWidthDp * (24f / 25f);
         }
-        float markerTravelPx = markerTravelDp * density;
-        // The 10dp circle's center starts at the track's first point and follows
-        // the active line endpoint exactly as progress advances.
+
+        // The ProgressBar is inset 2dp on both sides inside its FrameLayout.
+        // Position the marker by its CENTER, not its left edge: at 0% its center
+        // sits on the track's start, and at 100% it sits on the track's endpoint.
+        // This keeps the visible marker aligned with the actual progress endpoint
+        // at every intermediate value and for both medium widget height variants.
+        final float trackStartDp = 2f;
+        final float trackWidthDp = Math.max(0f, infoColumnWidthDp - 4f);
+        final float markerStartDp = trackStartDp - (markerSizeDp / 2f);
+        final float markerTranslationDp = markerStartDp +
+                (trackWidthDp * (clampedProgress / 100f));
         views.setFloat(
                 R.id.widget_progress_marker,
                 "setTranslationX",
-                markerTravelPx * (clampedProgress / 100f));
+                markerTranslationDp * density);
     }
 
     private static void updateWidgetProgress(
