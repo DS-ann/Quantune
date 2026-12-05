@@ -670,36 +670,46 @@ object InnerTubeParser {
             allFormats.forEach { format ->
                 val obj = format.asJsonObject
                 val mimeType = obj.get("mimeType")?.asString ?: ""
-                
-                // Optimization step: Instant disqualification of non-audio payloads saves huge computation cycles
-                if (!mimeType.startsWith("audio/")) {
+
+                if (!mimeType.startsWith("audio/", ignoreCase = true)) {
                     return@forEach
                 }
 
-                var url = obj.get("url")?.asString
-                val cipher = obj.get("signatureCipher")?.asString ?: obj.get("cipher")?.asString
+                // Some player responses contain url="" alongside a valid cipher.
+                // Treat blank URL/cipher values as absent so signature resolution still runs.
+                var url = obj.get("url")?.asString?.takeIf { it.isNotBlank() }
+                val cipher = obj.get("signatureCipher")?.asString?.takeIf { it.isNotBlank() }
+                    ?: obj.get("cipher")?.asString?.takeIf { it.isNotBlank() }
                 val bitrate = obj.get("bitrate")?.asInt ?: 0
 
-                // Logic step: Decipher the raw signature if direct URL is missing
-                if (url == null && cipher != null) {
+                if (url.isNullOrBlank() && !cipher.isNullOrBlank()) {
                     try {
                         val params = parseQueryString(cipher)
-                        val streamUrl = params["url"]
-                        val signature = params["s"]
-                        val sp = params["sp"] ?: "sig"
-                        if (streamUrl != null && signature != null) {
-                            val deobfuscatedSig = org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager.deobfuscateSignature(videoId, signature)
-                            val encodedSig = java.net.URLEncoder.encode(deobfuscatedSig, "UTF-8")
+                        val streamUrl = params["url"]?.takeIf { it.isNotBlank() }
+                        val encryptedSignature = params["s"]?.takeIf { it.isNotBlank() }
+                        val clearSignature = params["sig"]?.takeIf { it.isNotBlank() }
+                            ?: params["signature"]?.takeIf { it.isNotBlank() }
+                        val signature = when {
+                            encryptedSignature != null ->
+                                org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
+                                    .deobfuscateSignature(videoId, encryptedSignature)
+                            clearSignature != null -> clearSignature
+                            else -> null
+                        }
+                        // The player response default signature parameter is "signature".
+                        val signatureParameter = params["sp"]?.takeIf { it.isNotBlank() } ?: "signature"
+                        if (streamUrl != null && !signature.isNullOrBlank()) {
+                            val encodedSignature = java.net.URLEncoder.encode(signature, "UTF-8")
                             val separator = if (streamUrl.contains("?")) "&" else "?"
-                            url = "$streamUrl$separator$sp=$encodedSig"
+                            url = "$streamUrl$separator$signatureParameter=$encodedSignature"
                         }
                     } catch (e: Exception) {
                         Log.e(TAG, "Signature decryption failed for $videoId", e)
                     }
                 }
 
-                // Logic step: Deobfuscate the 'n' throttling parameter on EVERY stream to unlock speeds
-                if (url != null) {
+                // Deobfuscate the 'n' throttling parameter on every usable stream URL.
+                if (!url.isNullOrBlank()) {
                     try {
                         url = org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager.getUrlWithThrottlingParameterDeobfuscated(videoId, url)
                     } catch (e: Exception) {
