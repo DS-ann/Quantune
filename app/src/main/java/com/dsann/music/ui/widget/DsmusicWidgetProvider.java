@@ -374,20 +374,14 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * Scale the complete large-widget content subtree as one unit. View.setScaleX/Y
-     * is available on every supported Android version (including Android 6), unlike
-     * RemoteViews layout-param mutations which are only available on newer releases.
-     * Scaling the root transforms every descendant's dimensions, margins, padding,
-     * typography, artwork and controls by the exact same height-derived factor.
+     * The large widget fills its host bounds. A flexible spacer in the layout
+     * absorbs extra height above the lyrics/progress/controls stack, keeping
+     * that stack anchored to the bottom without scaling the content root.
      */
     private static void applyResponsiveWidgetSizing(
             Context context, AppWidgetManager manager, int widgetId,
             RemoteViews views, int layoutId) {
-        if (layoutId != R.layout.widget_large) return;
-
-        float scale = getWidgetScale(manager, widgetId, layoutId);
-        views.setFloat(R.id.widget_content_root, "setScaleX", scale);
-        views.setFloat(R.id.widget_content_root, "setScaleY", scale);
+        // Layout weights handle available height directly on Android 6–16.
     }
 
     private static void applyLyricsPresentation(
