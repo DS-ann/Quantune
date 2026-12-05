@@ -441,11 +441,11 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             }
             private val gripOutline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = dp(1.5f).toFloat()
+                strokeWidth = dp(2).toFloat()
             }
             private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = dp(3f).toFloat()
+                strokeWidth = dp(3).toFloat()
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
             }
@@ -467,7 +467,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 canvas.drawCircle(cx, cy, radius, gripOutline)
 
                 arrowPaint.color = foreground
-                arrowPaint.strokeWidth = dp(3f).toFloat()
+                arrowPaint.strokeWidth = dp(3).toFloat()
                 val startX = cx - dp(5).toFloat()
                 val startY = cy - dp(5).toFloat()
                 val tipX = cx + dp(5).toFloat()
