@@ -987,13 +987,17 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val expandedHeight = prefs.getInt("height", dp(250)).coerceIn(dp(170), dp(600))
         modeTransitioning = true
 
-        // Mount the expanded panel underneath the visible bubble, then cross-fade
-        // both windows together. This removes the blank-frame flash on restore.
-        val savedExpandedX = prefs.getInt(
-            "expanded_x", prefs.getInt("x", p.x + compactTouchExtensionPx)
-        )
-        val savedExpandedY = prefs.getInt("expanded_y", prefs.getInt("y", p.y))
+        // Place the restored minimizer beside the bubble at the same screen edge.
+        // The bubble remains the visual origin of the morph; the expanded panel does
+        // not travel back to an unrelated, previously saved screen position.
         val bubbleVisibleX = p.x + compactTouchExtensionPx
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val onLeftEdge = bubbleVisibleX + bubbleSizeForEdge(p) / 2 < screenWidth / 2
+        val expandedX = if (onLeftEdge) 0 else (screenWidth - expandedWidth).coerceAtLeast(0)
+        val bubbleSize = compactArtworkSizePx()
+        val expandedY = (p.y - (expandedHeight - bubbleSize) / 2)
+            .coerceIn(0, (screenHeight - expandedHeight).coerceAtLeast(0))
         val expandedParams = WindowManager.LayoutParams(
             expandedWidth,
             expandedHeight,
@@ -1002,10 +1006,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             p.format
         ).apply {
             gravity = p.gravity
-            // Restore the original minimizer coordinates; the animation translates
-            // its collapsed footprint from the bubble's current screen position.
-            x = savedExpandedX
-            y = savedExpandedY
+            x = expandedX
+            y = expandedY
             alpha = p.alpha
             dimAmount = p.dimAmount
             screenOrientation = p.screenOrientation
@@ -1016,16 +1018,18 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         // it. WindowManager preserves that View visibility when it is re-attached, so
         // the restore cross-fade would fade the bubble out over an invisible panel.
         // Make the panel visible before mounting it, then animate its alpha from zero.
-        val bubbleSize = compactArtworkSizePx()
         val collapsedScaleX = bubbleSize.toFloat() / expandedWidth.coerceAtLeast(1)
         val collapsedScaleY = bubbleSize.toFloat() / expandedHeight.coerceAtLeast(1)
+        val bubbleCenterY = p.y + bubbleSize / 2f
         expanded.visibility = View.VISIBLE
-        expanded.pivotX = 0f
-        expanded.pivotY = 0f
+        // Grow inward from the edge the bubble is attached to. On the right edge,
+        // the panel expands leftward; on the left edge, it expands rightward.
+        expanded.pivotX = if (onLeftEdge) 0f else expandedWidth.toFloat()
+        expanded.pivotY = (bubbleCenterY - expandedY).coerceIn(0f, expandedHeight.toFloat())
         expanded.scaleX = collapsedScaleX
         expanded.scaleY = collapsedScaleY
-        expanded.translationX = (bubbleVisibleX - savedExpandedX).toFloat()
-        expanded.translationY = (p.y - savedExpandedY).toFloat()
+        expanded.translationX = 0f
+        expanded.translationY = 0f
         expanded.alpha = 0f
         bubble.pivotX = bubbleSize / 2f
         bubble.pivotY = bubbleSize / 2f
@@ -1044,8 +1048,6 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     val fraction = animator.animatedValue as Float
                     expanded.scaleX = collapsedScaleX + ((1f - collapsedScaleX) * fraction)
                     expanded.scaleY = collapsedScaleY + ((1f - collapsedScaleY) * fraction)
-                    expanded.translationX = (bubbleVisibleX - savedExpandedX) * (1f - fraction)
-                    expanded.translationY = (p.y - savedExpandedY) * (1f - fraction)
                     expanded.alpha = fraction
                     bubble.scaleX = 1f - (0.82f * fraction)
                     bubble.scaleY = 1f - (0.82f * fraction)
@@ -1066,6 +1068,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         expanded.pivotX = expanded.width / 2f
                         expanded.pivotY = expanded.height / 2f
                         saveGeometry()
+                        prefs.edit().putInt("expanded_x", expandedParams.x)
+                            .putInt("expanded_y", expandedParams.y).apply()
                         modeTransitioning = false
                     }
                 })
