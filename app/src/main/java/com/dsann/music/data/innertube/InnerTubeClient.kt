@@ -399,7 +399,9 @@ object InnerTubeClient {
                 add("serviceIntegrityDimensions", JsonObject().apply { addProperty("poToken", token) })
             }
             addProperty("videoId", videoId)
-            
+            addProperty("contentCheckOk", true)
+            addProperty("racyCheckOk", true)
+
             // Add playbackContext containing signatureTimestamp to prevent HTTP 400/403
             val sigTimestamp = try {
                 org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager.getSignatureTimestamp(videoId)
@@ -689,12 +691,23 @@ object InnerTubeClient {
 
         return@withContext try {
             val response = httpClient.executeSuspended(request)
-            val responseBody = response.body.string()
-            if (!response.isSuccessful) {
-                Log.w(TAG, "Player $clientName HTTP ${response.code}")
-                JsonObject()
-            } else {
-                JsonParser.parseString(responseBody).asJsonObject
+            response.use { httpResponse ->
+                val responseBody = httpResponse.body?.string().orEmpty()
+                val parsed = runCatching {
+                    JsonParser.parseString(responseBody).asJsonObject
+                }.onFailure {
+                    Log.w(TAG, "Could not parse $clientName player response: ${it.message}")
+                }.getOrNull()
+                if (!httpResponse.isSuccessful) {
+                    val detail = parsed?.getAsJsonObject("error")?.get("message")?.asString
+                        ?: parsed?.getAsJsonObject("playabilityStatus")?.get("reason")?.asString
+                    Log.w(
+                        TAG,
+                        "Player $clientName HTTP ${httpResponse.code}" +
+                            (detail?.takeIf { it.isNotBlank() }?.let { ": ${it.take(180)}" } ?: "")
+                    )
+                }
+                parsed ?: JsonObject()
             }
         } catch (e: Exception) {
             Log.w(TAG, "Player $clientName failed: ${e.message}")
@@ -840,7 +853,15 @@ object InnerTubeClient {
             val responseBody = response.body.string()
  
             if (!response.isSuccessful) {
-                Log.w(TAG, "HTTP ${response.code} for $url [${clientType.name}] (skipping response body parsing)")
+                val detail = runCatching {
+                    JsonParser.parseString(responseBody).asJsonObject
+                        .getAsJsonObject("error")?.get("message")?.asString
+                }.getOrNull()
+                Log.w(
+                    TAG,
+                    "HTTP ${response.code} for $url [${clientType.name}]" +
+                        (detail?.takeIf { it.isNotBlank() }?.let { ": ${it.take(180)}" } ?: "")
+                )
                 JsonObject()
             } else {
                 val parsed = JsonParser.parseString(responseBody).asJsonObject
