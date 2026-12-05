@@ -77,7 +77,9 @@ data class FloatingLyricsSnapshot(
     val plain: String?,
     val loading: Boolean = false,
     val selectedProvider: String? = null,
-    val providerResults: Map<String, LyricsResult> = emptyMap()
+    val providerResults: Map<String, LyricsResult> = emptyMap(),
+    val canPrevious: Boolean = false,
+    val canNext: Boolean = false
 )
 
 /**
@@ -136,6 +138,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var controlsRow: View? = null
     private var overlayFontScale = mutableStateOf(0.55f)
     private var playButton: ImageButton? = null
+    private var previousButton: ImageButton? = null
+    private var nextButton: ImageButton? = null
     private var sizeLabel: TextView? = null
     private val handler = Handler(Looper.getMainLooper())
     private val settingsPreferences by lazy {
@@ -418,9 +422,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         }
         // Center the transport cluster against the complete overlay width. The resize
         // grip is independently anchored at the right edge and cannot shift the cluster.
-        centeredControls.addView(control(R.drawable.widget_ic_previous, "Previous", {
+        previousButton = control(R.drawable.widget_ic_previous, "Previous", {
             AudioPlaybackService.getActiveService()?.playPrevious()
-        }), LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+        })
+        centeredControls.addView(previousButton, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
             marginEnd = dp(18)
         })
         playButton = control(R.drawable.widget_ic_pause, "Play or pause", {
@@ -434,9 +439,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             marginStart = dp(6)
             marginEnd = dp(6)
         })
-        centeredControls.addView(control(R.drawable.widget_ic_next, "Next", {
+        nextButton = control(R.drawable.widget_ic_next, "Next", {
             AudioPlaybackService.getActiveService()?.playNext()
-        }), LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+        })
+        centeredControls.addView(nextButton, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
             marginStart = dp(18)
         })
         controls.addView(centeredControls, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
@@ -1268,6 +1274,16 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             if (state.playing) R.drawable.widget_ic_pause
             else R.drawable.widget_ic_play
         )
+        previousButton?.apply {
+            isEnabled = state.canPrevious
+            alpha = if (state.canPrevious) 1f else 0.34f
+            contentDescription = if (state.canPrevious) "Previous" else "No previous song"
+        }
+        nextButton?.apply {
+            isEnabled = state.canNext
+            alpha = if (state.canNext) 1f else 0.34f
+            contentDescription = if (state.canNext) "Next" else "No next song"
+        }
         if (song != null) {
             // Track identity is independent of the artwork URI: some online/local
             // metadata sources temporarily return no URI after playback is paused.
@@ -1389,6 +1405,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             previous.song?.title != state.song?.title ||
             previous.song?.artist != state.song?.artist ||
             previous.playing != state.playing ||
+            previous.canPrevious != state.canPrevious ||
+            previous.canNext != state.canNext ||
             previous.synced != state.synced ||
             previous.plain != state.plain ||
             previous.loading != state.loading ||
