@@ -585,9 +585,14 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     }
 
     private fun applyMinimizerBackground() {
-        // The floating lyrics minimizer deliberately keeps the dark-mode surface in
-        // both app themes. Its lyrics renderer uses this same surface for its palette.
-        val color = 0xFF242528.toInt()
+        val style = settingsPreferences.getString("minimizer_background_style", "Theme")
+        val color = if (style == "Artwork") {
+            artworkDerivedBackground ?: resolveMinimizerThemeBackground()
+        } else {
+            resolveMinimizerThemeBackground()
+        }
+        // The native shell and Compose lyrics surface intentionally share one exact
+        // color so there is no visible seam between the outside panel and lyrics area.
         minimizerBackgroundColor.value = color
         (panelBackground?.background as? GradientDrawable)?.apply {
             setColor(minimizerBackgroundColor.value)
