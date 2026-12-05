@@ -64,7 +64,7 @@
                     android:letterSpacing="0.12"
                     android:text="QUANTUNE"
                     android:textColor="#AFC5FF"
-                    android:textSize="14sp"
+                    android:textSize="7sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -90,7 +90,7 @@
                     android:maxLines="1"
                     android:text="Artist Name"
                     android:textColor="#D5E5FF"
-                    android:textSize="16sp" />
+                    android:textSize="12.8sp" />
 
                 <LinearLayout
                     android:id="@+id/widget_progress_block"
@@ -117,10 +117,10 @@
 
                         <ImageView
                             android:id="@+id/widget_progress_marker"
-                            android:layout_width="6dp"
-                            android:layout_height="6dp"
+                            android:layout_width="10dp"
+                            android:layout_height="10dp"
                             android:layout_gravity="start|center_vertical"
-                            android:layout_marginStart="4dp"
+                            android:layout_marginStart="-1dp"
                             android:contentDescription="Playback position"
                             android:src="@drawable/widget_progress_marker" />
                     </FrameLayout>
@@ -163,17 +163,6 @@
                 android:orientation="horizontal">
 
                 <ImageButton
-                    android:id="@+id/widget_play_pause"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@drawable/widget_control_background"
-                    android:contentDescription="Play or Pause"
-                    android:padding="3dp"
-                    android:src="@drawable/widget_ic_play"
-                    android:tint="#FFFFFFFF" />
-
-                <ImageButton
                     android:id="@+id/widget_prev"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
@@ -183,6 +172,17 @@
                     android:contentDescription="Previous"
                     android:padding="3dp"
                     android:src="@drawable/widget_ic_previous"
+                    android:tint="#FFFFFFFF" />
+
+                <ImageButton
+                    android:id="@+id/widget_play_pause"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@drawable/widget_control_background"
+                    android:contentDescription="Play or Pause"
+                    android:padding="3dp"
+                    android:src="@drawable/widget_ic_play"
                     android:tint="#FFFFFFFF" />
 
                 <ImageButton
