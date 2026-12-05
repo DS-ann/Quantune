@@ -294,6 +294,14 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
     public static void updateAllWidgets(Context context, SongItem currentSong, boolean isPlaying, int position,
             int duration, CharSequence currentLyric, int repeatIconResId) {
+        updateAllWidgets(
+                context, currentSong, isPlaying, position, duration, currentLyric,
+                repeatIconResId, true, true);
+    }
+
+    public static void updateAllWidgets(Context context, SongItem currentSong, boolean isPlaying, int position,
+            int duration, CharSequence currentLyric, int repeatIconResId,
+            boolean canPrevious, boolean canNext) {
         final Context appContext = context.getApplicationContext();
         try {
             PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
@@ -304,21 +312,24 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                             new ComponentName(appContext, WidgetSmallProvider.class));
                     for (int id : smallIds) {
                         updateWidget(appContext, manager, id, currentSong, isPlaying, position, duration,
-                                currentLyric, repeatIconResId, R.layout.widget_small, WidgetSmallProvider.class);
+                                currentLyric, repeatIconResId, canPrevious, canNext,
+                                R.layout.widget_small, WidgetSmallProvider.class);
                     }
 
                     int[] mediumIds = manager.getAppWidgetIds(
                             new ComponentName(appContext, WidgetMediumProvider.class));
                     for (int id : mediumIds) {
                         updateWidget(appContext, manager, id, currentSong, isPlaying, position, duration,
-                                currentLyric, repeatIconResId, R.layout.widget_medium, WidgetMediumProvider.class);
+                                currentLyric, repeatIconResId, canPrevious, canNext,
+                                R.layout.widget_medium, WidgetMediumProvider.class);
                     }
 
                     int[] largeIds = manager.getAppWidgetIds(
                             new ComponentName(appContext, WidgetLargeProvider.class));
                     for (int id : largeIds) {
                         updateWidget(appContext, manager, id, currentSong, isPlaying, position, duration,
-                                currentLyric, repeatIconResId, R.layout.widget_large, WidgetLargeProvider.class);
+                                currentLyric, repeatIconResId, canPrevious, canNext,
+                                R.layout.widget_large, WidgetLargeProvider.class);
                     }
                 } catch (RuntimeException updateError) {
                     Log.w(TAG, "Could not update all installed widgets", updateError);
@@ -546,19 +557,24 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
      * current play/pause PendingIntents without reloading or blurring artwork.
      */
     public static void refreshAllWidgetControls(Context context, boolean isPlaying) {
+        refreshAllWidgetControls(context, isPlaying, true, true);
+    }
+
+    public static void refreshAllWidgetControls(
+            Context context, boolean isPlaying, boolean canPrevious, boolean canNext) {
         final Context appContext = context.getApplicationContext();
         try {
             PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
                 AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
                 refreshWidgetControls(
                         appContext, manager, WidgetSmallProvider.class,
-                        R.layout.widget_small, isPlaying);
+                        R.layout.widget_small, isPlaying, canPrevious, canNext);
                 refreshWidgetControls(
                         appContext, manager, WidgetMediumProvider.class,
-                        R.layout.widget_medium, isPlaying);
+                        R.layout.widget_medium, isPlaying, canPrevious, canNext);
                 refreshWidgetControls(
                         appContext, manager, WidgetLargeProvider.class,
-                        R.layout.widget_large, isPlaying);
+                        R.layout.widget_large, isPlaying, canPrevious, canNext);
             });
         } catch (RuntimeException error) {
             Log.w(TAG, "Could not schedule widget control refresh", error);
@@ -570,7 +586,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             AppWidgetManager manager,
             Class<?> providerClass,
             int layoutId,
-            boolean isPlaying
+            boolean isPlaying,
+            boolean canPrevious,
+            boolean canNext
     ) {
         int[] ids = manager.getAppWidgetIds(new ComponentName(context, providerClass));
         for (int id : ids) {
@@ -581,7 +599,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                         views,
                         isPlaying,
                         layoutId,
-                        0
+                        0,
+                        canPrevious,
+                        canNext
                 );
                 setupPendingIntents(context, views, isPlaying, layoutId, providerClass, id);
                 manager.partiallyUpdateAppWidget(id, views);
@@ -834,7 +854,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             RemoteViews views,
             boolean isPlaying,
             int layoutId,
-            int repeatIconResId
+            int repeatIconResId,
+            boolean canPrevious,
+            boolean canNext
     ) {
         // The 2x2 layout is artwork-only; its click action toggles playback directly.
         if (layoutId == R.layout.widget_small) return;
@@ -847,6 +869,10 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         if (layoutId == R.layout.widget_medium || layoutId == R.layout.widget_large) {
             setWidgetIcon(views, R.id.widget_prev, R.drawable.widget_ic_previous);
             setWidgetIcon(views, R.id.widget_next, R.drawable.widget_ic_next);
+            views.setInt(R.id.widget_prev, "setImageAlpha", canPrevious ? 255 : 92);
+            views.setInt(R.id.widget_next, "setImageAlpha", canNext ? 255 : 92);
+            views.setBoolean(R.id.widget_prev, "setEnabled", canPrevious);
+            views.setBoolean(R.id.widget_next, "setEnabled", canNext);
         }
 
         if (layoutId == R.layout.widget_large) {
@@ -964,6 +990,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             int duration,
             CharSequence currentLyric,
             int repeatIconResId,
+            boolean canPrevious,
+            boolean canNext,
             int layoutId,
             Class<?> providerClass
     ) {
@@ -998,7 +1026,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
             // Apply icon resources, tint, and click actions on every full refresh,
             // including the initial empty-state refresh before a song is selected.
-            applyWidgetActionIcons(views, isPlaying, layoutId, repeatIconResId);
+            applyWidgetActionIcons(
+                    views, isPlaying, layoutId, repeatIconResId, canPrevious, canNext);
             setupPendingIntents(context, views, isPlaying, layoutId, providerClass, id);
             Uri artworkUri = null;
             if (song != null) {
