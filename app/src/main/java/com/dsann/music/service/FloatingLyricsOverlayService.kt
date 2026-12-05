@@ -435,61 +435,28 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             marginStart = dp(18)
         })
         controls.addView(centeredControls, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
-        sizeLabel = object : TextView(this) {
-            private val gripFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.FILL
-            }
-            private val gripOutline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = dp(2).toFloat()
-            }
-            private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = dp(3).toFloat()
-                strokeCap = Paint.Cap.ROUND
-                strokeJoin = Paint.Join.ROUND
-            }
-
-            override fun onDraw(canvas: Canvas) {
-                // Derive the grip's own contrasting palette from the actual minimizer
-                // surface. Do not depend on Compose text tint: it can be too similar
-                // to artwork-matched backgrounds on either light or dark themes.
-                val surfaceIsLight = ColorUtils.calculateLuminance(minimizerBackgroundColor.value) >= 0.5
-                val foreground = if (surfaceIsLight) Color.BLACK else Color.WHITE
-                val background = if (surfaceIsLight) Color.WHITE else 0xFF20242B.toInt()
-                val cx = width - dp(16).toFloat()
-                val cy = height - dp(16).toFloat()
-                val radius = dp(13).toFloat()
-
-                gripFill.color = background
-                canvas.drawCircle(cx, cy, radius, gripFill)
-                gripOutline.color = foreground
-                canvas.drawCircle(cx, cy, radius, gripOutline)
-
-                arrowPaint.color = foreground
-                arrowPaint.strokeWidth = dp(3).toFloat()
-                val startX = cx - dp(5).toFloat()
-                val startY = cy - dp(5).toFloat()
-                val tipX = cx + dp(5).toFloat()
-                val tipY = cy + dp(5).toFloat()
-                canvas.drawLine(startX, startY, tipX, tipY, arrowPaint)
-                val head = dp(4).toFloat()
-                canvas.drawLine(tipX, tipY, tipX - head, tipY, arrowPaint)
-                canvas.drawLine(tipX, tipY, tipX, tipY - head, arrowPaint)
-            }
-        }.apply {
-            text = ""
+        sizeLabel = TextView(this).apply {
+            // Use a real, opaque native button surface rather than relying on custom
+            // canvas drawing, which can be difficult to distinguish on some OEM skins.
+            text = "↗"
+            gravity = Gravity.CENTER
+            textSize = 22f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.BLACK)
             setPadding(0, 0, 0, 0)
-            setTextColor(Color.WHITE)
-            background = null
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xFFFFD54F.toInt())
+                setStroke(dp(2), Color.BLACK)
+            }
             isClickable = true
             isFocusable = true
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
-            // Keep the grip above the transport row on Android versions that honor elevation.
-            elevation = dp(4).toFloat()
+            elevation = dp(6).toFloat()
         }
-        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(44), dp(40), Gravity.BOTTOM or Gravity.END))
+        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(48), dp(42), Gravity.BOTTOM or Gravity.END))
+        sizeLabel.bringToFront()
         root.addView(controls, LinearLayout.LayoutParams(-1, dp(40)))
 
         panel = root
@@ -644,8 +611,6 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         closeButton?.setTextColor(contentColor)
         minimizeButton?.setTextColor(contentColor)
         minimizeButton?.background = playerControlButtonBackground(contentColor)
-        sizeLabel?.setTextColor(contentColor)
-        sizeLabel?.background = null
         controlButtons.forEach { button ->
             button.setColorFilter(contentColor)
             button.background = playerControlButtonBackground(contentColor)
