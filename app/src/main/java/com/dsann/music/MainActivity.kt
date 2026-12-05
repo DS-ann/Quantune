@@ -306,7 +306,6 @@ class MainActivity : AppCompatActivity() {
                 // Only the active root stays composed; SaveableStateHolder restores saveable
                 // UI state when a tab is opened again without retaining its full UI tree.
                 val isLegacyAndroid6 = Build.VERSION.SDK_INT <= Build.VERSION_CODES.M
-                val maxRetainedRootTabs = 1
                 val visitedRootTabs = remember { mutableStateListOf<String>() }
                 var lastRootTab by remember { mutableStateOf("explore") }
                 LaunchedEffect(currentNavController) {
