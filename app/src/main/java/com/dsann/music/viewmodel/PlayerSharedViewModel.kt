@@ -56,6 +56,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
@@ -241,10 +242,17 @@ class PlayerSharedViewModel @Inject constructor(
         trackHistoryJob?.cancel()
         trackHistoryJob = bgScope.launch(Dispatchers.IO) {
             val prefs = appContext.getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
-            if (prefs.getBoolean("pause_history", false)) {
-                Log.d("PlayerSharedViewModel", "History tracking is paused, skipping local history logging for: ${song.title}")
-                return@launch
+            val pauseHistory = MutableStateFlow(prefs.getBoolean("pause_history", false))
+            val pauseHistoryListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, key ->
+                if (key == "pause_history") {
+                    pauseHistory.value = sharedPrefs.getBoolean("pause_history", false)
+                }
             }
+            prefs.registerOnSharedPreferenceChangeListener(pauseHistoryListener)
+
+            val trackingState = combine(_isPlaying, pauseHistory) { isPlaying, isHistoryPaused ->
+                isPlaying to isHistoryPaused
+            }.distinctUntilChanged()
 
             var accumulatedMs = 0L
             var lastPersistedMs = 0L
@@ -273,25 +281,26 @@ class PlayerSharedViewModel @Inject constructor(
 
             try {
                 while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-                    // StateFlow suspends while paused instead of waking an IO worker every
-                    // second just to discover that playback has not resumed.
-                    if (!_isPlaying.value) {
-                        _isPlaying.first { it }
+                    // Wait until playback is active and history recording is enabled.
+                    trackingState.first { (isPlaying, isHistoryPaused) ->
+                        isPlaying && !isHistoryPaused
                     }
 
                     val segmentStartMs = android.os.SystemClock.elapsedRealtime()
                     activeSegmentStartMs = segmentStartMs
-                    // Create the first history row after 2s; update it only every 15s after
-                    // that. A pause interrupts this wait immediately so short sessions flush.
                     val checkpointDelayMs = if (insertedId == null) {
                         2_000L
                     } else {
                         HISTORY_PROGRESS_PERSIST_INTERVAL_MS
                     }
-                    val pausedBeforeCheckpoint = withTimeoutOrNull(checkpointDelayMs) {
-                        _isPlaying.first { !it }
-                        true
-                    } == true
+
+                    // Either reach the next checkpoint or react immediately to playback/history
+                    // state changes. Enabling Pause Listening History stops this segment now.
+                    val changedState = withTimeoutOrNull(checkpointDelayMs) {
+                        trackingState.first { (isPlaying, isHistoryPaused) ->
+                            !isPlaying || isHistoryPaused
+                        }
+                    }
 
                     val segmentDurationMs = (
                         android.os.SystemClock.elapsedRealtime() - segmentStartMs
@@ -302,11 +311,15 @@ class PlayerSharedViewModel @Inject constructor(
                     val firstCheckpoint = insertedId == null && accumulatedMs >= 2_000L
                     val periodicCheckpoint = insertedId != null &&
                         accumulatedMs - lastPersistedMs >= HISTORY_PROGRESS_PERSIST_INTERVAL_MS
-                    // Preserve the old immediate-pause checkpoint behavior without polling.
-                    val pauseCheckpoint = (pausedBeforeCheckpoint || !_isPlaying.value) &&
-                        accumulatedMs >= 2_000L && accumulatedMs > lastPersistedMs
+                    val playbackPauseCheckpoint = changedState?.let { (isPlaying, isHistoryPaused) ->
+                        !isPlaying && !isHistoryPaused
+                    } == true && accumulatedMs >= 2_000L && accumulatedMs > lastPersistedMs
+                    val reachedCheckpoint = changedState == null
 
-                    if (firstCheckpoint || periodicCheckpoint || pauseCheckpoint) {
+                    if (!pauseHistory.value &&
+                        (firstCheckpoint || periodicCheckpoint || playbackPauseCheckpoint || reachedCheckpoint &&
+                            accumulatedMs >= 2_000L && accumulatedMs > lastPersistedMs)
+                    ) {
                         persistHistoryProgress()
                     }
                 }
@@ -315,15 +328,18 @@ class PlayerSharedViewModel @Inject constructor(
             } catch (error: Exception) {
                 Log.e("PlayerSharedViewModel", "Error logging history: ${error.message}", error)
             } finally {
-                // Include the in-flight playback segment if a song change cancels the job
-                // before its next checkpoint, then flush the final listening duration.
+                // Include the in-flight playback segment if a song change cancels the job.
                 activeSegmentStartMs?.let { startedAt ->
                     accumulatedMs += (
                         android.os.SystemClock.elapsedRealtime() - startedAt
                     ).coerceAtLeast(0L)
                     activeSegmentStartMs = null
                 }
-                if (accumulatedMs >= 2_000L && accumulatedMs > lastPersistedMs) {
+                // Do not flush a final event after the user has paused history tracking.
+                if (!pauseHistory.value &&
+                    accumulatedMs >= 2_000L &&
+                    accumulatedMs > lastPersistedMs
+                ) {
                     withContext(NonCancellable) {
                         runCatching { persistHistoryProgress() }
                             .onFailure { error ->
@@ -331,6 +347,7 @@ class PlayerSharedViewModel @Inject constructor(
                             }
                     }
                 }
+                prefs.unregisterOnSharedPreferenceChangeListener(pauseHistoryListener)
             }
         }
     }
