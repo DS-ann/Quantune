@@ -527,7 +527,7 @@ class PlayerSharedViewModel @Inject constructor(
     val queueNavigationRevision: StateFlow<Long> = _queueNavigationRevision.asStateFlow()
 
     private fun publishQueueNavigationStateChange() {
-        publishQueueNavigationStateChange()
+        _queueNavigationRevision.value++
         audioService?.refreshQueueNavigationControls()
     }
 
@@ -1858,7 +1858,7 @@ class PlayerSharedViewModel @Inject constructor(
             previousSong?.videoId != song.videoId
 
         _currentSongIndex.value = index
-        _queueNavigationRevision.value++
+        publishQueueNavigationStateChange()
         if (isDifferentTrack) advanceRepeatOnceCursor(index)
         if (isDifferentTrack) {
             lyricsController.clearForSongChange(song)
@@ -1973,7 +1973,7 @@ class PlayerSharedViewModel @Inject constructor(
         autoplayFetchGeneration = -1L
         autoplayFetchedVideoIds.clear()
         _songList.value = songs
-        _queueNavigationRevision.value++
+        publishQueueNavigationStateChange()
         if (_repeatMode.value == REPEAT_ONCE) resetRepeatOnceCycleFromCurrent()
         Log.d(TAG, "Song list updated: ${songs.size} songs; reset Autoplay seed history")
         
@@ -2064,7 +2064,7 @@ class PlayerSharedViewModel @Inject constructor(
             previousSong?.videoId != song.videoId
 
         _currentSongIndex.value = index
-        _queueNavigationRevision.value++
+        publishQueueNavigationStateChange()
         if (_repeatMode.value == REPEAT_ONCE && !preserveRepeatOnceCycle) {
             resetRepeatOnceCycleFromCurrent(index)
         }
@@ -2242,7 +2242,7 @@ class PlayerSharedViewModel @Inject constructor(
         pendingRapidNavigationJob?.cancel()
         pendingRapidNavigationSongId = song.id
         pendingRapidNavigationPreserveRepeatOnce = preserveRepeatOnceCycle
-        _queueNavigationRevision.value++
+        publishQueueNavigationStateChange()
         pendingRapidNavigationJob = bgScope.launch {
             delay(RAPID_NAVIGATION_SETTLE_MS)
             val targetId = pendingRapidNavigationSongId ?: return@launch
@@ -2270,7 +2270,7 @@ class PlayerSharedViewModel @Inject constructor(
         pendingRapidNavigationJob = null
         pendingRapidNavigationSongId = null
         pendingRapidNavigationPreserveRepeatOnce = false
-        _queueNavigationRevision.value++
+        publishQueueNavigationStateChange()
 
         val finalIndex = findSongIndexById(targetId)
         if (finalIndex < 0) return false
@@ -2286,7 +2286,7 @@ class PlayerSharedViewModel @Inject constructor(
         pendingRapidNavigationJob = null
         pendingRapidNavigationSongId = null
         pendingRapidNavigationPreserveRepeatOnce = false
-        _queueNavigationRevision.value++
+        publishQueueNavigationStateChange()
     }
 
     private fun pendingRapidNavigationIndex(): Int? {
