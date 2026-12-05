@@ -168,11 +168,11 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="0.5dp"
-                    android:layout_marginEnd="1dp"
+                    android:layout_marginEnd="0.5dp"
                     android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Previous"
-                    android:padding="3dp"
+                    android:padding="1.5dp"
                     android:src="@drawable/widget_ic_previous"
                     android:tint="#FFFFFFFF" />
 
@@ -181,11 +181,11 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="0.5dp"
-                    android:layout_marginEnd="1dp"
+                    android:layout_marginEnd="0.5dp"
                     android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Play or Pause"
-                    android:padding="3dp"
+                    android:padding="1.5dp"
                     android:src="@drawable/widget_ic_play"
                     android:tint="#FFFFFFFF" />
 
@@ -194,11 +194,11 @@
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
                     android:layout_marginStart="0.5dp"
-                    android:layout_marginEnd="1dp"
+                    android:layout_marginEnd="0.5dp"
                     android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Next"
-                    android:padding="3dp"
+                    android:padding="1.5dp"
                     android:src="@drawable/widget_ic_next"
                     android:tint="#FFFFFFFF" />
             </LinearLayout>
