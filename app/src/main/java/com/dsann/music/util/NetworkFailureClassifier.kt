@@ -25,8 +25,10 @@ object NetworkFailureClassifier {
                 val network = connectivityManager.activeNetwork ?: return@runCatching false
                 val capabilities = connectivityManager.getNetworkCapabilities(network)
                     ?: return@runCatching false
-                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                // VALIDATED is only Android's connectivity-check verdict. It can be
+                // absent on working networks (private DNS, captive-check failures, OEM ROMs),
+                // so don't report the device offline when an internet-capable network exists.
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             } else {
                 @Suppress("DEPRECATION")
                 connectivityManager.activeNetworkInfo?.isConnected == true
@@ -64,7 +66,7 @@ object NetworkFailureClassifier {
                         "network not available",
                         "network is not available"
                     ).any(message::contains)
-                    if (clearlyNetworkRelated || !internetAvailable) return true
+                    if (clearlyNetworkRelated) return true
                 }
             }
             current = current.cause
