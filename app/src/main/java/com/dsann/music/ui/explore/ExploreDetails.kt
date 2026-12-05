@@ -159,7 +159,7 @@ fun AlbumDetailView(
         }
         itemsIndexed(
             items = albumPage.songs,
-            key = { _, song -> "album-song-${song.videoId}" }
+            key = { index, song -> "album-song-${song.videoId}-$index" }
         ) { index, song ->
             SearchResultItem(
                 item = SearchItem.Song(song),
