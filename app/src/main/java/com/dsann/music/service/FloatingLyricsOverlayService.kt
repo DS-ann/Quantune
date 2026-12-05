@@ -290,7 +290,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             setOnClickListener { enterCompactMode() }
             addView(minimizeButton, FrameLayout.LayoutParams(dp(22), dp(26), Gravity.END or Gravity.CENTER_VERTICAL))
         }
-        header.addView(minimizeTouchTarget, LinearLayout.LayoutParams(dp(42), dp(26)))
+        header.addView(minimizeTouchTarget, LinearLayout.LayoutParams(dp(42), dp(26)).apply {
+            // Leave a true 3dp gap between the two circular control backgrounds.
+            marginEnd = dp(3)
+        })
         header.addView(closeButton, LinearLayout.LayoutParams(dp(22), dp(26)))
         header.setOnTouchListener(DragTouchListener())
         root.addView(header)
@@ -446,25 +449,22 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             override fun onDraw(canvas: Canvas) {
                 // Draw an unmistakable diagonal resize arrow in the bottom-right
                 // corner. The icon stays anchored to the corner at every panel size.
-                val cx = width - dp(12).toFloat()
-                val cy = height - dp(12).toFloat()
+                val cx = width - dp(13).toFloat()
+                val cy = height - dp(13).toFloat()
                 val color = currentTextColor
                 gripPaint.color = Color.argb(
-                    54, Color.red(color), Color.green(color), Color.blue(color)
+                    72, Color.red(color), Color.green(color), Color.blue(color)
                 )
-                canvas.drawCircle(cx, cy, dp(10).toFloat(), gripPaint)
+                canvas.drawCircle(cx, cy, dp(9).toFloat(), gripPaint)
 
                 arrowPaint.color = color
                 arrowPaint.strokeWidth = 2.5f * resources.displayMetrics.density
-                val start = dp(9).toFloat()
-                val end = dp(8).toFloat()
-                val tipX = cx + end
-                val tipY = cy + end
-                // Clear diagonal arrow pointing down-right, the conventional resize
-                // affordance. Its arrowhead is deliberately larger than the old corner
-                // mark so it remains recognizable at the smallest responsive panel size.
-                canvas.drawLine(cx - start, cy - start, tipX, tipY, arrowPaint)
-                val head = dp(6).toFloat()
+                // Keep every stroke inside the 44dp grip even when responsive sizing
+                // reduces the control strip to its minimum height.
+                val tipX = cx + dp(5).toFloat()
+                val tipY = cy + dp(5).toFloat()
+                canvas.drawLine(cx - dp(5).toFloat(), cy - dp(5).toFloat(), tipX, tipY, arrowPaint)
+                val head = dp(4).toFloat()
                 canvas.drawLine(tipX, tipY, tipX - head, tipY, arrowPaint)
                 canvas.drawLine(tipX, tipY, tipX, tipY - head, arrowPaint)
             }
@@ -835,6 +835,15 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         // Attach the bubble before animating either surface. Cross-fading two
         // overlapping windows avoids the one-frame empty gap caused by removing the
         // expanded panel before the bubble is attached.
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val currentVisibleX = p.x
+        val targetVisibleX = if (currentVisibleX + bubbleSize / 2 < screenWidth / 2) {
+            0
+        } else {
+            (screenWidth - bubbleSize).coerceAtLeast(0)
+        }
+        val targetBubbleY = p.y.coerceIn(0, (screenHeight - bubbleSize).coerceAtLeast(0))
         val compactParams = WindowManager.LayoutParams(
             bubbleSize + compactTouchExtensionPx,
             bubbleSize,
@@ -843,8 +852,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             p.format
         ).apply {
             gravity = p.gravity
-            x = p.x - compactTouchExtensionPx
-            y = p.y
+            // Mount the bubble at its final snapped position so the minimizer morphs
+            // directly into the place where the bubble will remain.
+            x = targetVisibleX - compactTouchExtensionPx
+            y = targetBubbleY
             alpha = p.alpha
             dimAmount = p.dimAmount
             screenOrientation = p.screenOrientation
@@ -885,6 +896,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             val collapsedScaleY = bubbleSize.toFloat() / p.height.coerceAtLeast(1)
             expanded.pivotX = 0f
             expanded.pivotY = 0f
+            val morphOffsetX = (targetVisibleX - p.x).toFloat()
+            val morphOffsetY = (targetBubbleY - p.y).toFloat()
             ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 390L
                 interpolator = DecelerateInterpolator()
@@ -892,6 +905,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     val fraction = animator.animatedValue as Float
                     expanded.scaleX = 1f + ((collapsedScaleX - 1f) * fraction)
                     expanded.scaleY = 1f + ((collapsedScaleY - 1f) * fraction)
+                    expanded.translationX = morphOffsetX * fraction
+                    expanded.translationY = morphOffsetY * fraction
                     expanded.alpha = 1f - fraction
                     bubble.alpha = fraction
                     bubble.scaleX = 0.18f + (0.82f * fraction)
@@ -902,6 +917,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         // Hide synchronously before removing the old window so no
                         // final opaque frame can be drawn during the hand-off.
                         expanded.alpha = 0f
+                        expanded.translationX = 0f
+                        expanded.translationY = 0f
                         expanded.visibility = View.INVISIBLE
                         runCatching { windowManager.removeView(expanded) }
                         bubble.alpha = 1f
@@ -913,6 +930,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
 
                     override fun onAnimationCancel(animation: Animator) {
                         expanded.alpha = 0f
+                        expanded.translationX = 0f
+                        expanded.translationY = 0f
                         expanded.visibility = View.INVISIBLE
                         runCatching { windowManager.removeView(expanded) }
                         bubble.alpha = 1f
@@ -963,6 +982,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
 
         // Mount the expanded panel underneath the visible bubble, then cross-fade
         // both windows together. This removes the blank-frame flash on restore.
+        val savedExpandedX = prefs.getInt("x", p.x + compactTouchExtensionPx)
+        val savedExpandedY = prefs.getInt("y", p.y)
+        val bubbleVisibleX = p.x + compactTouchExtensionPx
         val expandedParams = WindowManager.LayoutParams(
             expandedWidth,
             expandedHeight,
@@ -971,8 +993,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             p.format
         ).apply {
             gravity = p.gravity
-            x = p.x + compactTouchExtensionPx
-            y = p.y
+            // Restore the original minimizer coordinates; the animation translates
+            // its collapsed footprint from the bubble's current screen position.
+            x = savedExpandedX
+            y = savedExpandedY
             alpha = p.alpha
             dimAmount = p.dimAmount
             screenOrientation = p.screenOrientation
@@ -991,6 +1015,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         expanded.pivotY = 0f
         expanded.scaleX = collapsedScaleX
         expanded.scaleY = collapsedScaleY
+        expanded.translationX = (bubbleVisibleX - savedExpandedX).toFloat()
+        expanded.translationY = (p.y - savedExpandedY).toFloat()
         expanded.alpha = 0f
         bubble.pivotX = bubbleSize / 2f
         bubble.pivotY = bubbleSize / 2f
@@ -1009,6 +1035,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     val fraction = animator.animatedValue as Float
                     expanded.scaleX = collapsedScaleX + ((1f - collapsedScaleX) * fraction)
                     expanded.scaleY = collapsedScaleY + ((1f - collapsedScaleY) * fraction)
+                    expanded.translationX = (bubbleVisibleX - savedExpandedX) * (1f - fraction)
+                    expanded.translationY = (p.y - savedExpandedY) * (1f - fraction)
                     expanded.alpha = fraction
                     bubble.scaleX = 1f - (0.82f * fraction)
                     bubble.scaleY = 1f - (0.82f * fraction)
@@ -1023,6 +1051,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         compactBubbleTouchArea = null
                         expanded.scaleX = 1f
                         expanded.scaleY = 1f
+                        expanded.translationX = 0f
+                        expanded.translationY = 0f
                         expanded.alpha = 1f
                         expanded.pivotX = expanded.width / 2f
                         expanded.pivotY = expanded.height / 2f
@@ -1038,6 +1068,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             expanded.alpha = 1f
             expanded.scaleX = 1f
             expanded.scaleY = 1f
+            expanded.translationX = 0f
+            expanded.translationY = 0f
             bubble.scaleX = 1f
             bubble.scaleY = 1f
             bubble.alpha = 1f
