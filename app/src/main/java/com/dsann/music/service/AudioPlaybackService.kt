@@ -2961,7 +2961,9 @@ class AudioPlaybackService : MediaSessionService() {
         val vm = viewModel
         return FloatingLyricsSnapshot(
             song = vm?.currentSong?.value ?: widgetRestoredSong,
-            playing = if (isPlayerInitialized) player.isPlaying || player.playWhenReady else false,
+            // Match the main player's actual transport state. playWhenReady can remain true
+            // while the player is buffering or transitioning, which mislabels Pause.
+            playing = isPlayerInitialized && player.isPlaying,
             positionMs = getCurrentPositionForLyrics() ?: 0,
             synced = vm?.syncedLyrics?.value.orEmpty(),
             plain = vm?.plainLyrics?.value,
