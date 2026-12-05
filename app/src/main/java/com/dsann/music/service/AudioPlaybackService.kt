@@ -1707,9 +1707,20 @@ class AudioPlaybackService : MediaSessionService() {
         val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this)
             .setDataSourceFactory(cacheDataSourceFactory)
 
-        // Leave load control at Media3's tested defaults instead of forcing unusually long
-        // buffers for local files and short tracks.
+        // Keep Media3's normal buffer targets and rebuffer protection, but lower the
+        // initial startup threshold slightly so online audio can begin sooner.
+        // This applies consistently to the main, crossfade, and preload players.
+        val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
+            .setBufferDurationsMs(
+                /* minBufferMs = */ 50_000,
+                /* maxBufferMs = */ 50_000,
+                /* bufferForPlaybackMs = */ 750,
+                /* bufferForPlaybackAfterRebufferMs = */ 2_000
+            )
+            .build()
+
         val builtPlayer = ExoPlayer.Builder(this)
+            .setLoadControl(loadControl)
             .setRenderersFactory(renderersFactory)
             .setMediaSourceFactory(mediaSourceFactory)
             .build()
