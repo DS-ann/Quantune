@@ -196,7 +196,7 @@ internal fun FloatingLyricsPopupContent(
                 secondaryColor = secondaryColor,
                 onSeekTo = onSeekTo,
                 textSizeScaleOverride = 1f,
-                surfaceColorOverride = DsmusicTheme.colorScheme.background
+                surfaceColorOverride = Color(0xFF242528)
             )
             !plainLyrics.isNullOrBlank() -> {
                 val fontFamily = when (lyricsFontFamily) {
@@ -227,7 +227,7 @@ internal fun FloatingLyricsPopupContent(
                                 fontFamily = fontFamily,
                                 fontWeight = FontWeight.ExtraBold,
                                 textAlign = textAlign,
-                                brush = dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
+                                brush = dsmusicKaraokeHighlightBrush(Color(0xFF242528))
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -667,7 +667,7 @@ internal fun SyncedLyricsPageContent(
         "White", "Home Studio Gradient" -> Color.White
         else -> contentColor
     }
-    val isLightLyricsSurface = DsmusicTheme.colorScheme.background.luminance() >= 0.5f
+    val isLightLyricsSurface = lyricsSurfaceColor.luminance() >= 0.5f
     val inactiveLyricColor = if (lyricsColorStyle == "UI Matching") {
         Color.White
     } else if (isLightLyricsSurface) {
@@ -680,7 +680,7 @@ internal fun SyncedLyricsPageContent(
     )
     val highlightBrush = if (gradientEnabled) {
         // Use the exact same contrast-adjusted palette as the fullscreen karaoke sweep.
-        dsmusicKaraokeHighlightBrush(DsmusicTheme.colorScheme.background)
+        dsmusicKaraokeHighlightBrush(lyricsSurfaceColor)
     } else {
         SolidColor(lyricBaseColor)
     }
