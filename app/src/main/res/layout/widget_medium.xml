@@ -31,21 +31,26 @@
 
         <ImageView
             android:id="@+id/widget_album_art"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="35"
-            android:scaleY="0.8"
+            android:layout_width="116dp"
+            android:layout_height="116dp"
+            android:layout_gravity="center_vertical"
             android:background="@drawable/shape_album_art_round"
             android:clipToOutline="true"
             android:scaleType="centerCrop"
             android:src="@drawable/widget_idle_art" />
 
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:includeFontPadding="false"
+                    android:text="" />
+
         <LinearLayout
             android:id="@+id/widget_info_column"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="65"
-            android:layout_marginStart="1.5dp"
+            android:layout_weight="24"
             android:orientation="vertical">
 
             <LinearLayout
@@ -165,37 +170,46 @@
 
                 <ImageButton
                     android:id="@+id/widget_prev"
-                    android:layout_width="0dp"
+                    android:layout_width="42dp"
                     android:layout_height="match_parent"
-                    android:layout_marginStart="0.5dp"
-                    android:layout_marginEnd="0.5dp"
-                    android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Previous"
                     android:padding="1.5dp"
                     android:src="@drawable/widget_ic_previous"
                     android:tint="#FFFFFFFF" />
 
-                <ImageButton
-                    android:id="@+id/widget_play_pause"
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_marginStart="0.5dp"
-                    android:layout_marginEnd="0.5dp"
                     android:layout_weight="1"
+                    android:includeFontPadding="false"
+                    android:text="" />
+
+
+
+                <ImageButton
+                    android:id="@+id/widget_play_pause"
+                    android:layout_width="42dp"
+                    android:layout_height="match_parent"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Play or Pause"
                     android:padding="1.5dp"
                     android:src="@drawable/widget_ic_play"
                     android:tint="#FFFFFFFF" />
 
-                <ImageButton
-                    android:id="@+id/widget_next"
+                <TextView
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_marginStart="0.5dp"
-                    android:layout_marginEnd="0.5dp"
                     android:layout_weight="1"
+                    android:includeFontPadding="false"
+                    android:text="" />
+
+
+
+                <ImageButton
+                    android:id="@+id/widget_next"
+                    android:layout_width="42dp"
+                    android:layout_height="match_parent"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Next"
                     android:padding="1.5dp"
