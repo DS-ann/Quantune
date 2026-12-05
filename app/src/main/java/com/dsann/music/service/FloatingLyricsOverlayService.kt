@@ -436,26 +436,30 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         })
         controls.addView(centeredControls, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
         sizeLabel = TextView(this).apply {
-            // Use a real, opaque native button surface rather than relying on custom
-            // canvas drawing, which can be difficult to distinguish on some OEM skins.
-            text = "↗"
+            // Keep a full-size touch target, but inset the visible circle so the
+            // resize affordance is visibly smaller than the transport controls.
+            text = "↘"
             gravity = Gravity.CENTER
-            textSize = 22f
+            textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.BLACK)
+            setTextColor(contentColorOverride ?: Color.WHITE)
             setPadding(0, 0, 0, 0)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xFFFFD54F.toInt())
-                setStroke(dp(2), Color.BLACK)
-            }
+            val tint = contentColorOverride ?: Color.WHITE
+            background = InsetDrawable(
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(24, Color.red(tint), Color.green(tint), Color.blue(tint)))
+                    setStroke(dp(1), Color.argb(96, Color.red(tint), Color.green(tint), Color.blue(tint)))
+                },
+                dp(7)
+            )
             isClickable = true
             isFocusable = true
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
-            elevation = dp(6).toFloat()
+            elevation = dp(3).toFloat()
         }
-        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(48), dp(42), Gravity.BOTTOM or Gravity.END))
+        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.BOTTOM or Gravity.END))
         sizeLabel?.bringToFront()
         root.addView(controls, LinearLayout.LayoutParams(-1, dp(40)))
 
@@ -523,12 +527,12 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             val inset = dp((8f * scale).toInt().coerceAtLeast(3))
             button.setPadding(inset, inset, inset, inset)
         }
-        sizeLabel?.textSize = (12f * scale).coerceIn(4f, 12f)
+        sizeLabel?.textSize = (14f * scale).coerceIn(9f, 14f)
         val controlsHeight = dp((40f * scale).toInt().coerceIn(30, 42))
         sizeLabel?.layoutParams = sizeLabel?.layoutParams?.apply {
-            // Match the resize hit target to the transport-button row height.
-            // Its visible arrow is drawn in the bottom-right corner.
-            width = dp(44)
+            // Keep the hit target aligned with the transport row; the inset
+            // drawable keeps the visible resize circle smaller than Play/Pause.
+            width = dp((38f * scale).toInt().coerceIn(26, 40))
             height = max(dp(30), controlsHeight)
         }
         controlsRow?.layoutParams = controlsRow?.layoutParams?.apply {
