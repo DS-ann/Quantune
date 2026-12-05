@@ -833,8 +833,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
                 : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int heightDp = options.getInt(landscape
-                ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
-                : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+                ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+                : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
         if (widthDp <= 0) widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         if (heightDp <= 0) heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
 
