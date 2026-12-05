@@ -364,7 +364,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         if (reportedHeight <= 0 && options != null) {
             reportedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         }
-        return reportedHeight > 0 ? reportedHeight / 244f : 1f;
+        return reportedHeight > 0 ? reportedHeight / 302f : 1f;
     }
 
     /**
