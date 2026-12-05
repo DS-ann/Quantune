@@ -125,7 +125,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var compactBubble: ImageView? = null
     private var compactBubbleTouchArea: FrameLayout? = null
     private fun compactTouchExtensionPx(sizePx: Int = compactArtworkSizePx()): Int =
-        if (sizePx < dp(35)) dp(40) else 0
+        if (sizePx < dp(35)) dp(20) else 0
     private var compactMode = false
     private var modeTransitioning = false
     private val controlButtons = mutableListOf<ImageButton>()
