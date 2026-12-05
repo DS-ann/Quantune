@@ -208,6 +208,10 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
         // AppWidgetProvider callbacks run on the main looper. Move preference migration,
         // widget-ID Binder queries and RemoteViews publication to the serial worker.
+        // onUpdate is a BroadcastReceiver callback. The widget update itself runs on a
+        // worker to keep AppWidgetManager Binder work off the main thread, so retain the
+        // broadcast until that worker has published the initial RemoteViews.
+        final android.content.BroadcastReceiver.PendingResult pendingResult = goAsync();
         try {
             PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
                 try {
@@ -218,9 +222,14 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                     }
                 } catch (RuntimeException updateError) {
                     Log.w(TAG, "Could not initialize newly added widgets", updateError);
+                } finally {
+                    // Required on Android 6-16: without finish(), the broadcast can time out;
+                    // without goAsync(), the process can be reclaimed before the queued render.
+                    pendingResult.finish();
                 }
             });
         } catch (RuntimeException scheduleError) {
+            pendingResult.finish();
             Log.w(TAG, "Could not schedule initial widget update", scheduleError);
         }
         refreshInstalledWidgetCache(appContext, true);
