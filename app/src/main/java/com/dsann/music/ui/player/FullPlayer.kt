@@ -1883,36 +1883,39 @@ fun FullPlayer(
                 showSyncedLyricsInPlayer &&
                 !isPhysicalLandscapeWindow &&
                 !isLandscapeWindow &&
-                !isLyricsModeEnabled &&
-                !visibleSyncedLyrics.isNullOrEmpty()
+                !isLyricsModeEnabled
             ) {
+                // The portrait player reserves this slot whenever the setting is on.
+                // Missing/loading lyrics must not collapse the layout or move controls.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(portraitLyricPreviewHeight),
                     contentAlignment = Alignment.Center
                 ) {
-                    PortraitSyncedLyricPreview(
-                        lyrics = visibleSyncedLyrics.orEmpty(),
-                        currentSong = uiState.currentSong,
-                        currentPositionProvider = lyricsPositionProvider,
-                        isPlaying = uiState.isPlaying,
-                        contentColor = lyricsTextColor,
-                        accentColor = lyricsAccentColor,
-                        lyricsColorStyle = lyricsColorStyle,
-                        lyricsAlignment = lyricsAlignment,
-                        compact = compactPortraitLyrics,
-                        onLineBoundsChanged = { bounds ->
-                            if (portraitLyricLineBounds != bounds) {
-                                portraitLyricLineBounds = bounds
+                    if (!visibleSyncedLyrics.isNullOrEmpty()) {
+                        PortraitSyncedLyricPreview(
+                            lyrics = visibleSyncedLyrics,
+                            currentSong = uiState.currentSong,
+                            currentPositionProvider = lyricsPositionProvider,
+                            isPlaying = uiState.isPlaying,
+                            contentColor = lyricsTextColor,
+                            accentColor = lyricsAccentColor,
+                            lyricsColorStyle = lyricsColorStyle,
+                            lyricsAlignment = lyricsAlignment,
+                            compact = compactPortraitLyrics,
+                            onLineBoundsChanged = { bounds ->
+                                if (portraitLyricLineBounds != bounds) {
+                                    portraitLyricLineBounds = bounds
+                                }
+                            },
+                            onLineNeedsMoreSpace = {
+                                if (!compactPortraitLyrics) {
+                                    compactPortraitLayout = true
+                                }
                             }
-                        },
-                        onLineNeedsMoreSpace = {
-                            if (!compactPortraitLyrics) {
-                                compactPortraitLayout = true
-                            }
-                        }
-                    )
+                        )
+                    }
                 }
             } else if (isLandscapeWindow || isPhysicalLandscapeWindow) {
                 if (effectiveTitleToActionsSpacerWeight > 0f) {
