@@ -903,19 +903,19 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             val morphFromLeft = targetVisibleX == 0
             expanded.pivotX = if (morphFromLeft) 0f else expanded.width.toFloat()
             expanded.pivotY = expanded.height / 2f
-            val bubbleCenterX = targetVisibleX + bubbleSize / 2f
-            val bubbleCenterY = targetBubbleY + bubbleSize / 2f
-            val morphOffsetX = bubbleCenterX - (p.x + expanded.pivotX)
-            val morphOffsetY = bubbleCenterY - (p.y + expanded.pivotY)
             ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 390L
                 interpolator = DecelerateInterpolator()
                 addUpdateListener { animator ->
                     val fraction = animator.animatedValue as Float
-                    expanded.scaleX = 1f + ((collapsedScaleX - 1f) * fraction)
-                    expanded.scaleY = 1f + ((collapsedScaleY - 1f) * fraction)
-                    expanded.translationX = morphOffsetX * fraction
-                    expanded.translationY = morphOffsetY * fraction
+                    val scaleX = 1f + ((collapsedScaleX - 1f) * fraction)
+                    val scaleY = 1f + ((collapsedScaleY - 1f) * fraction)
+                    expanded.scaleX = scaleX
+                    expanded.scaleY = scaleY
+                    // Keep the panel's shrinking bounds aligned to the bubble's
+                    // exact rectangle while the edge-midpoint remains the pivot.
+                    expanded.translationX = targetVisibleX - p.x - (expanded.pivotX * (1f - scaleX))
+                    expanded.translationY = targetBubbleY - p.y - (expanded.pivotY * (1f - scaleY))
                     expanded.alpha = 1f - fraction
                     bubble.alpha = fraction
                     bubble.scaleX = 0.18f + (0.82f * fraction)
