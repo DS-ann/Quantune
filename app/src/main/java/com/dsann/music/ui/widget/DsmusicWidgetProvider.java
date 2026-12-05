@@ -10,6 +10,10 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
@@ -496,28 +500,32 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         CharSequence displayedLyrics = lyrics != null ? lyrics : "...";
         SharedPreferences appearance = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE);
         String colorStyle = appearance.getString("lyrics_color_style", "Home Studio Gradient");
-        if ("Home Studio Gradient".equals(colorStyle) ||
-                "Dynamic (Gradient)".equals(colorStyle)) {
-            // Use the same five-stop palette, theme-dependent contrast lift and
-            // saturation transform as dsmusicKaraokeHighlightBrush() on LyricsPage.
-            // ForegroundColorSpan is supported by RemoteViews on Android 6+; a
-            // per-codepoint interpolation gives the TextView the same left-to-right
-            // gradient without a custom View or a bitmap allocation.
+        String size = appearance.getString("lyrics_text_size", "Standard");
+        float textSize = ("Small".equals(size) ? 11.5f : "Large".equals(size) ? 14f : 12.5f)
+                * 1.764f * 1.20f;
+        float scale = getWidgetScale(manager, widgetId, layoutId);
+        String alignment = appearance.getString("lyrics_alignment", "Original");
+        if ("Home Studio Gradient".equals(colorStyle)) {
+            // Match LyricsPage's horizontal Brush exactly: the same contrast-adjusted
+            // five-stop palette, with each glyph coloured by its measured X position
+            // inside the widget text layout (rather than by its index in the string).
             boolean darkTheme = isDarkLyricsTheme(context, appearance);
             int[] gradientStops = createLyricsPageGradientStops(darkTheme);
-            displayedLyrics = applyLyricsPageGradient(displayedLyrics, gradientStops);
+            if (layoutId == R.layout.widget_large) {
+                int availableWidthPx = getLargeWidgetLyricsContentWidthPx(
+                        context, manager, widgetId, scale);
+                displayedLyrics = applyLyricsPageHorizontalGradient(
+                        displayedLyrics, gradientStops, availableWidthPx,
+                        textSize * scale, "Center".equals(alignment));
+            } else {
+                displayedLyrics = applyLyricsPageGradient(displayedLyrics, gradientStops);
+            }
         }
         views.setTextViewText(R.id.widget_lyrics_text, displayedLyrics);
         // The larger 50dp panel supports two lyric lines without changing the layout mode.
         views.setInt(R.id.widget_lyrics_text, "setMaxLines", 2);
-        String size = appearance.getString("lyrics_text_size", "Standard");
-        float textSize;
-        // Reduce the prior two-line lyrics typography by 10% for better fit in the 50dp panel.
-        textSize = ("Small".equals(size) ? 11.5f : "Large".equals(size) ? 14f : 12.5f) * 1.764f * 1.20f;
-        float scale = getWidgetScale(manager, widgetId, layoutId);
         views.setTextViewTextSize(
                 R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, textSize * scale);
-        String alignment = appearance.getString("lyrics_alignment", "Original");
         int horizontalGravity = "Center".equals(alignment) ? Gravity.CENTER_HORIZONTAL : Gravity.START;
         views.setInt(
                 R.id.widget_lyrics_text, "setGravity",
@@ -560,6 +568,56 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             result[i] = Color.HSVToColor(hsv);
         }
         return result;
+    }
+
+    private static int getLargeWidgetLyricsContentWidthPx(
+            Context context, AppWidgetManager manager, int widgetId, float scale) {
+        Bundle options = manager.getAppWidgetOptions(widgetId);
+        int widthDp = options != null
+                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+                : 0;
+        if (widthDp <= 0 && options != null) {
+            widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+        }
+        if (widthDp <= 0) return 0;
+        // The root and lyrics TextView each contribute 12dp of horizontal padding
+        // on both sides; apply the same responsive scale used by the actual widget.
+        float density = context.getResources().getDisplayMetrics().density;
+        return Math.max(1, Math.round((widthDp - 48f * scale) * density));
+    }
+
+    private static CharSequence applyLyricsPageHorizontalGradient(
+            CharSequence text, int[] stops, int widthPx, float textSizeSp, boolean centered) {
+        if (text == null || text.length() == 0 || widthPx <= 0) {
+            return applyLyricsPageGradient(text, stops);
+        }
+        TextPaint paint = new TextPaint(TextPaint.ANTI_ALIAS_FLAG);
+        paint.setTextSize(textSizeSp);
+        paint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
+        StaticLayout layout = new StaticLayout(
+                text, paint, widthPx,
+                centered ? Layout.Alignment.ALIGN_CENTER : Layout.Alignment.ALIGN_NORMAL,
+                0.85f, 0f, false);
+        SpannableString gradientText = new SpannableString(text);
+        int charIndex = 0;
+        while (charIndex < text.length()) {
+            int codePoint = Character.codePointAt(text, charIndex);
+            int charCount = Character.charCount(codePoint);
+            float x = layout.getPrimaryHorizontal(charIndex);
+            float position = Math.max(0f, Math.min(1f, x / (float) widthPx));
+            float scaled = position * (stops.length - 1);
+            int segment = Math.min(stops.length - 2, (int) scaled);
+            float fraction = scaled - segment;
+            int color = androidx.core.graphics.ColorUtils.blendARGB(
+                    stops[segment], stops[segment + 1], fraction);
+            gradientText.setSpan(
+                    new ForegroundColorSpan(color),
+                    charIndex,
+                    Math.min(text.length(), charIndex + charCount),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            charIndex += charCount;
+        }
+        return gradientText;
     }
 
     private static CharSequence applyLyricsPageGradient(CharSequence text, int[] stops) {
