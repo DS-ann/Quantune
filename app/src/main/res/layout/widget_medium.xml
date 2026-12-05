@@ -32,7 +32,8 @@
             android:id="@+id/widget_album_art"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1"
+            android:layout_weight="0.727"
+            android:scaleY="0.8"
             android:background="@drawable/shape_album_art_round"
             android:clipToOutline="true"
             android:scaleType="centerCrop"
@@ -62,7 +63,7 @@
                     android:letterSpacing="0.12"
                     android:text="QUANTUNE"
                     android:textColor="#AFC5FF"
-                    android:textSize="7sp"
+                    android:textSize="14sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -75,7 +76,7 @@
                     android:maxLines="1"
                     android:text="Song Title"
                     android:textColor="@color/widget_on_background"
-                    android:textSize="11sp"
+                    android:textSize="22sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -88,7 +89,7 @@
                     android:maxLines="1"
                     android:text="Artist Name"
                     android:textColor="#D5E5FF"
-                    android:textSize="8sp" />
+                    android:textSize="16sp" />
 
                 <LinearLayout
                     android:id="@+id/widget_progress_block"
@@ -100,13 +101,13 @@
                     <FrameLayout
                         android:id="@+id/widget_progress_container"
                         android:layout_width="match_parent"
-                        android:layout_height="8dp">
+                        android:layout_height="10dp">
 
                         <ProgressBar
                             android:id="@+id/widget_progress"
                             style="?android:attr/progressBarStyleHorizontal"
                             android:layout_width="match_parent"
-                            android:layout_height="2dp"
+                            android:layout_height="4dp"
                             android:layout_gravity="center_vertical"
                             android:layout_marginStart="4dp"
                             android:layout_marginEnd="4dp"
@@ -138,7 +139,7 @@
                             android:includeFontPadding="false"
                             android:text="0:00"
                             android:textColor="#D5E5FF"
-                            android:textSize="7sp" />
+                            android:textSize="14sp" />
 
                         <TextView
                             android:id="@+id/widget_total_time"
@@ -167,8 +168,20 @@
                     android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Play or Pause"
-                    android:padding="5dp"
+                    android:padding="3dp"
                     android:src="@drawable/widget_ic_play"
+                    android:tint="#FFFFFFFF" />
+
+                <ImageButton
+                    android:id="@+id/widget_prev"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="2dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/widget_control_background"
+                    android:contentDescription="Previous"
+                    android:padding="3dp"
+                    android:src="@drawable/widget_ic_previous"
                     android:tint="#FFFFFFFF" />
 
                 <ImageButton
@@ -179,32 +192,8 @@
                     android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
                     android:contentDescription="Next"
-                    android:padding="5dp"
+                    android:padding="3dp"
                     android:src="@drawable/widget_ic_next"
-                    android:tint="#FFFFFFFF" />
-
-                <ImageButton
-                    android:id="@+id/widget_shuffle"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="2dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/widget_control_background"
-                    android:contentDescription="Toggle shuffle"
-                    android:padding="5dp"
-                    android:src="@drawable/ic_notification_shuffle"
-                    android:tint="#FFFFFFFF" />
-
-                <ImageButton
-                    android:id="@+id/widget_favorite"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_marginStart="2dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/widget_control_background"
-                    android:contentDescription="Toggle favorite"
-                    android:padding="5dp"
-                    android:src="@drawable/widget_ic_favorite"
                     android:tint="#FFFFFFFF" />
             </LinearLayout>
         </LinearLayout>
