@@ -1610,6 +1610,21 @@ class AudioPlaybackService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        // The notification/MediaSession lifecycle can end this service while its
+        // Activity-owned ViewModel is still alive. Persist the exact head and publish
+        // a paused state before releasing ExoPlayer so the visible Play control can recover.
+        if (isPlayerInitialized) {
+            val position = getStablePlaybackPositionMs().coerceAtLeast(0L)
+            viewModel?.let { vm ->
+                vm.setCurrentPosition(position.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
+                vm.setIsPlaying(false)
+                vm.setLoading(false)
+                vm.setPlaybackReady(false)
+                vm.savePlaybackStateImmediately()
+                if (vm.audioService === this) vm.audioService = null
+            }
+            com.dsann.music.util.PlaybackStateManager.savePosition(applicationContext, position)
+        }
         super.onDestroy()
         playbackVisualizerController?.stop()
         playbackVisualizerController = null
@@ -1635,7 +1650,8 @@ class AudioPlaybackService : MediaSessionService() {
         beginArtworkRequest()
 
         if (isPlayerInitialized) {
-            viewModel?.cleanupBgScope()
+            // The ViewModel belongs to MainActivity and can outlive this service. Its
+            // coroutine scope must remain usable for the replacement service instance.
             player.removeListener(mainPlayerListener)
             player.release()
             nextPlayer?.release()
