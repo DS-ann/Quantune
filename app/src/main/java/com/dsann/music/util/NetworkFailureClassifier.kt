@@ -64,7 +64,9 @@ object NetworkFailureClassifier {
                         "connection timed out",
                         "connect timed out",
                         "network not available",
-                        "network is not available"
+                        "network is not available",
+                        "network unavailable",
+                        "internet unavailable"
                     ).any(message::contains)
                     if (clearlyNetworkRelated) return true
                 }
