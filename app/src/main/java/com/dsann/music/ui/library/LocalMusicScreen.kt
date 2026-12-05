@@ -158,8 +158,14 @@ fun LocalMusicScreen(viewModel: PlayerSharedViewModel) {
         isScanning = true
         try {
             scanLocalFiles(context, viewModel, forceRefresh = false, owner = "local_music")
-        } finally {
             isScanning = false
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            // A tab-switch cancellation must not replace the outgoing populated
+            // screen with its empty state during the root-tab transition.
+            throw cancelled
+        } catch (error: Exception) {
+            isScanning = false
+            throw error
         }
     }
 
