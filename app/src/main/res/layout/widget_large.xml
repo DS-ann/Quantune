@@ -144,9 +144,11 @@
                 android:padding="4dp"
                 android:src="@drawable/widget_ic_favorite" />
 
-                <View
+                <TextView
                     android:layout_width="13dp"
-                    android:layout_height="1dp" />
+                    android:layout_height="1dp"
+                    android:includeFontPadding="false"
+                    android:text="" />
 
 
 
@@ -159,9 +161,11 @@
                 android:padding="4dp"
                 android:src="@drawable/widget_ic_previous" />
 
-                <View
+                <TextView
                     android:layout_width="13dp"
-                    android:layout_height="1dp" />
+                    android:layout_height="1dp"
+                    android:includeFontPadding="false"
+                    android:text="" />
 
 
 
@@ -174,9 +178,11 @@
                 android:padding="4dp"
                 android:src="@drawable/widget_ic_play" />
 
-                <View
+                <TextView
                     android:layout_width="13dp"
-                    android:layout_height="1dp" />
+                    android:layout_height="1dp"
+                    android:includeFontPadding="false"
+                    android:text="" />
 
 
 
@@ -189,9 +195,11 @@
                 android:padding="4dp"
                 android:src="@drawable/widget_ic_next" />
 
-                <View
+                <TextView
                     android:layout_width="13dp"
-                    android:layout_height="1dp" />
+                    android:layout_height="1dp"
+                    android:includeFontPadding="false"
+                    android:text="" />
 
 
 
