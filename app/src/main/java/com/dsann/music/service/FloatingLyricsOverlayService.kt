@@ -446,14 +446,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             setTextColor(contentColorOverride ?: Color.WHITE)
             setPadding(0, 0, 0, 0)
             val tint = contentColorOverride ?: Color.WHITE
-            background = InsetDrawable(
-                GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.argb(24, Color.red(tint), Color.green(tint), Color.blue(tint)))
-                    setStroke(dp(1), Color.argb(96, Color.red(tint), Color.green(tint), Color.blue(tint)))
-                },
-                dp(7)
-            )
+            background = resizeButtonBackground(tint)
             isClickable = true
             isFocusable = true
             contentDescription = "Resize floating lyrics"
@@ -613,13 +606,40 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         artist?.setTextColor(Color.argb(
             190, Color.red(secondaryColor), Color.green(secondaryColor), Color.blue(secondaryColor)
         ))
-        closeButton?.setTextColor(contentColor)
+        val isLightTheme = ColorUtils.calculateLuminance(contentColor) < 0.5
+        // Keep the resize glyph itself black on light surfaces; its background
+        // remains a subtle outline so the affordance does not become a dark disk.
+        sizeLabel?.setTextColor(contentColor)
+        sizeLabel?.background = resizeButtonBackground(contentColor)
+        // The close control gets a solid dark backing in light mode so the white
+        // multiplication sign remains legible against the light minimizer surface.
+        closeButton?.setTextColor(if (isLightTheme) Color.WHITE else contentColor)
+        closeButton?.background = if (isLightTheme) {
+            solidControlButtonBackground(0xFF303238.toInt())
+        } else {
+            playerControlButtonBackground(contentColor)
+        }
         minimizeButton?.setTextColor(contentColor)
         minimizeButton?.background = playerControlButtonBackground(contentColor)
         controlButtons.forEach { button ->
             button.setColorFilter(contentColor)
             button.background = playerControlButtonBackground(contentColor)
         }
+    }
+
+    private fun resizeButtonBackground(contentColor: Int) = InsetDrawable(
+        GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.argb(24, Color.red(contentColor), Color.green(contentColor), Color.blue(contentColor)))
+            setStroke(dp(1), Color.argb(96, Color.red(contentColor), Color.green(contentColor), Color.blue(contentColor)))
+        },
+        dp(7)
+    )
+
+    private fun solidControlButtonBackground(color: Int) = GradientDrawable().apply {
+        setColor(color)
+        cornerRadius = dp(50).toFloat()
+        setStroke(dp(1), ColorUtils.setAlphaComponent(Color.BLACK, 36))
     }
 
     private fun playerControlButtonBackground(contentColor: Int = Color.WHITE) = GradientDrawable().apply {
