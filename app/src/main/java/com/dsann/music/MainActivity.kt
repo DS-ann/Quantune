@@ -302,14 +302,11 @@ class MainActivity : AppCompatActivity() {
                 val rootTabOrder = remember { listOf("explore", "search", "library", "local_music", "settings") }
                 val rootTabIndices = remember { rootTabOrder.withIndex().associate { it.value to it.index } }
                 val rootTabStateHolder = rememberSaveableStateHolder()
-                // Keep every visited root tab composed so returning to Library, Explore,
-                // or Settings does not rebuild the whole screen. CachedRootTabLifecycle suspends
-                // lifecycle-aware collectors and decorative work while a tab is inactive.
+                // Use the Android 6 memory-saving tab policy on every Android version.
+                // Only the active root stays composed; SaveableStateHolder restores saveable
+                // UI state when a tab is opened again without retaining its full UI tree.
                 val isLegacyAndroid6 = Build.VERSION.SDK_INT <= Build.VERSION_CODES.M
-                // An alpha-zero Compose root still participates in measurement and layout.
-                // On API 23 retain only the active root; SaveableStateHolder restores the
-                // previous tab's saveable state without keeping its full UI tree alive.
-                val maxRetainedRootTabs = if (isLegacyAndroid6) 1 else rootTabRoutes.size
+                val maxRetainedRootTabs = 1
                 val visitedRootTabs = remember { mutableStateListOf<String>() }
                 var lastRootTab by remember { mutableStateOf("explore") }
                 LaunchedEffect(currentNavController) {
@@ -398,16 +395,8 @@ class MainActivity : AppCompatActivity() {
                         }
                         if (currentRoute != null && currentRoute in rootTabRoutes) {
                             lastRootTab = currentRoute
-                            if (!isLegacyAndroid6) {
-                                visitedRootTabs.remove(currentRoute)
-                                visitedRootTabs.add(currentRoute)
-                                while (visitedRootTabs.size > maxRetainedRootTabs) {
-                                    val leastRecentlyUsed = visitedRootTabs.firstOrNull { it != currentRoute } ?: break
-                                    visitedRootTabs.remove(leastRecentlyUsed)
-                                }
-                            }
-                            // API 23 retains only the outgoing tab during its fade-out.
-                            // The incoming tab is composed only after that page is removed.
+                            // The incoming root is mounted by the transition effect after
+                            // the outgoing root has been evicted, matching Android 6 behavior.
                         }
                     }
                     val activeCachedRootTab = when {
@@ -456,16 +445,14 @@ class MainActivity : AppCompatActivity() {
                             val incomingIndex = rootTabIndices[targetRoute] ?: outgoingIndex
                             rootTabSlideDirection = if (incomingIndex >= outgoingIndex) 1f else -1f
                             if (outgoingRoute == null) {
-                                if (isLegacyAndroid6) {
-                                    visitedRootTabs.clear()
-                                    visitedRootTabs.add(targetRoute)
-                                }
+                                visitedRootTabs.clear()
+                                visitedRootTabs.add(targetRoute)
                                 renderedRootTab = targetRoute
                                 incomingRootTab = null
                                 rootTabSlideProgress.snapTo(1f)
                                 rootTabOpacity.snapTo(1f)
                             } else {
-                                if (isLegacyAndroid6 && targetRoute !in visitedRootTabs) {
+                                if (targetRoute !in visitedRootTabs) {
                                     visitedRootTabs.add(targetRoute)
                                 }
                                 // Put the track at its off-screen start BEFORE publishing
@@ -493,10 +480,8 @@ class MainActivity : AppCompatActivity() {
                                 incomingRootTab = null
                                 rootTabSlideProgress.snapTo(1f)
                                 rootTabOpacity.snapTo(1f)
-                                if (isLegacyAndroid6) {
-                                    visitedRootTabs.clear()
-                                    visitedRootTabs.add(targetRoute)
-                                }
+                                visitedRootTabs.clear()
+                                visitedRootTabs.add(targetRoute)
                             }
                         }
                     }
@@ -603,9 +588,9 @@ class MainActivity : AppCompatActivity() {
                                 )
                                 .clipToBounds()
                         ) {
-                            // Only the active tab and the recent cache stay composed. On Android 6,
-                            // old roots are evicted to reduce repeated layout, draw and memory work;
-                            // rememberSaveableStateHolder restores their saveable UI state on return.
+                            // Only the active tab is retained on every Android version. Old roots
+                            // are evicted to reduce layout, draw and memory work; the state holder
+                            // restores their saveable UI state when the user returns.
                             visitedRootTabs.forEach { cachedRoute ->
                                 val isOutgoingTab = cachedRoute == renderedRootTab
                                 val isIncomingTab = cachedRoute == transitionIncomingRootTab
