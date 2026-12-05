@@ -367,7 +367,12 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             // Match LyricsPage's horizontal Brush exactly: the same contrast-adjusted
             // five-stop palette, with each glyph coloured by its measured X position
             // inside the widget text layout (rather than by its index in the string).
-            int[] gradientStops = createLyricsPageGradientStops(darkTheme);
+            // The large widget keeps the exact dark-mode lyrics palette in both
+            // app themes, matching its shared dark lyrics panel. Other widget sizes
+            // continue to follow the active app theme.
+            boolean useDarkLyricsGradient =
+                    layoutId == R.layout.widget_large || darkTheme;
+            int[] gradientStops = createLyricsPageGradientStops(useDarkLyricsGradient);
             if (layoutId == R.layout.widget_large) {
                 int availableWidthPx = getLargeWidgetLyricsContentWidthPx(
                         context, manager, widgetId);
