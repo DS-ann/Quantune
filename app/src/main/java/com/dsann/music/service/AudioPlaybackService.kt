@@ -2972,7 +2972,9 @@ class AudioPlaybackService : MediaSessionService() {
             loading = vm?.isLyricsLoading?.value ?: false,
             selectedProvider = vm?.selectedProvider?.value
                 ?: vm?.displayedLyricsProvider?.value,
-            providerResults = vm?.providerResults?.value.orEmpty()
+            providerResults = vm?.providerResults?.value.orEmpty(),
+            canPrevious = canPlayPreviousTrack(),
+            canNext = canPlayNextTrack()
         )
     }
 
