@@ -356,11 +356,18 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             textSize *= getLargeWidgetVerticalScale(context, manager, widgetId);
         }
         String alignment = appearance.getString("lyrics_alignment", "Original");
+        boolean darkTheme = isDarkLyricsTheme(context, appearance);
+        if (layoutId == R.layout.widget_large) {
+            // Keep the lyrics panel in the same light/dark palette as the app rather
+            // than leaving its background on the legacy dark-only blue gradient.
+            views.setInt(R.id.widget_lyrics_text, "setBackgroundResource",
+                    darkTheme ? R.drawable.widget_lyrics_background
+                            : R.drawable.widget_lyrics_background_light);
+        }
         if ("Home Studio Gradient".equals(colorStyle)) {
             // Match LyricsPage's horizontal Brush exactly: the same contrast-adjusted
             // five-stop palette, with each glyph coloured by its measured X position
             // inside the widget text layout (rather than by its index in the string).
-            boolean darkTheme = isDarkLyricsTheme(context, appearance);
             int[] gradientStops = createLyricsPageGradientStops(darkTheme);
             if (layoutId == R.layout.widget_large) {
                 int availableWidthPx = getLargeWidgetLyricsContentWidthPx(
