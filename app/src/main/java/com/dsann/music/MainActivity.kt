@@ -651,12 +651,11 @@ class MainActivity : AppCompatActivity() {
                                             },
 
 onNavigateToLibrary = {
-                                                currentNavController.navigate("library") {
-                                                    popUpTo(currentNavController.graph.findStartDestination().id) {
-                                                        saveState = true
-                                                    }
-                                                    launchSingleTop = true
-                                                    restoreState = true
+                                                // Pop the Library-origin detail above the existing Library
+                                                // destination instead of navigating to a second Library route.
+                                                // This avoids briefly rendering the Explore root on Back.
+                                                if (!currentNavController.popBackStack("library", false)) {
+                                                    navigateToRootTab("library")
                                                 }
                                             }
                                         )
