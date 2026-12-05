@@ -526,6 +526,11 @@ class PlayerSharedViewModel @Inject constructor(
     private val _queueNavigationRevision = MutableStateFlow(0L)
     val queueNavigationRevision: StateFlow<Long> = _queueNavigationRevision.asStateFlow()
 
+    private fun publishQueueNavigationStateChange() {
+        publishQueueNavigationStateChange()
+        audioService?.refreshQueueNavigationControls()
+    }
+
     private val _isQueueExpanded = MutableStateFlow(false)
     val isQueueExpanded: StateFlow<Boolean> = _isQueueExpanded.asStateFlow()
     fun setQueueExpanded(expanded: Boolean) {
@@ -697,6 +702,7 @@ class PlayerSharedViewModel @Inject constructor(
                 val uniqueAdditions = additions.filter { it.videoId !in latestIds }
                 if (uniqueAdditions.isNotEmpty()) {
                     _songList.value = latest + uniqueAdditions
+                    publishQueueNavigationStateChange()
                     audioService?.refreshNativeQueue()
                     Log.d(
                         TAG,
@@ -734,6 +740,7 @@ class PlayerSharedViewModel @Inject constructor(
         }
         if (updated.size != songs.size) {
             _songList.value = updated
+            publishQueueNavigationStateChange()
             if (_repeatMode.value == REPEAT_ONCE) resetRepeatOnceCycleFromCurrent()
             audioService?.refreshNativeQueue()
         }
@@ -1773,6 +1780,7 @@ class PlayerSharedViewModel @Inject constructor(
         } else {
             clearRepeatOnceCycle()
         }
+        publishQueueNavigationStateChange()
         audioService?.let { service ->
             service.runWhenPlayerReady { service.refreshNativeQueue() }
         }
@@ -2546,6 +2554,7 @@ class PlayerSharedViewModel @Inject constructor(
             toIndex = toIndex
         )
         _songList.value = newList
+        publishQueueNavigationStateChange()
         if (_repeatMode.value == REPEAT_ONCE) resetRepeatOnceCycleFromCurrent()
         if (syncPlaybackService) audioService?.refreshNativeQueue()
     }
@@ -2567,6 +2576,7 @@ class PlayerSharedViewModel @Inject constructor(
 
         _songList.value = retainedQueue
         _currentSongIndex.value = if (playingSong != null) 0 else -1
+        publishQueueNavigationStateChange()
 
         if (_repeatMode.value == REPEAT_ONCE) {
             resetRepeatOnceCycleFromCurrent()
@@ -2588,6 +2598,7 @@ class PlayerSharedViewModel @Inject constructor(
         _currentSongIndex.value = _currentSong.value?.let { active ->
             updatedQueue.indexOfFirst { it.id == active.id }
         } ?: -1
+        publishQueueNavigationStateChange()
         if (_repeatMode.value == REPEAT_ONCE) resetRepeatOnceCycleFromCurrent()
         audioService?.refreshNativeQueue()
         savePlaybackState()
@@ -2598,6 +2609,7 @@ class PlayerSharedViewModel @Inject constructor(
         if (newList.none { it.id == song.id }) {
             newList.add(song)
             _songList.value = newList
+            publishQueueNavigationStateChange()
             if (_repeatMode.value == REPEAT_ONCE) resetRepeatOnceCycleFromCurrent()
             audioService?.refreshNativeQueue()
         }
@@ -2631,6 +2643,7 @@ class PlayerSharedViewModel @Inject constructor(
 
         _songList.value = newList
         _currentSongIndex.value = newCurrentIndex
+        publishQueueNavigationStateChange()
         if (_repeatMode.value == REPEAT_ONCE) resetRepeatOnceCycleFromCurrent()
         audioService?.refreshNativeQueue()
         savePlaybackState()
@@ -2649,6 +2662,7 @@ class PlayerSharedViewModel @Inject constructor(
                 }
             }
             audioService?.setShuffleModeEnabled(enabled)
+            publishQueueNavigationStateChange()
         }
     }
     fun toggleShuffle() {
