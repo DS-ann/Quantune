@@ -966,9 +966,12 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val extension = compactTouchExtensionPx(size)
         val childParams = bubble.layoutParams as? FrameLayout.LayoutParams ?: return
         val endAligned = childParams.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.END
+        // Recover the old extension from the current window and child widths before
+        // applying the new threshold, so crossing 35dp does not shift the artwork.
+        val oldExtension = (p.width - childParams.width).coerceAtLeast(0)
+        val visibleX = p.x + if (endAligned) oldExtension else 0
         // Keep the visible artwork anchored at the same screen X while changing
         // the invisible touch extension and the actual ImageView dimensions.
-        val visibleX = p.x + if (endAligned) compactTouchExtensionPx() else 0
         childParams.width = size
         childParams.height = size
         bubble.layoutParams = childParams
