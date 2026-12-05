@@ -496,7 +496,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     // Keep the tab viewport and navigation dock at their normal dimensions while the player expands.
                     // PlayerBottomSheetCompose is drawn later in this Box and overlays both surfaces.
-                    val showBottomBar = currentDestination?.route in bottomNavigationRoutes
+                    // Use the resolved start route here too. currentDestination can be null
+                    // during the first composition, even though currentRoute already falls
+                    // back to Explore. Keeping the dock visible from frame one ensures the
+                    // collapsed player reserves the dock space and never jumps upward later.
+                    val showBottomBar = currentRoute in bottomNavigationRoutes
                     // Keep the rail persistent in wide layouts; scroll-driven bottom-bar hiding is phone-only.
                     val showNavigationRail = useNavigationRail && showBottomBar
                     val layoutDirection = LocalLayoutDirection.current
