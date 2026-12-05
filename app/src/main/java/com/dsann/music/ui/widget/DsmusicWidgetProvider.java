@@ -1137,7 +1137,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 if (layoutId == R.layout.widget_large) {
                     applyLyricsPresentation(context, manager, id, fallback, currentLyric, R.layout.widget_large);
                 }
-                applyWidgetActionIcons(fallback, isPlaying, layoutId, repeatIconResId);
+                applyWidgetActionIcons(
+                        fallback, isPlaying, layoutId, repeatIconResId,
+                        canPrevious, canNext);
                 setupPendingIntents(context, fallback, isPlaying, layoutId, providerClass, id);
                 if (song != null) {
                     Bitmap retainedArtwork = getRetainedWidgetArtwork(context, id);
