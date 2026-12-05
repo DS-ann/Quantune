@@ -873,7 +873,9 @@ class AudioPlaybackService : MediaSessionService() {
             val position = player.currentPosition.coerceAtLeast(0L)
             val duration = player.duration.coerceAtLeast(0L)
             if (DsmusicWidgetProvider.hasAnyWidgets(applicationContext)) {
-                DsmusicWidgetProvider.refreshAllWidgetControls(this, isPlaying)
+                DsmusicWidgetProvider.refreshAllWidgetControls(
+                    this, isPlaying, canPlayPreviousTrack(), canPlayNextTrack()
+                )
                 updateWidgetProgress(position, duration)
             }
         }
@@ -2974,17 +2976,41 @@ class AudioPlaybackService : MediaSessionService() {
         )
     }
 
+    fun canPlayPreviousTrack(): Boolean {
+        val vm = viewModel
+        if (vm != null) return vm.canPlayPreviousSong()
+        if (!loadRestoredWidgetSnapshot()) return false
+        val queue = widgetRestoredQueue
+        val currentIndex = queue.indexOfFirst { it.id == widgetRestoredSong?.id }
+            .takeIf { it >= 0 } ?: widgetRestoredIndex
+        return queue.size > 1 && currentIndex in 1 until queue.size
+    }
+
+    fun canPlayNextTrack(): Boolean {
+        val vm = viewModel
+        if (vm != null) return vm.canPlayNextSong()
+        if (!loadRestoredWidgetSnapshot()) return false
+        val queue = widgetRestoredQueue
+        val currentIndex = queue.indexOfFirst { it.id == widgetRestoredSong?.id }
+            .takeIf { it >= 0 } ?: widgetRestoredIndex
+        return queue.size > 1 && currentIndex in 0 until queue.lastIndex
+    }
+
     fun playPrevious() {
+        if (!canPlayPreviousTrack()) return
         val vm = viewModel
         if (vm != null) vm.playPreviousSong() else moveRestoredWidgetQueue(-1)
     }
 
     fun playNext() {
+        if (!canPlayNextTrack()) return
         val vm = viewModel
-        // A notification/media-session skip is an explicit user navigation action.
-        // It must not be intercepted by END_OF_SONG / END_OF_QUEUE sleep-timer
-        // completion handling, which is reserved for automatic track completion.
-        if (vm != null) vm.playNextSong(force = true) else moveRestoredWidgetQueue(1)
+        // Manual transport actions never extend or wrap the queue.
+        if (vm != null) {
+            vm.playNextSong(force = true, allowAutoplayIfNoNext = false)
+        } else {
+            moveRestoredWidgetQueue(1)
+        }
     }
 
     private fun loadRestoredWidgetSnapshot(): Boolean {
@@ -3032,14 +3058,9 @@ class AudioPlaybackService : MediaSessionService() {
         val currentIndex = queue.indexOfFirst { it.id == widgetRestoredSong?.id }
             .takeIf { it >= 0 } ?: widgetRestoredIndex
 
-        if (delta < 0 && getStablePlaybackPositionMs() > 3_000L) {
-            rememberPlaybackPosition(0L)
-            player.seekTo(0L)
-            com.dsann.music.util.PlaybackStateManager.savePosition(applicationContext, 0L)
-            return
-        }
-
-        val nextIndex = ((currentIndex + delta) % queue.size + queue.size) % queue.size
+        if (currentIndex !in queue.indices) return
+        val nextIndex = currentIndex + delta
+        if (nextIndex !in queue.indices) return
         val nextSong = queue[nextIndex]
         val uri = widgetSongUri(nextSong) ?: return
         widgetRestoredIndex = nextIndex
@@ -4487,6 +4508,8 @@ class AudioPlaybackService : MediaSessionService() {
                 albumName = mediaItem.mediaMetadata.albumTitle?.toString()
             }
         }
+        val canPrevious = canPlayPreviousTrack()
+        val canNext = canPlayNextTrack()
         val lyricContent = currentWidgetLyricContent(position, duration)
         lastWidgetLyricContentKey = lyricContent
         lastWidgetLyricPublishedAtMs = android.os.SystemClock.elapsedRealtime()
@@ -4497,7 +4520,9 @@ class AudioPlaybackService : MediaSessionService() {
             position.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             duration.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
             if (lyricContent.isBlank()) "..." else styleWidgetLyricText(lyricContent),
-            currentWidgetRepeatIconResource()
+            currentWidgetRepeatIconResource(),
+            canPrevious,
+            canNext
         )
     }
 
@@ -5595,19 +5620,8 @@ class AudioPlaybackService : MediaSessionService() {
             val vm = viewModel
             val queueSize = vm?.songList?.value?.size ?: widgetRestoredQueue.size
             val currentQueueIndex = vm?.getCurrentSongQueueIndex()?.takeIf { it >= 0 } ?: widgetRestoredIndex
-            val hasPreviousSong = if (vm != null) {
-                (vm.isShuffleEnabled.value && queueSize > 1) || currentQueueIndex > 0
-            } else {
-                currentQueueIndex > 0
-            }
-            val nextQueueIndex = vm?.getNextSongIndex()
-            val hasNextSong = if (vm != null) {
-                nextQueueIndex != null &&
-                    nextQueueIndex >= 0 &&
-                    nextQueueIndex != currentQueueIndex
-            } else {
-                currentQueueIndex < widgetRestoredQueue.lastIndex
-            }
+            val hasPreviousSong = canPlayPreviousTrack()
+            val hasNextSong = canPlayNextTrack()
 
             val previousIndex = if (selectedNotificationButtons.isNotEmpty()) 1 else 0
             notificationBuilder.addAction(
