@@ -609,7 +609,13 @@ class MainActivity : AppCompatActivity() {
                             visitedRootTabs.forEach { cachedRoute ->
                                 val isOutgoingTab = cachedRoute == renderedRootTab
                                 val isIncomingTab = cachedRoute == transitionIncomingRootTab
+                                // Keep the incoming cached tree visually mounted but lifecycle-paused
+                                // throughout the slide. Its Flow collectors and activation effects
+                                // resume only after it becomes the settled root tab, preventing
+                                // Library/Local Music from replacing the transition frame with
+                                // loading, empty, or freshly scanned content mid-animation.
                                 val tabIsActive = isOutgoingTab || isIncomingTab
+                                val tabLifecycleActive = isOutgoingTab && !isIncomingTab
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
@@ -636,7 +642,7 @@ class MainActivity : AppCompatActivity() {
                                         }
                                 ) {
                                     rootTabStateHolder.SaveableStateProvider(cachedRoute) {
-                                        CachedRootTabLifecycle(active = tabIsActive) {
+                                        CachedRootTabLifecycle(active = tabLifecycleActive) {
                                             when (cachedRoute) {
                                         "explore" -> ExploreScreen(
                                             viewModel = exploreViewModel,
