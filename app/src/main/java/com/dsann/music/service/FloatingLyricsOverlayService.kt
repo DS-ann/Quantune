@@ -1295,10 +1295,16 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 val requestKey = "$artworkKey|${uri}"
                 if (artwork?.tag != requestKey) {
                     artwork?.tag = requestKey
-                    retainedArtworkKey = artworkKey
-                    retainedArtworkBitmap?.takeIf { retainedArtworkKey == artworkKey }?.let {
-                        artwork?.setImageBitmap(it)
-                        compactBubble?.setImageBitmap(it)
+                    if (retainedArtworkKey != artworkKey) {
+                        retainedArtworkBitmap = null
+                        retainedArtworkKey = artworkKey
+                        artwork?.setImageDrawable(null)
+                        compactBubble?.setImageDrawable(null)
+                    } else {
+                        retainedArtworkBitmap?.let {
+                            artwork?.setImageBitmap(it)
+                            compactBubble?.setImageBitmap(it)
+                        }
                     }
                     minimizerAccentColor.value = null
                     artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
@@ -1311,11 +1317,13 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                             val palette = runCatching {
                                 Palette.from(resource).maximumColorCount(24).generate()
                             }.getOrNull()
-                            val extracted = palette?.getDarkVibrantColor(
-                                palette.getDarkMutedColor(
-                                    palette.getDominantColor(0xFF343434.toInt())
+                            val extracted = palette?.let {
+                                it.getDarkVibrantColor(
+                                    it.getDarkMutedColor(
+                                        it.getDominantColor(0xFF343434.toInt())
+                                    )
                                 )
-                            ) ?: 0xFF343434.toInt()
+                            } ?: 0xFF343434.toInt()
                             artworkPaletteBaseColor = extracted
                             refreshArtworkDerivedBackground()
                             val isLightSurface = ColorUtils.calculateLuminance(
