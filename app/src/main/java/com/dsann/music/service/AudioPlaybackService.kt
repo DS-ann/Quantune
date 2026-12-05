@@ -1869,10 +1869,10 @@ class AudioPlaybackService : MediaSessionService() {
                                     if (activeSong?.id != expectedSongId ||
                                         activeSong.videoId != videoId ||
                                         activeSong.isCachedTrack ||
-                                        activeSong.isDownloadedOffline
+                                        activeSong.isDownloadedOffline ||
+                                        !vm.updateCurrentSongArtist(expectedSongId, videoId, resolvedArtist)
                                     ) return@withContext
 
-                                    activeSong.artist = resolvedArtist
                                     val activeItem = if (isPlayerInitialized) player.currentMediaItem else null
                                     if (activeItem?.mediaId == expectedSongId.toString()) {
                                         val updatedMetadata = activeItem.mediaMetadata.buildUpon()
