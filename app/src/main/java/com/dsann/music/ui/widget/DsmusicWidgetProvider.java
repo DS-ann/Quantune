@@ -364,7 +364,12 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         if (reportedHeight <= 0 && options != null) {
             reportedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         }
-        return reportedHeight > 0 ? reportedHeight / 302f : 1f;
+        // Never scale the designed 280x302dp content below its native size.
+        // Some launchers report a small minimum height even when the large widget
+        // is rendered in a much larger cell; using that value directly shrinks the
+        // entire content root and creates a conspicuous inset inside the full-size
+        // background. Larger heights still scale every descendant proportionally.
+        return reportedHeight > 0 ? Math.max(1f, reportedHeight / 302f) : 1f;
     }
 
     /**
