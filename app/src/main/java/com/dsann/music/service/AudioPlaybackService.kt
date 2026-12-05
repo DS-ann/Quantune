@@ -4551,24 +4551,35 @@ class AudioPlaybackService : MediaSessionService() {
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        // Force standard commands to be available so buttons show in System UI
+        // Keep shuffle available, but expose skip commands only when the current queue
+        // has a real destination in that direction. Controllers can still be authorized
+        // for these commands at connection time; availability changes with the queue.
         val forwardingPlayer = object : ForwardingPlayer(player) {
             override fun getAvailableCommands(): Player.Commands {
-                return super.getAvailableCommands().buildUpon()
-                    .add(COMMAND_SEEK_TO_NEXT)
-                    .add(COMMAND_SEEK_TO_PREVIOUS)
-                    .add(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-                    .add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-                    .add(COMMAND_SET_SHUFFLE_MODE)
-                    .build()
+                val commands = super.getAvailableCommands().buildUpon()
+                if (canPlayNextTrack()) {
+                    commands.add(COMMAND_SEEK_TO_NEXT)
+                    commands.add(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                } else {
+                    commands.remove(COMMAND_SEEK_TO_NEXT)
+                    commands.remove(COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                }
+                if (canPlayPreviousTrack()) {
+                    commands.add(COMMAND_SEEK_TO_PREVIOUS)
+                    commands.add(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                } else {
+                    commands.remove(COMMAND_SEEK_TO_PREVIOUS)
+                    commands.remove(COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                }
+                return commands.add(COMMAND_SET_SHUFFLE_MODE).build()
             }
 
             override fun isCommandAvailable(command: Int): Boolean {
                 return when (command) {
                     COMMAND_SEEK_TO_NEXT,
+                    COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> canPlayNextTrack()
                     COMMAND_SEEK_TO_PREVIOUS,
-                    COMMAND_SEEK_TO_NEXT_MEDIA_ITEM,
-                    COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
+                    COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> canPlayPreviousTrack()
                     COMMAND_SET_SHUFFLE_MODE -> true
                     else -> super.isCommandAvailable(command)
                 }
