@@ -835,41 +835,37 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             setOnTouchListener(CompactBubbleTouchListener())
         }
         artwork?.drawable?.let { bubble.setImageDrawable(it) }
-        // Extend the invisible touch target 40dp to the left while keeping the
-        // visible artwork bubble at exactly its previous screen position.
+        // The first morph ends at the minimizer's own center. Only after the
+        // minimizer has fully become a bubble do we slide that bubble to an edge.
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
+        val bubbleVisibleX = (p.x + (p.width - bubbleSize) / 2)
+            .coerceIn(0, (screenWidth - bubbleSize).coerceAtLeast(0))
+        val bubbleVisibleY = (p.y + (p.height - bubbleSize) / 2)
+            .coerceIn(0, (screenHeight - bubbleSize).coerceAtLeast(0))
+        val extendTouchAreaToLeft = bubbleVisibleX + bubbleSize + compactTouchExtensionPx > screenWidth
+        val bubbleWindowX = if (extendTouchAreaToLeft) {
+            (bubbleVisibleX - compactTouchExtensionPx).coerceAtLeast(0)
+        } else {
+            bubbleVisibleX
+        }
         val touchArea = FrameLayout(this).apply {
             clipChildren = false
             clipToPadding = false
             setOnTouchListener(CompactBubbleTouchListener())
             addView(
                 bubble,
-                FrameLayout.LayoutParams(bubbleSize, bubbleSize, Gravity.END or Gravity.CENTER_VERTICAL)
+                FrameLayout.LayoutParams(
+                    bubbleSize,
+                    bubbleSize,
+                    (if (extendTouchAreaToLeft) Gravity.END else Gravity.START) or Gravity.CENTER_VERTICAL
+                )
             )
         }
         compactBubble = bubble
         compactBubbleTouchArea = touchArea
         modeTransitioning = true
 
-        // Attach the bubble before animating either surface. Cross-fading two
-        // overlapping windows avoids the one-frame empty gap caused by removing the
-        // expanded panel before the bubble is attached.
-        val screenWidth = resources.displayMetrics.widthPixels
-        val screenHeight = resources.displayMetrics.heightPixels
-        val currentVisibleX = p.x
-        val targetVisibleX = if (currentVisibleX + bubbleSize / 2 < screenWidth / 2) {
-            0
-        } else {
-            (screenWidth - bubbleSize).coerceAtLeast(0)
-        }
-        // Use one canonical screen-space anchor: the exact vertical midpoint of the selected edge.
-        // Restoring the minimizer uses this same bubble center, so repeated minimize/restore
-        // cycles cannot progressively drift up or down the screen.
-        val targetBubbleY = ((screenHeight - bubbleSize) / 2).coerceAtLeast(0)
-        val bubbleOnLeft = targetVisibleX == 0
-        (bubble.layoutParams as? FrameLayout.LayoutParams)?.let { childParams ->
-            childParams.gravity = (if (bubbleOnLeft) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
-            bubble.layoutParams = childParams
-        }
         val compactParams = WindowManager.LayoutParams(
             bubbleSize + compactTouchExtensionPx,
             bubbleSize,
@@ -878,10 +874,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             p.format
         ).apply {
             gravity = p.gravity
-            // Keep the entire touch window on-screen. The invisible extension is
-            // placed inward from the selected edge, never at a negative X offset.
-            x = if (bubbleOnLeft) 0 else (screenWidth - bubbleSize - compactTouchExtensionPx).coerceAtLeast(0)
-            y = targetBubbleY
+            x = bubbleWindowX
+            y = bubbleVisibleY
             alpha = p.alpha
             dimAmount = p.dimAmount
             screenOrientation = p.screenOrientation
@@ -892,8 +886,6 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             compactParams.width,
             compactParams.height
         )
-        // The visible bubble is laid out at the expanded panel's top-left
-        // position, so both surfaces can morph around the same screen-space origin.
         bubble.pivotX = bubbleSize / 2f
         bubble.pivotY = bubbleSize / 2f
         bubble.scaleX = 0.18f
@@ -901,9 +893,6 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         bubble.alpha = 0f
         compactParams.alpha = 1f
         try {
-            // Keep both surfaces attached during a real cross-fade. The expanded
-            // panel fades out while the artwork bubble fades in, preventing the
-            // abrupt hand-off and preserving a continuously visible overlay.
             windowManager.addView(touchArea, compactParams)
             expanded.animate().cancel()
             bubble.animate().cancel()
@@ -915,33 +904,25 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             params = compactParams
             compactMode = true
 
-            // Morph around the midpoint of the nearest vertical edge. That edge
-            // midpoint is the exact center of the final artwork bubble.
             val collapsedScaleX = bubbleSize.toFloat() / p.width.coerceAtLeast(1)
             val collapsedScaleY = bubbleSize.toFloat() / p.height.coerceAtLeast(1)
-            val morphFromLeft = targetVisibleX == 0
-            expanded.pivotX = if (morphFromLeft) 0f else expanded.width.toFloat()
+            val bubbleCenterX = bubbleVisibleX + bubbleSize / 2f
+            val bubbleCenterY = bubbleVisibleY + bubbleSize / 2f
+            expanded.pivotX = expanded.width / 2f
             expanded.pivotY = expanded.height / 2f
             ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 390L
                 interpolator = DecelerateInterpolator()
                 addUpdateListener { animator ->
                     val fraction = animator.animatedValue as Float
-                    val scaleX = 1f + ((collapsedScaleX - 1f) * fraction)
-                    val scaleY = 1f + ((collapsedScaleY - 1f) * fraction)
-                    expanded.scaleX = scaleX
-                    expanded.scaleY = scaleY
-                    // Keep the selected side-edge anchor and vertical midpoint fixed
-                    // for the entire morph. A constant translation is essential here:
-                    // interpolating it with scale makes the right edge drift inward and
-                    // makes the panel collapse from its top instead of its midpoint.
-                    expanded.translationX = if (morphFromLeft) {
-                        (targetVisibleX - p.x).toFloat()
-                    } else {
-                        (targetVisibleX + bubbleSize - p.x - expanded.width).toFloat()
-                    }
+                    expanded.scaleX = 1f + ((collapsedScaleX - 1f) * fraction)
+                    expanded.scaleY = 1f + ((collapsedScaleY - 1f) * fraction)
+                    // Keep the bubble centered on the minimizer's exact midpoint
+                    // throughout this first phase; do not move toward the screen edge yet.
+                    expanded.translationX =
+                        bubbleCenterX - p.x - expanded.pivotX
                     expanded.translationY =
-                        targetBubbleY + bubbleSize / 2f - p.y - expanded.pivotY
+                        bubbleCenterY - p.y - expanded.pivotY
                     expanded.alpha = 1f - fraction
                     bubble.alpha = fraction
                     bubble.scaleX = 0.18f + (0.82f * fraction)
@@ -949,8 +930,6 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 }
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
-                        // Hide synchronously before removing the old window so no
-                        // final opaque frame can be drawn during the hand-off.
                         expanded.alpha = 0f
                         expanded.translationX = 0f
                         expanded.translationY = 0f
@@ -959,10 +938,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         bubble.alpha = 1f
                         bubble.scaleX = 1f
                         bubble.scaleY = 1f
-                        // compactParams already places the bubble exactly on the
-                        // selected edge; do not run a second snap animation here.
-                        saveGeometry()
                         modeTransitioning = false
+                        // Phase two: now that the morph is complete, slide the bubble
+                        // from the minimizer's center to the nearest screen edge.
+                        animateCompactBubbleToNearestEdge()
                     }
 
                     override fun onAnimationCancel(animation: Animator) {
