@@ -403,7 +403,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             int[] gradientStops = createLyricsPageGradientStops(darkTheme);
             if (layoutId == R.layout.widget_large) {
                 int availableWidthPx = getLargeWidgetLyricsContentWidthPx(
-                        context, manager, widgetId, scale);
+                        context, manager, widgetId);
                 displayedLyrics = applyLyricsPageHorizontalGradient(
                         displayedLyrics, gradientStops, availableWidthPx,
                         textSize, "Center".equals(alignment));
@@ -461,7 +461,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     private static int getLargeWidgetLyricsContentWidthPx(
-            Context context, AppWidgetManager manager, int widgetId, float scale) {
+            Context context, AppWidgetManager manager, int widgetId) {
         Bundle options = manager.getAppWidgetOptions(widgetId);
         int widthDp = options != null
                 ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
