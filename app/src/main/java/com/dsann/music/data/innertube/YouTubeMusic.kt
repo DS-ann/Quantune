@@ -37,7 +37,8 @@ object YouTubeMusic {
     private const val NETWORK_ROUTE_PREFIX = "playback_route_network:"
     private const val MAX_REMEMBERED_NETWORKS = 20
     private val pendingPlaybackNetworks = ConcurrentHashMap<String, String>()
-    private val playbackRoutes = listOf("VISIONOS", "NEWPIPE", "ACCOUNT", "WEB_REMIX", "INNERTUBE", "COMPATIBLE")
+    // Fresh-install Auto order; the selected route is persisted after Media3 reaches READY.
+    private val playbackRoutes = listOf("VISIONOS", "NEWPIPE", "INNERTUBE", "WEB_REMIX", "ACCOUNT", "COMPATIBLE")
 
     private fun appPreferences() =
         com.dsann.music.DsmusicApplication.instance.getSharedPreferences(
@@ -63,14 +64,26 @@ object YouTubeMusic {
         } else route
     }.getOrNull()
 
+    /** A null value means this is a fresh install with no successful playback route yet. */
+    private fun storedPreferredPlaybackClient(): String? = runCatching {
+        val prefs = appPreferences()
+        val stored = prefs.getString(PLAYBACK_CLIENT_KEY, null)?.uppercase()
+        when {
+            stored == null -> null
+            stored in playbackRoutes -> stored
+            else -> {
+                prefs.edit().remove(PLAYBACK_CLIENT_KEY).apply()
+                null
+            }
+        }
+    }.getOrNull()
+
     fun hasRememberedPlaybackClient(): Boolean =
-        runCatching { appPreferences().contains(PLAYBACK_CLIENT_KEY) || rememberedNetworkRoute() != null }
+        runCatching { storedPreferredPlaybackClient() != null || rememberedNetworkRoute() != null }
             .getOrDefault(false)
 
-    private fun preferredPlaybackClient(): String = runCatching {
-        appPreferences().getString(PLAYBACK_CLIENT_KEY, "NEWPIPE")
-            ?.takeIf { it in playbackRoutes } ?: "NEWPIPE"
-    }.getOrDefault("NEWPIPE")
+    private fun preferredPlaybackClient(): String =
+        storedPreferredPlaybackClient() ?: "NEWPIPE"
 
     private val resolverPreferences = listOf("AUTO", "VISIONOS", "NEWPIPE", "ACCOUNT", "WEB_REMIX", "INNERTUBE", "COMPATIBLE")
 
@@ -103,6 +116,7 @@ object YouTubeMusic {
     private fun recordResolvedPlaybackClient(videoId: String, client: String, detail: String? = null) {
         pendingPlaybackClients[videoId] = client
         currentPlaybackNetworkKey()?.let { pendingPlaybackNetworks[videoId] = it }
+            ?: pendingPlaybackNetworks.remove(videoId)
         streamUrlClientCache[videoId] = client
         if (!detail.isNullOrBlank()) streamUrlResolverDetailCache[videoId] = detail
         else streamUrlResolverDetailCache.remove(videoId)
@@ -177,31 +191,29 @@ object YouTubeMusic {
                 return@withContext Result.success(cached.first)
             }
         }
-        val preferred = preferredPlaybackClient()
+        val preferred = storedPreferredPlaybackClient()
         val networkPreferred = rememberedNetworkRoute()
         val configuredResolver = getPlaybackResolverPreference()
+        val rememberedRoutes = listOfNotNull(networkPreferred, preferred).distinct()
+        // Once a successful route is saved, try it before the fresh-install fallback ladder.
+        // With no saved route, preserve the requested first-play order exactly.
         val automaticOrder = if (skipRememberedClient) {
-            playbackRoutes.filterNot { it == networkPreferred || it == preferred }
+            playbackRoutes.filterNot { it in rememberedRoutes }
         } else {
-            (listOfNotNull(networkPreferred, if (networkPreferred == null) "VISIONOS" else null, preferred) +
-                playbackRoutes).distinct()
+            rememberedRoutes + playbackRoutes.filterNot { it in rememberedRoutes }
         }
-        val order = when {
-            // An explicit user choice always wins, including when the NewPipe format chooser
-            // is enabled. Previously this branch ran first and silently forced NewPipe for
-            // every normal playback request, making all other manual resolver choices inert.
-            configuredResolver != "AUTO" && !skipRememberedClient ->
-                (listOf(configuredResolver) + automaticOrder).distinct()
-            // In Auto mode, NewPipe owns the interactive format chooser. Keep it first so
-            // the chooser is presented only when automatic routing reaches NewPipe.
-            promptForFormatChoice ->
-                (listOf("NEWPIPE") + automaticOrder).distinct()
-            else -> automaticOrder
+        val order = if (configuredResolver != "AUTO" && !skipRememberedClient) {
+            // Manual selections are first, but every other route remains available as fallback.
+            listOf(configuredResolver) + automaticOrder.filterNot { it == configuredResolver }
+        } else {
+            // Keep the format chooser attached to the NewPipe attempt without moving NewPipe
+            // ahead of VISIONOS on a fresh install or ahead of a remembered successful route.
+            automaticOrder
         }
         Log.i(
             TAG,
             "Playback resolver order for $id: configured=$configuredResolver, " +
-                "remembered=$preferred, network=$networkPreferred, " +
+                "remembered=${preferred ?: "none"}, network=$networkPreferred, " +
                 "formatChooser=$promptForFormatChoice, order=${order.joinToString(" -> ")}"
         )
         var lastFailure: Throwable? = null
@@ -216,8 +228,14 @@ object YouTubeMusic {
                 else -> getStreamUrl(id, promptForFormatChoice)
             }
             if (result.isSuccess) {
-                cacheResolvedPlaybackUrl(id, client, result.getOrThrow())
-                Log.d(TAG, "Playback resolver selected $client (network preference=$networkPreferred, global preference=$preferred)")
+                // NewPipe can internally fall back to InnerTube; persist/report the actual
+                // producer of the URL instead of the outer resolver wrapper.
+                val actualResolver = streamUrlClientCache[id] ?: client
+                if (streamUrlClientCache[id] == null) {
+                    recordResolvedPlaybackClient(id, actualResolver)
+                }
+                cacheResolvedPlaybackUrl(id, actualResolver, result.getOrThrow())
+                Log.d(TAG, "Playback resolver selected $actualResolver (network preference=$networkPreferred, global preference=${preferred ?: "none"})")
                 if (failedResolvers.isNotEmpty()) {
                     onResolverTrace?.invoke("${failedResolvers.joinToString(", ")} failed · using $client")
                 }
@@ -663,6 +681,9 @@ object YouTubeMusic {
         requireGvsPoToken: Boolean = false,
         streamingPoToken: String? = null
     ): String {
+        // URL/signature deciphering uses NewPipe's JavaScript player manager. Avoid a race
+        // with the app's asynchronous startup initialization on the first playback request.
+        NewPipeStreamExtractor.init(com.dsann.music.DsmusicApplication.instance.applicationContext)
         val url = chooseInnerTubeStream(InnerTubeParser.parsePlayerResponse(response))
             ?.takeIf { candidate ->
                 candidate.startsWith("https://", ignoreCase = true) &&
@@ -730,6 +751,8 @@ object YouTubeMusic {
             runCatching {
                 val id = videoId?.takeIf { it.isNotBlank() }
                     ?: throw IllegalArgumentException("Video ID is blank")
+                // WEB_REMIX may be selected before the background initialization task finishes.
+                NewPipeStreamExtractor.init(com.dsann.music.DsmusicApplication.instance.applicationContext)
                 val poToken = QuantunePoTokenProvider.getWebRemixPoToken(id)
                     ?: throw IllegalStateException("WEB_REMIX BotGuard PO token generation failed")
                 val response = InnerTubeClient.playerWebRemix(id, poToken)
