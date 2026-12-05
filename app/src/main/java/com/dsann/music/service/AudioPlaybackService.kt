@@ -3866,7 +3866,7 @@ class AudioPlaybackService : MediaSessionService() {
                     }
                     // Keep widget progress predictable across Android versions. Synced lyric
                     // boundaries below still trigger independent immediate updates.
-                    val widgetProgressIntervalMs = 2_000L
+                    val widgetProgressIntervalMs = 1_000L
                     if (player.isPlaying &&
                         nowMs - lastWidgetProgressUpdateAtMs >= widgetProgressIntervalMs
                     ) {
