@@ -1812,6 +1812,20 @@ private fun UnifiedLibraryContent(
     val hasValidatedInternet = rememberLyricsInternetAvailable()
     val isLoadingLibrary by accountViewModel?.isLoading?.collectAsStateWithLifecycle(true)
         ?: remember { mutableStateOf(true) }
+    // Keep the last successful online playlist snapshot while a refresh temporarily
+    // publishes an empty list. This prevents the outgoing Library frame from showing
+    // an empty-playlists state during a root-tab transition.
+    var retainedOnlinePlaylists by remember { mutableStateOf(emptyList<com.dsann.music.data.innertube.OnlinePlaylist>()) }
+    LaunchedEffect(onlinePlaylists, isLoadingLibrary) {
+        if (onlinePlaylists.isNotEmpty() || !isLoadingLibrary) {
+            retainedOnlinePlaylists = onlinePlaylists
+        }
+    }
+    val displayOnlinePlaylists = if (isLoadingLibrary && onlinePlaylists.isEmpty()) {
+        retainedOnlinePlaylists
+    } else {
+        onlinePlaylists
+    }
     // Connectivity can report unavailable during its first composition before validation.
     // Do not render the offline/empty library state until the initial account request settles.
     val shouldShowOfflineState = !isLoadingLibrary && (isOfflineError || !hasValidatedInternet)
@@ -1824,7 +1838,7 @@ private fun UnifiedLibraryContent(
         accountViewModel?.refreshAll()
     }
 
-    val unifiedItems = remember(onlinePlaylists, onlineAlbums, onlineArtists, onlinePodcasts, onlineSongs) {
+    val unifiedItems = remember(displayOnlinePlaylists, onlineAlbums, onlineArtists, onlinePodcasts, onlineSongs) {
         val list = mutableListOf<UnifiedLibraryItem>()
 
         // Keep the key library actions first in a stable tile order.
@@ -1860,7 +1874,7 @@ private fun UnifiedLibraryContent(
             )
         }
 
-        onlinePlaylists.forEach { playlist ->
+        displayOnlinePlaylists.forEach { playlist ->
             list.add(object : UnifiedLibraryItem {
                 override val title = playlist.title
                 override val thumbnailUrl = playlist.thumbnailUrl
