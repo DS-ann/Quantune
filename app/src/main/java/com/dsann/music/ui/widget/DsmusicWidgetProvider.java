@@ -343,47 +343,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         return CACHED_HAS_LYRICS_WIDGET.get();
     }
 
-    /**
-     * Use one uniform scale for the large widget so artwork, typography, controls and spacing
-     * keep their proportions as the host resizes it. Minimum bounds are conservative across
-     * supported orientations, preventing any row from being measured against a larger bound.
-     */
-    /**
-     * The large widget uses height as its only scale input. Its fixed content root is
-     * 296dp tall: 278dp of content and vertical gaps, plus 18dp of root padding.
-     * Scaling that exact design height to the host-reported height removes unused
-     * space below the controls. Width is intentionally ignored; there is no upper cap.
-     */
-    private static float getWidgetScale(
-            AppWidgetManager manager, int widgetId, int layoutId) {
-        if (layoutId != R.layout.widget_large) return 1f;
-
-        Bundle options = manager.getAppWidgetOptions(widgetId);
-        int reportedHeight = options != null
-                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-                : 0;
-        if (reportedHeight <= 0 && options != null) {
-            reportedHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-        }
-        // Never scale the designed 280x302dp content below its native size.
-        // Some launchers report a small minimum height even when the large widget
-        // is rendered in a much larger cell; using that value directly shrinks the
-        // entire content root and creates a conspicuous inset inside the full-size
-        // background. Larger heights still scale every descendant proportionally.
-        return reportedHeight > 0 ? Math.max(1f, reportedHeight / 296f) : 1f;
-    }
-
-    /**
-     * The large widget fills its host bounds. A flexible spacer in the layout
-     * absorbs extra height above the lyrics/progress/controls stack, keeping
-     * that stack anchored to the bottom without scaling the content root.
-     */
-    private static void applyResponsiveWidgetSizing(
-            Context context, AppWidgetManager manager, int widgetId,
-            RemoteViews views, int layoutId) {
-        // Layout weights handle available height directly on Android 6–16.
-    }
-
     private static void applyLyricsPresentation(
             Context context, AppWidgetManager manager, int widgetId,
             RemoteViews views, CharSequence lyrics, int layoutId) {
@@ -891,7 +850,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 applyLyricsPresentation(context, manager, id, views, currentLyric, layoutId);
             }
 
-            applyResponsiveWidgetSizing(context, manager, id, views, layoutId);
 
             // Apply icon resources, tint, and click actions on every full refresh,
             // including the initial empty-state refresh before a song is selected.
@@ -1004,7 +962,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 if (layoutId == R.layout.widget_large) {
                     applyLyricsPresentation(context, manager, id, fallback, currentLyric, R.layout.widget_large);
                 }
-                applyResponsiveWidgetSizing(context, manager, id, fallback, layoutId);
                 applyWidgetActionIcons(fallback, isPlaying, layoutId, repeatIconResId);
                 setupPendingIntents(context, fallback, isPlaying, layoutId, providerClass, id);
                 if (song != null) {
