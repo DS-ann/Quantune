@@ -364,7 +364,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                         context, manager, widgetId);
                 displayedLyrics = applyLyricsPageHorizontalGradient(
                         displayedLyrics, gradientStops, availableWidthPx,
-                        textSize, "Center".equals(alignment));
+                        textSize * context.getResources().getDisplayMetrics().scaledDensity,
+                        "Center".equals(alignment));
             } else {
                 displayedLyrics = applyLyricsPageGradient(displayedLyrics, gradientStops);
             }
@@ -431,7 +432,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         // Measure in the unscaled layout coordinate space. The complete content root
         // is transformed afterwards, so subtract the original 48dp of horizontal padding.
         float density = context.getResources().getDisplayMetrics().density;
-        return Math.max(1, Math.round((widthDp - 48f) * density));
+        return Math.max(1, Math.round((widthDp - 42f) * density));
     }
 
     private static CharSequence applyLyricsPageHorizontalGradient(
@@ -811,6 +812,29 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
     }
 
+    /**
+     * Scale the fixed-DP widget composition from the host-provided height so its
+     * artwork, typography and controls retain the same proportions across launchers.
+     */
+    private static void applyWidgetHeightScale(
+            Context context, AppWidgetManager manager, int widgetId,
+            RemoteViews views, int layoutId) {
+        if (layoutId == R.layout.widget_small) return;
+        Bundle options = manager.getAppWidgetOptions(widgetId);
+        if (options == null) return;
+        int minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+        int maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        boolean landscape = context.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int heightDp = landscape && maxHeight > 0 ? maxHeight : minHeight;
+        if (heightDp <= 0) heightDp = Math.max(minHeight, maxHeight);
+        if (heightDp <= 0) return;
+        float baselineHeightDp = layoutId == R.layout.widget_large ? 302f : 110f;
+        float scale = Math.max(0.75f, Math.min(1.35f, heightDp / baselineHeightDp));
+        views.setFloat(R.id.widget_content_root, "setScaleX", scale);
+        views.setFloat(R.id.widget_content_root, "setScaleY", scale);
+    }
+
     private static void updateWidget(
             Context context,
             AppWidgetManager manager,
@@ -826,6 +850,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     ) {
         try {
             RemoteViews views = hideSkeleton(context, layoutId);
+            applyWidgetHeightScale(context, manager, id, views, layoutId);
 
             if (layoutId != R.layout.widget_small) {
                 views.setTextViewText(
