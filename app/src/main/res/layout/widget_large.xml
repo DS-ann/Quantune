@@ -101,7 +101,7 @@
             android:paddingTop="2dp"
             android:paddingBottom="2dp"
             android:text="Sing along Quantune"
-            android:textColor="@color/widget_on_background"
+            android:shadowColor="#FFFFFFFF" android:shadowDx="0" android:shadowDy="0" android:shadowRadius="1" android:textColor="@color/widget_on_background"
             android:textSize="11.7sp"
             android:textStyle="bold" />
 
