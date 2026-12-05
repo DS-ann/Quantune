@@ -732,8 +732,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         float markerTravelDp;
         if (renderedLayoutId == R.layout.widget_medium_compact) {
             // Compact 5x1 layout: 2dp root insets, 64dp artwork and a 6dp gap.
-            float infoColumnWidthDp = Math.max(0f, widgetWidthDp - 4f - 64f - 6f);
-            markerTravelDp = Math.max(0f, infoColumnWidthDp - 10f);
+            float infoColumnWidthDp = Math.max(0f, widgetWidthDp - 4f - 60f - 6f);
+            markerTravelDp = Math.max(0f, infoColumnWidthDp - 9f);
         } else {
             // Standard layout: 2dp root insets, 116dp artwork, then a 1:24
             // weighted gap/info split. The marker ends at the progress track edge.
