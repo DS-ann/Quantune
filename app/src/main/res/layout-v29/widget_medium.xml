@@ -165,7 +165,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
-                android:gravity="center_vertical"
+                android:gravity="center"
                 android:orientation="horizontal">
 
                 <ImageButton
@@ -178,12 +178,9 @@
                     android:src="@drawable/widget_ic_previous"
                     android:tint="#FFFFFFFF" />
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:includeFontPadding="false"
-                    android:text="" />
+                <View
+                    android:layout_width="42dp"
+                    android:layout_height="1dp" />
 
 
 
@@ -197,12 +194,9 @@
                     android:src="@drawable/widget_ic_play"
                     android:tint="#FFFFFFFF" />
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:includeFontPadding="false"
-                    android:text="" />
+                <View
+                    android:layout_width="42dp"
+                    android:layout_height="1dp" />
 
 
 

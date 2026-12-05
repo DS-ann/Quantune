@@ -29,7 +29,7 @@
             android:id="@+id/widget_top_row"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="166"
+            android:layout_weight="150"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
@@ -99,7 +99,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="65"
-            android:layout_marginTop="1.5dp"
+            android:layout_marginTop="5dp"
             android:background="@drawable/widget_lyrics_background"
             android:ellipsize="end"
             android:fontFamily="sans-serif"
@@ -122,7 +122,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="2"
-            android:layout_marginTop="1.5dp"
+            android:layout_marginTop="4dp"
             android:progress="0"
             android:progressDrawable="@drawable/widget_progress_bar" />
 
@@ -131,7 +131,7 @@
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="42"
-            android:layout_marginTop="1.5dp"
+            android:layout_marginTop="4dp"
             android:gravity="center"
             android:orientation="horizontal">
 
@@ -144,12 +144,9 @@
                 android:padding="4dp"
                 android:src="@drawable/widget_ic_favorite" />
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:includeFontPadding="false"
-                    android:text="" />
+                <View
+                    android:layout_width="13dp"
+                    android:layout_height="1dp" />
 
 
 
@@ -162,12 +159,9 @@
                 android:padding="4dp"
                 android:src="@drawable/widget_ic_previous" />
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:includeFontPadding="false"
-                    android:text="" />
+                <View
+                    android:layout_width="13dp"
+                    android:layout_height="1dp" />
 
 
 
@@ -180,12 +174,9 @@
                 android:padding="4dp"
                 android:src="@drawable/widget_ic_play" />
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:includeFontPadding="false"
-                    android:text="" />
+                <View
+                    android:layout_width="13dp"
+                    android:layout_height="1dp" />
 
 
 
@@ -198,12 +189,9 @@
                 android:padding="4dp"
                 android:src="@drawable/widget_ic_next" />
 
-                <TextView
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:includeFontPadding="false"
-                    android:text="" />
+                <View
+                    android:layout_width="13dp"
+                    android:layout_height="1dp" />
 
 
 
