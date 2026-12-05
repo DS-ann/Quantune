@@ -55,8 +55,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     private static final String ACTION_PAUSE = "com.dsann.music.ACTION_PAUSE";
     private static final String ACTION_PREVIOUS = "com.dsann.music.ACTION_PREVIOUS";
     private static final String ACTION_NEXT = "com.dsann.music.ACTION_NEXT";
-    private static final String ACTION_WIDGET_TOGGLE_SHUFFLE =
-            "com.dsann.music.ACTION_WIDGET_TOGGLE_SHUFFLE";
     private static final String ACTION_WIDGET_TOGGLE_PLAY_PAUSE =
             "com.dsann.music.ACTION_WIDGET_TOGGLE_PLAY_PAUSE";
     private static final String ACTION_SMALL_LEFT_TAP = "com.dsann.music.ACTION_SMALL_LEFT_TAP";
@@ -728,7 +726,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
 
     /**
      * Keeps the medium widget's circular progress marker aligned with the rendered track.
-     * The track spans the content width inside the widget's 8dp side padding.
+     * Travel distance follows the weighted artwork/info columns in both XML variants.
      */
     private static void setWidgetProgress(
             Context context, AppWidgetManager manager, int widgetId,
@@ -741,16 +739,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         int widgetWidthDp = options != null
                 ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
                 : 0;
-        int widgetHeightDp = options != null
-                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
-                : 0;
-        if (options != null) {
-            if (widgetWidthDp <= 0) {
-                widgetWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
-            }
-            if (widgetHeightDp <= 0) {
-                widgetHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
-            }
+        if (options != null && widgetWidthDp <= 0) {
+            widgetWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
         }
         if (widgetWidthDp <= 0) {
             views.setFloat(R.id.widget_progress_marker, "setTranslationX", 0f);
@@ -758,47 +748,19 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
 
         float density = context.getResources().getDisplayMetrics().density;
-        // The left artwork is square and fills the available widget height. Its
-        // side is therefore the widget height minus the root's 2dp top/bottom inset.
-        // The right-hand track starts after 4dp horizontal padding, the artwork,
-        // and the 5dp inter-column gap; 12dp are reserved for track/marker insets.
-        float artworkSideDp = widgetHeightDp > 0
-                ? Math.max(0f, widgetHeightDp - 4f)
-                : 36f;
-        float markerTravelPx = Math.max(
-                0f, (widgetWidthDp - artworkSideDp - 25f) * density);
+        // The medium layout assigns 0.727 weight to artwork and 2.0 to the
+        // information column, with a 3dp gap and 2dp outer side insets.
+        float contentWidthDp = Math.max(0f, widgetWidthDp - 4f);
+        float weightedWidthDp = Math.max(0f, contentWidthDp - 3f);
+        float artworkColumnWidthDp = weightedWidthDp * (0.727f / 2.727f);
+        float infoColumnWidthDp = Math.max(0f, weightedWidthDp - artworkColumnWidthDp);
+        // The marker starts 4dp inside the track and stops before the far 4dp
+        // inset and its own 6dp width.
+        float markerTravelPx = Math.max(0f, (infoColumnWidthDp - 14f) * density);
         views.setFloat(
                 R.id.widget_progress_marker,
                 "setTranslationX",
                 markerTravelPx * (clampedProgress / 100f));
-    }
-
-    /**
-     * Reflect shuffle state in the fixed 2x1 controller without rebuilding artwork or text.
-     */
-    public static void updateShuffleState(Context context, boolean enabled) {
-        final Context appContext = context.getApplicationContext();
-        try {
-            PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
-                try {
-                    AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
-                    int[] ids = manager.getAppWidgetIds(
-                            new ComponentName(appContext, WidgetMediumProvider.class));
-                    if (ids.length == 0) return;
-                    RemoteViews update = new RemoteViews(
-                            appContext.getPackageName(), R.layout.widget_medium);
-                    int tint = enabled
-                            ? appContext.getResources().getColor(R.color.widget_accent_default)
-                            : Color.WHITE;
-                    update.setInt(R.id.widget_shuffle, "setColorFilter", tint);
-                    manager.partiallyUpdateAppWidget(ids, update);
-                } catch (RuntimeException error) {
-                    Log.w(TAG, "Could not update medium-widget shuffle state", error);
-                }
-            });
-        } catch (RuntimeException error) {
-            Log.w(TAG, "Could not schedule medium-widget shuffle update", error);
-        }
     }
 
     private static void updateWidgetProgress(
@@ -879,10 +841,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             setWidgetIcon(views, R.id.widget_prev, R.drawable.widget_ic_previous);
             setWidgetIcon(views, R.id.widget_next, R.drawable.widget_ic_next);
         }
-        if (layoutId == R.layout.widget_medium) {
-            setWidgetIcon(views, R.id.widget_shuffle, R.drawable.ic_notification_shuffle);
-            setWidgetIcon(views, R.id.widget_favorite, R.drawable.widget_ic_favorite);
-        }
 
         if (layoutId == R.layout.widget_large) {
             setWidgetIcon(views, R.id.widget_favorite, R.drawable.widget_ic_favorite);
@@ -902,18 +860,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
                 try {
                     AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
-                    int[] mediumIds = manager.getAppWidgetIds(
-                            new ComponentName(appContext, WidgetMediumProvider.class));
                     int[] largeIds = manager.getAppWidgetIds(
                             new ComponentName(appContext, WidgetLargeProvider.class));
-                    if (mediumIds.length > 0) {
-                        RemoteViews mediumUpdate = new RemoteViews(
-                                appContext.getPackageName(), R.layout.widget_medium);
-                        mediumUpdate.setInt(
-                                R.id.widget_favorite, "setColorFilter",
-                                isFavorite ? Color.RED : Color.WHITE);
-                        manager.partiallyUpdateAppWidget(mediumIds, mediumUpdate);
-                    }
                     if (largeIds.length > 0) {
                         RemoteViews largeUpdate = new RemoteViews(
                                 appContext.getPackageName(), R.layout.widget_large);
@@ -1893,15 +1841,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         PendingIntent piPlayPause = getServicePendingIntent(context, isPlaying ? ACTION_PAUSE : ACTION_PLAY, 10);
         views.setOnClickPendingIntent(R.id.widget_play_pause, piPlayPause);
         
-        if (layoutId == R.layout.widget_medium) {
-            PendingIntent piShuffle = getServicePendingIntent(
-                    context, ACTION_WIDGET_TOGGLE_SHUFFLE, 15);
-            views.setOnClickPendingIntent(R.id.widget_shuffle, piShuffle);
-            PendingIntent piFavorite = getServicePendingIntent(
-                    context, "com.dsann.music.ACTION_TOGGLE_FAV", 13);
-            views.setOnClickPendingIntent(R.id.widget_favorite, piFavorite);
-        }
-
         if (layoutId == R.layout.widget_small ||
                 layoutId == R.layout.widget_medium ||
                 layoutId == R.layout.widget_large) {
