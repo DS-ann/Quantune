@@ -352,6 +352,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         String size = appearance.getString("lyrics_text_size", "Standard");
         float textSize = ("Small".equals(size) ? 11.5f : "Large".equals(size) ? 14f : 12.5f)
                 * 1.764f * 1.20f;
+        if (layoutId == R.layout.widget_large) {
+            textSize *= getLargeWidgetVerticalScale(context, manager, widgetId);
+        }
         String alignment = appearance.getString("lyrics_alignment", "Original");
         if ("Home Studio Gradient".equals(colorStyle)) {
             // Match LyricsPage's horizontal Brush exactly: the same contrast-adjusted
@@ -435,10 +438,10 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                     : AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
         }
         if (widthDp <= 0) return 0;
-        // Measure in the unscaled layout coordinate space. The large layout uses
-        // 9dp root padding plus 12dp lyric-panel padding on both sides.
+        // Measure in layout coordinates: 4.5dp root inset on each side and
+        // 6dp lyric-panel padding on each side. These horizontal gaps stay fixed.
         float density = context.getResources().getDisplayMetrics().density;
-        return Math.max(1, Math.round((widthDp - 42f) * density));
+        return Math.max(1, Math.round((widthDp - 21f) * density));
     }
 
     private static CharSequence applyLyricsPageHorizontalGradient(
@@ -689,11 +692,12 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
 
         float density = context.getResources().getDisplayMetrics().density;
-        // Match the actual medium XML geometry: 4dp start + 2dp end root padding,
-        // a 3dp gap before the 65%-weight info column, and 4dp track insets.
-        float weightedWidthDp = Math.max(0f, widgetWidthDp - 4f - 2f - 3f);
-        float infoColumnWidthDp = weightedWidthDp * 0.65f;
-        float markerTravelPx = Math.max(0f, (infoColumnWidthDp - 8f) * density);
+        // Medium layout: 2dp root insets, 116dp fixed artwork, then a
+        // 1:24 weighted gap/info split. The progress marker travels within the
+        // info column's track without exceeding its right edge.
+        float remainingWidthDp = Math.max(0f, widgetWidthDp - 4f - 116f);
+        float infoColumnWidthDp = remainingWidthDp * (24f / 25f);
+        float markerTravelPx = Math.max(0f, (infoColumnWidthDp - 14f) * density);
         // The 10dp circle's center starts at the track's first point and follows
         // the active line endpoint exactly as progress advances.
         views.setFloat(
@@ -819,28 +823,54 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * Scale the fixed-DP widget composition from the host-provided height so its
-     * artwork, typography and controls retain the same proportions across launchers.
+     * The large widget's vertical sections use proportional layout weights. Only
+     * text glyph size needs an explicit update; section gaps and root insets stay
+     * fixed while the artwork, lyrics panel, progress track and controls gain height.
+     */
+    private static float getLargeWidgetVerticalScale(
+            Context context, AppWidgetManager manager, int widgetId) {
+        Bundle options = manager.getAppWidgetOptions(widgetId);
+        if (options == null) return 1f;
+
+        boolean landscape = context.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int heightDp = options.getInt(landscape
+                ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+                : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+        if (heightDp <= 0) {
+            heightDp = options.getInt(landscape
+                    ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+                    : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        }
+        if (heightDp <= 0) return 1f;
+
+        // Root top/bottom padding is 4.5dp each. The three visible section gaps
+        // remain 1.5dp each. The weighted content baseline is 166+65+2+42=275dp.
+        float weightedHeightDp = Math.max(1f, heightDp - 13.5f);
+        return Math.max(0.5f, Math.min(2.5f, weightedHeightDp / 275f));
+    }
+
+    /**
+     * Keeps the small widget circular and scales only large-widget typography.
+     * Medium width adaptation and large vertical component sizing are handled by
+     * weighted RemoteViews layouts, not by scaling the whole content root.
      */
     private static void applyWidgetHeightScale(
             Context context, AppWidgetManager manager, int widgetId,
             RemoteViews views, int layoutId) {
-        Bundle options = manager.getAppWidgetOptions(widgetId);
-        if (options == null) return;
-        boolean landscape = context.getResources().getConfiguration().orientation
-                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-        int widthDp = options.getInt(landscape
-                ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
-                : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-        int heightDp = options.getInt(landscape
-                ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
-                : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-        if (widthDp <= 0) widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-        if (heightDp <= 0) heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-
         if (layoutId == R.layout.widget_small) {
-            // Keep the small player a true circle when a launcher allocates a
-            // rectangular widget cell. Scale only the artwork around its center.
+            Bundle options = manager.getAppWidgetOptions(widgetId);
+            if (options == null) return;
+            boolean landscape = context.getResources().getConfiguration().orientation
+                    == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+            int widthDp = options.getInt(landscape
+                    ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+                    : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+            int heightDp = options.getInt(landscape
+                    ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+                    : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+            if (widthDp <= 0) widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+            if (heightDp <= 0) heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
             if (widthDp > 0 && heightDp > 0) {
                 float widthScale = Math.min(1f, (float) heightDp / widthDp);
                 float heightScale = Math.min(1f, (float) widthDp / heightDp);
@@ -850,11 +880,14 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             return;
         }
 
-        if (heightDp <= 0) return;
-        float baselineHeightDp = layoutId == R.layout.widget_large ? 302f : 102f;
-        float scale = Math.max(0.75f, Math.min(1.35f, heightDp / baselineHeightDp));
-        views.setFloat(R.id.widget_content_root, "setScaleX", scale);
-        views.setFloat(R.id.widget_content_root, "setScaleY", scale);
+        if (layoutId != R.layout.widget_large) return;
+        float scale = getLargeWidgetVerticalScale(context, manager, widgetId);
+        views.setTextViewTextSize(
+                R.id.widget_now_playing_label, TypedValue.COMPLEX_UNIT_SP, 9f * scale);
+        views.setTextViewTextSize(
+                R.id.widget_song_title, TypedValue.COMPLEX_UNIT_SP, 30.8f * scale);
+        views.setTextViewTextSize(
+                R.id.widget_artist_name, TypedValue.COMPLEX_UNIT_SP, 19.6f * scale);
     }
 
     private static void updateWidget(
