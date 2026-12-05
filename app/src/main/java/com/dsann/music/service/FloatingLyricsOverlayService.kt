@@ -120,6 +120,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     // Forces the overlay's Compose content to reread every AppSettings preference.
     private val appearanceRevision = mutableStateOf(0)
     private var artworkRequest: CustomTarget<Bitmap>? = null
+    // Keep the decoded cover independently of Glide so a long pause or target
+    // lifecycle callback cannot leave the minimizer and compact bubble blank.
+    private var retainedArtworkBitmap: Bitmap? = null
+    private var retainedArtworkKey: String? = null
     private var closeButton: TextView? = null
     private var minimizeButton: TextView? = null
     private var compactBubble: ImageView? = null
@@ -156,7 +160,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private val refresh = object : Runnable {
         override fun run() {
             updateContent()
-            if (panel != null) handler.postDelayed(this, 500L)
+            if (panel != null) handler.postDelayed(this, 200L)
         }
     }
 
@@ -1265,84 +1269,101 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             else R.drawable.widget_ic_play
         )
         if (song != null) {
+            // Track identity is independent of the artwork URI: some online/local
+            // metadata sources temporarily return no URI after playback is paused.
+            val artworkKey = "${song.id}|${song.videoId.orEmpty()}|${song.path.orEmpty()}"
             val uri = song.getAlbumArtUri()
             if (uri == null) {
-                artwork?.tag = null
-                artwork?.setImageDrawable(null)
-                compactBubble?.setImageDrawable(null)
-                artworkPaletteBaseColor = null
-                artworkDerivedBackground = null
-                minimizerAccentColor.value = null
-                artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
-                artworkRequest = null
+                if (retainedArtworkKey != artworkKey) {
+                    artwork?.tag = artworkKey
+                    artwork?.setImageDrawable(null)
+                    compactBubble?.setImageDrawable(null)
+                    retainedArtworkBitmap = null
+                    retainedArtworkKey = artworkKey
+                    artworkPaletteBaseColor = null
+                    artworkDerivedBackground = null
+                    minimizerAccentColor.value = null
+                    artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
+                    artworkRequest = null
+                } else {
+                    retainedArtworkBitmap?.let { bitmap ->
+                        if (artwork?.drawable == null) artwork?.setImageBitmap(bitmap)
+                        if (compactBubble?.drawable == null) compactBubble?.setImageBitmap(bitmap)
+                    }
+                }
             } else {
-                // Album-art providers may reuse one URI for different tracks.
-                // Include media identity so each track refreshes its artwork palette.
-                val artworkKey = "${song.id}|${song.videoId.orEmpty()}|${song.path.orEmpty()}|${uri}"
-                if (artwork?.tag != artworkKey) {
-                artwork?.tag = artworkKey
-                // Do not keep the previous song's UI-Matching hue while the new cover loads.
-                minimizerAccentColor.value = null
-                artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
-                val target = object : CustomTarget<Bitmap>() {
-                    override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
-                        artwork?.setImageBitmap(resource)
-                        compactBubble?.setImageBitmap(resource)
-                        val extracted = runCatching {
-                            val palette = Palette.from(resource).maximumColorCount(24).generate()
-                            palette.getDarkVibrantColor(
+                val requestKey = "$artworkKey|${uri}"
+                if (artwork?.tag != requestKey) {
+                    artwork?.tag = requestKey
+                    retainedArtworkKey = artworkKey
+                    retainedArtworkBitmap?.takeIf { retainedArtworkKey == artworkKey }?.let {
+                        artwork?.setImageBitmap(it)
+                        compactBubble?.setImageBitmap(it)
+                    }
+                    minimizerAccentColor.value = null
+                    artworkRequest?.let { runCatching { Glide.with(applicationContext).clear(it) } }
+                    val target = object : CustomTarget<Bitmap>() {
+                        override fun onResourceReady(resource: Bitmap, transition: Transition<in Bitmap>?) {
+                            retainedArtworkBitmap = resource
+                            retainedArtworkKey = artworkKey
+                            artwork?.setImageBitmap(resource)
+                            compactBubble?.setImageBitmap(resource)
+                            val palette = runCatching {
+                                Palette.from(resource).maximumColorCount(24).generate()
+                            }.getOrNull()
+                            val extracted = palette?.getDarkVibrantColor(
                                 palette.getDarkMutedColor(
                                     palette.getDominantColor(0xFF343434.toInt())
                                 )
-                            )
-                        }.getOrDefault(0xFF343434.toInt())
-                        // Retain the raw artwork sample; derive the actual surface tint
-                        // from the current theme each time the theme or style changes.
-                        artworkPaletteBaseColor = extracted
-                        refreshArtworkDerivedBackground()
-                        val artworkAccent = runCatching {
-                            val palette = Palette.from(resource).maximumColorCount(24).generate()
+                            ) ?: 0xFF343434.toInt()
+                            artworkPaletteBaseColor = extracted
+                            refreshArtworkDerivedBackground()
                             val isLightSurface = ColorUtils.calculateLuminance(
                                 resolveMinimizerThemeBackground()
                             ) >= 0.5
-                            // Select a swatch from this track's actual bitmap so its
-                            // lyrics accent follows the current artwork rather than a
-                            // cached colour from a previous track.
                             val extractedAccent = if (isLightSurface) {
-                                palette.lightVibrantSwatch?.rgb
-                                    ?: palette.vibrantSwatch?.rgb
-                                    ?: palette.lightMutedSwatch?.rgb
-                                    ?: palette.mutedSwatch?.rgb
-                                    ?: palette.dominantSwatch?.rgb
+                                palette?.lightVibrantSwatch?.rgb
+                                    ?: palette?.vibrantSwatch?.rgb
+                                    ?: palette?.lightMutedSwatch?.rgb
+                                    ?: palette?.mutedSwatch?.rgb
+                                    ?: palette?.dominantSwatch?.rgb
                                     ?: 0xFF8294AE.toInt()
                             } else {
-                                palette.vibrantSwatch?.rgb
-                                    ?: palette.darkVibrantSwatch?.rgb
-                                    ?: palette.mutedSwatch?.rgb
-                                    ?: palette.darkMutedSwatch?.rgb
-                                    ?: palette.dominantSwatch?.rgb
+                                palette?.vibrantSwatch?.rgb
+                                    ?: palette?.darkVibrantSwatch?.rgb
+                                    ?: palette?.mutedSwatch?.rgb
+                                    ?: palette?.darkMutedSwatch?.rgb
+                                    ?: palette?.dominantSwatch?.rgb
                                     ?: 0xFF6C7A91.toInt()
                             }
-                            if (isLightSurface) {
+                            minimizerAccentColor.value = if (isLightSurface) {
                                 ColorUtils.blendARGB(extractedAccent, Color.WHITE, 0.18f)
-                            } else {
-                                extractedAccent
-                            }
-                        }.getOrDefault(0xFF8294AE.toInt())
-                        minimizerAccentColor.value = artworkAccent
-                        applyMinimizerBackground()
+                            } else extractedAccent
+                            applyMinimizerBackground()
+                        }
+                        override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
+                            // Keep the last successfully decoded cover visible. Glide may
+                            // clear a target while the overlay remains on screen.
+                            retainedArtworkBitmap?.let {
+                                artwork?.setImageBitmap(it)
+                                compactBubble?.setImageBitmap(it)
+                            } ?: artwork?.setImageDrawable(placeholder)
+                        }
                     }
-                    override fun onLoadCleared(placeholder: android.graphics.drawable.Drawable?) {
-                        artwork?.setImageDrawable(placeholder)
+                    artworkRequest = target
+                    runCatching { Glide.with(applicationContext).asBitmap().load(uri).into(target) }
+                } else {
+                    retainedArtworkBitmap?.let { bitmap ->
+                        if (artwork?.drawable == null) artwork?.setImageBitmap(bitmap)
+                        if (compactBubble?.drawable == null) compactBubble?.setImageBitmap(bitmap)
                     }
-                }
-                artworkRequest = target
-                runCatching { Glide.with(applicationContext).asBitmap().load(uri).into(target) }
                 }
             }
         } else {
             artwork?.setImageDrawable(null)
             compactBubble?.setImageDrawable(null)
+            retainedArtworkBitmap = null
+            retainedArtworkKey = null
             artworkPaletteBaseColor = null
             artworkDerivedBackground = null
             minimizerAccentColor.value = null
