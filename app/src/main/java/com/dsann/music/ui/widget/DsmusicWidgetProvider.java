@@ -707,11 +707,20 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         if (layoutId != R.layout.widget_medium) return;
 
         Bundle options = manager.getAppWidgetOptions(widgetId);
-        int widgetWidthDp = options != null
+        int minWidthDp = options != null
                 ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
                 : 0;
-        if (options != null && widgetWidthDp <= 0) {
-            widgetWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+        int maxWidthDp = options != null
+                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
+                : 0;
+        // AppWidgetManager reports the portrait and landscape bounds separately.
+        // Using MIN_WIDTH in landscape can substantially underestimate the rendered
+        // medium widget width, causing the marker to reach the end before the track.
+        boolean landscape = context.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int widgetWidthDp = landscape && maxWidthDp > 0 ? maxWidthDp : minWidthDp;
+        if (widgetWidthDp <= 0) {
+            widgetWidthDp = maxWidthDp;
         }
         if (widgetWidthDp <= 0) {
             views.setFloat(R.id.widget_progress_marker, "setTranslationX", 0f);
@@ -719,10 +728,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         }
 
         float density = context.getResources().getDisplayMetrics().density;
-        // The medium layout uses 35:65 artwork/info weights, a 3dp column gap,
-        // and 2dp outer side insets. The progress track has 4dp insets on both sides.
-        float contentWidthDp = Math.max(0f, widgetWidthDp - 4f);
-        float weightedWidthDp = Math.max(0f, contentWidthDp - 3f);
+        // Match the actual medium XML geometry: 4dp start + 2dp end root padding,
+        // a 3dp gap before the 65%-weight info column, and 4dp track insets.
+        float weightedWidthDp = Math.max(0f, widgetWidthDp - 4f - 2f - 3f);
         float infoColumnWidthDp = weightedWidthDp * 0.65f;
         float markerTravelPx = Math.max(0f, (infoColumnWidthDp - 8f) * density);
         // The 10dp circle's center starts at the track's first point and follows
