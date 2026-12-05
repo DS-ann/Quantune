@@ -5755,11 +5755,45 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
     }
     private fun evictIfNeeded(cache: Cache, incomingBytes: Long = 0L) {
         while (true) {
-            val removeOne = synchronized(lock) { !enabled || cache.cacheSpace + incomingBytes > maxBytes }
-            if (!removeOne) return
-            val oldest = synchronized(lock) { if (spans.isEmpty()) null else spans.pollFirst() } ?: return
-            try { cache.removeSpan(oldest) }
-            catch (error: Exception) { android.util.Log.w("DsmusicCache", "Unable to evict cached audio", error) }
+            // Read SimpleCache state before taking the evictor lock. Cache callbacks can
+            // arrive while SimpleCache holds its own lock; reversing that lock order can
+            // deadlock playback and the cache writer on slower devices.
+            val currentBytes = cache.cacheSpace
+            val limitBytes = maxBytes
+            val shouldEvict = !enabled || currentBytes + incomingBytes.coerceAtLeast(0L) > limitBytes
+            if (!shouldEvict) return
+
+            // Peek instead of polling: a failed/stale remove must not silently discard
+            // the only LRU reference to a still-present span.
+            var oldest = synchronized(lock) { spans.firstOrNull() }
+            if (oldest == null) {
+                // Recover the LRU index from disk if callbacks/index restoration left it
+                // empty while SimpleCache still owns data. This also makes a newly lowered
+                // limit effective even when the in-memory index is incomplete.
+                oldest = try {
+                    cache.keys.asSequence()
+                        .flatMap { key -> cache.getCachedSpans(key).asSequence() }
+                        .minWithOrNull(compareBy<CacheSpan> { it.lastTouchTimestamp }
+                            .thenBy { it.key }
+                            .thenBy { it.position })
+                } catch (error: Exception) {
+                    android.util.Log.w("DsmusicCache", "Unable to rebuild cache eviction index", error)
+                    null
+                } ?: return
+                synchronized(lock) { spans.add(oldest) }
+            }
+
+            try {
+                cache.removeSpan(oldest)
+                // onSpanRemoved normally removes it through the callback. Remove it here
+                // as well for implementations that do not synchronously dispatch callbacks.
+                synchronized(lock) { spans.remove(oldest) }
+            } catch (error: Exception) {
+                // Discard only the stale index entry, then let the next iteration rebuild
+                // from SimpleCache rather than repeatedly retrying an unremovable span.
+                synchronized(lock) { spans.remove(oldest) }
+                android.util.Log.w("DsmusicCache", "Unable to evict cached audio span", error)
+            }
         }
     }
 }
