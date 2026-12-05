@@ -588,10 +588,18 @@ object NewPipeStreamExtractor {
             .filter { it.content.startsWith("http", ignoreCase = true) }
         val audioCandidates = candidatesForFormat(audioStreams, preferredAudioFormat)
             .ifEmpty { audioStreams }
-        val separateAudio = audioCandidates.minByOrNull { stream ->
-            val bitrate = streamBitrateKbps(stream)
-            if (bitrate > 0) kotlin.math.abs(bitrate - targetAudioKbps) else Int.MAX_VALUE
-        }
+        // Prefer the highest available bitrate at or below the target. If the
+        // source exposes no stream under the target, fall back to its lowest known bitrate.
+        val separateAudio = audioCandidates
+            .filter { stream ->
+                val bitrate = streamBitrateKbps(stream)
+                bitrate in 1..targetAudioKbps
+            }
+            .maxByOrNull(::streamBitrateKbps)
+            ?: audioCandidates
+                .filter { streamBitrateKbps(it) > 0 }
+                .minByOrNull(::streamBitrateKbps)
+            ?: audioCandidates.firstOrNull()
 
         val videoOnly = if (separateAudio == null) {
             emptyList()
