@@ -422,15 +422,21 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     private static int getLargeWidgetLyricsContentWidthPx(
             Context context, AppWidgetManager manager, int widgetId) {
         Bundle options = manager.getAppWidgetOptions(widgetId);
+        boolean landscape = context.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         int widthDp = options != null
-                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
+                ? options.getInt(landscape
+                        ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+                        : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
                 : 0;
         if (widthDp <= 0 && options != null) {
-            widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+            widthDp = options.getInt(landscape
+                    ? AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH
+                    : AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
         }
         if (widthDp <= 0) return 0;
-        // Measure in the unscaled layout coordinate space. The complete content root
-        // is transformed afterwards, so subtract the original 48dp of horizontal padding.
+        // Measure in the unscaled layout coordinate space. The large layout uses
+        // 9dp root padding plus 12dp lyric-panel padding on both sides.
         float density = context.getResources().getDisplayMetrics().density;
         return Math.max(1, Math.round((widthDp - 42f) * density));
     }
@@ -829,7 +835,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         int heightDp = landscape && maxHeight > 0 ? maxHeight : minHeight;
         if (heightDp <= 0) heightDp = Math.max(minHeight, maxHeight);
         if (heightDp <= 0) return;
-        float baselineHeightDp = layoutId == R.layout.widget_large ? 302f : 110f;
+        float baselineHeightDp = layoutId == R.layout.widget_large ? 302f : 102f;
         float scale = Math.max(0.75f, Math.min(1.35f, heightDp / baselineHeightDp));
         views.setFloat(R.id.widget_content_root, "setScaleX", scale);
         views.setFloat(R.id.widget_content_root, "setScaleY", scale);
