@@ -976,7 +976,8 @@ internal fun PlainLyricsPage(
     onPlayPauseClick: () -> Unit,
     onPreviousClick: () -> Unit,
     onNextClick: () -> Unit,
-    canSkipTracks: Boolean = true,
+    canSkipPrevious: Boolean = true,
+    canSkipNext: Boolean = true,
     plainLyrics: String?,
     isLoading: Boolean,
     lyricsError: Throwable?,
@@ -1318,7 +1319,7 @@ internal fun PlainLyricsPage(
                     LyricsPlaybackButton(
                         icon = Icons.Rounded.SkipPrevious,
                         description = "Previous song",
-                        enabled = canSkipTracks,
+                        enabled = canSkipPrevious,
                         accentColor = accentColor,
                         contentColor = contentColor,
                         onClick = onPreviousClick
@@ -1335,7 +1336,7 @@ internal fun PlainLyricsPage(
                     LyricsPlaybackButton(
                         icon = Icons.Rounded.SkipNext,
                         description = "Next song",
-                        enabled = canSkipTracks,
+                        enabled = canSkipNext,
                         accentColor = accentColor,
                         contentColor = contentColor,
                         onClick = onNextClick
