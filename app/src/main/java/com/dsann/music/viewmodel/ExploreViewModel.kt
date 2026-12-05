@@ -275,14 +275,35 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
      */
     fun setExplorePageActive(active: Boolean, loadHomeOnActivate: Boolean = true) {
         if (explorePageActive == active) {
-            if (active && homeFeedRefreshPending) refreshHomeFeed()
-            else if (active && loadHomeOnActivate && !homeLoaded) loadHomeFeed()
+            if (active && homeFeedRefreshPending) {
+                refreshHomeFeed()
+            } else if (
+                active &&
+                _uiState.value.homeSections.isEmpty() &&
+                !_uiState.value.isLoadingHome &&
+                !_uiState.value.isRefreshing
+            ) {
+                // An empty successful response must not become a permanent "loaded" state.
+                // Retry whenever the user returns to Explore instead of requiring a manual tap.
+                refreshHomeFeed()
+            } else if (active && loadHomeOnActivate && !homeLoaded) {
+                loadHomeFeed()
+            }
             return
         }
         explorePageActive = active
         if (active) {
-            if (homeFeedRefreshPending) refreshHomeFeed()
-            else if (loadHomeOnActivate && !homeLoaded) loadHomeFeed()
+            if (homeFeedRefreshPending) {
+                refreshHomeFeed()
+            } else if (
+                _uiState.value.homeSections.isEmpty() &&
+                !_uiState.value.isLoadingHome &&
+                !_uiState.value.isRefreshing
+            ) {
+                refreshHomeFeed()
+            } else if (loadHomeOnActivate && !homeLoaded) {
+                loadHomeFeed()
+            }
             return
         }
 
