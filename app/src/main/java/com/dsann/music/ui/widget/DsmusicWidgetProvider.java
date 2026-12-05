@@ -425,7 +425,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 setScaledViewMargin(views, R.id.widget_play_pause, RemoteViews.MARGIN_END, 2f, scale);
             } else {
                 setScaledViewSize(views, R.id.widget_album_art, 108f, 108f, scale);
-                setScaledViewSize(views, R.id.widget_lyrics_text, -1f, 50f, scale);
+                setScaledViewSize(views, R.id.widget_lyrics_text, -1f, 65f, scale);
                 setScaledViewSize(views, R.id.widget_progress, -1f, 2f, scale);
                 setScaledViewSize(views, R.id.widget_controls_row, -1f, 42f, scale);
                 setScaledViewSize(views, R.id.widget_favorite, 40f, 34f, scale);
@@ -494,7 +494,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         String size = appearance.getString("lyrics_text_size", "Standard");
         float textSize;
         // Reduce the prior two-line lyrics typography by 10% for better fit in the 50dp panel.
-        textSize = ("Small".equals(size) ? 11.5f : "Large".equals(size) ? 14f : 12.5f) * 1.764f;
+        textSize = ("Small".equals(size) ? 11.5f : "Large".equals(size) ? 14f : 12.5f) * 1.764f * 1.20f;
         float scale = getWidgetScale(manager, widgetId, layoutId);
         views.setTextViewTextSize(
                 R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, textSize * scale);
