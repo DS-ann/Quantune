@@ -270,7 +270,7 @@ fun PlaylistDetailView(
         }
         itemsIndexed(
             items = playlistPage.songs,
-            key = { _, song -> "playlist-song-${song.videoId}" }
+            key = { index, song -> "playlist-song-${song.videoId}-$index" }
         ) { index, song ->
             SearchResultItem(
                 item = SearchItem.Song(song),
@@ -1405,7 +1405,7 @@ fun SectionDetailView(
             }
             itemsIndexed(
                 items = songs,
-                key = { _, song -> "section-song-${song.videoId}" }
+                key = { index, song -> "section-song-${song.videoId}-$index" }
             ) { index, song ->
                 SearchResultItem(
                     item = SearchItem.Song(song),
