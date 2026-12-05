@@ -792,6 +792,28 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private fun compactArtworkSizePx(): Int =
         dp(settingsPreferences.getInt("minimizer_compact_artwork_size", 72).coerceIn(20, 70))
 
+    /**
+     * Draw a fine, artwork-derived complementary ring above the cover. Using a
+     * foreground keeps the outline visible instead of letting the bitmap cover it.
+     */
+    private fun applyCompactBubbleOutline() {
+        val bubble = compactBubble ?: return
+        val source = minimizerAccentColor.value ?: artworkPaletteBaseColor
+            ?: resolveMinimizerThemeBackground()
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(source, hsl)
+        hsl[0] = (hsl[0] + 150f) % 360f
+        hsl[1] = max(0.72f, hsl[1]).coerceAtMost(0.96f)
+        hsl[2] = if (ColorUtils.calculateLuminance(source) < 0.42) 0.72f else 0.34f
+        val outlineColor = ColorUtils.setAlphaComponent(ColorUtils.HSLToColor(hsl), 235)
+        bubble.foreground = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.TRANSPARENT)
+            setStroke(dp(1), outlineColor)
+        }
+        bubble.invalidate()
+    }
+
     private fun enterCompactMode() {
         val p = params ?: return
         val expanded = panel ?: return
@@ -813,6 +835,12 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                 setStroke(dp(1), resolveMinimizerOutlineColor(resolveMinimizerThemeBackground()))
             }
             clipToOutline = true
+            // Foreground is refreshed after the track artwork palette is available.
+            foreground = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(1), 0xCCFFFFFF.toInt())
+            }
             elevation = dp(12).toFloat()
             contentDescription = "Restore minimizer"
             setOnTouchListener(CompactBubbleTouchListener())
@@ -1300,6 +1328,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             minimizerAccentColor.value = null
         }
         applyMinimizerBackground()
+        applyCompactBubbleOutline()
         val previous = overlaySnapshotState?.value
         // Keep the renderer mounted while playback advances. It reads the authoritative
         // service clock on display frames; only payload/track/loading changes recompose it.
