@@ -124,7 +124,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private var minimizeButton: TextView? = null
     private var compactBubble: ImageView? = null
     private var compactBubbleTouchArea: FrameLayout? = null
-    private val compactTouchExtensionPx: Int get() = dp(40)
+    private fun compactTouchExtensionPx(sizePx: Int = compactArtworkSizePx()): Int =
+        if (sizePx < dp(35)) dp(40) else 0
     private var compactMode = false
     private var modeTransitioning = false
     private val controlButtons = mutableListOf<ImageButton>()
@@ -773,7 +774,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             val compactBubbleIsEndAligned = compactBubbleGravity?.gravity
                 ?.and(Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.END
             val visibleBubbleX = if (compactMode && compactBubbleIsEndAligned) {
-                p.x + compactTouchExtensionPx
+                p.x + compactTouchExtensionPx()
             } else {
                 p.x
             }
@@ -789,7 +790,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     }
 
     private fun compactArtworkSizePx(): Int =
-        dp(settingsPreferences.getInt("minimizer_compact_artwork_size", 72).coerceIn(10, 90))
+        dp(settingsPreferences.getInt("minimizer_compact_artwork_size", 72).coerceIn(20, 70))
 
     private fun enterCompactMode() {
         val p = params ?: return
@@ -825,9 +826,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             .coerceIn(0, (screenWidth - bubbleSize).coerceAtLeast(0))
         val bubbleVisibleY = (p.y + (p.height - bubbleSize) / 2)
             .coerceIn(0, (screenHeight - bubbleSize).coerceAtLeast(0))
-        val extendTouchAreaToLeft = bubbleVisibleX + bubbleSize + compactTouchExtensionPx > screenWidth
+        val extendTouchAreaToLeft = bubbleVisibleX + bubbleSize + compactTouchExtensionPx(bubbleSize) > screenWidth
         val bubbleWindowX = if (extendTouchAreaToLeft) {
-            (bubbleVisibleX - compactTouchExtensionPx).coerceAtLeast(0)
+            (bubbleVisibleX - compactTouchExtensionPx(bubbleSize)).coerceAtLeast(0)
         } else {
             bubbleVisibleX
         }
@@ -849,7 +850,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         modeTransitioning = true
 
         val compactParams = WindowManager.LayoutParams(
-            bubbleSize + compactTouchExtensionPx,
+            bubbleSize + compactTouchExtensionPx(bubbleSize),
             bubbleSize,
             p.type,
             p.flags,
@@ -960,9 +961,22 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val p = params ?: return
         compactBubble ?: return
         val touchArea = compactBubbleTouchArea ?: return
+        val bubble = compactBubble ?: return
         val size = compactArtworkSizePx()
-        p.width = size + compactTouchExtensionPx
+        val extension = compactTouchExtensionPx(size)
+        val childParams = bubble.layoutParams as? FrameLayout.LayoutParams ?: return
+        val endAligned = childParams.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.END
+        // Keep the visible artwork anchored at the same screen X while changing
+        // the invisible touch extension and the actual ImageView dimensions.
+        val visibleX = p.x + if (endAligned) compactTouchExtensionPx() else 0
+        childParams.width = size
+        childParams.height = size
+        bubble.layoutParams = childParams
+        p.width = size + extension
         p.height = size
+        p.x = (visibleX - if (endAligned) extension else 0)
+            .coerceIn(0, (resources.displayMetrics.widthPixels - p.width).coerceAtLeast(0))
+        p.y = p.y.coerceIn(0, (resources.displayMetrics.heightPixels - size).coerceAtLeast(0))
         touchArea.updateViewLayoutParams(p.width, p.height)
         runCatching { windowManager.updateViewLayout(touchArea, p) }
     }
@@ -983,7 +997,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         // not travel back to an unrelated, previously saved screen position.
         val bubbleVisibleX = p.x + if (
             (bubble.layoutParams as? FrameLayout.LayoutParams)?.gravity?.and(Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.END
-        ) compactTouchExtensionPx else 0
+        ) compactTouchExtensionPx() else 0
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
         val onLeftEdge = bubbleVisibleX + compactArtworkSizePx() / 2 < screenWidth / 2
@@ -1096,7 +1110,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val bubbleSize = compactArtworkSizePx()
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
-        val extension = compactTouchExtensionPx
+        val extension = compactTouchExtensionPx(bubbleSize)
 
         val childParams = bubble.layoutParams as? FrameLayout.LayoutParams ?: return
         val wasEndAligned =
