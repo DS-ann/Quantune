@@ -845,6 +845,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 Log.e(TAG, "Failed to synthesize mood feed", e)
+                throw e
             }
             return@coroutineScope sections
         }
@@ -981,6 +982,9 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
             return
         }
 
+        val requestStartedOffline = !NetworkFailureClassifier.hasValidatedInternet(
+            getApplication<Application>()
+        )
         syncCookieFromDisk()
         _uiState.update {
             it.copy(
@@ -993,6 +997,9 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         homeFeedJob = viewModelScope.launch {
             try {
                 val mergedSections = fetchMergedHomeFeed()
+                if (requestStartedOffline && mergedSections.isEmpty()) {
+                    throw java.io.IOException("Network unavailable. Check your connection and try again.")
+                }
                 // Publish the main feed immediately; personalization is optional and loaded afterwards.
                 _uiState.update {
                     it.copy(
@@ -1013,7 +1020,8 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update {
                     it.copy(
                         homeFeedError = "Couldn't load Explore. Please try again.",
-                        homeFeedOfflineError = NetworkFailureClassifier.isNoInternetFailure(
+                        homeFeedOfflineError = requestStartedOffline ||
+                            NetworkFailureClassifier.isNoInternetFailure(
                                 e,
                                 getApplication<Application>()
                             ) || !NetworkFailureClassifier.hasValidatedInternet(
@@ -1033,6 +1041,9 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
             return
         }
         homeFeedRefreshPending = false
+        val requestStartedOffline = !NetworkFailureClassifier.hasValidatedInternet(
+            getApplication<Application>()
+        )
         syncCookieFromDisk()
         homeLoaded = false
         _uiState.update {
@@ -1047,6 +1058,9 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         homeRefreshJob = viewModelScope.launch {
             try {
                 val mergedSections = fetchMergedHomeFeed()
+                if (requestStartedOffline && mergedSections.isEmpty()) {
+                    throw java.io.IOException("Network unavailable. Check your connection and try again.")
+                }
                 _uiState.update {
                     it.copy(
                         homeSections = mergedSections,
@@ -1065,7 +1079,8 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update {
                     it.copy(
                         homeFeedError = "Couldn't refresh Explore. Please try again.",
-                        homeFeedOfflineError = NetworkFailureClassifier.isNoInternetFailure(
+                        homeFeedOfflineError = requestStartedOffline ||
+                            NetworkFailureClassifier.isNoInternetFailure(
                                 e,
                                 getApplication<Application>()
                             ) || !NetworkFailureClassifier.hasValidatedInternet(
