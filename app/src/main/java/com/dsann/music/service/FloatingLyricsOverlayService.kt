@@ -993,7 +993,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val bubbleVisibleX = p.x + compactTouchExtensionPx
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
-        val onLeftEdge = bubbleVisibleX + bubbleSizeForEdge(p) / 2 < screenWidth / 2
+        val onLeftEdge = bubbleVisibleX + compactArtworkSizePx() / 2 < screenWidth / 2
         val expandedX = if (onLeftEdge) 0 else (screenWidth - expandedWidth).coerceAtLeast(0)
         val bubbleSize = compactArtworkSizePx()
         val expandedY = (p.y - (expandedHeight - bubbleSize) / 2)
