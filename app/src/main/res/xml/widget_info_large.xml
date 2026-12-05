@@ -6,8 +6,8 @@
     android:previewImage="@drawable/widget_preview_large_image"
     android:minWidth="340dp"
     android:minHeight="250dp"
-    android:minResizeWidth="180dp"
-    android:minResizeHeight="140dp"
+    android:minResizeWidth="110dp"
+    android:minResizeHeight="110dp"
     android:resizeMode="horizontal|vertical"
     android:updatePeriodMillis="0"
     android:widgetCategory="home_screen" />
