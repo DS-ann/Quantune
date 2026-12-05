@@ -411,7 +411,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             }
         }
         views.setTextViewText(R.id.widget_lyrics_text, displayedLyrics);
-        // The larger 50dp panel supports two lyric lines without changing the layout mode.
+        // The 65dp baseline panel supports two lyric lines without changing the layout mode.
         views.setInt(R.id.widget_lyrics_text, "setMaxLines", 2);
         views.setTextViewTextSize(
                 R.id.widget_lyrics_text, TypedValue.COMPLEX_UNIT_SP, textSize);
