@@ -2156,19 +2156,17 @@ class AudioPlaybackService : MediaSessionService() {
                 val hasRememberedPlaybackClient = YouTubeMusic.hasRememberedPlaybackClient()
                 var streamUrl = async(Dispatchers.IO) {
                     val result = when {
-                        useWebRemixRetry && !hasRememberedPlaybackClient ->
+                        // Recovery stage 1 must test WEB_REMIX directly even if Auto has a
+                        // remembered resolver. Otherwise this stage just repeats the saved route.
+                        useWebRemixRetry ->
                             YouTubeMusic.getStreamUrlFromWebRemix(videoId)
-                        // Stage 2 is intentionally a different resolver, not another pass through
-                        // the saved/general route order. Otherwise a remembered client can cause
-                        // the failed InnerTube route to be selected again instead of AAC fallback.
+                        // Recovery stage 2 deliberately bypasses the general route order.
                         useCompatibleFallbackRetry ->
                             YouTubeMusic.getCompatibleFallbackStreamUrl(videoId)
                         else ->
                             YouTubeMusic.getStreamUrlForPlayback(
                                 videoId,
-                                promptForFormatChoice = true,
-                                skipRememberedClient = hasRememberedPlaybackClient &&
-                                    (useWebRemixRetry || useCompatibleFallbackRetry),
+                                promptForFormatChoice = true
                             )
                     }
                     formatChoiceCancelled =
@@ -2186,24 +2184,23 @@ class AudioPlaybackService : MediaSessionService() {
                     return@launch
                 }
 
-                if (
-                    streamUrl.isNullOrEmpty() &&
-                    hasRememberedPlaybackClient &&
-                    !useCompatibleFallbackRetry
-                ) {
-                    Log.w(TAG, "Remembered playback client and all alternative resolver routes failed for $videoId")
-                } else if (streamUrl.isNullOrEmpty()) {
+                if (streamUrl.isNullOrEmpty()) {
                     when {
                         useWebRemixRetry -> {
-                            Log.w(TAG, "WEB_REMIX URL unavailable for $videoId; trying Android/iOS InnerTube")
+                            Log.w(TAG, "WEB_REMIX retry failed for $videoId; trying native Android/iOS InnerTube")
                             streamUrl = async(Dispatchers.IO) {
                                 rememberStreamResult(YouTubeMusic.getStreamUrlFromInnerTube(videoId))
                             }.await()
                             if (streamUrl.isNullOrEmpty()) {
+                                Log.w(TAG, "InnerTube retry failed for $videoId; trying remaining Auto routes")
                                 streamUrl = async(Dispatchers.IO) {
-                                    rememberStreamResult(YouTubeMusic.getStreamUrlForPlayback(
-                                    videoId,
-                                ))
+                                    rememberStreamResult(
+                                        YouTubeMusic.getStreamUrlForPlayback(
+                                            videoId,
+                                            promptForFormatChoice = true,
+                                            skipRememberedClient = hasRememberedPlaybackClient
+                                        )
+                                    )
                                 }.await()
                             }
                         }
@@ -2211,11 +2208,20 @@ class AudioPlaybackService : MediaSessionService() {
                             Log.e(TAG, "Compatible fallback stream resolution failed for $videoId")
                         }
                         else -> {
+                            if (hasRememberedPlaybackClient) {
+                                Log.w(TAG, "Remembered resolver and its fallback ladder failed for $videoId; retrying without the saved route")
+                            }
                             Log.w(TAG, "Initial stream resolution failed for $videoId; invalidating caches and retrying once")
                             withContext(Dispatchers.IO) { YouTubeMusic.invalidateStreamUrl(videoId) }
                             delay(250L)
                             streamUrl = async(Dispatchers.IO) {
-                                rememberStreamResult(YouTubeMusic.getStreamUrlForPlayback(videoId))
+                                rememberStreamResult(
+                                    YouTubeMusic.getStreamUrlForPlayback(
+                                        videoId,
+                                        promptForFormatChoice = true,
+                                        skipRememberedClient = hasRememberedPlaybackClient
+                                    )
+                                )
                             }.await()
                         }
                     }
