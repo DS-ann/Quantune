@@ -441,23 +441,6 @@ private fun LandscapePlayerDetailsPane(
     val panelShape = RoundedCornerShape(24.dp)
 
     val context = LocalContext.current
-    val playerOnlineStreamMetadata by produceState<OnlineStreamMetadata?>(
-        initialValue = null,
-        key1 = currentSongId,
-        key2 = uiState.currentSong?.videoId,
-        key3 = isVideoMode,
-        key4 = uiState.currentSong?.isCachedTrack,
-        key5 = uiState.currentSong?.isDownloadedOffline
-    ) {
-        value = null
-        val song = uiState.currentSong
-        val videoId = song?.videoId?.takeIf { it.isNotBlank() }
-        if (!isVideoMode && videoId != null && song?.isDownloadedOffline != true && song?.isCachedTrack != true) {
-            value = withContext(Dispatchers.IO) {
-                OnlineStreamMetadataReader.read(videoId)
-            }
-        }
-    }
     val translationSettingsStore = remember(context) {
         AiLyricsTranslationSettingsStore(context)
     }
@@ -1044,6 +1027,27 @@ fun FullPlayer(
     var showSongInfoDialog by remember { mutableStateOf(false) }
     var selectedQueueSongForMenu by remember { mutableStateOf<SongItem?>(null) }
     val context = LocalContext.current
+    val playerOnlineStreamMetadata by produceState<OnlineStreamMetadata?>(
+        initialValue = null,
+        key1 = listOf(
+            currentSongId,
+            uiState.currentSong?.videoId,
+            isVideoMode,
+            uiState.currentSong?.isCachedTrack,
+            uiState.currentSong?.isDownloadedOffline
+        )
+    ) {
+        value = null
+        val song = uiState.currentSong
+        val videoId = song?.videoId?.takeIf { it.isNotBlank() }
+        if (!isVideoMode && videoId != null &&
+            song?.isDownloadedOffline != true && song?.isCachedTrack != true
+        ) {
+            value = withContext(Dispatchers.IO) {
+                OnlineStreamMetadataReader.read(videoId)
+            }
+        }
+    }
 
     // Keep lyric timing corrections per track. A positive value delays lyric
     // activation; a negative value advances it. Audio position and seeking remain untouched.
