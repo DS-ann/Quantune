@@ -1014,9 +1014,11 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     it.copy(
                         homeFeedError = "Couldn't load Explore. Please try again.",
                         homeFeedOfflineError = NetworkFailureClassifier.isNoInternetFailure(
-                            e,
-                            getApplication<Application>()
-                        )
+                                e,
+                                getApplication<Application>()
+                            ) || !NetworkFailureClassifier.hasValidatedInternet(
+                                getApplication<Application>()
+                            )
                     )
                 }
             } finally {
@@ -1064,9 +1066,11 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     it.copy(
                         homeFeedError = "Couldn't refresh Explore. Please try again.",
                         homeFeedOfflineError = NetworkFailureClassifier.isNoInternetFailure(
-                            e,
-                            getApplication<Application>()
-                        )
+                                e,
+                                getApplication<Application>()
+                            ) || !NetworkFailureClassifier.hasValidatedInternet(
+                                getApplication<Application>()
+                            )
                     )
                 }
             } finally {
@@ -1110,6 +1114,8 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                             homeFeedOfflineError = NetworkFailureClassifier.isNoInternetFailure(
                                 failure,
                                 getApplication<Application>()
+                            ) || !NetworkFailureClassifier.hasValidatedInternet(
+                                getApplication<Application>()
                             )
                         )
                     }
@@ -1120,9 +1126,11 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                 _uiState.update {
                     it.copy(
                         homeFeedOfflineError = NetworkFailureClassifier.isNoInternetFailure(
-                            e,
-                            getApplication<Application>()
-                        )
+                                e,
+                                getApplication<Application>()
+                            ) || !NetworkFailureClassifier.hasValidatedInternet(
+                                getApplication<Application>()
+                            )
                     )
                 }
             } finally {
