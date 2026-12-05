@@ -1561,6 +1561,20 @@ class PlayerSharedViewModel @Inject constructor(
         contentUri = song.contentUri
     }
 
+    /** Publish a resolved artist on the active song and its matching queue entry. */
+    fun updateCurrentSongArtist(songId: Long, videoId: String, artist: String): Boolean {
+        val current = _currentSong.value ?: return false
+        if (current.id != songId || current.videoId != videoId || artist.isBlank()) return false
+        val updated = copySongForPlaybackSnapshot(current).apply { this.artist = artist }
+        _currentSong.value = updated
+        val queue = _songList.value
+        val queueIndex = queue.indexOfFirst { it.id == songId && it.videoId == videoId }
+        if (queueIndex >= 0) {
+            _songList.value = queue.toMutableList().also { it[queueIndex] = updated }
+        }
+        return true
+    }
+
     fun savePlaybackState() {
         val generation = ++playbackStateSaveGeneration
         playbackStateSaveJob?.cancel()
