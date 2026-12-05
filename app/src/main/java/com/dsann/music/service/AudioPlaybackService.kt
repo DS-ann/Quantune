@@ -58,6 +58,7 @@ import androidx.media3.session.SessionResult
 import com.dsann.music.data.lyrics.LyricLine
 import com.dsann.music.data.lyrics.LineSyncedLyricTimeline
 import com.dsann.music.ui.player.lyricsHomeStudioGradientColors
+import com.dsann.music.ui.player.OnlineStreamMetadataReader
 import androidx.compose.ui.graphics.toArgb
 import com.dsann.music.R
 import com.dsann.music.model.SongItem
@@ -832,6 +833,7 @@ class AudioPlaybackService : MediaSessionService() {
     private var widgetLyricsObserverJob: Job? = null
     private var widgetPlainLyricsObserverJob: Job? = null
     private var widgetSongObserverJob: Job? = null
+    private var onlineArtistMetadataJob: Job? = null
     private var widgetLyricsLoadingObserverJob: Job? = null
     @Volatile private var widgetLyricsRequestedSongKey: String? = null
     private var widgetLyricsWaitingForExistingFetchSongKey: String? = null
@@ -1841,6 +1843,52 @@ class AudioPlaybackService : MediaSessionService() {
                 val songKey = song?.let(::widgetLyricsSongKey)
                 if (songKey != previousSongKey) {
                     previousSongKey = songKey
+                    onlineArtistMetadataJob?.cancel()
+                    onlineArtistMetadataJob = null
+                    val videoId = song?.videoId?.takeIf { it.isNotBlank() }
+                    val currentArtist = song?.artist?.trim().orEmpty()
+                    if (song != null && videoId != null &&
+                        !song.isCachedTrack && !song.isDownloadedOffline &&
+                        (currentArtist.isBlank() ||
+                            currentArtist.equals("Unknown Artist", ignoreCase = true) ||
+                            currentArtist.equals("Unknown", ignoreCase = true) ||
+                            currentArtist.equals("<unknown>", ignoreCase = true))
+                    ) {
+                        val expectedSongId = song.id
+                        onlineArtistMetadataJob = serviceScope.launch(Dispatchers.IO) {
+                            val resolvedArtist = OnlineStreamMetadataReader.read(videoId)
+                                ?.artist?.trim()
+                                ?.takeIf { it.isNotBlank() &&
+                                    !it.equals("Unknown Artist", ignoreCase = true) &&
+                                    !it.equals("Unknown", ignoreCase = true) &&
+                                    !it.equals("<unknown>", ignoreCase = true)
+                                }
+                            if (resolvedArtist != null) {
+                                withContext(Dispatchers.Main) {
+                                    val activeSong = vm.currentSong.value
+                                    if (activeSong?.id != expectedSongId ||
+                                        activeSong.videoId != videoId ||
+                                        activeSong.isCachedTrack ||
+                                        activeSong.isDownloadedOffline
+                                    ) return@withContext
+
+                                    activeSong.artist = resolvedArtist
+                                    val activeItem = if (isPlayerInitialized) player.currentMediaItem else null
+                                    if (activeItem?.mediaId == expectedSongId.toString()) {
+                                        val updatedMetadata = activeItem.mediaMetadata.buildUpon()
+                                            .setArtist(resolvedArtist)
+                                            .build()
+                                        player.replaceMediaItem(
+                                            player.currentMediaItemIndex,
+                                            activeItem.buildUpon().setMediaMetadata(updatedMetadata).build()
+                                        )
+                                    }
+                                    updateWidgetState(if (isPlayerInitialized) player.isPlaying else false)
+                                    Log.d(TAG, "Resolved missing artist metadata for songId=$expectedSongId")
+                                }
+                            }
+                        }
+                    }
                     widgetLyricsRequestedSongKey = null
                     widgetLyricsWaitingForExistingFetchSongKey = null
                     lastWidgetLyricContentKey = null
