@@ -833,7 +833,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             clipChildren = false
             clipToPadding = false
             setOnTouchListener(CompactBubbleTouchListener())
-            addView(bubble, FrameLayout.LayoutParams(bubbleSize, bubbleSize, Gravity.END or Gravity.CENTER_VERTICAL))
+            addView(
+                bubble,
+                FrameLayout.LayoutParams(bubbleSize, bubbleSize, Gravity.END or Gravity.CENTER_VERTICAL)
+            )
         }
         compactBubble = bubble
         compactBubbleTouchArea = touchArea
@@ -851,6 +854,11 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             (screenWidth - bubbleSize).coerceAtLeast(0)
         }
         val targetBubbleY = p.y.coerceIn(0, (screenHeight - bubbleSize).coerceAtLeast(0))
+        val bubbleOnLeft = targetVisibleX == 0
+        (bubble.layoutParams as? FrameLayout.LayoutParams)?.let { childParams ->
+            childParams.gravity = (if (bubbleOnLeft) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
+            bubble.layoutParams = childParams
+        }
         val compactParams = WindowManager.LayoutParams(
             bubbleSize + compactTouchExtensionPx,
             bubbleSize,
@@ -859,9 +867,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             p.format
         ).apply {
             gravity = p.gravity
-            // Mount the bubble at its final snapped position so the minimizer morphs
-            // directly into the place where the bubble will remain.
-            x = targetVisibleX - compactTouchExtensionPx
+            // Keep the entire touch window on-screen. The invisible extension is
+            // placed inward from the selected edge, never at a negative X offset.
+            x = if (bubbleOnLeft) 0 else (screenWidth - bubbleSize - compactTouchExtensionPx).coerceAtLeast(0)
             y = targetBubbleY
             alpha = p.alpha
             dimAmount = p.dimAmount
@@ -992,7 +1000,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         // Place the restored minimizer beside the bubble at the same screen edge.
         // The bubble remains the visual origin of the morph; the expanded panel does
         // not travel back to an unrelated, previously saved screen position.
-        val bubbleVisibleX = p.x + compactTouchExtensionPx
+        val bubbleVisibleX = p.x + if (
+            (bubble.layoutParams as? FrameLayout.LayoutParams)?.gravity?.and(Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.END
+        ) compactTouchExtensionPx else 0
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
         val onLeftEdge = bubbleVisibleX + compactArtworkSizePx() / 2 < screenWidth / 2
@@ -1107,17 +1117,21 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         val screenHeight = resources.displayMetrics.heightPixels
         val extension = compactTouchExtensionPx
 
-        // The artwork is END-aligned inside a touch target that extends leftward.
-        val visibleX = p.x + extension
+        val childParams = bubble.layoutParams as? FrameLayout.LayoutParams ?: return
+        val wasEndAligned =
+            childParams.gravity and Gravity.HORIZONTAL_GRAVITY_MASK == Gravity.END
+        val visibleX = p.x + if (wasEndAligned) extension else 0
         val maxVisibleX = (screenWidth - bubbleSize).coerceAtLeast(0)
-        val targetVisibleX = if (visibleX + bubbleSize / 2 < screenWidth / 2) {
-            0
-        } else {
-            maxVisibleX
-        }
-        val targetX = targetVisibleX - extension
+        val targetVisibleX = if (visibleX + bubbleSize / 2 < screenWidth / 2) 0 else maxVisibleX
+        val targetOnLeft = targetVisibleX == 0
+        // Switch the touch target's inward extension to the new edge while
+        // preserving the artwork's current screen position during the switch.
+        childParams.gravity = (if (targetOnLeft) Gravity.START else Gravity.END) or Gravity.CENTER_VERTICAL
+        bubble.layoutParams = childParams
+        val startX = visibleX - if (targetOnLeft) 0 else extension
+        p.x = startX
+        val targetX = if (targetOnLeft) 0 else (screenWidth - bubbleSize - extension).coerceAtLeast(0)
         val targetY = p.y.coerceIn(0, (screenHeight - bubbleSize).coerceAtLeast(0))
-        val startX = p.x
         val startY = p.y
 
         ValueAnimator.ofFloat(0f, 1f).apply {
