@@ -896,15 +896,17 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             params = compactParams
             compactMode = true
 
-            // Shrink the complete minimizer into the bubble's footprint while
-            // the bubble grows in the same place. A top-left pivot keeps the
-            // shrinking panel aligned with the bubble instead of drifting to center.
+            // Morph around the midpoint of the nearest vertical edge. That edge
+            // midpoint is the exact center of the final artwork bubble.
             val collapsedScaleX = bubbleSize.toFloat() / p.width.coerceAtLeast(1)
             val collapsedScaleY = bubbleSize.toFloat() / p.height.coerceAtLeast(1)
-            expanded.pivotX = 0f
-            expanded.pivotY = 0f
-            val morphOffsetX = (targetVisibleX - p.x).toFloat()
-            val morphOffsetY = (targetBubbleY - p.y).toFloat()
+            val morphFromLeft = targetVisibleX == 0
+            expanded.pivotX = if (morphFromLeft) 0f else expanded.width.toFloat()
+            expanded.pivotY = expanded.height / 2f
+            val bubbleCenterX = targetVisibleX + bubbleSize / 2f
+            val bubbleCenterY = targetBubbleY + bubbleSize / 2f
+            val morphOffsetX = bubbleCenterX - (p.x + expanded.pivotX)
+            val morphOffsetY = bubbleCenterY - (p.y + expanded.pivotY)
             ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = 390L
                 interpolator = DecelerateInterpolator()
@@ -1025,7 +1027,8 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         // Grow inward from the edge the bubble is attached to. On the right edge,
         // the panel expands leftward; on the left edge, it expands rightward.
         expanded.pivotX = if (onLeftEdge) 0f else expandedWidth.toFloat()
-        expanded.pivotY = (bubbleCenterY - expandedY).coerceIn(0f, expandedHeight.toFloat())
+        // The reverse animation uses the same edge-midpoint anchor as minimize.
+        expanded.pivotY = expandedHeight / 2f
         expanded.scaleX = collapsedScaleX
         expanded.scaleY = collapsedScaleY
         expanded.translationX = 0f
