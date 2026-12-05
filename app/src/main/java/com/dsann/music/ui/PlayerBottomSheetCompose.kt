@@ -397,7 +397,23 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
     val fullPlayerStateHolder = rememberSaveableStateHolder()
     // The compact controls and full player must both respect the room host's queue authority.
     val listenTogetherRole by DsmusicListenTogetherSession.client.role.collectAsStateWithLifecycle()
-    val canSkipTracks = listenTogetherRole != "GUEST"
+    val queueItems by viewModel.songList.collectAsStateWithLifecycle()
+    val activeQueueSong by viewModel.currentSong.collectAsStateWithLifecycle()
+    val shuffleEnabled by viewModel.isShuffleEnabled.collectAsStateWithLifecycle()
+    val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
+    val queueNavigationRevision by viewModel.queueNavigationRevision.collectAsStateWithLifecycle()
+    val canSkipPrevious = remember(
+        listenTogetherRole, queueItems, activeQueueSong, shuffleEnabled, repeatMode,
+        queueNavigationRevision
+    ) {
+        listenTogetherRole != "GUEST" && viewModel.canPlayPreviousSong()
+    }
+    val canSkipNext = remember(
+        listenTogetherRole, queueItems, activeQueueSong, shuffleEnabled, repeatMode,
+        queueNavigationRevision
+    ) {
+        listenTogetherRole != "GUEST" && viewModel.canPlayNextSong()
+    }
     val isLyricsModeEnabled by viewModel.isLyricsModeEnabled.collectAsStateWithLifecycle()
     val isQueueExpanded by viewModel.isQueueExpanded.collectAsStateWithLifecycle()
     // Overlays such as Queue are only allowed once the sheet has actually settled open.
@@ -475,7 +491,8 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                 viewModel = viewModel,
                 currentSong = currentSong,
                 isPlaying = isPlaying,
-                canSkipTracks = canSkipTracks,
+                canSkipPrevious = canSkipPrevious,
+                canSkipNext = canSkipNext,
                 accentColor = baseAccentColor,
                 miniPlayerBackgroundColor = miniPlayerBackgroundColor,
                 coverDerivedColor = Color(uiState.playerBackgroundColor),
@@ -1322,7 +1339,7 @@ fun PlayerBottomSheetCompose(
 
         fun performPlayerGesture(action: PlayerGestureAction, touchedLeftSide: Boolean = false) {
             when (action) {
-                PlayerGestureAction.NEXT -> viewModel.playNextSong()
+                PlayerGestureAction.NEXT -> viewModel.playNextSong(allowAutoplayIfNoNext = false)
                 PlayerGestureAction.PREVIOUS -> viewModel.playPreviousSong()
                 PlayerGestureAction.SEEK_BACK -> viewModel.seekTo((viewModel.currentPosition.value - 10_000).coerceAtLeast(0))
                 PlayerGestureAction.SEEK_AHEAD -> viewModel.seekTo(viewModel.currentPosition.value + 10_000)
@@ -2448,7 +2465,8 @@ private fun MiniPlayerContentInternal(
     viewModel: PlayerSharedViewModel,
     currentSong: SongItem,
     isPlaying: Boolean,
-    canSkipTracks: Boolean,
+    canSkipPrevious: Boolean,
+    canSkipNext: Boolean,
     accentColor: Color,
     miniPlayerBackgroundColor: Color,
     coverDerivedColor: Color,
@@ -2645,14 +2663,14 @@ private fun MiniPlayerContentInternal(
         ) {
             DsmusicIconButton(
                 onClick = { viewModel.playPreviousSong() },
-                enabled = canSkipTracks,
+                enabled = canSkipPrevious,
                 modifier = controlModifier(sideControlWidth)
             ) {
                 if (controlIconSet == "Classic") {
                     Icon(
                         painter = painterResource(R.drawable.ic_skip_previous),
                         contentDescription = "Previous",
-                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipPrevious) 1f else 0.38f),
                         modifier = Modifier.size(24.dp)
                     )
                 } else if (controlIconSet == "Seek") {
@@ -2722,8 +2740,8 @@ private fun MiniPlayerContentInternal(
             }
 
             DsmusicIconButton(
-                onClick = { viewModel.playNextSong() },
-                enabled = canSkipTracks,
+                onClick = { viewModel.playNextSong(allowAutoplayIfNoNext = false) },
+                enabled = canSkipNext,
                 modifier = controlModifier(sideControlWidth)
             ) {
                 if (controlIconSet == "Classic") {
