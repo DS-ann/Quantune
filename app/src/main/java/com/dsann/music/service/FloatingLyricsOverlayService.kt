@@ -436,34 +436,43 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         })
         controls.addView(centeredControls, FrameLayout.LayoutParams(-2, -1, Gravity.CENTER))
         sizeLabel = object : TextView(this) {
-            private val gripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            private val gripFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
+            }
+            private val gripOutline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = dp(1.5f).toFloat()
             }
             private val arrowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
-                strokeWidth = dp(2).toFloat()
+                strokeWidth = dp(3f).toFloat()
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
             }
 
             override fun onDraw(canvas: Canvas) {
-                // Draw an unmistakable diagonal resize arrow in the bottom-right
-                // corner. The icon stays anchored to the corner at every panel size.
-                val cx = width - dp(13).toFloat()
-                val cy = height - dp(13).toFloat()
-                val color = currentTextColor
-                gripPaint.color = Color.argb(
-                    72, Color.red(color), Color.green(color), Color.blue(color)
-                )
-                canvas.drawCircle(cx, cy, dp(9).toFloat(), gripPaint)
+                // Derive the grip's own contrasting palette from the actual minimizer
+                // surface. Do not depend on Compose text tint: it can be too similar
+                // to artwork-matched backgrounds on either light or dark themes.
+                val surfaceIsLight = ColorUtils.calculateLuminance(minimizerBackgroundColor.value) >= 0.5
+                val foreground = if (surfaceIsLight) Color.BLACK else Color.WHITE
+                val background = if (surfaceIsLight) Color.WHITE else 0xFF20242B.toInt()
+                val cx = width - dp(16).toFloat()
+                val cy = height - dp(16).toFloat()
+                val radius = dp(13).toFloat()
 
-                arrowPaint.color = color
-                arrowPaint.strokeWidth = 2.5f * resources.displayMetrics.density
-                // Keep every stroke inside the 44dp grip even when responsive sizing
-                // reduces the control strip to its minimum height.
+                gripFill.color = background
+                canvas.drawCircle(cx, cy, radius, gripFill)
+                gripOutline.color = foreground
+                canvas.drawCircle(cx, cy, radius, gripOutline)
+
+                arrowPaint.color = foreground
+                arrowPaint.strokeWidth = dp(3f).toFloat()
+                val startX = cx - dp(5).toFloat()
+                val startY = cy - dp(5).toFloat()
                 val tipX = cx + dp(5).toFloat()
                 val tipY = cy + dp(5).toFloat()
-                canvas.drawLine(cx - dp(5).toFloat(), cy - dp(5).toFloat(), tipX, tipY, arrowPaint)
+                canvas.drawLine(startX, startY, tipX, tipY, arrowPaint)
                 val head = dp(4).toFloat()
                 canvas.drawLine(tipX, tipY, tipX - head, tipY, arrowPaint)
                 canvas.drawLine(tipX, tipY, tipX, tipY - head, arrowPaint)
@@ -471,13 +480,17 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         }.apply {
             text = ""
             setPadding(0, 0, 0, 0)
-            setTextColor(contentColorOverride ?: 0xFFB7C1D2.toInt())
+            setTextColor(Color.WHITE)
             background = null
+            isClickable = true
+            isFocusable = true
             contentDescription = "Resize floating lyrics"
             setOnTouchListener(ResizeTouchListener())
+            // Keep the grip above the transport row on Android versions that honor elevation.
+            elevation = dp(4).toFloat()
         }
-        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(44), dp(38), Gravity.BOTTOM or Gravity.END))
-        root.addView(controls, LinearLayout.LayoutParams(-1, dp(38)))
+        controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(44), dp(40), Gravity.BOTTOM or Gravity.END))
+        root.addView(controls, LinearLayout.LayoutParams(-1, dp(40)))
 
         panel = root
         root.addOnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
@@ -544,16 +557,16 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             button.setPadding(inset, inset, inset, inset)
         }
         sizeLabel?.textSize = (12f * scale).coerceIn(4f, 12f)
-        val controlsHeight = dp((38f * scale).toInt().coerceIn(24, 40))
+        val controlsHeight = dp((40f * scale).toInt().coerceIn(30, 42))
         sizeLabel?.layoutParams = sizeLabel?.layoutParams?.apply {
             // Match the resize hit target to the transport-button row height.
             // Its visible arrow is drawn in the bottom-right corner.
             width = dp(44)
-            height = controlsHeight
+            height = max(dp(30), controlsHeight)
         }
         controlsRow?.layoutParams = controlsRow?.layoutParams?.apply {
             // The lower strip is exactly as tall as the transport buttons.
-            height = controlsHeight
+            height = max(dp(30), controlsHeight)
         }
         root.requestLayout()
     }
