@@ -928,10 +928,17 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                     val scaleY = 1f + ((collapsedScaleY - 1f) * fraction)
                     expanded.scaleX = scaleX
                     expanded.scaleY = scaleY
-                    // Keep the panel's shrinking bounds aligned to the bubble's
-                    // exact rectangle while the edge-midpoint remains the pivot.
-                    expanded.translationX = targetVisibleX - p.x - (expanded.pivotX * (1f - scaleX))
-                    expanded.translationY = targetBubbleY - p.y - (expanded.pivotY * (1f - scaleY))
+                    // Keep the selected side-edge anchor and vertical midpoint fixed
+                    // for the entire morph. A constant translation is essential here:
+                    // interpolating it with scale makes the right edge drift inward and
+                    // makes the panel collapse from its top instead of its midpoint.
+                    expanded.translationX = if (morphFromLeft) {
+                        targetVisibleX - p.x
+                    } else {
+                        targetVisibleX + bubbleSize - p.x - expanded.width
+                    }
+                    expanded.translationY =
+                        targetBubbleY + bubbleSize / 2f - p.y - expanded.pivotY
                     expanded.alpha = 1f - fraction
                     bubble.alpha = fraction
                     bubble.scaleX = 0.18f + (0.82f * fraction)
@@ -949,8 +956,10 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         bubble.alpha = 1f
                         bubble.scaleX = 1f
                         bubble.scaleY = 1f
+                        // compactParams already places the bubble exactly on the
+                        // selected edge; do not run a second snap animation here.
+                        saveGeometry()
                         modeTransitioning = false
-                        animateCompactBubbleToNearestEdge()
                     }
 
                     override fun onAnimationCancel(animation: Animator) {
