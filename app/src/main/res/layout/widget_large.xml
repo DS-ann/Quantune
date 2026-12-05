@@ -21,8 +21,7 @@
     <LinearLayout
         android:id="@+id/widget_content_root"
         android:layout_width="match_parent"
-        android:layout_height="296dp"
-        android:layout_gravity="center"
+        android:layout_height="match_parent"
         android:orientation="vertical"
         android:padding="9dp">
 
@@ -84,6 +83,11 @@
                     android:textSize="19.6sp" />
             </LinearLayout>
         </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
 
         <TextView
             android:id="@+id/widget_lyrics_text"
