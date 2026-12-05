@@ -456,7 +456,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             elevation = dp(6).toFloat()
         }
         controls.addView(sizeLabel, FrameLayout.LayoutParams(dp(48), dp(42), Gravity.BOTTOM or Gravity.END))
-        sizeLabel.bringToFront()
+        sizeLabel?.bringToFront()
         root.addView(controls, LinearLayout.LayoutParams(-1, dp(40)))
 
         panel = root
