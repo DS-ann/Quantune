@@ -850,8 +850,12 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             compactParams.width,
             compactParams.height
         )
-        bubble.scaleX = 0.92f
-        bubble.scaleY = 0.92f
+        // The visible bubble is laid out at the expanded panel's top-left
+        // position, so both surfaces can morph around the same screen-space origin.
+        bubble.pivotX = bubbleSize / 2f
+        bubble.pivotY = bubbleSize / 2f
+        bubble.scaleX = 0.18f
+        bubble.scaleY = 0.18f
         bubble.alpha = 0f
         compactParams.alpha = 1f
         try {
@@ -869,20 +873,24 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             params = compactParams
             compactMode = true
 
-            // Drive both surfaces from one clock. Separate ViewPropertyAnimators can
-            // finish on adjacent frames, briefly revealing the expanded minimizer
-            // after the bubble has already reached full opacity.
+            // Shrink the complete minimizer into the bubble's footprint while
+            // the bubble grows in the same place. A top-left pivot keeps the
+            // shrinking panel aligned with the bubble instead of drifting to center.
+            val collapsedScaleX = bubbleSize.toFloat() / p.width.coerceAtLeast(1)
+            val collapsedScaleY = bubbleSize.toFloat() / p.height.coerceAtLeast(1)
+            expanded.pivotX = 0f
+            expanded.pivotY = 0f
             ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 360L
+                duration = 390L
                 interpolator = DecelerateInterpolator()
                 addUpdateListener { animator ->
                     val fraction = animator.animatedValue as Float
+                    expanded.scaleX = 1f + ((collapsedScaleX - 1f) * fraction)
+                    expanded.scaleY = 1f + ((collapsedScaleY - 1f) * fraction)
                     expanded.alpha = 1f - fraction
-                    expanded.scaleX = 1f - (0.04f * fraction)
-                    expanded.scaleY = 1f - (0.04f * fraction)
                     bubble.alpha = fraction
-                    bubble.scaleX = 0.92f + (0.08f * fraction)
-                    bubble.scaleY = 0.92f + (0.08f * fraction)
+                    bubble.scaleX = 0.18f + (0.82f * fraction)
+                    bubble.scaleY = 0.18f + (0.82f * fraction)
                 }
                 addListener(object : AnimatorListenerAdapter() {
                     override fun onAnimationEnd(animation: Animator) {
@@ -970,36 +978,61 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         // it. WindowManager preserves that View visibility when it is re-attached, so
         // the restore cross-fade would fade the bubble out over an invisible panel.
         // Make the panel visible before mounting it, then animate its alpha from zero.
+        val bubbleSize = compactArtworkSizePx()
+        val collapsedScaleX = bubbleSize.toFloat() / expandedWidth.coerceAtLeast(1)
+        val collapsedScaleY = bubbleSize.toFloat() / expandedHeight.coerceAtLeast(1)
         expanded.visibility = View.VISIBLE
-        expanded.scaleX = 0.92f
-        expanded.scaleY = 0.92f
+        expanded.pivotX = 0f
+        expanded.pivotY = 0f
+        expanded.scaleX = collapsedScaleX
+        expanded.scaleY = collapsedScaleY
         expanded.alpha = 0f
+        bubble.pivotX = bubbleSize / 2f
+        bubble.pivotY = bubbleSize / 2f
+        bubble.scaleX = 1f
+        bubble.scaleY = 1f
+        bubble.alpha = 1f
         try {
             windowManager.addView(expanded, expandedParams)
-            bubble.animate().cancel()
-            expanded.animate().cancel()
-            bubble.animate()
-                .scaleX(0.92f).scaleY(0.92f).alpha(0f)
-                .setDuration(210L)
-                .setInterpolator(DecelerateInterpolator())
-                .start()
-            expanded.animate()
-                .scaleX(1f).scaleY(1f).alpha(1f)
-                .setDuration(210L)
-                .setInterpolator(DecelerateInterpolator())
-                .withEndAction {
-                    runCatching { windowManager.removeView(touchArea) }
-                    params = expandedParams
-                    compactMode = false
-                    compactBubble = null
-                    compactBubbleTouchArea = null
-                    saveGeometry()
-                    modeTransitioning = false
+
+            // Reverse the minimize morph: the minimizer grows out from the exact
+            // bubble-sized footprint as the bubble contracts away.
+            ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = 390L
+                interpolator = DecelerateInterpolator()
+                addUpdateListener { animator ->
+                    val fraction = animator.animatedValue as Float
+                    expanded.scaleX = collapsedScaleX + ((1f - collapsedScaleX) * fraction)
+                    expanded.scaleY = collapsedScaleY + ((1f - collapsedScaleY) * fraction)
+                    expanded.alpha = fraction
+                    bubble.scaleX = 1f - (0.82f * fraction)
+                    bubble.scaleY = 1f - (0.82f * fraction)
+                    bubble.alpha = 1f - fraction
                 }
-                .start()
+                addListener(object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        runCatching { windowManager.removeView(touchArea) }
+                        params = expandedParams
+                        compactMode = false
+                        compactBubble = null
+                        compactBubbleTouchArea = null
+                        expanded.scaleX = 1f
+                        expanded.scaleY = 1f
+                        expanded.alpha = 1f
+                        expanded.pivotX = expanded.width / 2f
+                        expanded.pivotY = expanded.height / 2f
+                        saveGeometry()
+                        modeTransitioning = false
+                    }
+                })
+                start()
+            }
         } catch (_: Throwable) {
             runCatching { windowManager.removeView(expanded) }
             compactMode = true
+            expanded.alpha = 1f
+            expanded.scaleX = 1f
+            expanded.scaleY = 1f
             bubble.scaleX = 1f
             bubble.scaleY = 1f
             bubble.alpha = 1f
