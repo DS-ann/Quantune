@@ -9,7 +9,7 @@ import androidx.core.net.toUri
 data class SongItem(
     @JvmField val id: Long,
     @JvmField val title: String,
-    @JvmField val artist: String,
+    @JvmField var artist: String,
     @JvmField val albumId: Long,
     @JvmField val path: String?,
     @JvmField val duration: Long,
