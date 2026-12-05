@@ -5413,7 +5413,7 @@ private fun AboutBrandCard() {
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_launcher_art),
+                        painter = painterResource(R.drawable.quantune_logo),
                         contentDescription = "Quantune app icon",
                         tint = Color.Unspecified,
                         modifier = Modifier.size(70.dp)
@@ -6162,7 +6162,7 @@ private fun AppLogoSection(isLandscape: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_launcher_art),
+            painter = painterResource(R.drawable.quantune_logo),
             contentDescription = null,
             tint = androidx.compose.ui.graphics.Color.Unspecified,
             modifier = Modifier.size(iconSize)

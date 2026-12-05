@@ -6,6 +6,6 @@
         android:top="40dp"
         android:right="40dp"
         android:bottom="40dp">
-        <bitmap android:src="@drawable/ic_launcher_icon" android:gravity="fill" />
+        <bitmap android:src="@drawable/quantune_logo" android:gravity="fill" />
     </item>
 </layer-list>
