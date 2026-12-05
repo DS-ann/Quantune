@@ -191,14 +191,24 @@ class MainActivity : AppCompatActivity() {
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
-            Log.w(TAG, "Playback service disconnected; clearing the stale player reference")
+            Log.w(TAG, "Playback service disconnected; reconnecting the retained player")
+            // Detach the dead binding before making a fresh one. This callback is also
+            // delivered when MediaSessionService is stopped after its notification/session
+            // is dismissed while MainActivity is still on screen.
+            runCatching { unbindService(this) }
             isServiceBound = false
             audioServiceStartupRequested = false
             audioService = null
-            // PlayerSharedViewModel is retained across Activity recreation. Leaving its old
-            // service reference in place makes every transport command target a dead service
-            // until the app is reopened and a new binding is established.
             playerViewModel.audioService = null
+            playerViewModel.setIsPlaying(false)
+            playerViewModel.setLoading(false)
+            playerViewModel.setPlaybackReady(false)
+
+            // Do not wait for another Activity onStart(): the user may already be looking
+            // at the player and pressing Play. Recreate the service and bind it immediately.
+            if (!isFinishing && !isDestroyed) {
+                prepareAndStartAudioService()
+            }
         }
 
         override fun onBindingDied(name: ComponentName?) {
