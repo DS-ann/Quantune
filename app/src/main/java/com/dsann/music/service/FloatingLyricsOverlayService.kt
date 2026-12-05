@@ -1455,6 +1455,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
         compactBubble?.let { runCatching { windowManager.removeView(it) } }
         compactBubble = null
         controlsRow = null
+        previousButton = null
+        nextButton = null
+        playButton = null
         controlButtons.clear()
         overlaySnapshotState = null
         saveGeometry()
