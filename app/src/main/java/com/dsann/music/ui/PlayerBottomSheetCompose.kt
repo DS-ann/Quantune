@@ -1327,9 +1327,6 @@ fun PlayerBottomSheetCompose(
             derivedStateOf { playerContentExpansionFraction.value > 0.95f }
         }
         val isPlaybackReady by viewModel.isPlaybackReady.collectAsStateWithLifecycle()
-        val listenTogetherRole by DsmusicListenTogetherSession.client.role.collectAsStateWithLifecycle()
-        val canSkipTracks = listenTogetherRole != "GUEST"
-
         var currentSheetContentState by remember(viewModel) {
             mutableStateOf(
                 if (restoredPlayerExpanded) PlayerSheetState.EXPANDED
@@ -2676,14 +2673,14 @@ private fun MiniPlayerContentInternal(
                 } else if (controlIconSet == "Seek") {
                     MiniPlayerSeekGlyph(
                         isForward = false,
-                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipPrevious) 1f else 0.38f),
                         modifier = Modifier.size(26.dp)
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.ChevronLeft,
                         contentDescription = "Previous",
-                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipPrevious) 1f else 0.38f),
                         modifier = Modifier.size(24.dp)
                     )
                 }
@@ -2748,20 +2745,20 @@ private fun MiniPlayerContentInternal(
                     Icon(
                         painter = painterResource(R.drawable.ic_skip_next),
                         contentDescription = "Next",
-                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipNext) 1f else 0.38f),
                         modifier = Modifier.size(24.dp)
                     )
                 } else if (controlIconSet == "Seek") {
                     MiniPlayerSeekGlyph(
                         isForward = true,
-                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipNext) 1f else 0.38f),
                         modifier = Modifier.size(26.dp)
                     )
                 } else {
                     Icon(
                         imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = "Next",
-                        tint = playerButtonContentColor.copy(alpha = if (canSkipTracks) 1f else 0.38f),
+                        tint = playerButtonContentColor.copy(alpha = if (canSkipNext) 1f else 0.38f),
                         modifier = Modifier.size(24.dp)
                     )
                 }
