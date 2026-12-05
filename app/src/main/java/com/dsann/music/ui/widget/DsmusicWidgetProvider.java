@@ -825,15 +825,31 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     private static void applyWidgetHeightScale(
             Context context, AppWidgetManager manager, int widgetId,
             RemoteViews views, int layoutId) {
-        if (layoutId == R.layout.widget_small) return;
         Bundle options = manager.getAppWidgetOptions(widgetId);
         if (options == null) return;
-        int minHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-        int maxHeight = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         boolean landscape = context.getResources().getConfiguration().orientation
                 == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-        int heightDp = landscape && maxHeight > 0 ? maxHeight : minHeight;
-        if (heightDp <= 0) heightDp = Math.max(minHeight, maxHeight);
+        int widthDp = options.getInt(landscape
+                ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+                : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        int heightDp = options.getInt(landscape
+                ? AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+                : AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        if (widthDp <= 0) widthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        if (heightDp <= 0) heightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+
+        if (layoutId == R.layout.widget_small) {
+            // Keep the small player a true circle when a launcher allocates a
+            // rectangular widget cell. Scale only the artwork around its center.
+            if (widthDp > 0 && heightDp > 0) {
+                float widthScale = Math.min(1f, (float) heightDp / widthDp);
+                float heightScale = Math.min(1f, (float) widthDp / heightDp);
+                views.setFloat(R.id.widget_album_art, "setScaleX", widthScale);
+                views.setFloat(R.id.widget_album_art, "setScaleY", heightScale);
+            }
+            return;
+        }
+
         if (heightDp <= 0) return;
         float baselineHeightDp = layoutId == R.layout.widget_large ? 302f : 102f;
         float scale = Math.max(0.75f, Math.min(1.35f, heightDp / baselineHeightDp));
