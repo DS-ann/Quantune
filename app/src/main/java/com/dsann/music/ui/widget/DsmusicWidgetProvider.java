@@ -221,7 +221,8 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                     AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
                     for (int appWidgetId : widgetIds) {
                         updateWidget(appContext, manager, appWidgetId, null, false, 0, 0, null,
-                                R.drawable.ic_notification_repeat_off, targetLayoutId, targetProviderClass);
+                                R.drawable.ic_notification_repeat_off, false, false,
+                                targetLayoutId, targetProviderClass);
                     }
                 } catch (RuntimeException updateError) {
                     Log.w(TAG, "Could not initialize newly added widgets", updateError);
