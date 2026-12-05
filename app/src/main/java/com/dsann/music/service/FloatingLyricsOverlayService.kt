@@ -787,8 +787,16 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
 
     private fun saveGeometry() {
         params?.let { p ->
+            val compactBubbleGravity = compactBubble?.layoutParams as? FrameLayout.LayoutParams
+            val compactBubbleIsEndAligned = compactBubbleGravity?.gravity
+                ?.and(Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.END
+            val visibleBubbleX = if (compactMode && compactBubbleIsEndAligned) {
+                p.x + compactTouchExtensionPx
+            } else {
+                p.x
+            }
             val edit = getSharedPreferences("FloatingLyricsOverlay", MODE_PRIVATE).edit()
-                .putInt("x", p.x + if (compactMode) compactTouchExtensionPx else 0).putInt("y", p.y)
+                .putInt("x", visibleBubbleX).putInt("y", p.y)
             if (!compactMode) edit.putInt("width", p.width).putInt("height", p.height)
             edit.apply()
         }
