@@ -388,12 +388,26 @@ fun ExploreScreen(
     // An explicit retry made while offline is retained as an offline error state.
     // Retry once when connectivity returns, rather than leaving the empty-state screen
     // waiting for the user to press Refresh again.
-    LaunchedEffect(hasValidatedInternet, rootTabActive, homeFeedOfflineError) {
-        if (!rootTabActive) return@LaunchedEffect
-        val connectionRestored = !wasInternetAvailable && hasValidatedInternet
-        wasInternetAvailable = hasValidatedInternet
-        if (connectionRestored && homeFeedOfflineError && !isRefreshing) {
-            viewModel.refreshHomeFeed()
+    LaunchedEffect(hasValidatedInternet, rootTabActive, homeFeedOfflineError, isRefreshing) {
+        if (!rootTabActive) {
+            // Treat re-entering Explore as a chance to re-check a previously failed
+            // offline request; the callback may have been disposed while this tab was hidden.
+            wasInternetAvailable = false
+            return@LaunchedEffect
+        }
+        if (!hasValidatedInternet) {
+            wasInternetAvailable = false
+            return@LaunchedEffect
+        }
+
+        val connectionRestored = !wasInternetAvailable
+        // Do not consume this transition while the offline request is still finishing.
+        // Its failure state may only be published after connectivity comes back.
+        if (connectionRestored && !isRefreshing) {
+            wasInternetAvailable = true
+            if (homeFeedOfflineError) {
+                viewModel.refreshHomeFeed()
+            }
         }
     }
 
