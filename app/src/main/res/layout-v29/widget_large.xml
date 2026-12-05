@@ -84,10 +84,12 @@
             </LinearLayout>
         </LinearLayout>
 
-        <View
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_weight="1" />
+            android:layout_weight="1"
+            android:includeFontPadding="false"
+            android:text="" />
 
         <TextView
             android:id="@+id/widget_lyrics_text"
