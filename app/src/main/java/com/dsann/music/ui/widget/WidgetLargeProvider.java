@@ -1,5 +1,5 @@
 package com.dsann.music.ui.widget;
 
 public class WidgetLargeProvider extends DsmusicWidgetProvider {
-    // Specifically for 4x4 layout
+    // Default size: 5x3; horizontally and vertically resizable
 }
