@@ -24,10 +24,10 @@
         android:layout_height="match_parent"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="4dp"
-        android:paddingEnd="4dp"
-        android:paddingTop="2dp"
-        android:paddingBottom="3dp">
+        android:paddingStart="2dp"
+        android:paddingEnd="2dp"
+        android:paddingTop="1dp"
+        android:paddingBottom="1.5dp">
 
         <ImageView
             android:id="@+id/widget_album_art"
@@ -45,7 +45,7 @@
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="65"
-            android:layout_marginStart="3dp"
+            android:layout_marginStart="1.5dp"
             android:orientation="vertical">
 
             <LinearLayout
@@ -71,7 +71,7 @@
                     android:id="@+id/widget_song_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
+                    android:layout_marginTop="0.5dp"
                     android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:maxLines="1"
@@ -84,7 +84,7 @@
                     android:id="@+id/widget_artist_name"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="0.5dp"
                     android:ellipsize="end"
                     android:includeFontPadding="false"
                     android:maxLines="1"
@@ -96,7 +96,7 @@
                     android:id="@+id/widget_progress_block"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="5dp"
+                    android:layout_marginTop="2.5dp"
                     android:orientation="vertical">
 
                     <FrameLayout
@@ -110,8 +110,8 @@
                             android:layout_width="match_parent"
                             android:layout_height="4dp"
                             android:layout_gravity="center_vertical"
-                            android:layout_marginStart="4dp"
-                            android:layout_marginEnd="4dp"
+                            android:layout_marginStart="2dp"
+                            android:layout_marginEnd="2dp"
                             android:padding="0dp"
                             android:progress="0"
                             android:progressDrawable="@drawable/widget_progress_bar" />
@@ -121,7 +121,7 @@
                             android:layout_width="10dp"
                             android:layout_height="10dp"
                             android:layout_gravity="start|center_vertical"
-                            android:layout_marginStart="-1dp"
+                            android:layout_marginStart="0dp"
                             android:contentDescription="Playback position"
                             android:src="@drawable/widget_progress_marker" />
                     </FrameLayout>
@@ -167,7 +167,7 @@
                     android:id="@+id/widget_prev"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_marginStart="1dp"
+                    android:layout_marginStart="0.5dp"
                     android:layout_marginEnd="1dp"
                     android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
@@ -180,7 +180,7 @@
                     android:id="@+id/widget_play_pause"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_marginStart="1dp"
+                    android:layout_marginStart="0.5dp"
                     android:layout_marginEnd="1dp"
                     android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
@@ -193,7 +193,7 @@
                     android:id="@+id/widget_next"
                     android:layout_width="0dp"
                     android:layout_height="match_parent"
-                    android:layout_marginStart="1dp"
+                    android:layout_marginStart="0.5dp"
                     android:layout_marginEnd="1dp"
                     android:layout_weight="1"
                     android:background="@drawable/widget_control_background"
