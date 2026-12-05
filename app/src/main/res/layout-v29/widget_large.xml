@@ -49,7 +49,8 @@
                     android:includeFontPadding="false"
                     android:text="" />
 
-android:id="@+id/widget_info_column"
+            <LinearLayout
+                android:id="@+id/widget_info_column"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"
                 android:layout_weight="24"
