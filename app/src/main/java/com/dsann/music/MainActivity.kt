@@ -1245,7 +1245,7 @@ onNavigateToLibrary = {
                                                         customVisuals?.onAction?.run()
                                                         snackbarHostState.dismiss()
                                                     }
-                                                    .padding(start = 12.dp, vertical = 4.dp)
+                                                    .padding(start = 12.dp, top = 4.dp, bottom = 4.dp)
                                             ) {
                                                 Text(
                                                     text = actionLabel,
