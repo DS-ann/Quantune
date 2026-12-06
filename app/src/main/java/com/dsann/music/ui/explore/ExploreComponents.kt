@@ -115,6 +115,7 @@ import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,6 +139,9 @@ import com.dsann.music.data.innertube.OnlineArtistRef
 import com.dsann.music.data.innertube.OnlinePlaylist
 import com.dsann.music.data.innertube.OnlineSong
 import com.dsann.music.data.innertube.SearchItem
+import com.dsann.music.data.innertube.NewPipeStreamExtractor
+import com.dsann.music.data.innertube.collectionViewsSuffix
+import com.dsann.music.data.innertube.formatViewCount
 import com.dsann.music.model.SongItem
 import com.dsann.music.ui.OptionsContent
 import com.dsann.music.ui.InfoContent
@@ -428,6 +432,51 @@ fun WelcomeGreetingBanner(
         )
     }
 }
+// ===== Online metadata labels =====
+
+/**
+ * Shared subtitle for online songs. View counts are enriched lazily from NewPipe and are kept
+ * separate from the artist field so playback tags and downloaded metadata remain untouched.
+ */
+@Composable
+fun OnlineSongSubtitle(
+    song: OnlineSong,
+    modifier: Modifier = Modifier,
+    prefix: String? = null,
+    suffix: String? = null,
+    style: TextStyle = DsmusicTheme.typography.bodySmall,
+    color: Color = DsmusicTheme.colorScheme.onSurfaceVariant,
+    maxLines: Int = 1
+) {
+    var resolvedViewCount by remember(song.videoId, song.viewCount) {
+        mutableStateOf(song.viewCount)
+    }
+    LaunchedEffect(song.videoId, song.viewCount) {
+        if (song.viewCount == null) {
+            resolvedViewCount = NewPipeStreamExtractor.getViewCount(song.videoId)
+        }
+    }
+
+    val subtitle = buildString {
+        prefix?.takeIf { it.isNotBlank() }?.let { append(it).append(" • ") }
+        append(song.artist.ifBlank { "Unknown Artist" })
+        resolvedViewCount?.takeIf { it > 0L }?.let {
+            append(" • ").append(formatViewCount(it)).append(" views")
+        }
+        suffix?.takeIf { it.isNotBlank() }?.let { append(" • ").append(it) }
+    }
+    Text(
+        text = subtitle,
+        modifier = modifier,
+        style = style,
+        color = color,
+        maxLines = maxLines,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+private fun onlineCollectionViews(count: Long?): String = collectionViewsSuffix(count)
+
 // ===== Search Result Item =====
 
 @Composable
@@ -570,25 +619,36 @@ fun SearchResultItem(
                 color = if (isCurrentlyPlaying) DsmusicTheme.colorScheme.primary else DsmusicTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(1.dp))
-            Text(
-                text = when (item) {
-                    is SearchItem.Song -> when {
-                        item.song.isLive -> "LIVE • ${item.song.artist}"
-                        item.song.isEpisode -> "Episode • ${item.song.artist}"
-                        item.song.isVideo -> "Video • ${item.song.artist}"
-                        else -> "${item.song.artist}${item.song.duration?.let { " • $it" } ?: ""}"
-                    }
-                    is SearchItem.Album -> "Album • ${item.album.artists.joinToString { it.name }}${item.album.year?.let { " • $it" } ?: ""}"
-                    is SearchItem.Artist -> "Artist${item.artist.subscriberCount?.let { " • $it" } ?: ""}"
-                    is SearchItem.Playlist -> if (item.playlist.isPodcast) {
-                        "Podcast${item.playlist.author?.name?.let { " • $it" } ?: ""}"
-                    } else "Playlist${item.playlist.songCount?.let { " • $it songs" } ?: ""}"
-                },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = DsmusicTheme.typography.bodySmall,
-                color = DsmusicTheme.colorScheme.onSurfaceVariant
-            )
+            if (item is SearchItem.Song) {
+                OnlineSongSubtitle(
+                    song = item.song,
+                    prefix = when {
+                        item.song.isLive -> "LIVE"
+                        item.song.isEpisode -> "Episode"
+                        item.song.isVideo -> "Video"
+                        else -> null
+                    },
+                    suffix = if (item.song.isLive || item.song.isEpisode || item.song.isVideo) null
+                        else item.song.duration,
+                    style = DsmusicTheme.typography.bodySmall,
+                    color = DsmusicTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    text = when (item) {
+                        is SearchItem.Song -> item.song.artist
+                        is SearchItem.Album -> "Album • ${item.album.artists.joinToString { it.name }}${item.album.year?.let { " • $it" } ?: ""}${onlineCollectionViews(item.album.viewCount)}"
+                        is SearchItem.Artist -> "Artist${item.artist.subscriberCount?.let { " • $it" } ?: ""}"
+                        is SearchItem.Playlist -> if (item.playlist.isPodcast) {
+                            "Podcast${item.playlist.author?.name?.let { " • $it" } ?: ""}${onlineCollectionViews(item.playlist.viewCount)}"
+                        } else "Playlist${item.playlist.songCount?.let { " • $it songs" } ?: ""}${onlineCollectionViews(item.playlist.viewCount)}"
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = DsmusicTheme.typography.bodySmall,
+                    color = DsmusicTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(8.dp))
@@ -838,8 +898,27 @@ fun SearchBrowseCard(
         Spacer(Modifier.height(7.dp))
         Text(title, style = DsmusicTheme.typography.bodyMedium, fontWeight = FontWeight.Medium,
             maxLines = 1, overflow = TextOverflow.Ellipsis)
-        Text(subtitle, style = DsmusicTheme.typography.bodySmall, color = DsmusicTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (item is SearchItem.Song) {
+            OnlineSongSubtitle(
+                song = item.song,
+                prefix = when {
+                    item.song.isLive -> "Live"
+                    item.song.isEpisode -> "Episode"
+                    item.song.isVideo -> "Video"
+                    else -> null
+                },
+                style = DsmusicTheme.typography.bodySmall,
+                color = DsmusicTheme.colorScheme.onSurfaceVariant
+            )
+        } else {
+            val collectionSubtitle = when (item) {
+                is SearchItem.Album -> subtitle + onlineCollectionViews(item.album.viewCount)
+                is SearchItem.Playlist -> subtitle + onlineCollectionViews(item.playlist.viewCount)
+                else -> subtitle
+            }
+            Text(collectionSubtitle, style = DsmusicTheme.typography.bodySmall, color = DsmusicTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -941,13 +1020,26 @@ fun BentoCell(
                     maxLines = if (isFeature) 2 else 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = subtitle,
-                    style = DsmusicTheme.typography.bodySmall,
-                    color = Color.White.copy(alpha = 0.8f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (item is SearchItem.Song) {
+                    OnlineSongSubtitle(
+                        song = item.song,
+                        style = DsmusicTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.8f)
+                    )
+                } else {
+                    val collectionSubtitle = when (item) {
+                        is SearchItem.Album -> subtitle + onlineCollectionViews(item.album.viewCount)
+                        is SearchItem.Playlist -> subtitle + onlineCollectionViews(item.playlist.viewCount)
+                        else -> subtitle
+                    }
+                    Text(
+                        text = collectionSubtitle,
+                        style = DsmusicTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
         if (item is SearchItem.Song) {
