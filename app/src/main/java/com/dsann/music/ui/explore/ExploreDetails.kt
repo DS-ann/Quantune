@@ -1070,7 +1070,7 @@ fun AdaptiveDetailContainer(
         Box(modifier = Modifier.fillMaxSize().background(DsmusicTheme.colorScheme.background)) {
             // Retain the gradient veil but avoid a second full-width artwork draw and blur
             // pass on every scroll frame.
-            if (!thumbnailUrl.isNullOrBlank()) {
+            if (loadingPlaceholder || !thumbnailUrl.isNullOrBlank()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1096,30 +1096,34 @@ fun AdaptiveDetailContainer(
                     alpha = imageAlpha 
                     translationY = scrollOffset
                 }
-                AsyncImage(
-                    model = rememberExploreImageRequest(thumbnailUrl, 512),
-                    contentDescription = null,
-                    modifier = if (sharedElementKey != null) {
-                        baseModifier.sharedElementIfAvailable("image-$sharedElementKey")
-                    } else baseModifier,
-                    contentScale = ContentScale.Crop
-                )
-                Box(
-                    modifier = Modifier.fillMaxSize()
-                        .graphicsLayer { 
-                            alpha = imageAlpha 
-                            translationY = scrollOffset
-                        }
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.Black.copy(alpha = 0.4f),
-                                    Color.Transparent,
-                                    DsmusicTheme.colorScheme.background
+                if (loadingPlaceholder) {
+                    Box(modifier = baseModifier.shimmerEffect())
+                } else {
+                    AsyncImage(
+                        model = rememberExploreImageRequest(thumbnailUrl, 512),
+                        contentDescription = null,
+                        modifier = if (sharedElementKey != null) {
+                            baseModifier.sharedElementIfAvailable("image-$sharedElementKey")
+                        } else baseModifier,
+                        contentScale = ContentScale.Crop
+                    )
+                    Box(
+                        modifier = Modifier.fillMaxSize()
+                            .graphicsLayer {
+                                alpha = imageAlpha
+                                translationY = scrollOffset
+                            }
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        Color.Black.copy(alpha = 0.4f),
+                                        Color.Transparent,
+                                        DsmusicTheme.colorScheme.background
+                                    )
                                 )
                             )
-                        )
-                )
+                    )
+                }
             }
 
             LazyColumn(
@@ -1131,16 +1135,31 @@ fun AdaptiveDetailContainer(
 
                 item {
                     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp)) {
-                        Text(
-                            text = title,
-                            style = DsmusicTheme.typography.displayMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = DsmusicTheme.colorScheme.onBackground,
-                            modifier = if (sharedElementKey != null) {
-                                Modifier.sharedElementIfAvailable("title-$sharedElementKey")
-                            } else Modifier
-                        )
-                        if (subtitle.isNotBlank()) {
+                        if (loadingPlaceholder) {
+                            ShimmerModifier(
+                                width = 228.dp,
+                                height = 34.dp,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                        } else {
+                            Text(
+                                text = title,
+                                style = DsmusicTheme.typography.displayMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = DsmusicTheme.colorScheme.onBackground,
+                                modifier = if (sharedElementKey != null) {
+                                    Modifier.sharedElementIfAvailable("title-$sharedElementKey")
+                                } else Modifier
+                            )
+                        }
+                        if (loadingPlaceholder) {
+                            Spacer(modifier = Modifier.height(4.dp))
+                            ShimmerModifier(
+                                width = 132.dp,
+                                height = 17.dp,
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                        } else if (subtitle.isNotBlank()) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = subtitle,
@@ -1271,7 +1290,7 @@ fun DetailScreenSkeleton(
         isCircular = isArtist,
         onBack = onBack,
         landscapeHeaderOnLeft = true,
-        compactCoverHeader = true,
+        compactCoverHeader = detailType != com.dsann.music.viewmodel.DetailType.PLAYLIST,
         loadingPlaceholder = true,
         bottomContentPadding = bottomContentPadding,
         headerActions = {
