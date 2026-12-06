@@ -76,6 +76,7 @@ data class FloatingLyricsSnapshot(
     val synced: List<LyricLine>,
     val plain: String?,
     val loading: Boolean = false,
+    val errorMessage: String? = null,
     val selectedProvider: String? = null,
     val providerResults: Map<String, LyricsResult> = emptyMap(),
     val canPrevious: Boolean = false,
@@ -371,6 +372,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
                         },
                         isPlaying = snapshot.playing,
                         isLoading = snapshot.loading,
+                        lyricsErrorMessage = snapshot.errorMessage,
                         backgroundColor = androidx.compose.ui.graphics.Color(minimizerBackgroundColor.value),
                         contentColor = colors.onSurface,
                         accentColor = androidx.compose.ui.graphics.Color(
@@ -1410,6 +1412,7 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
             previous.synced != state.synced ||
             previous.plain != state.plain ||
             previous.loading != state.loading ||
+            previous.errorMessage != state.errorMessage ||
             previous.selectedProvider != state.selectedProvider ||
             previous.providerResults != state.providerResults
         ) {
