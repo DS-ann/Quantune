@@ -912,11 +912,10 @@ fun FullPlayer(
     val contentSecondary = contentColor.copy(alpha = 0.6f)
     var showFullScreenVisualizer by remember { mutableStateOf(false) }
     var showPlainLyricsPage by remember { mutableStateOf(false) }
-
-    // The artwork tap and the explicit lyrics action share the same standalone page.
-    LaunchedEffect(isLyricsModeEnabled) {
-        if (isLyricsModeEnabled) showPlainLyricsPage = true
-    }
+    // Use the ViewModel's artwork-tap mode directly in this frame. Mirroring it
+    // through LaunchedEffect used to add an unnecessary composition turn before the
+    // fullscreen page appeared, which made cover taps feel inconsistent on slower devices.
+    val showLyricsPage = showPlainLyricsPage || isLyricsModeEnabled
 
     // Orientation changes on low-memory Android devices can stall the first hardware
     // redraw. Stop the player's continuous vsync-driven updates until the new window
@@ -1295,9 +1294,9 @@ fun FullPlayer(
     val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
     val currentSongIndex by viewModel.currentSongIndex.collectAsStateWithLifecycle()
     // Back dismisses the plain-text page, then the queue, then live synced lyrics.
-    BackHandler(enabled = showPlainLyricsPage || isLyricsModeEnabled || queueExpandedForUi) {
+    BackHandler(enabled = showLyricsPage || queueExpandedForUi) {
         when {
-            showPlainLyricsPage -> {
+            showLyricsPage -> {
                 showPlainLyricsPage = false
                 onLyricsModeChanged(false)
             }
@@ -2056,7 +2055,7 @@ fun FullPlayer(
                             style = if (isPhysicalLandscapeWindow) "CompactPill" else playerButtonStyle,
                             icon = painterResource(id = R.drawable.ic_lyrics),
                             label = "Lyrics",
-                            isSelected = showPlainLyricsPage,
+                            isSelected = showLyricsPage,
                             onClick = {
                                 viewModel.setQueueExpanded(false)
                                 showPlainLyricsPage = true
@@ -2582,7 +2581,7 @@ fun FullPlayer(
         // The same immersive lyrics dialog must be available in landscape too.
         // The dialog requests MATCH_PARENT width/height, so it can use the full
         // inset-adjusted display instead of remaining confined to the right pane.
-        if (showPlainLyricsPage) {
+        if (showLyricsPage) {
             PlainLyricsPage(
                 currentSong = uiState.currentSong,
                 syncedLyrics = visibleSyncedLyrics,
