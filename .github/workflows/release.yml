@@ -164,16 +164,8 @@ jobs:
             else
               # Curated highlights for the current Quantune release.
               printf '%s\n' \
-                '- **Floating lyrics minimizer:** keep synchronized lyrics in a compact, resizable bubble or window with playback controls.' \
-                '- **Stream resolver improvements:** more reliable resolver selection, stream recovery, and fallback handling when a source fails.' \
-                '- **Improved lyrics fetching:** automatic fetches on track changes, reconnect retries, and better handling of stale cached no-lyrics results.' \
-                '- **Lyrics stability fixes:** fixes for player/lyrics lifecycle and rendering crashes, including rotation-related handling.' \
-                '- **Updated music widgets:** refreshed medium and large layouts, responsive sizing, artwork and lyrics styling, and progress-marker alignment.' \
-                '- **Playback and metadata fixes:** improved online artist resolution across player surfaces, plus notification playback-control icon corrections.' \
-                '- **Explore reliability:** more accurate offline detection and automatic feed retry after the network connection returns.' \
-                '- **Collection stability:** fixes for duplicate song keys when opening albums, playlists, and other song collections.' \
-                '- **Interface refinements:** improved navigation, mini-player placement, widget previews, and layout behavior across supported Android versions.' \
-                '- **Additional maintenance:** performance, compatibility, and smaller bug fixes across the app.'
+                '- **Lyrics updates:** improved lyrics fetching, synchronization, and display.' \
+                '- **Animation fixes:** smoother transitions and more consistent animations throughout the app.'
             fi
             printf '## Choose your APK\n\n'
             printf '| Download | Device compatibility |\n|---|---|\n'
