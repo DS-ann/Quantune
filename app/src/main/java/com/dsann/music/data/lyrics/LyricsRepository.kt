@@ -169,6 +169,10 @@ class LyricsRepository private constructor(context: Context) {
                 override fun onProviderResult(providerName: String, result: LyricsResult?) {
                     callback.onProviderResult(providerName, result)
                 }
+
+                override fun onProvidersCompleted() {
+                    callback.onProvidersCompleted()
+                }
             },
             videoId
         )
@@ -214,6 +218,10 @@ class LyricsRepository private constructor(context: Context) {
 
                 override fun onProviderResult(providerName: String, result: LyricsResult?) {
                     callback.onProviderResult(providerName, result)
+                }
+
+                override fun onProvidersCompleted() {
+                    callback.onProvidersCompleted()
                 }
             },
             videoId
