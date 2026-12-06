@@ -1634,19 +1634,23 @@ itemsIndexed(
             targetState = libraryOverlayDestination,
             modifier = Modifier.fillMaxSize(),
             transitionSpec = {
-                val direction = if (targetState == null) -1 else 1
+                // Every Library destination uses the same right-to-left page motion
+                // in both directions. Keeping the offsets fixed avoids the old
+                // direction flip when the destination becomes null on Back.
                 slideInHorizontally(
                     animationSpec = androidx.compose.animation.core.tween(
                         durationMillis = pageTransitionDurationMillis,
                         easing = androidx.compose.animation.core.FastOutSlowInEasing
-                    )
-                ) { width -> direction * width } togetherWith
+                    ),
+                    initialOffsetX = { width -> width }
+                ) togetherWith
                     slideOutHorizontally(
                         animationSpec = androidx.compose.animation.core.tween(
                             durationMillis = pageTransitionDurationMillis,
                             easing = androidx.compose.animation.core.FastOutSlowInEasing
-                        )
-                    ) { width -> -direction * width }
+                        ),
+                        targetOffsetX = { width -> width }
+                    )
             },
             label = "Library Full Screen Page Slide"
         ) { destination ->
