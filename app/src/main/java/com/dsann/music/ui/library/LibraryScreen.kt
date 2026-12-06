@@ -297,9 +297,9 @@ fun LibraryScreen(
     var showAccountScreen by rememberSaveable { mutableStateOf(false) }
     var showHistoryScreen by rememberSaveable { mutableStateOf(false) }
     var isLibrarySubpageOpen by rememberSaveable { mutableStateOf(false) }
-    // Folder and playlist detail pages use the same full-screen slide as Cache.
-    // Keep the Library heading and category tabs out of their viewport until the closing slide finishes.
-    val hideLibraryChrome = activeTab == "Downloaded songs" || isLibrarySubpageOpen
+    // Library chrome remains mounted beneath folder pages. Folder pages are drawn above it
+    // so the heading and category tabs remain present while the page covers them.
+    val hideLibraryChrome = false
 
     val accountViewModel = remember(fragmentActivity) {
         fragmentActivity?.let { ViewModelProvider(it)[AccountViewModel::class.java] }
@@ -696,7 +696,6 @@ fun LibraryScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(if (hideLibraryChrome) Modifier.statusBarsPadding() else Modifier)
                     .nestedScroll(nestedScrollConnection)
                     .clipToBounds()
                     .graphicsLayer {
@@ -2701,8 +2700,8 @@ private fun PlaylistsTabContent(
             }
         }
 
-        // Online playlist details occupy the same full-screen viewport as Cache and local playlists.
-        // Library chrome is hidden synchronously before the slide starts, so the page never resizes mid-transition.
+        // Online playlist details occupy the same full-screen overlay viewport as Cache and local playlists.
+        // Library chrome remains mounted underneath this overlay throughout both transitions.
         AnimatedContent(
             targetState = selectedOnlinePlaylist,
             modifier = Modifier.fillMaxSize(),
