@@ -688,6 +688,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     private static void setMediumWidgetTimes(RemoteViews views, int position, int duration) {
+        views.setViewVisibility(R.id.widget_time_row, android.view.View.VISIBLE);
         views.setTextViewText(R.id.widget_elapsed_time, formatWidgetTime(position));
         views.setTextViewText(R.id.widget_total_time, formatWidgetTime(duration));
     }
@@ -733,9 +734,16 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
      */
     private static void setWidgetProgress(
             Context context, AppWidgetManager manager, int widgetId,
-            RemoteViews views, int progress, int layoutId) {
-        int clampedProgress = Math.max(0, Math.min(100, progress));
-        views.setProgressBar(R.id.widget_progress, 100, clampedProgress, false);
+            RemoteViews views, int position, int duration, int layoutId) {
+        // Keep the progress bar and marker driven by the same high-resolution fraction.
+        // A 10,000-step scale avoids the visible 1% jumps of the old 0-100 progress range.
+        final float progressFraction = duration > 0
+                ? Math.max(0f, Math.min(1f,
+                        (float) Math.max(0, position) / (float) duration))
+                : 0f;
+        views.setProgressBar(
+                R.id.widget_progress, 10_000,
+                Math.round(progressFraction * 10_000f), false);
         if (layoutId != R.layout.widget_medium) return;
 
         Bundle options = manager.getAppWidgetOptions(widgetId);
@@ -762,11 +770,11 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         float density = context.getResources().getDisplayMetrics().density;
         int renderedLayoutId = getEffectiveWidgetLayoutId(context, manager, widgetId, layoutId);
         final boolean compactLayout = renderedLayoutId == R.layout.widget_medium_compact;
-        final float markerSizeDp = compactLayout ? 5f : 10f;
+        final float markerSizeDp = compactLayout ? 10f : 20f;
         final float infoColumnWidthDp;
         if (compactLayout) {
-            // Compact layout: root has 2dp side insets, 64dp artwork and a fixed 6dp gap.
-            infoColumnWidthDp = Math.max(0f, widgetWidthDp - 4f - 64f - 6f);
+            // Compact layout: root has 2dp side insets, 76dp artwork and a fixed 6dp gap.
+            infoColumnWidthDp = Math.max(0f, widgetWidthDp - 4f - 76f - 6f);
         } else {
             // Standard layout: root has 2dp side insets and 128dp artwork.
             // The remaining width is split between a 1-weight spacer and 24-weight info column.
@@ -774,16 +782,12 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             infoColumnWidthDp = remainingWidthDp * (24f / 25f);
         }
 
-        // The ProgressBar is inset 2dp on both sides inside its FrameLayout.
-        // Position the marker by its CENTER, not its left edge: at 0% its center
-        // sits on the track's start, and at 100% it sits on the track's endpoint.
-        // This keeps the visible marker aligned with the actual progress endpoint
-        // at every intermediate value and for both medium widget height variants.
-        final float trackStartDp = 2f;
-        final float trackWidthDp = Math.max(0f, infoColumnWidthDp - 4f);
-        final float markerStartDp = trackStartDp - (markerSizeDp / 2f);
-        final float markerTranslationDp = markerStartDp +
-                (trackWidthDp * (clampedProgress / 100f));
+        // The track is inset by half the marker diameter on each side. The marker
+        // therefore remains fully inside its frame while its centre follows the exact
+        // start and end of the rendered progress track.
+        final float trackStartDp = markerSizeDp / 2f;
+        final float trackWidthDp = Math.max(0f, infoColumnWidthDp - markerSizeDp);
+        final float markerTranslationDp = trackWidthDp * progressFraction;
         views.setFloat(
                 R.id.widget_progress_marker,
                 "setTranslationX",
@@ -801,10 +805,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         try {
             int renderedLayoutId = getEffectiveWidgetLayoutId(context, manager, id, layoutId);
             RemoteViews views = new RemoteViews(context.getPackageName(), renderedLayoutId);
-            int progress = duration > 0
-                    ? (int) (((float) Math.max(0, position) / duration) * 100f)
-                    : 0;
-            setWidgetProgress(context, manager, id, views, progress, layoutId);
+            setWidgetProgress(context, manager, id, views, position, duration, layoutId);
             if (layoutId == R.layout.widget_medium) {
                 setMediumWidgetTimes(views, position, duration);
             }
@@ -1011,10 +1012,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                         song != null && song.artist != null ? song.artist : "Select a song"
                 );
 
-                int progress = duration > 0
-                        ? (int) (((float) Math.max(0, position) / duration) * 100f)
-                        : 0;
-                setWidgetProgress(context, manager, id, views, progress, layoutId);
+                setWidgetProgress(context, manager, id, views, position, duration, layoutId);
                 if (layoutId == R.layout.widget_medium) {
                     setMediumWidgetTimes(views, position, duration);
                 }
@@ -1127,10 +1125,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                             R.id.widget_artist_name,
                             song != null && song.artist != null ? song.artist : "Select a song"
                     );
-                    int progress = duration > 0
-                            ? (int) (((float) Math.max(0, position) / duration) * 100f)
-                            : 0;
-                    setWidgetProgress(context, manager, id, fallback, progress, layoutId);
+                    setWidgetProgress(context, manager, id, fallback, position, duration, layoutId);
                     if (layoutId == R.layout.widget_medium) {
                         setMediumWidgetTimes(fallback, position, duration);
                     }
