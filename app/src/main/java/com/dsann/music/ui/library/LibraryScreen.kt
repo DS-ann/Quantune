@@ -2298,6 +2298,8 @@ private fun PlaylistsTabContent(
     isOfflineError: Boolean = false,
     isPlayerBackActive: Boolean = false,
     onCachedSongLongClick: (CachedSongEntry) -> Unit,
+    onSongMenuClick: (OnlineSong) -> Unit = {},
+    onAddSongsToPlaylist: (List<SongItem>) -> Unit = {},
     onOpenDownloads: () -> Unit,
     onLibrarySubpageChanged: (Boolean) -> Unit = {},
     bottomContentPadding: Dp = 176.dp
@@ -2321,19 +2323,66 @@ private fun PlaylistsTabContent(
 
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
     var selectedLocalPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
+    var selectedOnlinePlaylist by remember { mutableStateOf<OnlinePlaylist?>(null) }
+    var selectedOnlinePlaylistPage by remember { mutableStateOf<PlaylistPage?>(null) }
+    var isLoadingOnlinePlaylist by remember { mutableStateOf(false) }
+    var onlinePlaylistLoadError by remember { mutableStateOf<String?>(null) }
+    var onlinePlaylistLoadAttempt by remember { mutableStateOf(0) }
+    var showOnlinePlaylistActions by remember { mutableStateOf(false) }
     var showCachePlaylist by remember { mutableStateOf(false) }
-    LaunchedEffect(showCachePlaylist, selectedLocalPlaylist?.id) {
-        val isSubpageOpen = showCachePlaylist || selectedLocalPlaylist != null
+    LaunchedEffect(selectedOnlinePlaylist?.playlistId, onlinePlaylistLoadAttempt) {
+        val targetPlaylist = selectedOnlinePlaylist ?: return@LaunchedEffect
+        selectedOnlinePlaylistPage = null
+        onlinePlaylistLoadError = null
+        isLoadingOnlinePlaylist = true
+        try {
+            val result = YouTubeMusic.playlist(targetPlaylist.playlistId)
+            result.onSuccess { page ->
+                if (selectedOnlinePlaylist?.playlistId == targetPlaylist.playlistId) {
+                    selectedOnlinePlaylistPage = page
+                }
+            }.onFailure { error ->
+                if (selectedOnlinePlaylist?.playlistId == targetPlaylist.playlistId) {
+                    onlinePlaylistLoadError = error.message ?: "Could not load this playlist."
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            if (selectedOnlinePlaylist?.playlistId == targetPlaylist.playlistId) {
+                onlinePlaylistLoadError = error.message ?: "Could not load this playlist."
+            }
+        } finally {
+            if (selectedOnlinePlaylist?.playlistId == targetPlaylist.playlistId) {
+                isLoadingOnlinePlaylist = false
+            }
+        }
+    }
+    LaunchedEffect(showCachePlaylist, selectedLocalPlaylist?.id, selectedOnlinePlaylist?.playlistId) {
+        val isSubpageOpen = showCachePlaylist || selectedLocalPlaylist != null || selectedOnlinePlaylist != null
         onLibrarySubpageChanged(isSubpageOpen)
         if (isSubpageOpen) (activity as? MainActivity)?.showBottomNavWithAnimation()
     }
     val playlistGridState = rememberLazyGridState()
 
     BackHandler(
-        enabled = (showCachePlaylist || selectedLocalPlaylist != null) && !isPlayerBackActive
+        enabled = (
+            showCachePlaylist ||
+                selectedLocalPlaylist != null ||
+                selectedOnlinePlaylist != null ||
+                showOnlinePlaylistActions
+            ) && !isPlayerBackActive
     ) {
-        if (selectedLocalPlaylist != null) selectedLocalPlaylist = null
-        else showCachePlaylist = false
+        when {
+            showOnlinePlaylistActions -> showOnlinePlaylistActions = false
+            selectedOnlinePlaylist != null -> {
+                selectedOnlinePlaylist = null
+                selectedOnlinePlaylistPage = null
+                onlinePlaylistLoadError = null
+            }
+            selectedLocalPlaylist != null -> selectedLocalPlaylist = null
+            else -> showCachePlaylist = false
+        }
     }
 
     LaunchedEffect(Unit) { accountViewModel?.refreshAll() }
@@ -2574,9 +2623,9 @@ private fun PlaylistsTabContent(
                         playlist = playlist,
                         asList = showAsList,
                         onClick = {
-                            exploreViewModel?.cameFromLibrary = true
-                            exploreViewModel?.loadPlaylist(playlist.playlistId)
-                            navigateToExplore(activity)
+                            showOnlinePlaylistActions = false
+                            selectedOnlinePlaylistPage = null
+                            selectedOnlinePlaylist = playlist
                         },
                     )
                 }
@@ -2624,6 +2673,143 @@ private fun PlaylistsTabContent(
                     accountViewModel = accountViewModel,
                     bottomContentPadding = bottomContentPadding,
                     onDismiss = { selectedLocalPlaylist = null }
+                )
+            }
+        }
+
+        AnimatedContent(
+            targetState = selectedOnlinePlaylist,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val direction = if (targetState != null) 1 else -1
+                slideInHorizontally(
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = pageTransitionDurationMillis,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    )
+                ) { width -> direction * width } togetherWith
+                    slideOutHorizontally(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = pageTransitionDurationMillis,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing
+                        )
+                    ) { width -> -direction * width }
+            },
+            label = "Library Online Playlist Page Slide"
+        ) { targetPlaylist ->
+            if (targetPlaylist != null) {
+                val detail = selectedOnlinePlaylistPage?.takeIf {
+                    it.playlist.playlistId == targetPlaylist.playlistId
+                }
+                if (detail != null) {
+                    val currentPlayingSong by viewModel.currentSong.collectAsStateWithLifecycle()
+                    val playbackIsActive by viewModel.isPlaying.collectAsStateWithLifecycle()
+                    val playbackIsLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+                    PlaylistDetailView(
+                        playlistPage = detail,
+                        currentPlayingVideoId = currentPlayingSong?.videoId,
+                        isLoadingStream = playbackIsLoading,
+                        isPlaybackActive = playbackIsActive,
+                        onBack = {
+                            showOnlinePlaylistActions = false
+                            selectedOnlinePlaylist = null
+                            selectedOnlinePlaylistPage = null
+                        },
+                        onSongClick = { song, queue, index ->
+                            exploreViewModel?.playOnlineSongWithQueue(song, queue, index)
+                        },
+                        onSongMenuClick = onSongMenuClick,
+                        onStartRadioClick = { videoId ->
+                            exploreViewModel?.startRadio(videoId)
+                        },
+                        onPlaylistSaved = { title, description, privacy ->
+                            selectedOnlinePlaylistPage = detail.copy(
+                                playlist = detail.playlist.copy(title = title),
+                                description = description.takeIf { it.isNotBlank() },
+                                privacy = privacy
+                            )
+                            accountViewModel?.loadLibrary()
+                        },
+                        onPlaylistDeleted = {
+                            accountViewModel?.loadLibrary()
+                            showOnlinePlaylistActions = false
+                            selectedOnlinePlaylist = null
+                            selectedOnlinePlaylistPage = null
+                        },
+                        onCollectionMenuClick = { showOnlinePlaylistActions = true },
+                        bottomContentPadding = bottomContentPadding,
+                        applyStatusBarInset = false
+                    )
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(DsmusicTheme.colorScheme.background)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            DsmusicIconButton(
+                                onClick = {
+                                    selectedOnlinePlaylist = null
+                                    onlinePlaylistLoadError = null
+                                }
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Library")
+                            }
+                            Text(
+                                targetPlaylist.title,
+                                modifier = Modifier.weight(1f),
+                                style = DsmusicTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (onlinePlaylistLoadError != null) {
+                                Column(
+                                    modifier = Modifier.padding(24.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Text(
+                                        onlinePlaylistLoadError ?: "Could not load this playlist.",
+                                        color = DsmusicTheme.colorScheme.onSurfaceVariant,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    DsmusicTextButton(
+                                        onClick = { onlinePlaylistLoadAttempt++ }
+                                    ) { Text("Try again") }
+                                }
+                            } else if (isLoadingOnlinePlaylist) {
+                                androidx.compose.material3.CircularProgressIndicator()
+                            } else {
+                                Text("Loading playlist…", color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showOnlinePlaylistActions && exploreViewModel != null) {
+            selectedOnlinePlaylistPage?.let { detail ->
+                OnlineCollectionActionsBottomSheet(
+                    collection = SearchItem.Playlist(detail.playlist),
+                    initialSongs = detail.songs,
+                    initialContinuation = detail.continuation,
+                    playerSharedViewModel = viewModel,
+                    exploreViewModel = exploreViewModel,
+                    onDismissRequest = { showOnlinePlaylistActions = false },
+                    onAddToPlaylist = { songs ->
+                        showOnlinePlaylistActions = false
+                        onAddSongsToPlaylist(songs)
+                    }
                 )
             }
         }
