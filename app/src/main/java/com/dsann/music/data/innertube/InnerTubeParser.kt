@@ -68,7 +68,7 @@ object InnerTubeParser {
         if (allowBareNumber) {
             text.replace(",", "").toLongOrNull()?.takeIf { it > 0L }?.let { return it }
         }
-        val match = Regex("""(?i)([0-9]+(?:[,.][0-9]+)?)\\s*([KMB])?\\s*views?""")
+        val match = Regex("""(?i)([0-9]+(?:[,.][0-9]+)?)\s*([KMB])?\s*views?""")
             .find(text) ?: return null
         val amount = match.groupValues[1].replace(",", "").toDoubleOrNull() ?: return null
         val multiplier = when (match.groupValues[2].uppercase()) {
