@@ -95,6 +95,7 @@ import com.dsann.music.data.innertube.OnlineAlbum
 import com.dsann.music.data.innertube.OnlineArtist
 import com.dsann.music.data.innertube.OnlinePlaylist
 import com.dsann.music.data.innertube.OnlineSong
+import com.dsann.music.data.innertube.collectionViewsSuffix
 import com.dsann.music.data.innertube.PlaylistPage
 import com.dsann.music.data.innertube.YouTubeMusic
 import com.dsann.music.data.innertube.SearchItem
@@ -126,7 +127,7 @@ fun AlbumDetailView(
         isLandscape = isLandscape,
         thumbnailUrl = albumPage.album.thumbnailUrl,
         title = albumPage.album.title,
-        subtitle = "Album • ${albumPage.songs.size} tracks",
+        subtitle = "Album • ${albumPage.songs.size} tracks${collectionViewsSuffix(albumPage.album.viewCount)}",
         sharedElementKey = albumPage.album.browseId,
         onBack = onBack,
         bottomContentPadding = bottomContentPadding,
@@ -207,9 +208,9 @@ fun PlaylistDetailView(
         thumbnailUrl = playlistPage.playlist.thumbnailUrl,
         title = playlistPage.playlist.title,
         subtitle = if (playlistPage.playlist.isPodcast) {
-            "Podcast • ${playlistPage.songs.size} episodes"
+            "Podcast • ${playlistPage.songs.size} episodes${collectionViewsSuffix(playlistPage.playlist.viewCount)}"
         } else {
-            "Curated Playlist • ${playlistPage.songs.size} items"
+            "Curated Playlist • ${playlistPage.songs.size} items${collectionViewsSuffix(playlistPage.playlist.viewCount)}"
         },
         sharedElementKey = playlistPage.playlist.playlistId,
         onBack = onBack,
@@ -1186,11 +1187,11 @@ fun ArtistTopSongItem(
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "${song.artist}${song.duration?.let { " • $it" } ?: ""}",
+            OnlineSongSubtitle(
+                song = song,
+                suffix = song.duration,
                 style = DsmusicTheme.typography.bodyMedium,
-                color = DsmusicTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                color = DsmusicTheme.colorScheme.onSurfaceVariant
             )
         }
         DsmusicIconButton(onClick = onMenuClick) {
