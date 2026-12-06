@@ -775,32 +775,14 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * Resolves the width used by the progress-marker calculation.
+     * Updates the medium widget's progress.
+     *
+     * The progress drawable contains both the track fill and its circular endpoint.
+     * Android applies the same ProgressBar level to the entire drawable, so the marker
+     * follows the exact measured track bounds in every launcher and widget size without
+     * estimating the host-reported width or translating a separate ImageView.
      */
-    private static int getWidgetWidthDp(Context context, Bundle options) {
-        if (options == null) return 0;
-        SizeF preferredSize = getPreferredWidgetSize(context, options);
-        if (preferredSize != null) {
-            return Math.max(1, Math.round(preferredSize.getWidth()));
-        }
-
-        boolean landscape = context.getResources().getConfiguration().orientation
-                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-        int minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-        int maxWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
-        int targetWidthDp = landscape && maxWidthDp > 0 ? maxWidthDp : minWidthDp;
-        if (targetWidthDp <= 0) targetWidthDp = maxWidthDp;
-        return Math.max(0, targetWidthDp);
-    }
-    /**
-     * Keeps the medium widget's circular progress marker aligned with the rendered track.
-     * Travel distance follows the weighted artwork/info columns in both XML variants.
-     */
-    private static void setWidgetProgress(
-            Context context, AppWidgetManager manager, int widgetId,
-            RemoteViews views, int position, int duration, int layoutId) {
-        // Keep the progress bar and marker driven by the same high-resolution fraction.
-        // A 10,000-step scale avoids the visible 1% jumps of the old 0-100 progress range.
+    private static void setWidgetProgress(RemoteViews views, int position, int duration) {
         final float progressFraction = duration > 0
                 ? Math.max(0f, Math.min(1f,
                         (float) Math.max(0, position) / (float) duration))
@@ -808,39 +790,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         views.setProgressBar(
                 R.id.widget_progress, 10_000,
                 Math.round(progressFraction * 10_000f), false);
-        if (layoutId != R.layout.widget_medium) return;
-
-        Bundle options = manager.getAppWidgetOptions(widgetId);
-        int widgetWidthDp = getWidgetWidthDp(context, options);
-        if (widgetWidthDp <= 0) {
-            views.setFloat(R.id.widget_progress_marker, "setTranslationX", 0f);
-            return;
-        }
-
-        float density = context.getResources().getDisplayMetrics().density;
-        int renderedLayoutId = getEffectiveWidgetLayoutId(context, manager, widgetId, layoutId);
-        final boolean compactLayout = renderedLayoutId == R.layout.widget_medium_compact;
-        final float markerSizeDp = compactLayout ? 10f : 20f;
-        final float infoColumnWidthDp;
-        if (compactLayout) {
-            // Compact layout: root has 2dp side insets, 76dp artwork and a fixed 6dp gap.
-            infoColumnWidthDp = Math.max(0f, widgetWidthDp - 4f - 76f - 6f);
-        } else {
-            // Standard layout: root has 2dp side insets and 128dp artwork.
-            // The remaining width is split between a 1-weight spacer and 24-weight info column.
-            float remainingWidthDp = Math.max(0f, widgetWidthDp - 4f - 128f);
-            infoColumnWidthDp = remainingWidthDp * (24f / 25f);
-        }
-
-        // The track is inset by half the marker diameter on each side. The marker
-        // therefore remains fully inside its frame while its centre follows the exact
-        // start and end of the rendered progress track.
-        final float trackWidthDp = Math.max(0f, infoColumnWidthDp - markerSizeDp);
-        final float markerTranslationDp = trackWidthDp * progressFraction;
-        views.setFloat(
-                R.id.widget_progress_marker,
-                "setTranslationX",
-                markerTranslationDp * density);
     }
 
     private static void updateWidgetProgress(
@@ -854,7 +803,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         try {
             int renderedLayoutId = getEffectiveWidgetLayoutId(context, manager, id, layoutId);
             RemoteViews views = new RemoteViews(context.getPackageName(), renderedLayoutId);
-            setWidgetProgress(context, manager, id, views, position, duration, layoutId);
+            setWidgetProgress(views, position, duration);
             if (layoutId == R.layout.widget_medium) {
                 setMediumWidgetTimes(views, position, duration);
             }
@@ -1061,7 +1010,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                         song != null && song.artist != null ? song.artist : "Select a song"
                 );
 
-                setWidgetProgress(context, manager, id, views, position, duration, layoutId);
+                setWidgetProgress(views, position, duration);
                 if (layoutId == R.layout.widget_medium) {
                     setMediumWidgetTimes(views, position, duration);
                 }
@@ -1174,7 +1123,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                             R.id.widget_artist_name,
                             song != null && song.artist != null ? song.artist : "Select a song"
                     );
-                    setWidgetProgress(context, manager, id, fallback, position, duration, layoutId);
+                    setWidgetProgress(fallback, position, duration);
                     if (layoutId == R.layout.widget_medium) {
                         setMediumWidgetTimes(fallback, position, duration);
                     }
