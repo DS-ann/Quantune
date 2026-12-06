@@ -1565,7 +1565,7 @@ itemsIndexed(
         }
 
         val selectedPlaylistSongs = (songsToAddPlaylist ?: listOfNotNull(songToAddPlaylist))
-            .distinctBy { it.videoId?.takeIf(String::isNotBlank) ?: it.id.toString() }
+            .distinctBy { song -> song.videoId?.takeIf { it.isNotBlank() } ?: song.id.toString() }
         val playlistVideoIds = selectedPlaylistSongs.mapNotNull { song ->
             song.videoId?.takeIf {
                 it.isNotBlank() && !it.startsWith("local-track-", ignoreCase = true)
