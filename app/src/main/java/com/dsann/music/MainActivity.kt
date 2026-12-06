@@ -1204,7 +1204,9 @@ onNavigateToLibrary = {
                                         message = event.message,
                                         duration = event.duration,
                                         iconResId = event.iconResId,
-                                        iconVector = event.iconVector
+                                        iconVector = event.iconVector,
+                                        actionLabel = event.actionLabel,
+                                        onAction = event.action
                                     )
                                 )
                             }
@@ -1229,13 +1231,31 @@ onNavigateToLibrary = {
                                     .align(Alignment.BottomCenter)
                                     .padding(bottom = snackbarBottomPadding)
                             ) { data ->
-                                com.dsann.music.ui.theme.Snackbar(
+                                val customVisuals = data.visuals as? com.dsann.music.ui.CustomSnackbarVisuals
+                            com.dsann.music.ui.theme.Snackbar(
                                     modifier = Modifier.padding(horizontal = 16.dp),
                                     containerColor = DsmusicTheme.colorScheme.inverseSurface,
                                     contentColor = DsmusicTheme.colorScheme.inverseOnSurface,
-                                    shape = RoundedCornerShape(12.dp)
+                                    shape = RoundedCornerShape(12.dp),
+                                    action = customVisuals?.actionLabel?.takeIf { it.isNotBlank() }?.let { actionLabel ->
+                                        {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clickable {
+                                                        customVisuals.onAction?.run()
+                                                        snackbarHostState.dismiss()
+                                                    }
+                                                    .padding(start = 12.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(
+                                                    text = actionLabel,
+                                                    color = DsmusicTheme.colorScheme.inversePrimary,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                        }
+                                    }
                                 ) {
-                                    val customVisuals = data.visuals as? com.dsann.music.ui.CustomSnackbarVisuals
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         modifier = Modifier.padding(vertical = 2.dp)
