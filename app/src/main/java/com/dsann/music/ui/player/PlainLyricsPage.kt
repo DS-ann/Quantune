@@ -167,7 +167,8 @@ internal fun FloatingLyricsPopupContent(
     lyricsFontFamily: String,
     lyricsAlignment: String,
     sourceLabel: String,
-    onSeekTo: (Int) -> Unit
+    onSeekTo: (Int) -> Unit,
+    lyricsErrorMessage: String? = null
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val preferences = remember(context) {
@@ -238,12 +239,30 @@ internal fun FloatingLyricsPopupContent(
                 modifier = Modifier.align(Alignment.Center).size(32.dp),
                 color = accentColor
             )
-            else -> Text(
-                text = "Lyrics not available",
-                color = secondaryColor,
-                style = DsmusicTheme.typography.bodyLarge,
-                modifier = Modifier.align(Alignment.Center)
-            )
+            else -> Column(
+                modifier = Modifier.align(Alignment.Center).padding(horizontal = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (lyricsErrorMessage.isNullOrBlank()) {
+                        "No lyrics available"
+                    } else {
+                        "Lyrics could not be loaded"
+                    },
+                    color = contentColor,
+                    style = DsmusicTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (!lyricsErrorMessage.isNullOrBlank()) {
+                    Text(
+                        text = lyricsErrorMessage,
+                        color = secondaryColor,
+                        style = DsmusicTheme.typography.bodySmall,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
         }
     }
 }
