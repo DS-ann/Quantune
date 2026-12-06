@@ -21,7 +21,9 @@ data class OnlineSong(
     val isEpisode: Boolean = false,
     val isLive: Boolean = false,
     val podcastId: String? = null,
-    val artistRefs: List<OnlineArtistRef> = emptyList()
+    val artistRefs: List<OnlineArtistRef> = emptyList(),
+    /** YouTube's public view count, when the source exposes it. */
+    val viewCount: Long? = null
 )
 
 /** Represents an online album */
@@ -32,7 +34,9 @@ data class OnlineAlbum(
     val artists: List<OnlineArtistRef>,
     val year: Int? = null,
     val thumbnailUrl: String? = null,
-    val songCount: String? = null
+    val songCount: String? = null,
+    /** Collection-level view count, only when provided by the source. */
+    val viewCount: Long? = null
 )
 
 /** Represents an online artist */
@@ -59,7 +63,9 @@ data class OnlinePlaylist(
     val author: OnlineArtistRef? = null,
     val songCount: String? = null,
     val thumbnailUrl: String? = null,
-    val isPodcast: Boolean = false
+    val isPodcast: Boolean = false,
+    /** Collection-level view count, only when provided by the source. */
+    val viewCount: Long? = null
 )
 
 /** Union type for search results */
@@ -108,7 +114,8 @@ data class PlayerResult(
     val streams: List<StreamData>,
     val playbackUrl: String? = null,
     val watchtimeUrl: String? = null,
-    val likesCount: String? = null
+    val likesCount: String? = null,
+    val viewCount: Long? = null
 )
 
 /** Home feed section (carousel) */
@@ -214,3 +221,24 @@ data class UserProfile(
 )
 
 
+
+/** Formats a source-provided view count without changing its underlying value. */
+fun formatViewCount(count: Long): String {
+    if (count < 1_000L) {
+        return java.text.NumberFormat.getIntegerInstance(java.util.Locale.getDefault()).format(count.coerceAtLeast(0L))
+    }
+    val (value, suffix) = when {
+        count >= 1_000_000_000_000L -> count / 1_000_000_000_000.0 to "T"
+        count >= 1_000_000_000L -> count / 1_000_000_000.0 to "B"
+        count >= 1_000_000L -> count / 1_000_000.0 to "M"
+        else -> count / 1_000.0 to "K"
+    }
+    val digits = if (value >= 100.0) 0 else 1
+    val formatted = String.format(java.util.Locale.US, "%.${digits}f", value)
+        .trimEnd('0').trimEnd('.')
+    return formatted + suffix
+}
+
+/** A ready-to-append label for collection metadata; empty when no real count is known. */
+fun collectionViewsSuffix(count: Long?): String =
+    count?.takeIf { it > 0L }?.let { " • ${formatViewCount(it)} views" }.orEmpty()
