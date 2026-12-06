@@ -284,6 +284,7 @@ fun ExploreScreen(
     val genresError = uiState.genresError
     val genresOfflineError = uiState.genresOfflineError
     val detailStack = uiState.detailStack
+    val loadingDetailType = uiState.loadingDetailType
 
     var isSearchActive by rememberSaveable(isSearchDestination) {
         mutableStateOf(false)
@@ -786,16 +787,18 @@ fun ExploreScreen(
         )
     }
 
-    // Keep the currently visible page mounted while a detail request is in flight.
-    // The previous "loading" destination briefly replaced it with a generic skeleton,
-    // then immediately navigated again when the artist/album/playlist payload arrived.
-    // Resolve the destination only after its detail is ready, then perform one transition.
+    // Open the requested detail route as soon as loading starts. Its destination
+    // initially renders a skeleton built from the same layout as the real page, then
+    // swaps in the returned data without navigating through another screen.
     val currentScreen =
-        remember(detailStack, detailOfflineError, isAccountVisible, showCreditsForSong, showReplayScreen, showListenTogetherSubpage, showSongRecognizerSubpage) {
+        remember(detailStack, isLoadingDetail, loadingDetailType, detailOfflineError, isAccountVisible, showCreditsForSong, showReplayScreen, showListenTogetherSubpage, showSongRecognizerSubpage) {
             when {
                 isSearchDestination && showSongRecognizerSubpage -> "song_recognizer"
                 showListenTogetherSubpage -> "listen_together"
                 detailOfflineError -> "offline"
+                isLoadingDetail && loadingDetailType == DetailType.ALBUM -> "album"
+                isLoadingDetail && loadingDetailType == DetailType.PLAYLIST -> "playlist"
+                isLoadingDetail && loadingDetailType == DetailType.ARTIST -> "artist"
                 showCreditsForSong != null -> "credits"
                 isAccountVisible -> "account"
                 detailStack.isNotEmpty() -> {
@@ -1007,7 +1010,15 @@ fun ExploreScreen(
                                         )
                                     }
 
-                                    "album" -> albumDetail?.let { detail ->
+                                    "album" -> if (
+                                        isLoadingDetail && loadingDetailType == DetailType.ALBUM
+                                    ) {
+                                        DetailScreenSkeleton(
+                                            detailType = DetailType.ALBUM,
+                                            onBack = { handleDetailBack() },
+                                            bottomContentPadding = bottomContentPadding
+                                        )
+                                    } else albumDetail?.let { detail ->
                                         AlbumDetailView(
                                             albumPage = detail,
                                             currentPlayingVideoId = currentPlayingVideoId,
@@ -1036,7 +1047,15 @@ fun ExploreScreen(
                                         )
                                     }
 
-                                    "playlist" -> playlistDetail?.let { detail ->
+                                    "playlist" -> if (
+                                        isLoadingDetail && loadingDetailType == DetailType.PLAYLIST
+                                    ) {
+                                        DetailScreenSkeleton(
+                                            detailType = DetailType.PLAYLIST,
+                                            onBack = { handleDetailBack() },
+                                            bottomContentPadding = bottomContentPadding
+                                        )
+                                    } else playlistDetail?.let { detail ->
                                         PlaylistDetailView(
                                             playlistPage = detail,
                                             currentPlayingVideoId = currentPlayingVideoId,
@@ -1077,7 +1096,15 @@ fun ExploreScreen(
                                         )
                                     }
 
-                                    "artist" -> artistDetail?.let { detail ->
+                                    "artist" -> if (
+                                        isLoadingDetail && loadingDetailType == DetailType.ARTIST
+                                    ) {
+                                        DetailScreenSkeleton(
+                                            detailType = DetailType.ARTIST,
+                                            onBack = { handleDetailBack() },
+                                            bottomContentPadding = bottomContentPadding
+                                        )
+                                    } else artistDetail?.let { detail ->
                                         ArtistDetailView(
                                             artistPage = detail,
                                             currentPlayingVideoId = currentPlayingVideoId,
