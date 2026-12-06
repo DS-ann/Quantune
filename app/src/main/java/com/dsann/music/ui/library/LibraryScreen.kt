@@ -2777,7 +2777,7 @@ private fun PlaylistsTabContent(
                             )
                         }
                         Box(
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
                             contentAlignment = Alignment.Center
                         ) {
                             if (onlinePlaylistLoadError != null) {
