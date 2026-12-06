@@ -16,6 +16,9 @@ import com.dsann.music.ui.theme.DsmusicTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -46,7 +49,6 @@ import com.dsann.music.viewmodel.PlayerSharedViewModel
 import com.dsann.music.ui.theme.observeKey
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.snapshotFlow
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class)
