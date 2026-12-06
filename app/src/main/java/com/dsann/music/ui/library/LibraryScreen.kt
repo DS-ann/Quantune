@@ -8,6 +8,7 @@ import com.dsann.music.ui.rememberTaperedSongDividersEnabled
 import com.dsann.music.ui.taperedSongDivider
 import com.dsann.music.ui.NowPlayingCoverIndicator
 import com.dsann.music.ui.explore.OnlineSongSubtitle
+import com.dsann.music.ui.explore.SongArtistWithViews
 import com.dsann.music.ui.rememberNowPlayingCoverColor
 
 import com.dsann.music.ui.theme.DsmusicPageHeading
@@ -1771,11 +1772,11 @@ fun SongListItem(
                 ),
                 maxLines = 1
             )
-            BasicText(
-                text = song.artist,
-                style = DsmusicTheme.typography.bodySmall.copy(
-                    color = secondaryColor
-                ),
+            SongArtistWithViews(
+                artist = song.artist,
+                videoId = song.videoId,
+                style = DsmusicTheme.typography.bodySmall,
+                color = secondaryColor,
                 maxLines = 1
             )
         }
@@ -2741,12 +2742,12 @@ private fun LocalPlaylistSongRow(
                     overflow = TextOverflow.Ellipsis,
                     color = DsmusicTheme.colorScheme.onSurface
                 )
-                Text(
-                    song.artist,
+                SongArtistWithViews(
+                    artist = song.artist,
+                    videoId = song.videoId,
                     style = DsmusicTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = DsmusicTheme.colorScheme.onSurfaceVariant
+                    color = DsmusicTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
             if (isSelecting) {
