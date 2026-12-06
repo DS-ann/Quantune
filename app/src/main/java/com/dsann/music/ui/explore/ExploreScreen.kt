@@ -775,7 +775,6 @@ fun ExploreScreen(
         mapOf(
             "home" to 0,
             "account" to 1,
-            "loading" to 2,
             "offline" to 2,
             "album" to 3,
             "playlist" to 3,
@@ -787,13 +786,16 @@ fun ExploreScreen(
         )
     }
 
+    // Keep the currently visible page mounted while a detail request is in flight.
+    // The previous "loading" destination briefly replaced it with a generic skeleton,
+    // then immediately navigated again when the artist/album/playlist payload arrived.
+    // Resolve the destination only after its detail is ready, then perform one transition.
     val currentScreen =
-        remember(detailStack, isLoadingDetail, detailOfflineError, isAccountVisible, showCreditsForSong, showReplayScreen, showListenTogetherSubpage, showSongRecognizerSubpage) {
+        remember(detailStack, detailOfflineError, isAccountVisible, showCreditsForSong, showReplayScreen, showListenTogetherSubpage, showSongRecognizerSubpage) {
             when {
                 isSearchDestination && showSongRecognizerSubpage -> "song_recognizer"
                 showListenTogetherSubpage -> "listen_together"
                 detailOfflineError -> "offline"
-                isLoadingDetail -> "loading"
                 showCreditsForSong != null -> "credits"
                 isAccountVisible -> "account"
                 detailStack.isNotEmpty() -> {
@@ -989,16 +991,6 @@ fun ExploreScreen(
                                                 showGoogleSignInDialog = true
                                             }
                                         )
-                                    }
-
-                                    "loading" -> Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .background(DsmusicTheme.colorScheme.background)
-                                            .statusBarsPadding()
-                                            .padding(bottom = bottomContentPadding)
-                                    ) {
-                                        DetailScreenSkeleton()
                                     }
 
                                     "offline" -> Box(
