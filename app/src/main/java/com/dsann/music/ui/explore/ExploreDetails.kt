@@ -190,7 +190,8 @@ fun PlaylistDetailView(
     onPlaylistSaved: (String, String, String) -> Unit = { _, _, _ -> },
     onPlaylistDeleted: () -> Unit = {},
     onCollectionMenuClick: () -> Unit = {},
-    bottomContentPadding: Dp = 176.dp
+    bottomContentPadding: Dp = 176.dp,
+    applyStatusBarInset: Boolean = true
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -215,6 +216,7 @@ fun PlaylistDetailView(
         sharedElementKey = playlistPage.playlist.playlistId,
         onBack = onBack,
         bottomContentPadding = bottomContentPadding,
+        applyStatusBarInset = applyStatusBarInset,
         landscapeHeaderOnLeft = true,
         headerActions = {
             Row(
@@ -655,6 +657,7 @@ fun AdaptiveDetailContainer(
     compactCoverHeader: Boolean = false,
     loadingPlaceholder: Boolean = false,
     bottomContentPadding: Dp = 176.dp,
+    applyStatusBarInset: Boolean = true,
     content: LazyListScope.() -> Unit
 ) {
     val lazyListState = rememberLazyListState()
@@ -678,7 +681,7 @@ fun AdaptiveDetailContainer(
         modifier = Modifier
             .fillMaxSize()
             .background(DsmusicTheme.colorScheme.background)
-            .statusBarsPadding()
+            .then(if (applyStatusBarInset) Modifier.statusBarsPadding() else Modifier)
     ) {
         if (isLandscape) {
         if (landscapeHeaderOnLeft) {
