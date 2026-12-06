@@ -1372,8 +1372,10 @@ fun PlayerBottomSheetCompose(
                 // The queue owns taps while open; do not pass them through to player actions.
                 isQueueExpanded || isQueuePresentationActive -> Unit
                 isLyricsModeEnabled -> viewModel.setLyricsModeEnabled(false)
-                currentSheetContentState != PlayerSheetState.EXPANDED ||
-                    playerContentExpansionFraction.value < 0.95f -> {
+                // Use the visible expansion fraction, not the sheet's settled enum or a
+                // 95% animation threshold. The old threshold dropped taps while the
+                // artwork already looked full-size but the spring was still settling.
+                playerContentExpansionFraction.value < 0.85f -> {
                     currentSheetContentState = PlayerSheetState.EXPANDED
                 }
                 // Only the center third of the visible artwork opens Lyrics on a single tap.
@@ -2128,6 +2130,7 @@ fun PlayerBottomSheetCompose(
                                 currentSheetContentState,
                                 isLyricsModeEnabled,
                                 isQueueExpanded,
+                                isQueuePresentationActive,
                                 isVideoMode
                             ) {
                                 detectTapGestures(
@@ -2173,6 +2176,7 @@ fun PlayerBottomSheetCompose(
                                 currentSheetContentState,
                                 isLyricsModeEnabled,
                                 isQueueExpanded,
+                                isQueuePresentationActive,
                                 isVideoMode
                             ) {
                                 var dragY = 0f
