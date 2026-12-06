@@ -159,6 +159,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -294,7 +295,7 @@ fun LibraryScreen(
         else -> false
     }
     var isRefreshing by remember { mutableStateOf(false) }
-    var libraryChromeHeightPx by remember { mutableIntStateOf(0) }
+    var libraryChromeHeightPx by remember { mutableStateOf(0) }
 
     var showAccountScreen by rememberSaveable { mutableStateOf(false) }
     var showHistoryScreen by rememberSaveable { mutableStateOf(false) }
