@@ -48,7 +48,6 @@ import com.dsann.music.model.SongItem
 import com.dsann.music.viewmodel.PlayerSharedViewModel
 import com.dsann.music.ui.theme.observeKey
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.first
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -201,24 +200,46 @@ fun ArtworkPager(
     val latestCurrentSongIndex by rememberUpdatedState(currentSongIndex)
     val latestSelectionIsConsistent by rememberUpdatedState(selectionIsConsistent)
     val latestSongCount by rememberUpdatedState(songList.size)
-    LaunchedEffect(pagerState, viewModel) {
-        pagerState.interactionSource.interactions.collect { interaction ->
-            if (interaction is DragInteraction.Start) {
-                // PagerState reports drag interactions separately from animated scrolls.
-                snapshotFlow { pagerState.isScrollInProgress }.first { it }
-                snapshotFlow { pagerState.isScrollInProgress }.first { !it }
+    var userDragPending by remember(pagerState) { mutableStateOf(false) }
+    var userDragObservedScroll by remember(pagerState) { mutableStateOf(false) }
 
-                val destinationPage = pagerState.settledPage
-                if (
-                    latestIsHostResumed &&
-                    latestSelectionIsConsistent &&
-                    destinationPage in 0 until latestSongCount &&
-                    destinationPage != latestCurrentSongIndex
-                ) {
-                    viewModel.playSongAtIndex(destinationPage)
-                }
+    LaunchedEffect(pagerState) {
+        pagerState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start && latestIsHostResumed) {
+                userDragPending = true
+                userDragObservedScroll = false
             }
         }
+    }
+
+    LaunchedEffect(pagerState, isHostResumed) {
+        if (!isHostResumed) {
+            userDragPending = false
+            userDragObservedScroll = false
+            return@LaunchedEffect
+        }
+
+        // Observe scroll state independently from drag events. This handles both a quick
+        // flick and a long drag without waiting forever if the activity is stopped mid-gesture.
+        snapshotFlow { pagerState.isScrollInProgress to userDragPending }
+            .collect { (isScrolling, hasPendingUserDrag) ->
+                if (hasPendingUserDrag && isScrolling) {
+                    userDragObservedScroll = true
+                }
+                if (hasPendingUserDrag && userDragObservedScroll && !isScrolling) {
+                    userDragPending = false
+                    userDragObservedScroll = false
+                    val destinationPage = pagerState.settledPage
+                    if (
+                        latestIsHostResumed &&
+                        latestSelectionIsConsistent &&
+                        destinationPage in 0 until latestSongCount &&
+                        destinationPage != latestCurrentSongIndex
+                    ) {
+                        viewModel.playSongAtIndex(destinationPage)
+                    }
+                }
+            }
     }
 
     Box(
