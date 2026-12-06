@@ -2,6 +2,7 @@ package com.dsann.music.ui.player
 
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -13,8 +14,12 @@ import androidx.compose.foundation.pager.rememberPagerState
 import com.dsann.music.ui.theme.Icon
 import com.dsann.music.ui.theme.DsmusicTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +44,9 @@ import com.dsann.music.R
 import com.dsann.music.model.SongItem
 import com.dsann.music.viewmodel.PlayerSharedViewModel
 import com.dsann.music.ui.theme.observeKey
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.snapshotFlow
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -113,58 +121,101 @@ fun ArtworkPager(
         songList.size.coerceAtLeast(1)
     }
 
+    // Queue restoration and playback can continue while the activity is stopped. Never
+    // animate the artwork pager in the background: on return, snap it to the service's
+    // authoritative current song instead of replaying a stale partial page transition.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isHostResumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    var resumeRevision by remember(lifecycleOwner) { mutableIntStateOf(0) }
+    DisposableEffect(lifecycleOwner) {
+        var hasBeenStopped = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    hasBeenStopped = true
+                    isHostResumed = false
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (hasBeenStopped || !isHostResumed) {
+                        resumeRevision++
+                    }
+                    hasBeenStopped = false
+                    isHostResumed = true
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     // The restored song, queue and index can arrive in separate StateFlow emissions.
     // Do not move the pager until all three identify the same queue entry.
     val selectionIsConsistent = currentSongIndex >= 0 &&
         songList.getOrNull(currentSongIndex)?.id == currentSong.id
     var hasEstablishedInitialPage by remember { mutableStateOf(false) }
-    var isProgrammaticPageChange by remember { mutableStateOf(false) }
+    var lastHandledResumeRevision by remember { mutableIntStateOf(resumeRevision) }
 
-    // Establish the restored page without an opening animation. Later external skips keep
-    // the normal animated transition. Mark programmatic movement so it can never be
-    // mistaken for a user swipe and fed back into playback.
-    LaunchedEffect(currentSong.id, currentSongIndex, pagerState.pageCount, selectionIsConsistent) {
-        if (
-            selectionIsConsistent &&
-            currentSongIndex < pagerState.pageCount &&
-            pagerState.currentPage != currentSongIndex
-        ) {
-            isProgrammaticPageChange = true
-            try {
-                if (!hasEstablishedInitialPage) {
-                    pagerState.scrollToPage(currentSongIndex)
-                } else {
-                    pagerState.animateScrollToPage(
-                        page = currentSongIndex,
-                        pageOffsetFraction = 0f
-                    )
-                }
-            } finally {
-                hasEstablishedInitialPage = true
-                isProgrammaticPageChange = false
-            }
-        } else if (selectionIsConsistent) {
-            hasEstablishedInitialPage = true
+    // Establish the restored page without an opening animation. If playback advances or the
+    // queue is restored while the app is backgrounded, also snap on resume. Only genuine
+    // foreground track changes use the animated cover transition.
+    LaunchedEffect(
+        currentSong.id,
+        currentSongIndex,
+        pagerState.pageCount,
+        selectionIsConsistent,
+        isHostResumed,
+        resumeRevision
+    ) {
+        if (!isHostResumed || !selectionIsConsistent || currentSongIndex !in 0 until pagerState.pageCount) {
+            return@LaunchedEffect
         }
+
+        val isFirstPositioning = !hasEstablishedInitialPage
+        val isResumeSync = resumeRevision != lastHandledResumeRevision
+        if (pagerState.currentPage != currentSongIndex ||
+            pagerState.currentPageOffsetFraction != 0f
+        ) {
+            if (isFirstPositioning || isResumeSync) {
+                pagerState.scrollToPage(currentSongIndex)
+            } else {
+                pagerState.animateScrollToPage(
+                    page = currentSongIndex,
+                    pageOffsetFraction = 0f
+                )
+            }
+        }
+
+        hasEstablishedInitialPage = true
+        lastHandledResumeRevision = resumeRevision
     }
 
-    // Only a settled, user-driven pager movement may select another song.
-    LaunchedEffect(
-        pagerState.currentPage,
-        pagerState.isScrollInProgress,
-        isProgrammaticPageChange,
-        hasEstablishedInitialPage,
-        selectionIsConsistent
-    ) {
-        if (
-            hasEstablishedInitialPage &&
-            selectionIsConsistent &&
-            !isProgrammaticPageChange &&
-            !pagerState.isScrollInProgress &&
-            currentSongIndex >= 0 &&
-            pagerState.currentPage != currentSongIndex
-        ) {
-            viewModel.playSongAtIndex(pagerState.currentPage)
+    // A page may change the playing song only after a real drag interaction settles.
+    // Programmatic pager synchronization (including track changes while backgrounded) can
+    // therefore never be mistaken for a user swipe and fed back into the ViewModel.
+    val latestIsHostResumed by rememberUpdatedState(isHostResumed)
+    val latestCurrentSongIndex by rememberUpdatedState(currentSongIndex)
+    val latestSelectionIsConsistent by rememberUpdatedState(selectionIsConsistent)
+    val latestSongCount by rememberUpdatedState(songList.size)
+    LaunchedEffect(pagerState, viewModel) {
+        pagerState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                // PagerState reports drag interactions separately from animated scrolls.
+                snapshotFlow { pagerState.isScrollInProgress }.first { it }
+                snapshotFlow { pagerState.isScrollInProgress }.first { !it }
+
+                val destinationPage = pagerState.settledPage
+                if (
+                    latestIsHostResumed &&
+                    latestSelectionIsConsistent &&
+                    destinationPage in 0 until latestSongCount &&
+                    destinationPage != latestCurrentSongIndex
+                ) {
+                    viewModel.playSongAtIndex(destinationPage)
+                }
+            }
         }
     }
 
