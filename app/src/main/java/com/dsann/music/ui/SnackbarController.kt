@@ -10,7 +10,9 @@ data class SnackbarEvent(
     val message: String,
     val duration: SnackbarDuration = SnackbarDuration.Short,
     val iconResId: Int? = null,
-    val iconVector: ImageVector? = null
+    val iconVector: ImageVector? = null,
+    val actionLabel: String? = null,
+    val action: Runnable? = null
 )
 
 class CustomSnackbarVisuals(
@@ -19,7 +21,8 @@ class CustomSnackbarVisuals(
     override val withDismissAction: Boolean = false,
     override val duration: SnackbarDuration = SnackbarDuration.Short,
     val iconResId: Int? = null,
-    val iconVector: ImageVector? = null
+    val iconVector: ImageVector? = null,
+    val onAction: Runnable? = null
 ) : SnackbarVisuals
 
 object SnackbarController {
@@ -28,6 +31,16 @@ object SnackbarController {
 
     fun sendEvent(event: SnackbarEvent) {
         _events.trySend(event)
+    }
+
+    fun showMessageWithAction(message: String, actionLabel: String, action: Runnable) {
+        sendEvent(
+            SnackbarEvent(
+                message = message,
+                actionLabel = actionLabel,
+                action = action
+            )
+        )
     }
 
     @kotlin.jvm.JvmOverloads
