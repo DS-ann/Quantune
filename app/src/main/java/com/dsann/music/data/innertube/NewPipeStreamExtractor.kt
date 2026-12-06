@@ -81,7 +81,9 @@ object NewPipeStreamExtractor {
     private val inFlightPlayerResults = ConcurrentHashMap<String, Deferred<PlayerResult?>>()
     private val inFlightViewCounts = ConcurrentHashMap<String, Deferred<Long?>>()
     // Keep metadata-only requests from flooding the extractor when a long list is visible.
-    private val viewCountSemaphore = Semaphore(permits = 2)
+    // A small bounded fan-out lets the initially visible rows resolve together without
+    // flooding NewPipe when a large list enters composition.
+    private val viewCountSemaphore = Semaphore(permits = 4)
 
     private val extractorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -309,6 +311,18 @@ object NewPipeStreamExtractor {
         if (memoryCached != null && memoryCached.expiresAtMs > now) {
             return memoryCached.count
         }
+
+        // Playback stream resolution often already fetched this same StreamInfo. Read its
+        // view count synchronously rather than starting another asynchronous lookup from UI.
+        val streamCached = synchronized(cacheLock) { streamInfoCache.get(id) }
+        if (streamCached != null && streamCached.expiresAtMs > now) {
+            val count = streamCached.info.viewCount?.takeIf { it > 0L }
+            if (count != null) {
+                cacheViewCount(id, count)
+                return count
+            }
+        }
+
         val context = appContext ?: runCatching {
             com.dsann.music.DsmusicApplication.instance.applicationContext
         }.getOrNull() ?: return null
@@ -324,6 +338,27 @@ object NewPipeStreamExtractor {
             viewCountCache.put(id, CachedViewCount(count, expiresAt))
         }
         return count
+    }
+
+    /**
+     * Seed a real source-provided count into the same memory + disk cache used by the
+     * NewPipe lookup. This makes counts parsed from InnerTube immediately reusable by
+     * queue, player, history, and other song surfaces.
+     */
+    fun cacheViewCount(videoId: String?, viewCount: Long?) {
+        val id = videoId?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val count = viewCount?.takeIf { it > 0L } ?: return
+        val fetchedAt = System.currentTimeMillis()
+        synchronized(cacheLock) {
+            viewCountCache.put(id, CachedViewCount(count, fetchedAt + VIEW_COUNT_CACHE_TTL_MS))
+        }
+        val context = appContext ?: runCatching {
+            com.dsann.music.DsmusicApplication.instance.applicationContext
+        }.getOrNull() ?: return
+        context.getSharedPreferences(VIEW_COUNT_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(VIEW_COUNT_PREFS_KEY_PREFIX + id, "$count:$fetchedAt")
+            .apply()
     }
 
     /**
@@ -352,12 +387,7 @@ object NewPipeStreamExtractor {
                     synchronized(cacheLock) {
                         viewCountCache.put(id, CachedViewCount(count, fetchedAt + ttl))
                     }
-                    if (count != null) {
-                        appContext?.getSharedPreferences(VIEW_COUNT_PREFS, Context.MODE_PRIVATE)
-                            ?.edit()
-                            ?.putString(VIEW_COUNT_PREFS_KEY_PREFIX + id, "$count:$fetchedAt")
-                            ?.apply()
-                    }
+                    if (count != null) cacheViewCount(id, count)
                     count
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -411,6 +441,8 @@ object NewPipeStreamExtractor {
                     streamInfoCache.put(videoId, CachedStreamInfo(info, expiresAtMs))
                 }
             }
+            // Every successful playback metadata fetch also warms the view-count cache.
+            info.viewCount?.takeIf { it > 0L }?.let { cacheViewCount(videoId, it) }
             Log.d(
                 TAG,
                 "StreamInfo.getInfo took ${fetchedAtMs - infoStart}ms for $videoId; " +
