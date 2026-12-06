@@ -21,6 +21,7 @@ import android.os.SystemClock;
 import android.os.Bundle;
 import android.util.Log;
 import android.util.TypedValue;
+import android.util.SizeF;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
@@ -37,6 +38,7 @@ import com.dsann.music.model.SongItem;
 
 import java.io.File;
 import java.util.Map;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Objects;
@@ -729,6 +731,53 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     /**
+     * Resolves the width used by the progress-marker calculation.
+     *
+     * Android 12+ hosts can provide the actual supported widget sizes. Prefer the
+     * closest orientation-specific SizeF instead of treating the MIN/MAX width
+     * bounds as an exact rendered width. Older hosts only expose those bounds.
+     */
+    private static int getWidgetWidthDp(Context context, Bundle options) {
+        if (options == null) return 0;
+
+        boolean landscape = context.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        int maxWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
+        int minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+        int maxHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
+        int targetWidthDp = landscape && maxWidthDp > 0 ? maxWidthDp : minWidthDp;
+        int targetHeightDp = landscape && maxHeightDp > 0 ? maxHeightDp : minHeightDp;
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ArrayList<SizeF> sizes =
+                    options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+            if (sizes != null && !sizes.isEmpty()) {
+                SizeF closest = null;
+                float closestDistance = Float.MAX_VALUE;
+                for (SizeF size : sizes) {
+                    if (size == null || size.getWidth() <= 0f) continue;
+                    float widthDistance = targetWidthDp > 0
+                            ? Math.abs(size.getWidth() - targetWidthDp) : 0f;
+                    float heightDistance = targetHeightDp > 0
+                            ? Math.abs(size.getHeight() - targetHeightDp) : 0f;
+                    float distance = widthDistance + heightDistance;
+                    if (closest == null || distance < closestDistance) {
+                        closest = size;
+                        closestDistance = distance;
+                    }
+                }
+                if (closest != null) {
+                    return Math.max(1, Math.round(closest.getWidth()));
+                }
+            }
+        }
+
+        if (targetWidthDp <= 0) targetWidthDp = maxWidthDp;
+        return Math.max(0, targetWidthDp);
+    }
+
+    /**
      * Keeps the medium widget's circular progress marker aligned with the rendered track.
      * Travel distance follows the weighted artwork/info columns in both XML variants.
      */
@@ -747,21 +796,7 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         if (layoutId != R.layout.widget_medium) return;
 
         Bundle options = manager.getAppWidgetOptions(widgetId);
-        int minWidthDp = options != null
-                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-                : 0;
-        int maxWidthDp = options != null
-                ? options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0)
-                : 0;
-        // AppWidgetManager reports the portrait and landscape bounds separately.
-        // Using MIN_WIDTH in landscape can substantially underestimate the rendered
-        // medium widget width, causing the marker to reach the end before the track.
-        boolean landscape = context.getResources().getConfiguration().orientation
-                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
-        int widgetWidthDp = landscape && maxWidthDp > 0 ? maxWidthDp : minWidthDp;
-        if (widgetWidthDp <= 0) {
-            widgetWidthDp = maxWidthDp;
-        }
+        int widgetWidthDp = getWidgetWidthDp(context, options);
         if (widgetWidthDp <= 0) {
             views.setFloat(R.id.widget_progress_marker, "setTranslationX", 0f);
             return;
