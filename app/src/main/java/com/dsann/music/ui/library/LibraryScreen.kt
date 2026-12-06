@@ -297,9 +297,9 @@ fun LibraryScreen(
     var showAccountScreen by rememberSaveable { mutableStateOf(false) }
     var showHistoryScreen by rememberSaveable { mutableStateOf(false) }
     var isLibrarySubpageOpen by rememberSaveable { mutableStateOf(false) }
-    // Playlist detail pages slide over the Library content area; the Library heading
-    // remains fixed above that layer for every playlist type.
-    val hideLibraryChrome = activeTab == "Downloaded songs"
+    // Folder and playlist detail pages use the same full-screen slide as Cache.
+    // Keep the Library heading and category tabs out of their viewport until the closing slide finishes.
+    val hideLibraryChrome = activeTab == "Downloaded songs" || isLibrarySubpageOpen
 
     val accountViewModel = remember(fragmentActivity) {
         fragmentActivity?.let { ViewModelProvider(it)[AccountViewModel::class.java] }
@@ -2370,8 +2370,14 @@ private fun PlaylistsTabContent(
     }
     LaunchedEffect(showCachePlaylist, selectedLocalPlaylist?.id, selectedOnlinePlaylist?.playlistId) {
         val isSubpageOpen = showCachePlaylist || selectedLocalPlaylist != null || selectedOnlinePlaylist != null
-        onLibrarySubpageChanged(isSubpageOpen)
-        if (isSubpageOpen) (activity as? MainActivity)?.showBottomNavWithAnimation()
+        if (isSubpageOpen) {
+            onLibrarySubpageChanged(true)
+            (activity as? MainActivity)?.showBottomNavWithAnimation()
+        } else {
+            // Keep the full-screen viewport while the matching AnimatedContent exit slide completes.
+            delay(pageTransitionDurationMillis.toLong())
+            onLibrarySubpageChanged(false)
+        }
     }
     val playlistGridState = rememberLazyGridState()
 
