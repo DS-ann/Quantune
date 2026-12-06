@@ -1,5 +1,7 @@
 package com.dsann.music.ui
 
+import com.dsann.music.ui.explore.SongArtistWithViews
+
 import com.dsann.music.ui.theme.DsmusicCard
 import com.dsann.music.ui.theme.DsmusicSurface
 import com.dsann.music.ui.theme.DsmusicButton
@@ -831,13 +833,13 @@ fun QueueListItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Text(
-                    text = song.artist,
-                    fontSize = 13.sp,
+                SongArtistWithViews(
+                    artist = song.artist,
+                    videoId = song.videoId,
+                    style = DsmusicTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = if (isPlaying) DsmusicTheme.colorScheme.primary.copy(alpha = 0.8f)
-                    else DsmusicTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                        else DsmusicTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
         }
