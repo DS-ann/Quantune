@@ -1477,7 +1477,7 @@ fun HomeSectionRow(
                         val subtitle = when (item) {
                             is SearchItem.Song -> item.song.artist
                             is SearchItem.Album -> item.album.artists.joinToString { it.name }
-                            is SearchItem.Artist -> item.artist.subscriberCount ?: "Artist"
+                            is SearchItem.Artist -> "Artist"
                             is SearchItem.Playlist -> item.playlist.author?.name ?: "Playlist"
                         }
                         val thumbnailUrl = when (item) {
