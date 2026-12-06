@@ -248,6 +248,13 @@ private fun downloadedSongAddedAtSeconds(song: SongItem): Long {
 }
 
 
+private sealed class LibraryOverlayDestination {
+    object Cache : LibraryOverlayDestination()
+    object Downloads : LibraryOverlayDestination()
+    data class LocalPlaylist(val playlist: PlaylistEntity) : LibraryOverlayDestination()
+    data class YouTubePlaylist(val playlist: OnlinePlaylist) : LibraryOverlayDestination()
+}
+
 @Composable
 fun LibraryScreen(
     viewModel: PlayerSharedViewModel,
@@ -267,10 +274,13 @@ fun LibraryScreen(
     val scope = rememberCoroutineScope()
 
     var activeTab by rememberSaveable { mutableStateOf("Playlists") }
+    var lastPrimaryLibraryTab by rememberSaveable { mutableStateOf("Playlists") }
+    var libraryOverlayDestination by remember { mutableStateOf<LibraryOverlayDestination?>(null) }
     LaunchedEffect(activeTab) {
-        // Migrate removed destinations and hide Listening Recap on Android 10 and lower.
-        if (activeTab == "Device Files" || activeTab == "Recap") {
-            activeTab = "Playlists"
+        when (activeTab) {
+            "Downloaded songs" -> Unit
+            "Device Files", "Recap" -> activeTab = "Playlists"
+            else -> lastPrimaryLibraryTab = activeTab
         }
     }
     var searchQuery by rememberSaveable { mutableStateOf("")}
@@ -299,9 +309,7 @@ fun LibraryScreen(
 
     var showAccountScreen by rememberSaveable { mutableStateOf(false) }
     var showHistoryScreen by rememberSaveable { mutableStateOf(false) }
-    var isLibrarySubpageOpen by rememberSaveable { mutableStateOf(false) }
-    // Library chrome remains mounted beneath folder pages. Folder pages are drawn above it
-    // so the heading and category tabs remain present while the page covers them.
+    // The Library remains composed underneath one opaque, full-screen destination layer.
     val hideLibraryChrome = false
 
     val accountViewModel = remember(fragmentActivity) {
@@ -309,6 +317,59 @@ fun LibraryScreen(
     }
     val exploreViewModel = remember(fragmentActivity) {
         fragmentActivity?.let { ViewModelProvider(it)[ExploreViewModel::class.java] }
+    }
+
+    var selectedOnlinePlaylistPage by remember { mutableStateOf<PlaylistPage?>(null) }
+    var isLoadingOnlinePlaylist by remember { mutableStateOf(false) }
+    var onlinePlaylistLoadError by remember { mutableStateOf<String?>(null) }
+    var onlinePlaylistLoadAttempt by remember { mutableStateOf(0) }
+    var showOnlinePlaylistActions by remember { mutableStateOf(false) }
+
+    LaunchedEffect(
+        (libraryOverlayDestination as? LibraryOverlayDestination.YouTubePlaylist)?.playlist?.playlistId,
+        onlinePlaylistLoadAttempt
+    ) {
+        val targetPlaylist = (libraryOverlayDestination as? LibraryOverlayDestination.YouTubePlaylist)?.playlist
+        if (targetPlaylist == null) {
+            isLoadingOnlinePlaylist = false
+            return@LaunchedEffect
+        }
+        selectedOnlinePlaylistPage = null
+        onlinePlaylistLoadError = null
+        isLoadingOnlinePlaylist = true
+        try {
+            YouTubeMusic.playlist(targetPlaylist.playlistId)
+                .onSuccess { page ->
+                    val current = libraryOverlayDestination as? LibraryOverlayDestination.YouTubePlaylist
+                    if (current?.playlist?.playlistId == targetPlaylist.playlistId) {
+                        selectedOnlinePlaylistPage = page
+                    }
+                }
+                .onFailure { error ->
+                    val current = libraryOverlayDestination as? LibraryOverlayDestination.YouTubePlaylist
+                    if (current?.playlist?.playlistId == targetPlaylist.playlistId) {
+                        onlinePlaylistLoadError = error.message ?: "Could not load this playlist."
+                    }
+                }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            val current = libraryOverlayDestination as? LibraryOverlayDestination.YouTubePlaylist
+            if (current?.playlist?.playlistId == targetPlaylist.playlistId) {
+                onlinePlaylistLoadError = error.message ?: "Could not load this playlist."
+            }
+        } finally {
+            val current = libraryOverlayDestination as? LibraryOverlayDestination.YouTubePlaylist
+            if (current?.playlist?.playlistId == targetPlaylist.playlistId) {
+                isLoadingOnlinePlaylist = false
+            }
+        }
+    }
+
+    LaunchedEffect(libraryOverlayDestination) {
+        if (libraryOverlayDestination != null) {
+            (mainActivity as? MainActivity)?.showBottomNavWithAnimation()
+        }
     }
 
     // Library categories use one attached horizontal track, with a shared
@@ -407,10 +468,16 @@ fun LibraryScreen(
         // Let the player consume Back first. Keep the current Library subsection intact
         // until the full player has completely collapsed.
         enabled = !isPlayerBackActive && (
-            activeTab != "Playlists" || showAccountScreen || showHistoryScreen || showCreditsForSong != null
+            libraryOverlayDestination != null || activeTab != "Playlists" ||
+                showAccountScreen || showHistoryScreen || showCreditsForSong != null
         )
     ) {
         when {
+            libraryOverlayDestination != null && showOnlinePlaylistActions -> showOnlinePlaylistActions = false
+            libraryOverlayDestination != null -> {
+                libraryOverlayDestination = null
+                onlinePlaylistLoadError = null
+            }
             showCreditsForSong != null -> showCreditsForSong = null
             showHistoryScreen -> showHistoryScreen = false
             showAccountScreen -> showAccountScreen = false
@@ -439,13 +506,11 @@ fun LibraryScreen(
     }
 
     // Observe download completion only while this root tab is active.
-    LaunchedEffect(activeTab, rootTabActive) {
+    LaunchedEffect(libraryOverlayDestination, rootTabActive) {
         if (!rootTabActive) return@LaunchedEffect
-        if (activeTab == "Downloaded songs") {
+        if (libraryOverlayDestination is LibraryOverlayDestination.Downloads) {
             SongDownloader.downloadProgress.collect { progress ->
-                if (progress.isEmpty()) {
-                    scanLocalFiles(context, viewModel)
-                }
+                if (progress.isEmpty()) scanLocalFiles(context, viewModel)
             }
         }
     }
@@ -555,6 +620,16 @@ fun LibraryScreen(
                 }
                 return super.onPostScroll(consumed, available, source)
             }
+        }
+    }
+
+    val downloadedSongsPageContent: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier.fillMaxSize().background(DsmusicTheme.colorScheme.background)
+        ) {
+                libraryOverlayDestination = LibraryOverlayDestination.Downloads
+                activeTab = lastPrimaryLibraryTab
+            
         }
     }
 
@@ -704,8 +779,7 @@ fun LibraryScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(
-                        top = if (activeTab == "Downloaded songs") 0.dp
-                        else with(LocalDensity.current) { libraryChromeHeightPx.toDp() }
+                        top = with(LocalDensity.current) { libraryChromeHeightPx.toDp() }
                     )
                     .nestedScroll(nestedScrollConnection)
                     .clipToBounds()
@@ -751,10 +825,20 @@ fun LibraryScreen(
                             showAddToPlaylistDialog = songs.isNotEmpty()
                         },
                         onOpenDownloads = {
-                            activeTab = "Downloaded songs"
+                            libraryOverlayDestination = LibraryOverlayDestination.Downloads
                             searchQuery = ""
                         },
-                        onLibrarySubpageChanged = { isLibrarySubpageOpen = it },
+                        onOpenCachePlaylist = {
+                            libraryOverlayDestination = LibraryOverlayDestination.Cache
+                        },
+                        onOpenLocalPlaylist = { playlist ->
+                            libraryOverlayDestination = LibraryOverlayDestination.LocalPlaylist(playlist)
+                        },
+                        onOpenOnlinePlaylist = { playlist ->
+                            showOnlinePlaylistActions = false
+                            selectedOnlinePlaylistPage = null
+                            libraryOverlayDestination = LibraryOverlayDestination.YouTubePlaylist(playlist)
+                        },
                         bottomContentPadding = bottomContentPadding
                     )
                     "Podcasts", "Songs", "Albums", "Artists" -> {
@@ -1433,10 +1517,20 @@ itemsIndexed(
                             showAddToPlaylistDialog = songs.isNotEmpty()
                         },
                         onOpenDownloads = {
-                            activeTab = "Downloaded songs"
+                            libraryOverlayDestination = LibraryOverlayDestination.Downloads
                             searchQuery = ""
                         },
-                        onLibrarySubpageChanged = { isLibrarySubpageOpen = it },
+                        onOpenCachePlaylist = {
+                            libraryOverlayDestination = LibraryOverlayDestination.Cache
+                        },
+                        onOpenLocalPlaylist = { playlist ->
+                            libraryOverlayDestination = LibraryOverlayDestination.LocalPlaylist(playlist)
+                        },
+                        onOpenOnlinePlaylist = { playlist ->
+                            showOnlinePlaylistActions = false
+                            selectedOnlinePlaylistPage = null
+                            libraryOverlayDestination = LibraryOverlayDestination.YouTubePlaylist(playlist)
+                        },
                         bottomContentPadding = bottomContentPadding
                     )
                 }
@@ -1510,6 +1604,185 @@ itemsIndexed(
                 },
                 bottomContentPadding = bottomContentPadding
             )
+        }
+
+        AnimatedContent(
+            targetState = libraryOverlayDestination,
+            modifier = Modifier.fillMaxSize(),
+            transitionSpec = {
+                val direction = if (targetState == null) -1 else 1
+                slideInHorizontally(
+                    animationSpec = androidx.compose.animation.core.tween(
+                        durationMillis = pageTransitionDurationMillis,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    )
+                ) { width -> direction * width } togetherWith
+                    slideOutHorizontally(
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = pageTransitionDurationMillis,
+                            easing = androidx.compose.animation.core.FastOutSlowInEasing
+                        )
+                    ) { width -> -direction * width }
+            },
+            label = "Library Full Screen Page Slide"
+        ) { destination ->
+            if (destination != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(DsmusicTheme.colorScheme.background)
+                ) {
+                    when (destination) {
+                        LibraryOverlayDestination.Cache -> StreamCacheTabContent(
+                            context = context,
+                            viewModel = viewModel,
+                            exploreViewModel = exploreViewModel,
+                            lyricsCache = lyricsCache,
+                            onSongLongClick = openCachedSongMenu,
+                            onBack = { libraryOverlayDestination = null },
+                            bottomContentPadding = bottomContentPadding,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        LibraryOverlayDestination.Downloads -> downloadedSongsPageContent()
+                        is LibraryOverlayDestination.LocalPlaylist -> {
+                            val playlist = localPlaylistsForAdd.firstOrNull {
+                                it.id == destination.playlist.id
+                            } ?: destination.playlist
+                            LocalPlaylistDetailsScreen(
+                                playlist = playlist,
+                                viewModel = viewModel,
+                                accountViewModel = accountViewModel,
+                                bottomContentPadding = bottomContentPadding,
+                                modifier = Modifier.fillMaxSize(),
+                                onDismiss = { libraryOverlayDestination = null }
+                            )
+                        }
+                        is LibraryOverlayDestination.YouTubePlaylist -> {
+                            val targetPlaylist = destination.playlist
+                            val detail = selectedOnlinePlaylistPage?.takeIf {
+                                it.playlist.playlistId == targetPlaylist.playlistId
+                            }
+                            if (detail != null) {
+                                val currentPlayingSong by viewModel.currentSong.collectAsStateWithLifecycle()
+                                val playbackIsActive by viewModel.isPlaying.collectAsStateWithLifecycle()
+                                val playbackIsLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+                                PlaylistDetailView(
+                                    playlistPage = detail,
+                                    currentPlayingVideoId = currentPlayingSong?.videoId,
+                                    isLoadingStream = playbackIsLoading,
+                                    isPlaybackActive = playbackIsActive,
+                                    onBack = {
+                                        showOnlinePlaylistActions = false
+                                        libraryOverlayDestination = null
+                                    },
+                                    onSongClick = { song, queue, index ->
+                                        exploreViewModel?.playOnlineSongWithQueue(song, queue, index)
+                                    },
+                                    onSongMenuClick = { selectedSongForMenu = it },
+                                    onStartRadioClick = { videoId ->
+                                        exploreViewModel?.startRadio(videoId)
+                                    },
+                                    onPlaylistSaved = { title, description, privacy ->
+                                        selectedOnlinePlaylistPage = detail.copy(
+                                            playlist = detail.playlist.copy(title = title),
+                                            description = description.takeIf { it.isNotBlank() },
+                                            privacy = privacy
+                                        )
+                                        accountViewModel?.loadLibrary()
+                                    },
+                                    onPlaylistDeleted = {
+                                        accountViewModel?.loadLibrary()
+                                        showOnlinePlaylistActions = false
+                                        libraryOverlayDestination = null
+                                    },
+                                    onCollectionMenuClick = { showOnlinePlaylistActions = true },
+                                    bottomContentPadding = bottomContentPadding,
+                                    applyStatusBarInset = true
+                                )
+                            } else {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(DsmusicTheme.colorScheme.background)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        DsmusicIconButton(
+                                            onClick = {
+                                                onlinePlaylistLoadError = null
+                                                libraryOverlayDestination = null
+                                            }
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                                contentDescription = "Back to Library"
+                                            )
+                                        }
+                                        Text(
+                                            targetPlaylist.title,
+                                            modifier = Modifier.weight(1f),
+                                            style = DsmusicTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (onlinePlaylistLoadError != null) {
+                                            Column(
+                                                modifier = Modifier.padding(24.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Text(
+                                                    onlinePlaylistLoadError ?: "Could not load this playlist.",
+                                                    color = DsmusicTheme.colorScheme.onSurfaceVariant,
+                                                    textAlign = TextAlign.Center
+                                                )
+                                                DsmusicTextButton(
+                                                    onClick = { onlinePlaylistLoadAttempt++ }
+                                                ) { Text("Try again") }
+                                            }
+                                        } else if (isLoadingOnlinePlaylist) {
+                                            LoadingIndicator()
+                                        } else {
+                                            Text(
+                                                "Loading playlist…",
+                                                color = DsmusicTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showOnlinePlaylistActions && exploreViewModel != null) {
+            selectedOnlinePlaylistPage?.let { detail ->
+                OnlineCollectionActionsBottomSheet(
+                    collection = SearchItem.Playlist(detail.playlist),
+                    initialSongs = detail.songs,
+                    initialContinuation = detail.continuation,
+                    playerSharedViewModel = viewModel,
+                    exploreViewModel = exploreViewModel,
+                    onDismissRequest = { showOnlinePlaylistActions = false },
+                    onAddToPlaylist = { songs ->
+                        showOnlinePlaylistActions = false
+                        songsToAddPlaylist = songs
+                        songToAddPlaylist = null
+                        showAddToPlaylistDialog = songs.isNotEmpty()
+                    }
+                )
+            }
         }
 
         // Song 3-Dot Menu Bottom Sheet
@@ -2348,13 +2621,13 @@ private fun PlaylistsTabContent(
     onSongMenuClick: (OnlineSong) -> Unit = {},
     onAddSongsToPlaylist: (List<SongItem>) -> Unit = {},
     onOpenDownloads: () -> Unit,
-    onLibrarySubpageChanged: (Boolean) -> Unit = {},
+    onOpenCachePlaylist: () -> Unit,
+    onOpenLocalPlaylist: (PlaylistEntity) -> Unit,
+    onOpenOnlinePlaylist: (OnlinePlaylist) -> Unit,
     bottomContentPadding: Dp = 176.dp
 ) {
     val context = LocalContext.current
-    val lyricsCache = remember(context) { LyricsCacheManager(context.applicationContext) }
     val scope = rememberCoroutineScope()
-    val pageTransitionDurationMillis = LocalPageTransitionDurationMillis.current
     val activity = remember(context) { getActivityFromContext(context) as? androidx.fragment.app.FragmentActivity }
     val accountViewModel = remember(activity) {
         activity?.let { ViewModelProvider(it)[AccountViewModel::class.java] }
@@ -2369,75 +2642,11 @@ private fun PlaylistsTabContent(
     val localPlaylists by viewModel.localPlaylistsFlow.collectAsStateWithLifecycle(emptyList())
 
     var showCreatePlaylistDialog by remember { mutableStateOf(false) }
-    var selectedLocalPlaylist by remember { mutableStateOf<PlaylistEntity?>(null) }
-    var selectedOnlinePlaylist by remember { mutableStateOf<OnlinePlaylist?>(null) }
-    var selectedOnlinePlaylistPage by remember { mutableStateOf<PlaylistPage?>(null) }
-    var isLoadingOnlinePlaylist by remember { mutableStateOf(false) }
-    var onlinePlaylistLoadError by remember { mutableStateOf<String?>(null) }
-    var onlinePlaylistLoadAttempt by remember { mutableStateOf(0) }
-    var showOnlinePlaylistActions by remember { mutableStateOf(false) }
-    var showCachePlaylist by remember { mutableStateOf(false) }
-    LaunchedEffect(selectedOnlinePlaylist?.playlistId, onlinePlaylistLoadAttempt) {
-        val targetPlaylist = selectedOnlinePlaylist ?: return@LaunchedEffect
-        selectedOnlinePlaylistPage = null
-        onlinePlaylistLoadError = null
-        isLoadingOnlinePlaylist = true
-        try {
-            val result = YouTubeMusic.playlist(targetPlaylist.playlistId)
-            result.onSuccess { page ->
-                if (selectedOnlinePlaylist?.playlistId == targetPlaylist.playlistId) {
-                    selectedOnlinePlaylistPage = page
-                }
-            }.onFailure { error ->
-                if (selectedOnlinePlaylist?.playlistId == targetPlaylist.playlistId) {
-                    onlinePlaylistLoadError = error.message ?: "Could not load this playlist."
-                }
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            if (selectedOnlinePlaylist?.playlistId == targetPlaylist.playlistId) {
-                onlinePlaylistLoadError = error.message ?: "Could not load this playlist."
-            }
-        } finally {
-            if (selectedOnlinePlaylist?.playlistId == targetPlaylist.playlistId) {
-                isLoadingOnlinePlaylist = false
-            }
-        }
-    }
-    LaunchedEffect(showCachePlaylist, selectedLocalPlaylist?.id, selectedOnlinePlaylist?.playlistId) {
-        val isSubpageOpen = showCachePlaylist || selectedLocalPlaylist != null || selectedOnlinePlaylist != null
-        if (isSubpageOpen) {
-            // Opening is handled synchronously by each folder/playlist click. Doing it here
-            // would wait for a frame and let the Library heading briefly remain above the page.
-            (activity as? MainActivity)?.showBottomNavWithAnimation()
-        } else {
-            // Keep the full-screen viewport until the matching exit slide has completely finished.
-            delay(pageTransitionDurationMillis.toLong())
-            onLibrarySubpageChanged(false)
-        }
-    }
+
+
     val playlistGridState = rememberLazyGridState()
 
-    BackHandler(
-        enabled = (
-            showCachePlaylist ||
-                selectedLocalPlaylist != null ||
-                selectedOnlinePlaylist != null ||
-                showOnlinePlaylistActions
-            ) && !isPlayerBackActive
-    ) {
-        when {
-            showOnlinePlaylistActions -> showOnlinePlaylistActions = false
-            selectedOnlinePlaylist != null -> {
-                selectedOnlinePlaylist = null
-                selectedOnlinePlaylistPage = null
-                onlinePlaylistLoadError = null
-            }
-            selectedLocalPlaylist != null -> selectedLocalPlaylist = null
-            else -> showCachePlaylist = false
-        }
-    }
+
 
     LaunchedEffect(Unit) { accountViewModel?.refreshAll() }
 
@@ -2514,46 +2723,7 @@ private fun PlaylistsTabContent(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = showCachePlaylist,
-            modifier = Modifier.fillMaxSize(),
-            transitionSpec = {
-                val direction = if (targetState) 1 else -1
-                slideInHorizontally(
-                    animationSpec = androidx.compose.animation.core.tween(
-                        durationMillis = pageTransitionDurationMillis,
-                        easing = androidx.compose.animation.core.FastOutSlowInEasing
-                    )
-                ) { width -> direction * width } togetherWith
-                    slideOutHorizontally(
-                        animationSpec = androidx.compose.animation.core.tween(
-                            durationMillis = pageTransitionDurationMillis,
-                            easing = androidx.compose.animation.core.FastOutSlowInEasing
-                        )
-                    ) { width -> -direction * width }
-            },
-            label = "Library Cache Page Slide"
-        ) { showCachePage ->
-    if (showCachePage) {
-        // Keep Cache inside the root Library content instead of a fullscreen Dialog.
-        // Dialog windows sit above MainActivity's persistent navigation and mini-player overlays.
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(DsmusicTheme.colorScheme.background)
-        ) {
-            StreamCacheTabContent(
-                context = context,
-                viewModel = viewModel,
-                exploreViewModel = exploreViewModel,
-                lyricsCache = lyricsCache,
-                onSongLongClick = onCachedSongLongClick,
-                onBack = { showCachePlaylist = false },
-                bottomContentPadding = bottomContentPadding,
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            )
-        }
-    } else {
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -2593,8 +2763,7 @@ private fun PlaylistsTabContent(
                             title = "Cache",
                             subtitle = "Cached audio, artwork and lyrics",
                             onClick = {
-                                onLibrarySubpageChanged(true)
-                                showCachePlaylist = true
+                                onOpenCachePlaylist()
                             }
                         ) {
                             Icon(Icons.Rounded.Folder, null, tint = DsmusicTheme.colorScheme.onPrimaryContainer)
@@ -2604,7 +2773,7 @@ private fun PlaylistsTabContent(
                             title = "Cache",
                             backgroundColor = DsmusicTheme.colorScheme.surfaceContainerHigh,
                             iconColor = DsmusicTheme.colorScheme.onPrimaryContainer,
-                            onClick = { showCachePlaylist = true }
+                            onClick = onOpenCachePlaylist
                         ) {
                             Icon(Icons.Rounded.Folder, null, modifier = Modifier.size(42.dp), tint = DsmusicTheme.colorScheme.onPrimaryContainer)
                         }
@@ -2651,8 +2820,7 @@ private fun PlaylistsTabContent(
                             title = playlist.title,
                             subtitle = "On this device",
                             onClick = {
-                            onLibrarySubpageChanged(true)
-                            selectedLocalPlaylist = playlist
+                            onOpenLocalPlaylist(playlist)
                         }
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = DsmusicTheme.colorScheme.onPrimaryContainer)
@@ -2662,7 +2830,7 @@ private fun PlaylistsTabContent(
                             title = playlist.title,
                             backgroundColor = DsmusicTheme.colorScheme.surfaceContainerHigh,
                             iconColor = DsmusicTheme.colorScheme.onPrimaryContainer,
-                            onClick = { selectedLocalPlaylist = playlist }
+                            onClick = { onOpenLocalPlaylist(playlist) }
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Rounded.PlaylistPlay,
@@ -2682,12 +2850,7 @@ private fun PlaylistsTabContent(
                     OnlinePlaylistCard(
                         playlist = playlist,
                         asList = showAsList,
-                        onClick = {
-                            onLibrarySubpageChanged(true)
-                            showOnlinePlaylistActions = false
-                            selectedOnlinePlaylistPage = null
-                            selectedOnlinePlaylist = playlist
-                        },
+                        onClick = { onOpenOnlinePlaylist(playlist) },
                     )
                 }
 
@@ -2704,178 +2867,7 @@ private fun PlaylistsTabContent(
                 }
             }
         }
-    }
-        }
-        AnimatedContent(
-            targetState = selectedLocalPlaylist,
-            modifier = Modifier.fillMaxSize(),
-            transitionSpec = {
-                val direction = if (targetState != null) 1 else -1
-                slideInHorizontally(
-                    animationSpec = androidx.compose.animation.core.tween(
-                        durationMillis = pageTransitionDurationMillis,
-                        easing = androidx.compose.animation.core.FastOutSlowInEasing
-                    )
-                ) { width -> direction * width } togetherWith
-                    slideOutHorizontally(
-                        animationSpec = androidx.compose.animation.core.tween(
-                            durationMillis = pageTransitionDurationMillis,
-                            easing = androidx.compose.animation.core.FastOutSlowInEasing
-                        )
-                    ) { width -> -direction * width }
-            },
-            label = "Library Local Playlist Page Slide"
-        ) { selectedPlaylist ->
-            if (selectedPlaylist != null) {
-                val playlist = localPlaylists.firstOrNull { it.id == selectedPlaylist.id } ?: selectedPlaylist
-                LocalPlaylistDetailsScreen(
-                    playlist = playlist,
-                    viewModel = viewModel,
-                    accountViewModel = accountViewModel,
-                    bottomContentPadding = bottomContentPadding,
-                    onDismiss = { selectedLocalPlaylist = null }
-                )
-            }
-        }
-
-        // Online playlist details occupy the same full-screen overlay viewport as Cache and local playlists.
-        // Library chrome remains mounted underneath this overlay throughout both transitions.
-        AnimatedContent(
-            targetState = selectedOnlinePlaylist,
-            modifier = Modifier.fillMaxSize(),
-            transitionSpec = {
-                val direction = if (targetState != null) 1 else -1
-                slideInHorizontally(
-                    animationSpec = androidx.compose.animation.core.tween(
-                        durationMillis = pageTransitionDurationMillis,
-                        easing = androidx.compose.animation.core.FastOutSlowInEasing
-                    )
-                ) { width -> direction * width } togetherWith
-                    slideOutHorizontally(
-                        animationSpec = androidx.compose.animation.core.tween(
-                            durationMillis = pageTransitionDurationMillis,
-                            easing = androidx.compose.animation.core.FastOutSlowInEasing
-                        )
-                    ) { width -> -direction * width }
-            },
-            label = "Library Online Playlist Page Slide"
-        ) { targetPlaylist ->
-            if (targetPlaylist != null) {
-                val detail = selectedOnlinePlaylistPage?.takeIf {
-                    it.playlist.playlistId == targetPlaylist.playlistId
-                }
-                if (detail != null) {
-                    val currentPlayingSong by viewModel.currentSong.collectAsStateWithLifecycle()
-                    val playbackIsActive by viewModel.isPlaying.collectAsStateWithLifecycle()
-                    val playbackIsLoading by viewModel.isLoading.collectAsStateWithLifecycle()
-                    PlaylistDetailView(
-                        playlistPage = detail,
-                        currentPlayingVideoId = currentPlayingSong?.videoId,
-                        isLoadingStream = playbackIsLoading,
-                        isPlaybackActive = playbackIsActive,
-                        onBack = {
-                            showOnlinePlaylistActions = false
-                            selectedOnlinePlaylist = null
-                            selectedOnlinePlaylistPage = null
-                        },
-                        onSongClick = { song, queue, index ->
-                            exploreViewModel?.playOnlineSongWithQueue(song, queue, index)
-                        },
-                        onSongMenuClick = onSongMenuClick,
-                        onStartRadioClick = { videoId ->
-                            exploreViewModel?.startRadio(videoId)
-                        },
-                        onPlaylistSaved = { title, description, privacy ->
-                            selectedOnlinePlaylistPage = detail.copy(
-                                playlist = detail.playlist.copy(title = title),
-                                description = description.takeIf { it.isNotBlank() },
-                                privacy = privacy
-                            )
-                            accountViewModel?.loadLibrary()
-                        },
-                        onPlaylistDeleted = {
-                            accountViewModel?.loadLibrary()
-                            showOnlinePlaylistActions = false
-                            selectedOnlinePlaylist = null
-                            selectedOnlinePlaylistPage = null
-                        },
-                        onCollectionMenuClick = { showOnlinePlaylistActions = true },
-                        bottomContentPadding = bottomContentPadding,
-                        applyStatusBarInset = false
-                    )
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(DsmusicTheme.colorScheme.background)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            DsmusicIconButton(
-                                onClick = {
-                                    selectedOnlinePlaylist = null
-                                    onlinePlaylistLoadError = null
-                                }
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Library")
-                            }
-                            Text(
-                                targetPlaylist.title,
-                                modifier = Modifier.weight(1f),
-                                style = DsmusicTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Box(
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (onlinePlaylistLoadError != null) {
-                                Column(
-                                    modifier = Modifier.padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Text(
-                                        onlinePlaylistLoadError ?: "Could not load this playlist.",
-                                        color = DsmusicTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center
-                                    )
-                                    DsmusicTextButton(
-                                        onClick = { onlinePlaylistLoadAttempt++ }
-                                    ) { Text("Try again") }
-                                }
-                            } else if (isLoadingOnlinePlaylist) {
-                                LoadingIndicator()
-                            } else {
-                                Text("Loading playlist…", color = DsmusicTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        if (showOnlinePlaylistActions && exploreViewModel != null) {
-            selectedOnlinePlaylistPage?.let { detail ->
-                OnlineCollectionActionsBottomSheet(
-                    collection = SearchItem.Playlist(detail.playlist),
-                    initialSongs = detail.songs,
-                    initialContinuation = detail.continuation,
-                    playerSharedViewModel = viewModel,
-                    exploreViewModel = exploreViewModel,
-                    onDismissRequest = { showOnlinePlaylistActions = false },
-                    onAddToPlaylist = { songs ->
-                        showOnlinePlaylistActions = false
-                        onAddSongsToPlaylist(songs)
-                    }
-                )
-            }
-        }
+    
     }
 }
 
