@@ -1367,7 +1367,7 @@ fun PlayerBottomSheetCompose(
             }
         }
 
-        fun handleCoverTap() {
+        fun handleCoverTap(allowLyricsOpen: Boolean = true) {
             when {
                 // The queue owns taps while open; do not pass them through to player actions.
                 isQueueExpanded || isQueuePresentationActive -> Unit
@@ -1376,9 +1376,9 @@ fun PlayerBottomSheetCompose(
                     playerContentExpansionFraction.value < 0.95f -> {
                     currentSheetContentState = PlayerSheetState.EXPANDED
                 }
-                // Use the same 95% settled threshold used by the full-player interaction
-                // layer. The old 95%-98% gap silently discarded portrait cover taps.
-                !isLandscapeWindow -> viewModel.setLyricsModeEnabled(true)
+                // Only the center third of the visible artwork opens Lyrics on a single tap.
+                // The outer thirds remain available for left/right double-tap gestures.
+                !isLandscapeWindow && allowLyricsOpen -> viewModel.setLyricsModeEnabled(true)
             }
         }
 
@@ -2131,9 +2131,13 @@ fun PlayerBottomSheetCompose(
                                 isVideoMode
                             ) {
                                 detectTapGestures(
-                                    onTap = {
+                                    onTap = { position ->
                                         if (!isVideoMode || playerContentExpansionFraction.value <= 0.95f) {
-                                            handleCoverTap()
+                                            val centerThirdStart = size.width / 3f
+                                            val centerThirdEnd = size.width * 2f / 3f
+                                            val allowLyricsOpen = position.x >= centerThirdStart &&
+                                                position.x <= centerThirdEnd
+                                            handleCoverTap(allowLyricsOpen = allowLyricsOpen)
                                         }
                                     },
                                     onDoubleTap = { position ->
@@ -2141,14 +2145,18 @@ fun PlayerBottomSheetCompose(
                                             playerContentExpansionFraction.value >= 0.95f &&
                                             !isLyricsModeEnabled && !isQueueExpanded
                                         ) {
-                                            performPlayerGesture(
-                                                if (position.x < size.width / 2f) {
-                                                    gestureSettings.coverDoubleTapLeft
-                                                } else {
-                                                    gestureSettings.coverDoubleTapRight
-                                                },
-                                                touchedLeftSide = position.x < size.width / 2f
-                                            )
+                                            val leftThirdEnd = size.width / 3f
+                                            val rightThirdStart = size.width * 2f / 3f
+                                            when {
+                                                position.x < leftThirdEnd -> performPlayerGesture(
+                                                    gestureSettings.coverDoubleTapLeft,
+                                                    touchedLeftSide = true
+                                                )
+                                                position.x > rightThirdStart -> performPlayerGesture(
+                                                    gestureSettings.coverDoubleTapRight,
+                                                    touchedLeftSide = false
+                                                )
+                                            }
                                         }
                                     },
                                     onLongPress = {
@@ -2169,8 +2177,10 @@ fun PlayerBottomSheetCompose(
                             ) {
                                 var dragY = 0f
                                 var dragX = 0f
+                                var dragStartX = 0f
                                 detectDragGestures(
-                                    onDragStart = {
+                                    onDragStart = { offset ->
+                                        dragStartX = offset.x
                                         dragX = 0f
                                         dragY = 0f
                                     },
@@ -2190,7 +2200,11 @@ fun PlayerBottomSheetCompose(
                                             kotlin.math.abs(dragY)
                                         )
                                         if (maxMovement < threshold) {
-                                            handleCoverTap()
+                                            val centerThirdStart = size.width / 3f
+                                            val centerThirdEnd = size.width * 2f / 3f
+                                            val allowLyricsOpen = dragStartX >= centerThirdStart &&
+                                                dragStartX <= centerThirdEnd
+                                            handleCoverTap(allowLyricsOpen = allowLyricsOpen)
                                             return@detectDragGestures
                                         }
                                         if (currentSheetContentState != PlayerSheetState.EXPANDED ||
