@@ -121,15 +121,18 @@ public class UpdateManager {
                     .putString("download_release_tag", safeTag)
                     .apply();
 
-            runOnUi(() -> {
-                Snackbar sb = makeAnchoredSnackbar(rootView, "Downloading Quantune update " + safeTag + "...");
-                sb.setAction("View", v -> {
-                    Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
-                    intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    context.startActivity(intent);
-                });
-                sb.show();
-            });
+            runOnUi(() -> com.dsann.music.ui.SnackbarController.INSTANCE.showMessageWithAction(
+                    "Downloading Quantune update " + safeTag + "...",
+                    "View",
+                    new Runnable() {
+                        @Override
+                        public void run() {
+                            Intent intent = new Intent(DownloadManager.ACTION_VIEW_DOWNLOADS);
+                            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            context.startActivity(intent);
+                        }
+                    }
+            ));
         } catch (Exception e) {
             Log.e(TAG, "Quantune update download failed", e);
             showSnackbarAnchored(rootView, "Update download failed. Please try again.", Snackbar.LENGTH_LONG);
@@ -138,10 +141,6 @@ public class UpdateManager {
 
     private void runOnUi(Runnable runnable) {
         new android.os.Handler(android.os.Looper.getMainLooper()).post(runnable);
-    }
-
-    private Snackbar makeAnchoredSnackbar(View rootView, String message) {
-        return Snackbar.make(rootView, message, Snackbar.LENGTH_LONG);
     }
 
     private void showSnackbarAnchored(View rootView, String message, int duration) {
