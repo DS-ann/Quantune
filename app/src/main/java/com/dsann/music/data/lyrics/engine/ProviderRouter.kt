@@ -264,12 +264,23 @@ class ProviderRouter(
             return false
         }
 
-        // Word-by-word always beats non-word-by-word.
+        // Word-by-word always beats line-synced lyrics.
         if (newResult.isWordByWord && !current.isWordByWord) {
             return true
         }
         if (!newResult.isWordByWord && current.isWordByWord) {
             return false
+        }
+
+        // When neither result has karaoke timing, use the requested provider order
+        // for synced lyrics. This is a deterministic preference, not a race between
+        // parallel network responses; confidence breaks ties within the same source tier.
+        if (newResult.isSynced && current.isSynced &&
+            !newResult.isWordByWord && !current.isWordByWord
+        ) {
+            val newRank = syncedProviderRank(newResult.providerName)
+            val currentRank = syncedProviderRank(current.providerName)
+            if (newRank != currentRank) return newRank < currentRank
         }
 
         // Synced beats unsynced.
@@ -280,7 +291,7 @@ class ProviderRouter(
             return currentConfidence < 0.45f && newConfidence > currentConfidence + 0.2f
         }
 
-        // Same tier: higher confidence wins.
+        // Same tier/source rank: higher confidence wins.
         return newConfidence > currentConfidence
     }
 
@@ -289,6 +300,15 @@ class ProviderRouter(
         providerName.equals("KuGou", ignoreCase = true) -> 1
         providerName.equals("Bini", ignoreCase = true) -> 2
         else -> 3
+    }
+
+    private fun syncedProviderRank(providerName: String?): Int = when {
+        providerName.equals("LyricsPlus", ignoreCase = true) -> 0
+        providerName.equals("Bini", ignoreCase = true) -> 1
+        providerName.equals("SyncLRC", ignoreCase = true) -> 2
+        providerName.equals("NetEase Music", ignoreCase = true) -> 3
+        providerName.equals("LiriQo", ignoreCase = true) -> 4
+        else -> 5
     }
 
     fun shutdown() {
