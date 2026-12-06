@@ -1250,14 +1250,14 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         lastDetailRetry?.invoke()
     }
 
-    private fun beginDetailLoad(): Long {
+    private fun beginDetailLoad(type: DetailType): Long {
         detailLoadGeneration += 1L
         detailLoadJob?.cancel()
         detailLoadJob = null
         artistResolveJob?.cancel()
         artistResolveJob = null
         _uiState.update {
-            it.copy(isLoadingDetail = true, error = null, detailOfflineError = false)
+            it.copy(isLoadingDetail = true, loadingDetailType = type, error = null, detailOfflineError = false)
         }
         return detailLoadGeneration
     }
@@ -1266,7 +1266,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         // A cancelled request must never clear the loading state of a newer page request.
         if (requestId == detailLoadGeneration) {
             detailLoadJob = null
-            _uiState.update { it.copy(isLoadingDetail = false) }
+            _uiState.update { it.copy(isLoadingDetail = false, loadingDetailType = null) }
         }
     }
 
@@ -1276,12 +1276,12 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         detailLoadJob = null
         artistResolveJob?.cancel()
         artistResolveJob = null
-        _uiState.update { it.copy(isLoadingDetail = false) }
+        _uiState.update { it.copy(isLoadingDetail = false, loadingDetailType = null) }
     }
 
     fun loadAlbum(browseId: String) {
         lastDetailRetry = { loadAlbum(browseId) }
-        val requestId = beginDetailLoad()
+        val requestId = beginDetailLoad(DetailType.ALBUM)
         detailLoadJob = viewModelScope.launch {
             try {
                 val result = YouTubeMusic.album(browseId)
@@ -1331,7 +1331,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         detailLoadJob = null
         artistResolveJob?.cancel()
         _uiState.update {
-            it.copy(isLoadingDetail = true, error = null, detailOfflineError = false)
+            it.copy(isLoadingDetail = true, loadingDetailType = DetailType.ALBUM, error = null, detailOfflineError = false)
         }
         lastDetailRetry = { loadAlbumByName(albumName, artistName) }
 
@@ -1363,6 +1363,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update {
                         it.copy(
                             isLoadingDetail = false,
+                            loadingDetailType = null,
                             error = result.exceptionOrNull()?.message
                                 ?: "Could not find the album \"$cleanAlbumName\"",
                             detailOfflineError = NetworkFailureClassifier.isNoInternetFailure(
@@ -1379,6 +1380,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update {
                         it.copy(
                             isLoadingDetail = false,
+                            loadingDetailType = null,
                             error = error.message ?: "Could not open album page",
                             detailOfflineError = NetworkFailureClassifier.isNoInternetFailure(
                                 error,
@@ -1409,7 +1411,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         detailLoadJob = null
         artistResolveJob?.cancel()
         _uiState.update {
-            it.copy(isLoadingDetail = true, error = null, detailOfflineError = false)
+            it.copy(isLoadingDetail = true, loadingDetailType = DetailType.ALBUM, error = null, detailOfflineError = false)
         }
         lastDetailRetry = { loadAlbumForSong(title, artistName) }
 
@@ -1439,6 +1441,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     exactMatch == null -> _uiState.update {
                         it.copy(
                             isLoadingDetail = false,
+                            loadingDetailType = null,
                             error = result.exceptionOrNull()?.message
                                 ?: "Could not find the album for \"$cleanTitle\"",
                             detailOfflineError = NetworkFailureClassifier.isNoInternetFailure(
@@ -1461,6 +1464,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update {
                         it.copy(
                             isLoadingDetail = false,
+                            loadingDetailType = null,
                             error = error.message ?: "Could not resolve this song's album",
                             detailOfflineError = NetworkFailureClassifier.isNoInternetFailure(
                                 error,
@@ -1482,7 +1486,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         detailLoadJob = null
         artistResolveJob?.cancel()
         _uiState.update {
-            it.copy(isLoadingDetail = true, error = null, detailOfflineError = false)
+            it.copy(isLoadingDetail = true, loadingDetailType = DetailType.ARTIST, error = null, detailOfflineError = false)
         }
         lastDetailRetry = { loadArtistByName(name, fallbackThumbnailUrl) }
         artistResolveJob = viewModelScope.launch {
@@ -1500,6 +1504,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update {
                         it.copy(
                             isLoadingDetail = false,
+                            loadingDetailType = null,
                             error = "Could not find an artist page for $cleanName",
                             detailOfflineError = NetworkFailureClassifier.isNoInternetFailure(
                                 result.exceptionOrNull(),
@@ -1515,6 +1520,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     _uiState.update {
                         it.copy(
                             isLoadingDetail = false,
+                            loadingDetailType = null,
                             error = error.message ?: "Could not open artist page",
                             detailOfflineError = NetworkFailureClassifier.isNoInternetFailure(
                                 error,
@@ -1533,7 +1539,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         fallbackArtistName: String? = null
     ) {
         lastDetailRetry = { loadArtist(browseId, fallbackThumbnailUrl, fallbackArtistName) }
-        val requestId = beginDetailLoad()
+        val requestId = beginDetailLoad(DetailType.ARTIST)
         detailLoadJob = viewModelScope.launch {
             try {
                 val result = YouTubeMusic.artist(browseId)
@@ -1601,7 +1607,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
 
     fun loadPlaylist(playlistId: String) {
         lastDetailRetry = { loadPlaylist(playlistId) }
-        val requestId = beginDetailLoad()
+        val requestId = beginDetailLoad(DetailType.PLAYLIST)
         detailLoadJob = viewModelScope.launch {
             try {
                 val result = YouTubeMusic.playlist(playlistId)
@@ -1664,7 +1670,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         lastDetailRetry = {
             loadSectionDetails(browseId, params, fallbackTitle, preferFallbackTitle)
         }
-        val requestId = beginDetailLoad()
+        val requestId = beginDetailLoad(DetailType.SECTION)
         detailLoadJob = viewModelScope.launch {
             try {
                 val result = YouTubeMusic.section(browseId, params)
@@ -2103,6 +2109,7 @@ data class ExploreUiState(
     val playlistDetail: PlaylistPage? = null,
     val sectionDetail: HomeSection? = null,
     val isLoadingDetail: Boolean = false,
+    val loadingDetailType: DetailType? = null,
     val detailOfflineError: Boolean = false,
     val isRefreshing: Boolean = false,
     val searchHistory: List<String> = emptyList(),
