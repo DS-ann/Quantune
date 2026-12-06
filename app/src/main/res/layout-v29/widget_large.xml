@@ -103,10 +103,13 @@
             android:layout_marginTop="5dp"
             android:orientation="vertical">
 
-            <View
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_weight="1"
+            android:includeFontPadding="false"
+            android:text=""
+            android:visibility="invisible" />
 
             <TextView
                 android:id="@+id/widget_lyrics_text"
@@ -129,10 +132,13 @@
                 android:textSize="11.7sp"
                 android:textStyle="bold" />
 
-            <View
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_weight="1"
+            android:includeFontPadding="false"
+            android:text=""
+            android:visibility="invisible" />
         </LinearLayout>
 
         <ProgressBar
