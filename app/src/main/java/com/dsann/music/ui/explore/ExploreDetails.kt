@@ -977,7 +977,7 @@ fun AdaptiveDetailContainer(
                         ) {
                             if (loadingPlaceholder) {
                                 ShimmerModifier(
-                                    width = 152.dp,
+                                    width = 132.dp,
                                     height = 22.dp,
                                     shape = RoundedCornerShape(7.dp)
                                 )
@@ -1294,21 +1294,45 @@ fun DetailScreenSkeleton(
         loadingPlaceholder = true,
         bottomContentPadding = bottomContentPadding,
         headerActions = {
-            ShimmerModifier(
-                width = 116.dp,
-                height = 40.dp,
-                shape = CircleShape
-            )
-            ShimmerModifier(
-                width = 42.dp,
-                height = 40.dp,
-                shape = CircleShape
-            )
-            ShimmerModifier(
-                width = 52.dp,
-                height = 52.dp,
-                shape = CircleShape
-            )
+            if (detailType == com.dsann.music.viewmodel.DetailType.ARTIST) {
+                ShimmerModifier(
+                    width = 112.dp,
+                    height = 38.dp,
+                    shape = CircleShape
+                )
+                Spacer(modifier = Modifier.weight(1f))
+                ShimmerModifier(
+                    width = 40.dp,
+                    height = 40.dp,
+                    shape = CircleShape
+                )
+                Spacer(modifier = Modifier.width(2.dp))
+                ShimmerModifier(
+                    width = 56.dp,
+                    height = 56.dp,
+                    shape = CircleShape
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clip(CircleShape)
+                        .shimmerEffect()
+                )
+                ShimmerModifier(
+                    width = 40.dp,
+                    height = 40.dp,
+                    shape = CircleShape
+                )
+                if (detailType == com.dsann.music.viewmodel.DetailType.PLAYLIST) {
+                    ShimmerModifier(
+                        width = 40.dp,
+                        height = 40.dp,
+                        shape = CircleShape
+                    )
+                }
+            }
         }
     ) {
         item {
