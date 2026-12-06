@@ -1242,7 +1242,7 @@ onNavigateToLibrary = {
                                             Box(
                                                 modifier = Modifier
                                                     .clickable {
-                                                        customVisuals.onAction?.run()
+                                                        customVisuals?.onAction?.run()
                                                         snackbarHostState.dismiss()
                                                     }
                                                     .padding(start = 12.dp, vertical = 4.dp)
