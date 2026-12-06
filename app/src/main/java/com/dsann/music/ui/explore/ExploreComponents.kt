@@ -452,11 +452,16 @@ fun SongArtistWithViews(
 ) {
     val availableVideoId = videoId?.takeIf { it.isNotBlank() }
     val validInitialCount = initialViewCount?.takeIf { it > 0L }
-    var resolvedViewCount by remember(availableVideoId, validInitialCount) {
-        mutableStateOf(validInitialCount)
+    // Seed the very first composition from the persistent view-count cache. This avoids
+    // the artist-only frame on later visits and after app restarts.
+    val cachedViewCount = remember(availableVideoId, validInitialCount) {
+        validInitialCount ?: NewPipeStreamExtractor.getCachedViewCount(availableVideoId)
     }
-    LaunchedEffect(availableVideoId, validInitialCount) {
-        if (validInitialCount == null && availableVideoId != null) {
+    var resolvedViewCount by remember(availableVideoId, cachedViewCount) {
+        mutableStateOf(cachedViewCount)
+    }
+    LaunchedEffect(availableVideoId, cachedViewCount) {
+        if (cachedViewCount == null && availableVideoId != null) {
             resolvedViewCount = NewPipeStreamExtractor.getViewCount(availableVideoId)
         }
     }
