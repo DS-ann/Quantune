@@ -5669,7 +5669,7 @@ class AudioPlaybackService : MediaSessionService() {
 
             val previousIndex = if (selectedNotificationButtons.isNotEmpty()) 1 else 0
             notificationBuilder.addAction(
-                if (hasPreviousSong) android.R.drawable.ic_media_previous
+                if (hasPreviousSong) R.drawable.widget_ic_previous
                 else R.drawable.ic_notification_previous_disabled,
                 "Previous",
                 getActionIntent(ACTION_PREVIOUS, 11)
@@ -5684,7 +5684,7 @@ class AudioPlaybackService : MediaSessionService() {
 
             val nextIndex = playIndex + 1
             notificationBuilder.addAction(
-                if (hasNextSong) android.R.drawable.ic_media_next
+                if (hasNextSong) R.drawable.widget_ic_next
                 else R.drawable.ic_notification_next_disabled,
                 "Next",
                 getActionIntent(ACTION_NEXT, 14)
