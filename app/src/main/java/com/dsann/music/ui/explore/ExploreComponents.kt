@@ -1936,7 +1936,6 @@ fun HomeCarouselItem(
                  modifier = Modifier.fillMaxWidth()
              )
          }
-        )
     }
 }
 
