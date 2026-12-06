@@ -1370,17 +1370,15 @@ fun PlayerBottomSheetCompose(
         fun handleCoverTap() {
             when {
                 // The queue owns taps while open; do not pass them through to player actions.
-                isQueueExpanded -> Unit
+                isQueueExpanded || isQueuePresentationActive -> Unit
                 isLyricsModeEnabled -> viewModel.setLyricsModeEnabled(false)
                 currentSheetContentState != PlayerSheetState.EXPANDED ||
                     playerContentExpansionFraction.value < 0.95f -> {
                     currentSheetContentState = PlayerSheetState.EXPANDED
                 }
-                // In portrait, a single tap on the expanded cover opens Lyrics. The
-                // shared artwork already animates into the Lyrics app-bar thumbnail,
-                // so this reuses the existing spring transition without a second overlay.
-                !isLandscapeWindow && playerContentExpansionFraction.value >= 0.98f &&
-                    !isQueuePresentationActive -> viewModel.setLyricsModeEnabled(true)
+                // Use the same 95% settled threshold used by the full-player interaction
+                // layer. The old 95%-98% gap silently discarded portrait cover taps.
+                !isLandscapeWindow -> viewModel.setLyricsModeEnabled(true)
             }
         }
 
@@ -2182,6 +2180,19 @@ fun PlayerBottomSheetCompose(
                                         change.consume()
                                     },
                                     onDragEnd = {
+                                        // The tap recognizer is cancelled once a small finger
+                                        // drift crosses touch-slop. Treat sub-threshold movement
+                                        // as a tap here, otherwise the artwork can feel randomly
+                                        // unresponsive even though no swipe action was performed.
+                                        val threshold = 34.dp.toPx()
+                                        val maxMovement = maxOf(
+                                            kotlin.math.abs(dragX),
+                                            kotlin.math.abs(dragY)
+                                        )
+                                        if (maxMovement < threshold) {
+                                            handleCoverTap()
+                                            return@detectDragGestures
+                                        }
                                         if (currentSheetContentState != PlayerSheetState.EXPANDED ||
                                             playerContentExpansionFraction.value < 0.95f ||
                                             isLyricsModeEnabled || isQueueExpanded || isVideoMode
@@ -2189,7 +2200,6 @@ fun PlayerBottomSheetCompose(
 
                                         // Horizontal cover swipes are intentionally disabled.
                                         // Only a predominantly vertical gesture is actionable.
-                                        val threshold = 34.dp.toPx()
                                         if (kotlin.math.abs(dragY) < threshold ||
                                             kotlin.math.abs(dragX) > kotlin.math.abs(dragY)
                                         ) return@detectDragGestures
