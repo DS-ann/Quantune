@@ -275,10 +275,14 @@ fun LibraryScreen(
 
     var activeTab by rememberSaveable { mutableStateOf("Playlists") }
     var lastPrimaryLibraryTab by rememberSaveable { mutableStateOf("Playlists") }
+    val libraryContentTab = if (activeTab == "Downloaded songs") lastPrimaryLibraryTab else activeTab
     var libraryOverlayDestination by remember { mutableStateOf<LibraryOverlayDestination?>(null) }
     LaunchedEffect(activeTab) {
         when (activeTab) {
-            "Downloaded songs" -> Unit
+            "Downloaded songs" -> {
+                libraryOverlayDestination = LibraryOverlayDestination.Downloads
+                activeTab = lastPrimaryLibraryTab
+            }
             "Device Files", "Recap" -> activeTab = "Playlists"
             else -> lastPrimaryLibraryTab = activeTab
         }
@@ -380,9 +384,9 @@ fun LibraryScreen(
     }
     var previousLibraryTab by rememberSaveable { mutableStateOf(activeTab) }
     val libraryTabOpacity = remember { androidx.compose.animation.core.Animatable(1f) }
-    LaunchedEffect(activeTab) {
-        if (previousLibraryTab != activeTab) {
-            previousLibraryTab = activeTab
+    LaunchedEffect(libraryContentTab) {
+        if (previousLibraryTab != libraryContentTab) {
+            previousLibraryTab = libraryContentTab
             val firstHalf = (pageTransitionDurationMillis / 2).coerceAtLeast(1)
             val secondHalf = (pageTransitionDurationMillis - firstHalf).coerceAtLeast(1)
             libraryTabOpacity.animateTo(
@@ -624,280 +628,26 @@ fun LibraryScreen(
     }
 
     val downloadedSongsPageContent: @Composable () -> Unit = {
-        Box(
+        Column(
             modifier = Modifier.fillMaxSize().background(DsmusicTheme.colorScheme.background)
         ) {
-                libraryOverlayDestination = LibraryOverlayDestination.Downloads
-                activeTab = lastPrimaryLibraryTab
-            
-        }
-    }
-
-    Scaffold(
-        // snackbarHost = { SnackbarHost(hostState = snackbarHostState) }, // Replaced by global SnackbarController
-        containerColor = DsmusicTheme.colorScheme.background
-    ) { paddingValues ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-        ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .onSizeChanged { libraryChromeHeightPx = it.height }
-                ) {
-                if (!hideLibraryChrome) {
-                // Fixed D.S Launcher-style Library header. The header is static; only the content list scrolls.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    DsmusicPageHeading(
-                        title = "Library",
-                        modifier = Modifier.weight(1f)
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)
-                    ) {
-                        if (activeTab == "Playlists" || activeTab == "Albums" || activeTab == "Artists") {
-                            Box(
-                                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                                    .background(DsmusicTheme.colorScheme.surfaceContainerLow)
-                                    .clickable {
-                                        when (activeTab) {
-                                            "Playlists" -> { playlistsAsList = !playlistsAsList; libraryLayoutPreferences.edit().putBoolean("library_playlists_as_list", playlistsAsList).apply() }
-                                            "Albums" -> { albumsAsList = !albumsAsList; libraryLayoutPreferences.edit().putBoolean("library_albums_as_list", albumsAsList).apply() }
-                                            "Artists" -> { artistsAsList = !artistsAsList; libraryLayoutPreferences.edit().putBoolean("library_artists_as_list", artistsAsList).apply() }
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = if (currentCollectionAsList) Icons.Rounded.GridView else Icons.Rounded.ViewList,
-                                    contentDescription = if (currentCollectionAsList) "Show as grid" else "Show as list",
-                                    tint = DsmusicTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                            }
-                        }
-
-                        Box(
-                            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                                .background(DsmusicTheme.colorScheme.surfaceContainerLow)
-                                .clickable { activeTab = "History" },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_history),
-                                contentDescription = "Listening History",
-                                tint = DsmusicTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-
-                        val userProfile by accountViewModel?.userProfile?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
-                        if (userProfile?.avatarUrl != null) {
-                            AsyncImage(
-                                model = libraryArtworkRequestBuilder(LocalContext.current, userProfile?.avatarUrl)
-                                    .build(),
-                                contentDescription = "Account Settings",
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { showAccountScreen = true },
-                                contentScale = ContentScale.Crop
-                            )
-                        } else {
-                            Box(
-                                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
-                                    .background(DsmusicTheme.colorScheme.surfaceContainerLow)
-                                    .clickable { showAccountScreen = true },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AccountCircle,
-                                    contentDescription = "Account Settings",
-                                    tint = DsmusicTheme.colorScheme.onSurface,
-                                    modifier = Modifier.size(25.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Keep Library navigation visible while browsing.
-                val tabs = listOf(
-                    "Playlists" to "Playlists",
-                    "Songs" to "Songs",
-                    "Albums" to "Albums",
-                    "Artists" to "Artists",
-                    "History" to "History",
-                    "Podcasts" to "Podcasts"
-                )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    tabs.forEach { (label, tabKey) ->
-                        val selected = activeTab == tabKey
-                        DsmusicFilterChip(
-                            selected = selected,
-                            onClick = {
-                                activeTab = tabKey
-                                if (tabKey == "History") accountViewModel?.loadLibrary()
-                            },
-                            shape = CircleShape,
-                            label = {
-                                Text(
-                                    label,
-                                    style = DsmusicTheme.typography.labelMedium,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                )
-                            }
-                        )
-                    }
-                }
-
-
-                }
-                }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        top = with(LocalDensity.current) { libraryChromeHeightPx.toDp() }
-                    )
-                    .nestedScroll(nestedScrollConnection)
-                    .clipToBounds()
-                    .graphicsLayer {
-                        alpha = (libraryBaseOpacity.value * libraryTabOpacity.value)
-                            .coerceIn(0.5f, 1f)
-                    }
+            Row(
+                modifier = Modifier.fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                androidx.compose.animation.AnimatedContent(
-                    targetState = activeTab,
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = {
-                        val oldIndex = libraryTabOrder.indexOf(initialState).coerceAtLeast(0)
-                        val newIndex = libraryTabOrder.indexOf(targetState).takeIf { it >= 0 } ?: oldIndex + 1
-                        val direction = if (newIndex >= oldIndex) 1 else -1
-                        slideInHorizontally(
-                            animationSpec = androidx.compose.animation.core.tween(
-                                durationMillis = pageTransitionDurationMillis,
-                                easing = androidx.compose.animation.core.FastOutSlowInEasing
-                            )
-                        ) { width -> direction * width } togetherWith
-                            slideOutHorizontally(
-                                animationSpec = androidx.compose.animation.core.tween(
-                                    durationMillis = pageTransitionDurationMillis,
-                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
-                                )
-                            ) { width -> -direction * width }
-                    },
-                    label = "Library Attached Page Slide"
-                ) { tab ->
-                when (tab) {
-                    "Playlists" -> PlaylistsTabContent(
-                        nestedScrollConnection,
-                        viewModel,
-                        playlistsAsList,
-                        isOfflineError = libraryOfflineError,
-                        isPlayerBackActive = isPlayerBackActive,
-                        onCachedSongLongClick = openCachedSongMenu,
-                        onSongMenuClick = { selectedSongForMenu = it },
-                        onAddSongsToPlaylist = { songs ->
-                            songsToAddPlaylist = songs
-                            songToAddPlaylist = null
-                            showAddToPlaylistDialog = songs.isNotEmpty()
-                        },
-                        onOpenDownloads = {
-                            libraryOverlayDestination = LibraryOverlayDestination.Downloads
-                            searchQuery = ""
-                        },
-                        onOpenCachePlaylist = {
-                            libraryOverlayDestination = LibraryOverlayDestination.Cache
-                        },
-                        onOpenLocalPlaylist = { playlist ->
-                            libraryOverlayDestination = LibraryOverlayDestination.LocalPlaylist(playlist)
-                        },
-                        onOpenOnlinePlaylist = { playlist ->
-                            showOnlinePlaylistActions = false
-                            selectedOnlinePlaylistPage = null
-                            libraryOverlayDestination = LibraryOverlayDestination.YouTubePlaylist(playlist)
-                        },
-                        bottomContentPadding = bottomContentPadding
-                    )
-                    "Podcasts", "Songs", "Albums", "Artists" -> {
-                        // Give every primary Library collection the same pull-to-refresh
-                        // gesture. Refresh online account collections and rescan local media
-                        // so both sources stay current without changing the tab's scroll UI.
-                        val collectionRefreshState = rememberPullToRefreshState()
-                        PullToRefreshBox(
-                            isRefreshing = isRefreshing,
-                            onRefresh = {
-                                if (!isRefreshing) {
-                                    scope.launch {
-                                        isRefreshing = true
-                                        try {
-                                            scanLocalFiles(context, viewModel)
-                                            accountViewModel?.refreshAll()
-                                        } finally {
-                                            isRefreshing = false
-                                        }
-                                    }
-                                }
-                            },
-                            state = collectionRefreshState,
-                            modifier = Modifier.fillMaxSize()
-                        ) {
-                            when (tab) {
-                                "Podcasts" -> PodcastsTabContent(
-                                    nestedScrollConnection,
-                                    isOfflineError = libraryOfflineError
-                                )
-                                "Songs" -> SongsTabContent(
-                                    nestedScrollConnection,
-                                    viewModel,
-                                    isOfflineError = libraryOfflineError
-                                )
-                                "Albums" -> AlbumsTabContent(
-                                    nestedScrollConnection,
-                                    albumsAsList,
-                                    isOfflineError = libraryOfflineError
-                                )
-                                "Artists" -> ArtistsTabContent(
-                                    nestedScrollConnection,
-                                    artistsAsList,
-                                    isOfflineError = libraryOfflineError
-                                )
-                            }
-                        }
-                    }
-                    "Recap" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        RecapTabContent(nestedScrollConnection, viewModel, onNavigateToExplore)
-                    } else {
-                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text(
-                                "Recap is not supported on your version of Android.",
-                                color = DsmusicTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    "Downloaded songs" -> {
+                DsmusicIconButton(onClick = { libraryOverlayDestination = null }) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Library")
+                }
+                Text(
+                    "Downloads",
+                    modifier = Modifier.weight(1f),
+                    style = DsmusicTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         // Scan Local Files helper
                         val isLandscapeLayout = LocalConfiguration.current.orientation ==
                             android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -936,7 +686,7 @@ fun LibraryScreen(
                                 val sourceSongs by produceState(
                                     initialValue = emptyList<SongItem>(),
                                     localSongs,
-                                    activeTab
+                                    libraryOverlayDestination
                                 ) {
                                     value = withContext(Dispatchers.Default) {
                                         localSongs.filter(::isDsmusicDownloadedSong)
@@ -1321,7 +1071,7 @@ fun LibraryScreen(
                                                 "No matching songs found",
                                                 color = DsmusicTheme.colorScheme.onSurfaceVariant
                                             )
-                                        } else if (activeTab == "Downloaded songs" && sourceSongs.isEmpty()) {
+                                        } else if (sourceSongs.isEmpty()) {
                                             Column(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -1488,7 +1238,276 @@ itemsIndexed(
                                 }
                             }
                         }
+                    
+            }
+        }
+    }
+
+    Scaffold(
+        // snackbarHost = { SnackbarHost(hostState = snackbarHostState) }, // Replaced by global SnackbarController
+        containerColor = DsmusicTheme.colorScheme.background
+    ) { paddingValues ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .onSizeChanged { libraryChromeHeightPx = it.height }
+                ) {
+                if (!hideLibraryChrome) {
+                // Fixed D.S Launcher-style Library header. The header is static; only the content list scrolls.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    DsmusicPageHeading(
+                        title = "Library",
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        if (activeTab == "Playlists" || activeTab == "Albums" || activeTab == "Artists") {
+                            Box(
+                                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(DsmusicTheme.colorScheme.surfaceContainerLow)
+                                    .clickable {
+                                        when (activeTab) {
+                                            "Playlists" -> { playlistsAsList = !playlistsAsList; libraryLayoutPreferences.edit().putBoolean("library_playlists_as_list", playlistsAsList).apply() }
+                                            "Albums" -> { albumsAsList = !albumsAsList; libraryLayoutPreferences.edit().putBoolean("library_albums_as_list", albumsAsList).apply() }
+                                            "Artists" -> { artistsAsList = !artistsAsList; libraryLayoutPreferences.edit().putBoolean("library_artists_as_list", artistsAsList).apply() }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (currentCollectionAsList) Icons.Rounded.GridView else Icons.Rounded.ViewList,
+                                    contentDescription = if (currentCollectionAsList) "Show as grid" else "Show as list",
+                                    tint = DsmusicTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                            }
+                        }
+
+                        Box(
+                            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                                .background(DsmusicTheme.colorScheme.surfaceContainerLow)
+                                .clickable { activeTab = "History" },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_history),
+                                contentDescription = "Listening History",
+                                tint = DsmusicTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
+                        val userProfile by accountViewModel?.userProfile?.collectAsStateWithLifecycle() ?: remember { mutableStateOf(null) }
+                        if (userProfile?.avatarUrl != null) {
+                            AsyncImage(
+                                model = libraryArtworkRequestBuilder(LocalContext.current, userProfile?.avatarUrl)
+                                    .build(),
+                                contentDescription = "Account Settings",
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { showAccountScreen = true },
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Box(
+                                Modifier.size(40.dp).clip(RoundedCornerShape(12.dp))
+                                    .background(DsmusicTheme.colorScheme.surfaceContainerLow)
+                                    .clickable { showAccountScreen = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AccountCircle,
+                                    contentDescription = "Account Settings",
+                                    tint = DsmusicTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(25.dp)
+                                )
+                            }
+                        }
                     }
+                }
+
+                // Keep Library navigation visible while browsing.
+                val tabs = listOf(
+                    "Playlists" to "Playlists",
+                    "Songs" to "Songs",
+                    "Albums" to "Albums",
+                    "Artists" to "Artists",
+                    "History" to "History",
+                    "Podcasts" to "Podcasts"
+                )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEach { (label, tabKey) ->
+                        val selected = activeTab == tabKey
+                        DsmusicFilterChip(
+                            selected = selected,
+                            onClick = {
+                                activeTab = tabKey
+                                if (tabKey == "History") accountViewModel?.loadLibrary()
+                            },
+                            shape = CircleShape,
+                            label = {
+                                Text(
+                                    label,
+                                    style = DsmusicTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            }
+                        )
+                    }
+                }
+
+
+                }
+                }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(
+                        top = with(LocalDensity.current) { libraryChromeHeightPx.toDp() }
+                    )
+                    .nestedScroll(nestedScrollConnection)
+                    .clipToBounds()
+                    .graphicsLayer {
+                        alpha = (libraryBaseOpacity.value * libraryTabOpacity.value)
+                            .coerceIn(0.5f, 1f)
+                    }
+            ) {
+                androidx.compose.animation.AnimatedContent(
+                    targetState = libraryContentTab,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = {
+                        val oldIndex = libraryTabOrder.indexOf(initialState).coerceAtLeast(0)
+                        val newIndex = libraryTabOrder.indexOf(targetState).takeIf { it >= 0 } ?: oldIndex + 1
+                        val direction = if (newIndex >= oldIndex) 1 else -1
+                        slideInHorizontally(
+                            animationSpec = androidx.compose.animation.core.tween(
+                                durationMillis = pageTransitionDurationMillis,
+                                easing = androidx.compose.animation.core.FastOutSlowInEasing
+                            )
+                        ) { width -> direction * width } togetherWith
+                            slideOutHorizontally(
+                                animationSpec = androidx.compose.animation.core.tween(
+                                    durationMillis = pageTransitionDurationMillis,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                                )
+                            ) { width -> -direction * width }
+                    },
+                    label = "Library Attached Page Slide"
+                ) { tab ->
+                when (tab) {
+                    "Playlists" -> PlaylistsTabContent(
+                        nestedScrollConnection,
+                        viewModel,
+                        playlistsAsList,
+                        isOfflineError = libraryOfflineError,
+                        isPlayerBackActive = isPlayerBackActive,
+                        onCachedSongLongClick = openCachedSongMenu,
+                        onSongMenuClick = { selectedSongForMenu = it },
+                        onAddSongsToPlaylist = { songs ->
+                            songsToAddPlaylist = songs
+                            songToAddPlaylist = null
+                            showAddToPlaylistDialog = songs.isNotEmpty()
+                        },
+                        onOpenDownloads = {
+                            libraryOverlayDestination = LibraryOverlayDestination.Downloads
+                            searchQuery = ""
+                        },
+                        onOpenCachePlaylist = {
+                            libraryOverlayDestination = LibraryOverlayDestination.Cache
+                        },
+                        onOpenLocalPlaylist = { playlist ->
+                            libraryOverlayDestination = LibraryOverlayDestination.LocalPlaylist(playlist)
+                        },
+                        onOpenOnlinePlaylist = { playlist ->
+                            showOnlinePlaylistActions = false
+                            selectedOnlinePlaylistPage = null
+                            libraryOverlayDestination = LibraryOverlayDestination.YouTubePlaylist(playlist)
+                        },
+                        bottomContentPadding = bottomContentPadding
+                    )
+                    "Podcasts", "Songs", "Albums", "Artists" -> {
+                        // Give every primary Library collection the same pull-to-refresh
+                        // gesture. Refresh online account collections and rescan local media
+                        // so both sources stay current without changing the tab's scroll UI.
+                        val collectionRefreshState = rememberPullToRefreshState()
+                        PullToRefreshBox(
+                            isRefreshing = isRefreshing,
+                            onRefresh = {
+                                if (!isRefreshing) {
+                                    scope.launch {
+                                        isRefreshing = true
+                                        try {
+                                            scanLocalFiles(context, viewModel)
+                                            accountViewModel?.refreshAll()
+                                        } finally {
+                                            isRefreshing = false
+                                        }
+                                    }
+                                }
+                            },
+                            state = collectionRefreshState,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            when (tab) {
+                                "Podcasts" -> PodcastsTabContent(
+                                    nestedScrollConnection,
+                                    isOfflineError = libraryOfflineError
+                                )
+                                "Songs" -> SongsTabContent(
+                                    nestedScrollConnection,
+                                    viewModel,
+                                    isOfflineError = libraryOfflineError
+                                )
+                                "Albums" -> AlbumsTabContent(
+                                    nestedScrollConnection,
+                                    albumsAsList,
+                                    isOfflineError = libraryOfflineError
+                                )
+                                "Artists" -> ArtistsTabContent(
+                                    nestedScrollConnection,
+                                    artistsAsList,
+                                    isOfflineError = libraryOfflineError
+                                )
+                            }
+                        }
+                    }
+                    "Recap" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        RecapTabContent(nestedScrollConnection, viewModel, onNavigateToExplore)
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                "Recap is not supported on your version of Android.",
+                                color = DsmusicTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    "Downloaded songs" -> Unit
                     "History" -> HistoryScreen(
                         history = history,
                         currentOnlineSong = currentOnlineSong,
@@ -1641,7 +1660,7 @@ itemsIndexed(
                             onSongLongClick = openCachedSongMenu,
                             onBack = { libraryOverlayDestination = null },
                             bottomContentPadding = bottomContentPadding,
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize().statusBarsPadding()
                         )
                         LibraryOverlayDestination.Downloads -> downloadedSongsPageContent()
                         is LibraryOverlayDestination.LocalPlaylist -> {
@@ -1653,7 +1672,7 @@ itemsIndexed(
                                 viewModel = viewModel,
                                 accountViewModel = accountViewModel,
                                 bottomContentPadding = bottomContentPadding,
-                                modifier = Modifier.fillMaxSize(),
+                                modifier = Modifier.fillMaxSize().statusBarsPadding(),
                                 onDismiss = { libraryOverlayDestination = null }
                             )
                         }
@@ -1704,6 +1723,7 @@ itemsIndexed(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .background(DsmusicTheme.colorScheme.background)
+                                        .statusBarsPadding()
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth()
