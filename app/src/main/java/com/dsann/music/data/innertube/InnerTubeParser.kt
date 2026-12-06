@@ -704,7 +704,8 @@ object InnerTubeParser {
                                         title = title,
                                         author = OnlineArtistRef(subtitle.split(" • ").drop(1).firstOrNull().orEmpty()),
                                         thumbnailUrl = thumbnail,
-                                        isPodcast = true
+                                        isPodcast = true,
+                                        viewCount = extractViewCount(renderer),
                                     ))
                                 }
                                 else -> null
@@ -1213,7 +1214,8 @@ object InnerTubeParser {
                                         playlistId = browseId.removePrefix("VL"),
                                         title = title,
                                         thumbnailUrl = thumbnail,
-                                        songCount = subtitle.split(" • ").lastOrNull()
+                                        songCount = subtitle.split(" • ").lastOrNull(),
+                                        viewCount = extractViewCount(renderer)
                                     ))
                                 }
                                 browseId.startsWith("MPREb") -> {
