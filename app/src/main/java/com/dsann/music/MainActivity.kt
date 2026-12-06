@@ -248,6 +248,17 @@ class MainActivity : AppCompatActivity() {
 
         setupSystemBars()
 
+        // Version 1.8.0 migration: make the full-player progress bar segmented once.
+        // The migration marker preserves any later manual style choice across launches.
+        if (BuildConfig.VERSION_NAME == "1.8.0") {
+            getSharedPreferences("AppSettings", Context.MODE_PRIVATE).edit {
+                if (!getBoolean("v1_8_0_segmented_player_progress_migrated", false)) {
+                    putString("scrubber_style", "Segmented Block")
+                    putBoolean("v1_8_0_segmented_player_progress_migrated", true)
+                }
+            }
+        }
+
         // Keep the live ViewModel position during a configuration change. Only read the
         // persisted checkpoint when creating a fresh playback ViewModel after process death.
         if (savedInstanceState == null || playerViewModel.currentSong.value == null) {
