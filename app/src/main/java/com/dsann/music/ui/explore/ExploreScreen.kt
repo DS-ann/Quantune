@@ -3274,14 +3274,11 @@ private fun ExploreCustomizerDialog(
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
-                                            Text(
-                                                song.artist,
+                                            OnlineSongSubtitle(
+                                                song = song,
                                                 style = DsmusicTheme.typography.bodySmall,
-                                                color = DsmusicTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                color = DsmusicTheme.colorScheme.onSurfaceVariant
                                             )
-                                        }
                                         Icon(
                                             Icons.Rounded.MusicNote,
                                             contentDescription = "Play",
