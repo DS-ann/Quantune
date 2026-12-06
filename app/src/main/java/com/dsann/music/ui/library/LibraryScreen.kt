@@ -2504,191 +2504,283 @@ private fun PlaylistsTabContent(
         ) { destination ->
             when (destination) {
                 "cache" -> {
-        // Keep Cache inside the root Library content instead of a fullscreen Dialog.
-        // Dialog windows sit above MainActivity's persistent navigation and mini-player overlays.
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(DsmusicTheme.colorScheme.background)
-        ) {
-            StreamCacheTabContent(
-                context = context,
-                viewModel = viewModel,
-                exploreViewModel = exploreViewModel,
-                lyricsCache = lyricsCache,
-                onSongLongClick = onCachedSongLongClick,
-                onBack = { showCachePlaylist = false },
-                bottomContentPadding = bottomContentPadding,
-                modifier = Modifier.weight(1f).fillMaxWidth()
-            )
-        }
+            // Keep Cache inside the root Library content instead of a fullscreen Dialog.
+            // Dialog windows sit above MainActivity's persistent navigation and mini-player overlays.
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(DsmusicTheme.colorScheme.background)
+            ) {
+                StreamCacheTabContent(
+                    context = context,
+                    viewModel = viewModel,
+                    exploreViewModel = exploreViewModel,
+                    lyricsCache = lyricsCache,
+                    onSongLongClick = onCachedSongLongClick,
+                    onBack = { showCachePlaylist = false },
+                    bottomContentPadding = bottomContentPadding,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
+            }
                 }
                 "local" -> {
-            val selectedPlaylist = selectedLocalPlaylist
-            if (selectedPlaylist != null) {
-                val playlist = localPlaylists.firstOrNull { it.id == selectedPlaylist.id } ?: selectedPlaylist
-                LocalPlaylistDetailsScreen(
-                    playlist = playlist,
-                    viewModel = viewModel,
-                    accountViewModel = accountViewModel,
-                    bottomContentPadding = bottomContentPadding,
-                    onDismiss = { selectedLocalPlaylist = null }
-                )
-            }
-                }
-                "online" -> {
-                    val targetPlaylist = selectedOnlinePlaylist
-                            if (targetPlaylist != null) {
-                                val detail = selectedOnlinePlaylistPage?.takeIf {
-                                    it.playlist.playlistId == targetPlaylist.playlistId
-                                }
-                }
-                else -> {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    "Playlists",
-                    modifier = Modifier.weight(1f),
-                    style = DsmusicTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1
-                )
-                DsmusicIconButton(onClick = { showCreatePlaylistDialog = true }) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Create playlist", tint = DsmusicTheme.colorScheme.primary)
-                }
-            }
-
-            LazyVerticalGrid(
-                state = playlistGridState,
-                columns = if (showAsList) GridCells.Fixed(1) else GridCells.Adaptive(minSize = 152.dp),
-                contentPadding = PaddingValues(bottom = bottomContentPadding),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .nestedScroll(nestedScrollConnection)
-            ) {
-                item(key = "ds-cache-folder", contentType = "special-playlist-folder") {
-                    if (showAsList) {
-                        DsmusicLibraryListTile(
-                            title = "Cache",
-                            subtitle = "Cached audio, artwork and lyrics",
-                            onClick = { onLibrarySubpageChanged(true); (activity as? MainActivity)?.showBottomNavWithAnimation(); showCachePlaylist = true }
-                        ) {
-                            Icon(Icons.Rounded.Folder, null, tint = DsmusicTheme.colorScheme.onPrimaryContainer)
-                        }
-                    } else {
-                        DsmusicLibraryGridTile(
-                            title = "Cache",
-                            backgroundColor = DsmusicTheme.colorScheme.surfaceContainerHigh,
-                            iconColor = DsmusicTheme.colorScheme.onPrimaryContainer,
-                            onClick = { onLibrarySubpageChanged(true); (activity as? MainActivity)?.showBottomNavWithAnimation(); showCachePlaylist = true }
-                        ) {
-                            Icon(Icons.Rounded.Folder, null, modifier = Modifier.size(42.dp), tint = DsmusicTheme.colorScheme.onPrimaryContainer)
-                        }
-                    }
-                }
-
-                item(key = "ds-downloads-folder", contentType = "special-library-downloads") {
-                    if (showAsList) {
-                        DsmusicLibraryListTile(
-                            title = "Downloads",
-                            subtitle = "Songs saved on this device",
-                            onClick = onOpenDownloads
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.QueueMusic,
-                                null,
-                                tint = DsmusicTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    } else {
-                        DsmusicLibraryGridTile(
-                            title = "Downloads",
-                            backgroundColor = DsmusicTheme.colorScheme.surfaceContainerHigh,
-                            iconColor = DsmusicTheme.colorScheme.onPrimaryContainer,
-                            onClick = onOpenDownloads
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.QueueMusic,
-                                null,
-                                modifier = Modifier.size(42.dp),
-                                tint = DsmusicTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                }
-
-                items(
-                    items = localPlaylists,
-                    key = { "local-" + it.id },
-                    contentType = { "local-playlist" }
-                ) { playlist ->
-                    if (showAsList) {
-                        DsmusicLibraryListTile(
-                            title = playlist.title,
-                            subtitle = "On this device",
-                            onClick = { onLibrarySubpageChanged(true); (activity as? MainActivity)?.showBottomNavWithAnimation(); selectedLocalPlaylist = playlist }
-                        ) {
-                            Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = DsmusicTheme.colorScheme.onPrimaryContainer)
-                        }
-                    } else {
-                        DsmusicLibraryGridTile(
-                            title = playlist.title,
-                            backgroundColor = DsmusicTheme.colorScheme.surfaceContainerHigh,
-                            iconColor = DsmusicTheme.colorScheme.onPrimaryContainer,
-                            onClick = { onLibrarySubpageChanged(true); (activity as? MainActivity)?.showBottomNavWithAnimation(); selectedLocalPlaylist = playlist }
-                        ) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.PlaylistPlay,
-                                null,
-                                modifier = Modifier.size(42.dp),
-                                tint = DsmusicTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    }
-                }
-
-                items(
-                    items = onlinePlaylists,
-                    key = { "youtube-" + it.playlistId },
-                    contentType = { "online-playlist" }
-                ) { playlist ->
-                    OnlinePlaylistCard(
-                        playlist = playlist,
-                        asList = showAsList,
-                        onClick = {
-                            onLibrarySubpageChanged(true)
-                            (activity as? MainActivity)?.showBottomNavWithAnimation()
-                            showOnlinePlaylistActions = false
-                            selectedOnlinePlaylistPage = null
-                            selectedOnlinePlaylist = playlist
-                        },
-                    )
-                }
-
-                if (shouldShowOfflineState && onlinePlaylists.isEmpty()) {
-                    item(
-                        key = "library-playlists-offline",
-                        span = { GridItemSpan(maxLineSpan) }
-                    ) {
-                        LibraryOfflineEmptyState(
-                            onRetry = { accountViewModel?.refreshAll() },
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp)
+                    val selectedPlaylist = selectedLocalPlaylist
+                    if (selectedPlaylist != null) {
+                        val playlist = localPlaylists.firstOrNull { it.id == selectedPlaylist.id } ?: selectedPlaylist
+                        LocalPlaylistDetailsScreen(
+                            playlist = playlist,
+                            viewModel = viewModel,
+                            accountViewModel = accountViewModel,
+                            bottomContentPadding = bottomContentPadding,
+                            onDismiss = { selectedLocalPlaylist = null }
                         )
                     }
                 }
+                "online" -> {
+                    val targetPlaylist = selectedOnlinePlaylist
+                    if (targetPlaylist != null) {
+                        val detail = selectedOnlinePlaylistPage?.takeIf {
+                            it.playlist.playlistId == targetPlaylist.playlistId
+                        }
+                        if (detail != null) {
+                            val currentPlayingSong by viewModel.currentSong.collectAsStateWithLifecycle()
+                            val playbackIsActive by viewModel.isPlaying.collectAsStateWithLifecycle()
+                            val playbackIsLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+                            PlaylistDetailView(
+                                playlistPage = detail,
+                                currentPlayingVideoId = currentPlayingSong?.videoId,
+                                isLoadingStream = playbackIsLoading,
+                                isPlaybackActive = playbackIsActive,
+                                onBack = {
+                                    showOnlinePlaylistActions = false
+                                    selectedOnlinePlaylist = null
+                                    selectedOnlinePlaylistPage = null
+                                },
+                                onSongClick = { song, queue, index ->
+                                    exploreViewModel?.playOnlineSongWithQueue(song, queue, index)
+                                },
+                                onSongMenuClick = onSongMenuClick,
+                                onStartRadioClick = { videoId ->
+                                    exploreViewModel?.startRadio(videoId)
+                                },
+                                onPlaylistSaved = { title, description, privacy ->
+                                    selectedOnlinePlaylistPage = detail.copy(
+                                        playlist = detail.playlist.copy(title = title),
+                                        description = description.takeIf { it.isNotBlank() },
+                                        privacy = privacy
+                                    )
+                                    accountViewModel?.loadLibrary()
+                                },
+                                onPlaylistDeleted = {
+                                    accountViewModel?.loadLibrary()
+                                    showOnlinePlaylistActions = false
+                                    selectedOnlinePlaylist = null
+                                    selectedOnlinePlaylistPage = null
+                                },
+                                onCollectionMenuClick = { showOnlinePlaylistActions = true },
+                                bottomContentPadding = bottomContentPadding,
+                                applyStatusBarInset = false
+                            )
+                        } else {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(DsmusicTheme.colorScheme.background)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    DsmusicIconButton(
+                                        onClick = {
+                                            selectedOnlinePlaylist = null
+                                            onlinePlaylistLoadError = null
+                                        }
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Library")
+                                    }
+                                    Text(
+                                        targetPlaylist.title,
+                                        modifier = Modifier.weight(1f),
+                                        style = DsmusicTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (onlinePlaylistLoadError != null) {
+                                        Column(
+                                            modifier = Modifier.padding(24.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Text(
+                                                onlinePlaylistLoadError ?: "Could not load this playlist.",
+                                                color = DsmusicTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            DsmusicTextButton(
+                                                onClick = { onlinePlaylistLoadAttempt++ }
+                                            ) { Text("Try again") }
+                                        }
+                                    } else if (isLoadingOnlinePlaylist) {
+                                        LoadingIndicator()
+                                    } else {
+                                        Text("Loading playlist…", color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                else -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Playlists",
+                        modifier = Modifier.weight(1f),
+                        style = DsmusicTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
+                    )
+                    DsmusicIconButton(onClick = { showCreatePlaylistDialog = true }) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Create playlist", tint = DsmusicTheme.colorScheme.primary)
+                    }
+                }
+
+                LazyVerticalGrid(
+                    state = playlistGridState,
+                    columns = if (showAsList) GridCells.Fixed(1) else GridCells.Adaptive(minSize = 152.dp),
+                    contentPadding = PaddingValues(bottom = bottomContentPadding),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .nestedScroll(nestedScrollConnection)
+                ) {
+                    item(key = "ds-cache-folder", contentType = "special-playlist-folder") {
+                        if (showAsList) {
+                            DsmusicLibraryListTile(
+                                title = "Cache",
+                                subtitle = "Cached audio, artwork and lyrics",
+                                onClick = { onLibrarySubpageChanged(true); (activity as? MainActivity)?.showBottomNavWithAnimation(); showCachePlaylist = true }
+                            ) {
+                                Icon(Icons.Rounded.Folder, null, tint = DsmusicTheme.colorScheme.onPrimaryContainer)
+                            }
+                        } else {
+                            DsmusicLibraryGridTile(
+                                title = "Cache",
+                                backgroundColor = DsmusicTheme.colorScheme.surfaceContainerHigh,
+                                iconColor = DsmusicTheme.colorScheme.onPrimaryContainer,
+                                onClick = { onLibrarySubpageChanged(true); (activity as? MainActivity)?.showBottomNavWithAnimation(); showCachePlaylist = true }
+                            ) {
+                                Icon(Icons.Rounded.Folder, null, modifier = Modifier.size(42.dp), tint = DsmusicTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                    }
+
+                    item(key = "ds-downloads-folder", contentType = "special-library-downloads") {
+                        if (showAsList) {
+                            DsmusicLibraryListTile(
+                                title = "Downloads",
+                                subtitle = "Songs saved on this device",
+                                onClick = onOpenDownloads
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.QueueMusic,
+                                    null,
+                                    tint = DsmusicTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        } else {
+                            DsmusicLibraryGridTile(
+                                title = "Downloads",
+                                backgroundColor = DsmusicTheme.colorScheme.surfaceContainerHigh,
+                                iconColor = DsmusicTheme.colorScheme.onPrimaryContainer,
+                                onClick = onOpenDownloads
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.QueueMusic,
+                                    null,
+                                    modifier = Modifier.size(42.dp),
+                                    tint = DsmusicTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+
+                    items(
+                        items = localPlaylists,
+                        key = { "local-" + it.id },
+                        contentType = { "local-playlist" }
+                    ) { playlist ->
+                        if (showAsList) {
+                            DsmusicLibraryListTile(
+                                title = playlist.title,
+                                subtitle = "On this device",
+                                onClick = { onLibrarySubpageChanged(true); (activity as? MainActivity)?.showBottomNavWithAnimation(); selectedLocalPlaylist = playlist }
+                            ) {
+                                Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = DsmusicTheme.colorScheme.onPrimaryContainer)
+                            }
+                        } else {
+                            DsmusicLibraryGridTile(
+                                title = playlist.title,
+                                backgroundColor = DsmusicTheme.colorScheme.surfaceContainerHigh,
+                                iconColor = DsmusicTheme.colorScheme.onPrimaryContainer,
+                                onClick = { onLibrarySubpageChanged(true); (activity as? MainActivity)?.showBottomNavWithAnimation(); selectedLocalPlaylist = playlist }
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                    null,
+                                    modifier = Modifier.size(42.dp),
+                                    tint = DsmusicTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
+                        }
+                    }
+
+                    items(
+                        items = onlinePlaylists,
+                        key = { "youtube-" + it.playlistId },
+                        contentType = { "online-playlist" }
+                    ) { playlist ->
+                        OnlinePlaylistCard(
+                            playlist = playlist,
+                            asList = showAsList,
+                            onClick = {
+                                showOnlinePlaylistActions = false
+                                selectedOnlinePlaylistPage = null
+                                selectedOnlinePlaylist = playlist
+                            },
+                        )
+                    }
+
+                    if (shouldShowOfflineState && onlinePlaylists.isEmpty()) {
+                        item(
+                            key = "library-playlists-offline",
+                            span = { GridItemSpan(maxLineSpan) }
+                        ) {
+                            LibraryOfflineEmptyState(
+                                onRetry = { accountViewModel?.refreshAll() },
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 28.dp)
+                            )
+                        }
+                    }
+                }
             }
-        }
                 }
             }
         }
