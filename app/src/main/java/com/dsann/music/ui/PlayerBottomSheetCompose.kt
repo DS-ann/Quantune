@@ -1,6 +1,7 @@
 package com.dsann.music.ui
 
 import com.dsann.music.data.collaboration.DsmusicListenTogetherSession
+import com.dsann.music.ui.explore.SongArtistWithViews
 import com.dsann.music.ui.theme.DsmusicIconButton
 import com.dsann.music.ui.theme.DsmusicSurface
 import com.dsann.music.ui.theme.DsmusicTextButton
@@ -2641,14 +2642,13 @@ private fun MiniPlayerContentInternal(
                 overflow = TextOverflow.Ellipsis
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = currentSong.artist,
-                style = DsmusicTheme.typography.bodySmall.copy(
-                    color = contentSecondary
-                ),
+            SongArtistWithViews(
+                artist = currentSong.artist,
+                videoId = currentSong.videoId,
+                style = DsmusicTheme.typography.bodySmall,
+                color = contentSecondary,
                 modifier = Modifier.fillMaxWidth(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 1
             )
         }
 
