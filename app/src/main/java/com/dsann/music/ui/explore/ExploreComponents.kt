@@ -1850,7 +1850,7 @@ fun HomeCarouselItem(
     val subtitle = when (item) {
         is SearchItem.Song -> item.song.artist
         is SearchItem.Album -> item.album.artists.joinToString { it.name }
-        is SearchItem.Artist -> item.artist.subscriberCount ?: ""
+        is SearchItem.Artist -> item.artist.subscriberCount?.let { "Artist • $it" } ?: "Artist"
         is SearchItem.Playlist -> item.playlist.author?.name ?: ""
     }
 
