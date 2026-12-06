@@ -745,10 +745,10 @@ fun SearchTopResultCard(
             item.song.isVideo -> "Video • ${item.song.artist}"
             else -> "Song • ${item.song.artist}"
         }
-        is SearchItem.Album -> "Album • " + item.album.artists.joinToString { it.name }
+        is SearchItem.Album -> "Album • " + item.album.artists.joinToString { it.name } + onlineCollectionViews(item.album.viewCount)
         is SearchItem.Artist -> "Artist" + (item.artist.subscriberCount?.let { " • $it" } ?: "")
         is SearchItem.Playlist -> (if (item.playlist.isPodcast) "Podcast" else "Playlist") +
-            (item.playlist.author?.name?.let { " • $it" } ?: "")
+            (item.playlist.author?.name?.let { " • $it" } ?: "") + onlineCollectionViews(item.playlist.viewCount)
     }
     val imageShape = if (item is SearchItem.Artist) CircleShape else RoundedCornerShape(14.dp)
     val isCurrentSong = item is SearchItem.Song && isCurrentlyPlaying && !isLoading
@@ -813,13 +813,27 @@ fun SearchTopResultCard(
                 overflow = TextOverflow.Ellipsis,
                 color = if (isCurrentlyPlaying) DsmusicTheme.colorScheme.primary else DsmusicTheme.colorScheme.onSurface
             )
-            Text(
-                detail,
-                style = DsmusicTheme.typography.bodySmall,
-                color = DsmusicTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            if (item is SearchItem.Song) {
+                OnlineSongSubtitle(
+                    song = item.song,
+                    prefix = when {
+                        item.song.isLive -> "LIVE"
+                        item.song.isEpisode -> "Episode"
+                        item.song.isVideo -> "Video"
+                        else -> "Song"
+                    },
+                    style = DsmusicTheme.typography.bodySmall,
+                    color = DsmusicTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Text(
+                    detail,
+                    style = DsmusicTheme.typography.bodySmall,
+                    color = DsmusicTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (isLoading) {
                 Spacer(Modifier.height(6.dp))
                 LoadingIndicator(Modifier.size(18.dp))
