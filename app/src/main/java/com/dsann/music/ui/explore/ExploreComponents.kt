@@ -2083,7 +2083,8 @@ internal fun ExploreActionSheetHeader(
     title: String,
     subtitle: String,
     modifier: Modifier = Modifier,
-    trailingContent: (@Composable () -> Unit)? = null
+    trailingContent: (@Composable () -> Unit)? = null,
+    subtitleContent: (@Composable () -> Unit)? = null
 ) {
     // Compact identity header shared by song, album and playlist action sheets.
     DsmusicSurface(
@@ -2118,13 +2119,17 @@ internal fun ExploreActionSheetHeader(
                     overflow = TextOverflow.Ellipsis,
                     color = DsmusicTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = subtitle,
-                    style = DsmusicTheme.typography.bodySmall,
-                    color = DsmusicTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                if (subtitleContent != null) {
+                    subtitleContent()
+                } else {
+                    Text(
+                        text = subtitle,
+                        style = DsmusicTheme.typography.bodySmall,
+                        color = DsmusicTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             trailingContent?.invoke()
         }
@@ -2244,6 +2249,14 @@ fun LocalSongActionsBottomSheet(
                 thumbnailUrl = song.getAlbumArtUri()?.toString(),
                 title = song.title,
                 subtitle = song.artist,
+                subtitleContent = {
+                    SongArtistWithViews(
+                        artist = song.artist,
+                        videoId = song.videoId,
+                        style = DsmusicTheme.typography.bodySmall,
+                        color = DsmusicTheme.colorScheme.onSurfaceVariant
+                    )
+                },
                 trailingContent = {
                     DsmusicIconButton(onClick = onDismissRequest) {
                         Icon(
@@ -2353,6 +2366,14 @@ fun QueueSongActionsBottomSheet(
                 thumbnailUrl = song.getAlbumArtUri()?.toString(),
                 title = song.title,
                 subtitle = song.artist,
+                subtitleContent = {
+                    SongArtistWithViews(
+                        artist = song.artist,
+                        videoId = song.videoId,
+                        style = DsmusicTheme.typography.bodySmall,
+                        color = DsmusicTheme.colorScheme.onSurfaceVariant
+                    )
+                },
                 trailingContent = {
                     DsmusicIconButton(onClick = onDismissRequest) {
                         Icon(
@@ -2554,6 +2575,13 @@ fun OnlineSongBottomSheet(
                 thumbnailUrl = song.thumbnailUrl,
                 title = song.title,
                 subtitle = song.artist,
+                subtitleContent = {
+                    OnlineSongSubtitle(
+                        song = song,
+                        style = DsmusicTheme.typography.bodySmall,
+                        color = DsmusicTheme.colorScheme.onSurfaceVariant
+                    )
+                },
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         DsmusicIconButton(onClick = onDismissRequest) {
