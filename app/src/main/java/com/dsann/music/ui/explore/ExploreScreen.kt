@@ -3271,6 +3271,7 @@ private fun ExploreCustomizerDialog(
                                                 style = DsmusicTheme.typography.bodySmall,
                                                 color = DsmusicTheme.colorScheme.onSurfaceVariant
                                             )
+                                        }
                                         Icon(
                                             Icons.Rounded.MusicNote,
                                             contentDescription = "Play",
