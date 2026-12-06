@@ -482,12 +482,10 @@ fun AccountSettingsSection(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = song.artist,
+                                OnlineSongSubtitle(
+                                    song = song,
                                     style = DsmusicTheme.typography.bodySmall,
-                                    color = DsmusicTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    color = DsmusicTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
