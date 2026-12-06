@@ -48,6 +48,7 @@ import com.dsann.music.data.features.SongRecognitionService
 import com.dsann.music.data.innertube.SearchFilter
 import com.dsann.music.data.innertube.SearchItem
 import com.dsann.music.data.innertube.YouTubeMusic
+import com.dsann.music.ui.explore.OnlineSongSubtitle
 import com.dsann.music.model.SongItem
 import java.util.Locale
 import com.dsann.music.ui.theme.DsmusicButton
@@ -345,8 +346,8 @@ fun SongRecognizerScreen(
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 3
                                     )
-                                    Text(
-                                        song.artist.ifBlank { "Unknown artist" },
+                                    OnlineSongSubtitle(
+                                        song = song,
                                         style = DsmusicTheme.typography.bodyMedium,
                                         color = DsmusicTheme.colorScheme.onPrimary.copy(alpha = 0.88f),
                                         maxLines = 2
