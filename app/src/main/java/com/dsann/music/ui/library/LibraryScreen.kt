@@ -115,6 +115,7 @@ import com.dsann.music.ui.theme.CardDefaults
 import com.dsann.music.ui.theme.FilterChip
 import com.dsann.music.ui.theme.FilterChipDefaults
 import com.dsann.music.ui.theme.Icon
+import com.dsann.music.ui.theme.LoadingIndicator
 import com.dsann.music.ui.theme.IconButton
 import com.dsann.music.ui.theme.ListItem
 import com.dsann.music.ui.theme.ListItemDefaults
@@ -2798,7 +2799,7 @@ private fun PlaylistsTabContent(
                                     ) { Text("Try again") }
                                 }
                             } else if (isLoadingOnlinePlaylist) {
-                                androidx.compose.material3.CircularProgressIndicator()
+                                LoadingIndicator()
                             } else {
                                 Text("Loading playlist…", color = DsmusicTheme.colorScheme.onSurfaceVariant)
                             }
