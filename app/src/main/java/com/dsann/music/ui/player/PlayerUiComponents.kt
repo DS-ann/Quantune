@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.collect
 import com.dsann.music.R
 import com.dsann.music.data.lyrics.LyricsResult
 import com.dsann.music.model.SongItem
+import com.dsann.music.ui.explore.SongArtistWithViews
 
 /**
  * Custom Compose extension to render a marquee with smooth horizontal alpha-faded edges.
@@ -650,7 +651,11 @@ internal fun LyricsMetadataFooter(
         if (currentSong.artist.isNotBlank() &&
             !currentSong.artist.equals("Unknown Artist", ignoreCase = true)
         ) {
-            Text(text = currentSong.artist, style = metaStyle, maxLines = 1)
+            SongArtistWithViews(
+                artist = currentSong.artist,
+                videoId = currentSong.videoId,
+                style = metaStyle
+            )
         }
         // Album (from lyrics provider match)
         if (!albumName.isNullOrBlank()) {
