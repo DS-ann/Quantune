@@ -696,13 +696,18 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     /**
-     * Returns the current host-reported height in dp. MIN/MAX bounds are
-     * orientation-dependent, so use the bound matching the current orientation.
+     * Returns the height for the closest host-reported widget size in dp.
+     * Older hosts fall back to their min/max dimension bounds.
      */
     private static int getWidgetHeightDp(
             Context context, AppWidgetManager manager, int widgetId) {
         Bundle options = manager.getAppWidgetOptions(widgetId);
         if (options == null) return 0;
+        SizeF preferredSize = getPreferredWidgetSize(context, options);
+        if (preferredSize != null) {
+            return Math.max(0, Math.round(preferredSize.getHeight()));
+        }
+
         boolean landscape = context.getResources().getConfiguration().orientation
                 == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         int heightDp = options.getInt(landscape
@@ -731,52 +736,61 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
     }
 
     /**
+     * Resolves the closest size reported by the widget host for the current
+     * orientation. Android 12+ exposes possible sizes directly; legacy hosts
+     * provide only min/max bounds, which are used as the fallback targets.
+     */
+    private static SizeF getPreferredWidgetSize(Context context, Bundle options) {
+        if (options == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null;
+
+        boolean landscape = context.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        int targetWidthDp = options.getInt(landscape
+                ? AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+                : AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+        int targetHeightDp = options.getInt(landscape
+                ? AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+                : AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
+
+        ArrayList<SizeF> sizes =
+                options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
+        if (sizes == null || sizes.isEmpty()) return null;
+
+        SizeF closest = null;
+        float closestDistance = Float.MAX_VALUE;
+        for (SizeF size : sizes) {
+            if (size == null || size.getWidth() <= 0f || size.getHeight() <= 0f) continue;
+            float widthDistance = targetWidthDp > 0
+                    ? Math.abs(size.getWidth() - targetWidthDp) : 0f;
+            float heightDistance = targetHeightDp > 0
+                    ? Math.abs(size.getHeight() - targetHeightDp) : 0f;
+            float distance = widthDistance + heightDistance;
+            if (closest == null || distance < closestDistance) {
+                closest = size;
+                closestDistance = distance;
+            }
+        }
+        return closest;
+    }
+
+    /**
      * Resolves the width used by the progress-marker calculation.
-     *
-     * Android 12+ hosts can provide the actual supported widget sizes. Prefer the
-     * closest orientation-specific SizeF instead of treating the MIN/MAX width
-     * bounds as an exact rendered width. Older hosts only expose those bounds.
      */
     private static int getWidgetWidthDp(Context context, Bundle options) {
         if (options == null) return 0;
+        SizeF preferredSize = getPreferredWidgetSize(context, options);
+        if (preferredSize != null) {
+            return Math.max(1, Math.round(preferredSize.getWidth()));
+        }
 
         boolean landscape = context.getResources().getConfiguration().orientation
                 == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         int minWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
         int maxWidthDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0);
-        int minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-        int maxHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0);
         int targetWidthDp = landscape && maxWidthDp > 0 ? maxWidthDp : minWidthDp;
-        int targetHeightDp = landscape && maxHeightDp > 0 ? maxHeightDp : minHeightDp;
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            ArrayList<SizeF> sizes =
-                    options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
-            if (sizes != null && !sizes.isEmpty()) {
-                SizeF closest = null;
-                float closestDistance = Float.MAX_VALUE;
-                for (SizeF size : sizes) {
-                    if (size == null || size.getWidth() <= 0f) continue;
-                    float widthDistance = targetWidthDp > 0
-                            ? Math.abs(size.getWidth() - targetWidthDp) : 0f;
-                    float heightDistance = targetHeightDp > 0
-                            ? Math.abs(size.getHeight() - targetHeightDp) : 0f;
-                    float distance = widthDistance + heightDistance;
-                    if (closest == null || distance < closestDistance) {
-                        closest = size;
-                        closestDistance = distance;
-                    }
-                }
-                if (closest != null) {
-                    return Math.max(1, Math.round(closest.getWidth()));
-                }
-            }
-        }
-
         if (targetWidthDp <= 0) targetWidthDp = maxWidthDp;
         return Math.max(0, targetWidthDp);
     }
-
     /**
      * Keeps the medium widget's circular progress marker aligned with the rendered track.
      * Travel distance follows the weighted artwork/info columns in both XML variants.
@@ -820,7 +834,6 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         // The track is inset by half the marker diameter on each side. The marker
         // therefore remains fully inside its frame while its centre follows the exact
         // start and end of the rendered progress track.
-        final float trackStartDp = markerSizeDp / 2f;
         final float trackWidthDp = Math.max(0f, infoColumnWidthDp - markerSizeDp);
         final float markerTranslationDp = trackWidthDp * progressFraction;
         views.setFloat(
