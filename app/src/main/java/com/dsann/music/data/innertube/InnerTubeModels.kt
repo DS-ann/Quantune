@@ -234,8 +234,8 @@ fun formatViewCount(count: Long): String {
         else -> count / 1_000.0 to "K"
     }
     val digits = if (value >= 100.0) 0 else 1
-    val formatted = String.format(java.util.Locale.US, "%.${digits}f", value)
-        .trimEnd('0').trimEnd('.')
+    val raw = String.format(java.util.Locale.US, "%.${digits}f", value)
+    val formatted = if (digits == 0) raw else raw.trimEnd('0').trimEnd('.')
     return formatted + suffix
 }
 
