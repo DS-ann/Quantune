@@ -71,6 +71,8 @@ object NewPipeStreamExtractor {
     // Tier 3: Parsed UI data.
     private val playerResultCache = LruCache<String, PlayerResult>(200)
     private val viewCountCache = LruCache<String, CachedViewCount>(1000)
+    private const val VIEW_COUNT_PREFS = "quantune_view_counts"
+    private const val VIEW_COUNT_PREFS_KEY_PREFIX = "video_"
 
     private val cacheLock = Any()
 
@@ -297,6 +299,34 @@ object NewPipeStreamExtractor {
     }
 
     /**
+     * Read a previously fetched count synchronously so Compose can render it in the first
+     * frame instead of briefly showing an artist-only subtitle after every process restart.
+     */
+    fun getCachedViewCount(videoId: String?): Long? {
+        val id = videoId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val now = System.currentTimeMillis()
+        val memoryCached = synchronized(cacheLock) { viewCountCache.get(id) }
+        if (memoryCached != null && memoryCached.expiresAtMs > now) {
+            return memoryCached.count
+        }
+        val context = appContext ?: runCatching {
+            com.dsann.music.DsmusicApplication.instance.applicationContext
+        }.getOrNull() ?: return null
+        val stored = context.getSharedPreferences(VIEW_COUNT_PREFS, Context.MODE_PRIVATE)
+            .getString(VIEW_COUNT_PREFS_KEY_PREFIX + id, null)
+            ?: return null
+        val parts = stored.split(':', limit = 2)
+        val count = parts.getOrNull(0)?.toLongOrNull()?.takeIf { it > 0L } ?: return null
+        val fetchedAt = parts.getOrNull(1)?.toLongOrNull() ?: return null
+        val expiresAt = fetchedAt + VIEW_COUNT_CACHE_TTL_MS
+        if (expiresAt <= now) return null
+        synchronized(cacheLock) {
+            viewCountCache.put(id, CachedViewCount(count, expiresAt))
+        }
+        return count
+    }
+
+    /**
      * Retrieve a video's public view count without resolving or selecting a playback stream.
      * Reuses the shared StreamInfo cache, caches successful counts longer, and limits concurrent
      * metadata lookups so scrolling a song list does not launch an unbounded request burst.
@@ -304,6 +334,8 @@ object NewPipeStreamExtractor {
     suspend fun getViewCount(videoId: String?): Long? = withContext(Dispatchers.IO) {
         val id = videoId?.trim()?.takeIf { it.isNotEmpty() } ?: return@withContext null
         val now = System.currentTimeMillis()
+        val cachedCount = getCachedViewCount(id)
+        if (cachedCount != null) return@withContext cachedCount
         val cached = synchronized(cacheLock) { viewCountCache.get(id) }
         if (cached != null && cached.expiresAtMs > now) return@withContext cached.count
         if (cached != null) synchronized(cacheLock) { viewCountCache.remove(id) }
@@ -319,6 +351,12 @@ object NewPipeStreamExtractor {
                         else EMPTY_VIEW_COUNT_CACHE_TTL_MS
                     synchronized(cacheLock) {
                         viewCountCache.put(id, CachedViewCount(count, fetchedAt + ttl))
+                    }
+                    if (count != null) {
+                        appContext?.getSharedPreferences(VIEW_COUNT_PREFS, Context.MODE_PRIVATE)
+                            ?.edit()
+                            ?.putString(VIEW_COUNT_PREFS_KEY_PREFIX + id, "$count:$fetchedAt")
+                            ?.apply()
                     }
                     count
                 } catch (cancelled: CancellationException) {
