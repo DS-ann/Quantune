@@ -439,28 +439,31 @@ fun WelcomeGreetingBanner(
  * separate from the artist field so playback tags and downloaded metadata remain untouched.
  */
 @Composable
-fun OnlineSongSubtitle(
-    song: OnlineSong,
+fun SongArtistWithViews(
+    artist: String,
+    videoId: String?,
     modifier: Modifier = Modifier,
+    initialViewCount: Long? = null,
     prefix: String? = null,
     suffix: String? = null,
     style: TextStyle = DsmusicTheme.typography.bodySmall,
     color: Color = DsmusicTheme.colorScheme.onSurfaceVariant,
     maxLines: Int = 1
 ) {
-    val initialViewCount = song.viewCount?.takeIf { it > 0L }
-    var resolvedViewCount by remember(song.videoId, initialViewCount) {
-        mutableStateOf(initialViewCount)
+    val availableVideoId = videoId?.takeIf { it.isNotBlank() }
+    val validInitialCount = initialViewCount?.takeIf { it > 0L }
+    var resolvedViewCount by remember(availableVideoId, validInitialCount) {
+        mutableStateOf(validInitialCount)
     }
-    LaunchedEffect(song.videoId, initialViewCount) {
-        if (initialViewCount == null) {
-            resolvedViewCount = NewPipeStreamExtractor.getViewCount(song.videoId)
+    LaunchedEffect(availableVideoId, validInitialCount) {
+        if (validInitialCount == null && availableVideoId != null) {
+            resolvedViewCount = NewPipeStreamExtractor.getViewCount(availableVideoId)
         }
     }
 
     val subtitle = buildString {
         prefix?.takeIf { it.isNotBlank() }?.let { append(it).append(" • ") }
-        append(song.artist.ifBlank { "Unknown Artist" })
+        append(artist.ifBlank { "Unknown Artist" })
         resolvedViewCount?.takeIf { it > 0L }?.let {
             append(" • ").append(formatViewCount(it)).append(" views")
         }
@@ -473,6 +476,29 @@ fun OnlineSongSubtitle(
         color = color,
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+fun OnlineSongSubtitle(
+    song: OnlineSong,
+    modifier: Modifier = Modifier,
+    prefix: String? = null,
+    suffix: String? = null,
+    style: TextStyle = DsmusicTheme.typography.bodySmall,
+    color: Color = DsmusicTheme.colorScheme.onSurfaceVariant,
+    maxLines: Int = 1
+) {
+    SongArtistWithViews(
+        artist = song.artist,
+        videoId = song.videoId,
+        modifier = modifier,
+        initialViewCount = song.viewCount,
+        prefix = prefix,
+        suffix = suffix,
+        style = style,
+        color = color,
+        maxLines = maxLines
     )
 }
 
