@@ -1111,7 +1111,8 @@ object YouTubeMusic {
                     author = author,
                     songCount = songCount ?: "${songs.size} songs",
                     thumbnailUrl = thumbnail,
-                    isPodcast = isPodcast
+                    isPodcast = isPodcast,
+                    viewCount = InnerTubeParser.extractViewCount(header)
                 ),
                 songs = songs.distinctBy { it.videoId },
                 continuation = currentContinuation,
