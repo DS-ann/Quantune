@@ -927,8 +927,10 @@ fun SearchBrowseCard(
             true
         )
         is SearchItem.Playlist -> QuadSearchCard(
-            item.playlist.thumbnailUrl, item.playlist.title,
-            if (item.playlist.isPodcast) "Podcast" else "Playlist",
+            item.playlist.thumbnailUrl,
+            item.playlist.title,
+            (if (item.playlist.isPodcast) "Podcast" else "Playlist") +
+                (item.playlist.author?.name?.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""),
             false
         )
     }
