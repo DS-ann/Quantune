@@ -448,11 +448,12 @@ fun OnlineSongSubtitle(
     color: Color = DsmusicTheme.colorScheme.onSurfaceVariant,
     maxLines: Int = 1
 ) {
-    var resolvedViewCount by remember(song.videoId, song.viewCount) {
-        mutableStateOf(song.viewCount)
+    val initialViewCount = song.viewCount?.takeIf { it > 0L }
+    var resolvedViewCount by remember(song.videoId, initialViewCount) {
+        mutableStateOf(initialViewCount)
     }
-    LaunchedEffect(song.videoId, song.viewCount) {
-        if (song.viewCount == null) {
+    LaunchedEffect(song.videoId, initialViewCount) {
+        if (initialViewCount == null) {
             resolvedViewCount = NewPipeStreamExtractor.getViewCount(song.videoId)
         }
     }
