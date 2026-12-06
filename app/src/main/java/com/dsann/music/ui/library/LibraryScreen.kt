@@ -1231,14 +1231,41 @@ fun LibraryScreen(
                                             .weight(1f),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            when {
-                                                downloadSearchQuery.isNotEmpty() -> "No matching songs found"
-                                                activeTab == "Downloaded songs" -> "No downloaded songs yet. Downloaded tracks will appear here."
-                                                else -> "Scan device files to load songs"
-                                            },
-                                            color = DsmusicTheme.colorScheme.onSurfaceVariant
-                                        )
+                                        if (downloadSearchQuery.isNotEmpty()) {
+                                            Text(
+                                                "No matching songs found",
+                                                color = DsmusicTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        } else if (activeTab == "Downloaded songs" && sourceSongs.isEmpty()) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(vertical = 36.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.Rounded.MusicNote,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(42.dp),
+                                                    tint = DsmusicTheme.colorScheme.onSurfaceVariant
+                                                )
+                                                Text(
+                                                    "No downloaded songs yet",
+                                                    style = DsmusicTheme.typography.titleMedium
+                                                )
+                                                Text(
+                                                    "Downloaded tracks will appear here.",
+                                                    style = DsmusicTheme.typography.bodyMedium,
+                                                    color = DsmusicTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                "Scan device files to load songs",
+                                                color = DsmusicTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
                                     }
                                 } else {
                                     // Downloads is a compact continuous track list in both orientations. Use a LazyColumn
