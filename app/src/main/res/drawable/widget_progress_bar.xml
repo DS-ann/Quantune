@@ -3,7 +3,9 @@
     <item
         android:id="@android:id/background"
         android:left="10dp"
-        android:right="10dp">
+        android:right="10dp"
+        android:height="8dp"
+        android:gravity="fill_horizontal|center_vertical">
         <shape>
             <size android:height="8dp" />
             <corners android:radius="4dp" />
