@@ -4,6 +4,7 @@
 
 package com.dsann.music.ui.library
 
+import androidx.compose.ui.layout.onSizeChanged
 import com.dsann.music.ui.rememberTaperedSongDividersEnabled
 import com.dsann.music.ui.taperedSongDivider
 import com.dsann.music.ui.NowPlayingCoverIndicator
@@ -293,6 +294,7 @@ fun LibraryScreen(
         else -> false
     }
     var isRefreshing by remember { mutableStateOf(false) }
+    var libraryChromeHeightPx by remember { mutableIntStateOf(0) }
 
     var showAccountScreen by rememberSaveable { mutableStateOf(false) }
     var showHistoryScreen by rememberSaveable { mutableStateOf(false) }
@@ -564,9 +566,12 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize()
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .onSizeChanged { libraryChromeHeightPx = it.height }
+                ) {
                 if (!hideLibraryChrome) {
                 // Fixed D.S Launcher-style Library header. The header is static; only the content list scrolls.
                 Row(
@@ -692,10 +697,15 @@ fun LibraryScreen(
 
 
                 }
+                }
 
             Box(
                 modifier = Modifier
                     .fillMaxSize()
+                    .padding(
+                        top = if (activeTab == "Downloaded songs") 0.dp
+                        else with(LocalDensity.current) { libraryChromeHeightPx.toDp() }
+                    )
                     .nestedScroll(nestedScrollConnection)
                     .clipToBounds()
                     .graphicsLayer {
