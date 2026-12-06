@@ -1519,13 +1519,26 @@ fun HomeSectionRow(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text = subtitle,
-                                        color = Color.White.copy(alpha = 0.8f),
-                                        style = DsmusicTheme.typography.bodySmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                     if (item is SearchItem.Song) {
+                                         OnlineSongSubtitle(
+                                             song = item.song,
+                                             style = DsmusicTheme.typography.bodySmall,
+                                             color = Color.White.copy(alpha = 0.8f)
+                                         )
+                                     } else {
+                                         val collectionSubtitle = subtitle + when (item) {
+                                             is SearchItem.Album -> onlineCollectionViews(item.album.viewCount)
+                                             is SearchItem.Playlist -> onlineCollectionViews(item.playlist.viewCount)
+                                             else -> ""
+                                         }
+                                         Text(
+                                             text = collectionSubtitle,
+                                             color = Color.White.copy(alpha = 0.8f),
+                                             style = DsmusicTheme.typography.bodySmall,
+                                             maxLines = 1,
+                                             overflow = TextOverflow.Ellipsis
+                                         )
+                                     }
                                 }
                                 Text(
                                     text = promptText,
@@ -1619,9 +1632,22 @@ fun HomeSectionRow(
                                         Text(title, style = DsmusicTheme.typography.titleMedium,
                                             fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                             color = DsmusicTheme.colorScheme.onSurface)
-                                        Text(author, style = DsmusicTheme.typography.bodySmall,
-                                            color = DsmusicTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                         if (item is SearchItem.Song) {
+                                             OnlineSongSubtitle(
+                                                 song = item.song,
+                                                 style = DsmusicTheme.typography.bodySmall,
+                                                 color = DsmusicTheme.colorScheme.onSurfaceVariant
+                                             )
+                                         } else {
+                                             val collectionAuthor = author + when (item) {
+                                                 is SearchItem.Album -> onlineCollectionViews(item.album.viewCount)
+                                                 is SearchItem.Playlist -> onlineCollectionViews(item.playlist.viewCount)
+                                                 else -> ""
+                                             }
+                                             Text(collectionAuthor, style = DsmusicTheme.typography.bodySmall,
+                                                 color = DsmusicTheme.colorScheme.onSurfaceVariant,
+                                                 maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                         }
                                         if (songCount.isNotBlank()) {
                                             Text(songCount, style = DsmusicTheme.typography.labelSmall,
                                                 color = DsmusicTheme.colorScheme.onSurfaceVariant)
@@ -1888,14 +1914,28 @@ fun HomeCarouselItem(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.fillMaxWidth()
         )
-        Text(
-            text = subtitle.ifBlank { " " },
-            style = DsmusicTheme.typography.labelSmall,
-            color = DsmusicTheme.colorScheme.onSurfaceVariant,
-            minLines = 1,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth()
+         if (item is SearchItem.Song) {
+             OnlineSongSubtitle(
+                 song = item.song,
+                 style = DsmusicTheme.typography.labelSmall,
+                 color = DsmusicTheme.colorScheme.onSurfaceVariant
+             )
+         } else {
+             val collectionSubtitle = subtitle + when (item) {
+                 is SearchItem.Album -> onlineCollectionViews(item.album.viewCount)
+                 is SearchItem.Playlist -> onlineCollectionViews(item.playlist.viewCount)
+                 else -> ""
+             }
+             Text(
+                 text = collectionSubtitle.ifBlank { " " },
+                 style = DsmusicTheme.typography.labelSmall,
+                 color = DsmusicTheme.colorScheme.onSurfaceVariant,
+                 minLines = 1,
+                 maxLines = 1,
+                 overflow = TextOverflow.Ellipsis,
+                 modifier = Modifier.fillMaxWidth()
+             )
+         }
         )
     }
 }
@@ -1965,13 +2005,11 @@ fun HomeSongListItem(
                 color = if (isPlaying) DsmusicTheme.colorScheme.primary else DsmusicTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = song.artist,
-                style = DsmusicTheme.typography.bodySmall,
-                color = DsmusicTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+             OnlineSongSubtitle(
+                 song = song,
+                 style = DsmusicTheme.typography.bodySmall,
+                 color = DsmusicTheme.colorScheme.onSurfaceVariant
+             )
         }
         DsmusicIconButton(onClick = onMenuClick) {
             Icon(Icons.Rounded.MoreVert, "More", tint = DsmusicTheme.colorScheme.onSurfaceVariant)
