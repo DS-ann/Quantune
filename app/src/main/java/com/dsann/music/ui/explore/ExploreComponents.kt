@@ -681,7 +681,7 @@ fun SearchResultItem(
                         is SearchItem.Artist -> "Artist${item.artist.subscriberCount?.let { " • $it" } ?: ""}"
                         is SearchItem.Playlist -> if (item.playlist.isPodcast) {
                             "Podcast${item.playlist.author?.name?.let { " • $it" } ?: ""}${onlineCollectionViews(item.playlist.viewCount)}"
-                        } else "Playlist${item.playlist.songCount?.let { " • $it songs" } ?: ""}${onlineCollectionViews(item.playlist.viewCount)}"
+                        } else "Playlist${item.playlist.author?.name?.takeIf { it.isNotBlank() }?.let { " • $it" } ?: ""}${item.playlist.songCount?.let { " • $it songs" } ?: ""}${onlineCollectionViews(item.playlist.viewCount)}"
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1546,6 +1546,7 @@ fun HomeSectionRow(
                                      } else {
                                          val collectionSubtitle = subtitle + when (item) {
                                              is SearchItem.Album -> onlineCollectionViews(item.album.viewCount)
+                                             is SearchItem.Artist -> item.artist.subscriberCount?.let { " • $it" } ?: ""
                                              is SearchItem.Playlist -> onlineCollectionViews(item.playlist.viewCount)
                                              else -> ""
                                          }
@@ -1604,7 +1605,7 @@ fun HomeSectionRow(
                         val author = when (item) {
                             is SearchItem.Song -> item.song.artist
                             is SearchItem.Album -> item.album.artists.firstOrNull()?.name ?: ""
-                            is SearchItem.Artist -> "Artist"
+                            is SearchItem.Artist -> "Artist" + (item.artist.subscriberCount?.let { " • $it" } ?: "")
                             is SearchItem.Playlist -> item.playlist.author?.name ?: "Community Curator"
                         }
                         val songCount = when (item) {
