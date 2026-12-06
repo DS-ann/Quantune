@@ -251,6 +251,7 @@ private fun downloadedSongAddedAtSeconds(song: SongItem): Long {
 private sealed class LibraryOverlayDestination {
     object Cache : LibraryOverlayDestination()
     object Downloads : LibraryOverlayDestination()
+    object LikedSongs : LibraryOverlayDestination()
     data class LocalPlaylist(val playlist: PlaylistEntity) : LibraryOverlayDestination()
     data class YouTubePlaylist(val playlist: OnlinePlaylist) : LibraryOverlayDestination()
 }
@@ -281,6 +282,10 @@ fun LibraryScreen(
         when (activeTab) {
             "Downloaded songs" -> {
                 libraryOverlayDestination = LibraryOverlayDestination.Downloads
+                activeTab = lastPrimaryLibraryTab
+            }
+            "Songs" -> {
+                libraryOverlayDestination = LibraryOverlayDestination.LikedSongs
                 activeTab = lastPrimaryLibraryTab
             }
             "Device Files", "Recap" -> activeTab = "Playlists"
@@ -1663,6 +1668,35 @@ itemsIndexed(
                             modifier = Modifier.fillMaxSize().statusBarsPadding()
                         )
                         LibraryOverlayDestination.Downloads -> downloadedSongsPageContent()
+                        LibraryOverlayDestination.LikedSongs -> {
+                            Column(
+                                modifier = Modifier.fillMaxSize().statusBarsPadding()
+                                    .background(DsmusicTheme.colorScheme.background)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    DsmusicIconButton(onClick = { libraryOverlayDestination = null }) {
+                                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to Library")
+                                    }
+                                    Text(
+                                        "Liked songs",
+                                        modifier = Modifier.weight(1f),
+                                        style = DsmusicTheme.typography.titleLarge,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                    SongsTabContent(
+                                        nestedScrollConnection = nestedScrollConnection,
+                                        viewModel = viewModel,
+                                        isOfflineError = libraryOfflineError
+                                    )
+                                }
+                            }
+                        }
                         is LibraryOverlayDestination.LocalPlaylist -> {
                             val playlist = localPlaylistsForAdd.firstOrNull {
                                 it.id == destination.playlist.id
