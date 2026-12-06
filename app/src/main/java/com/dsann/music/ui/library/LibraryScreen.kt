@@ -3958,7 +3958,7 @@ private fun OnlineAlbumCard(
                     color = DsmusicTheme.colorScheme.onSurface
                 )
                 Text(
-                    album.artists.firstOrNull()?.name ?: "Unknown Artist",
+                    (album.artists.firstOrNull()?.name ?: "Unknown Artist") + collectionViewsSuffix(album.viewCount),
                     style = DsmusicTheme.typography.bodySmall,
                     color = DsmusicTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
