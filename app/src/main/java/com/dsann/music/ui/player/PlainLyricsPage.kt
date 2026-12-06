@@ -1041,7 +1041,7 @@ internal fun PlainLyricsPage(
     var lyricsArtworkVisible by remember(currentSong?.id) { mutableStateOf(false) }
     val lyricsArtworkReveal by animateFloatAsState(
         targetValue = if (lyricsArtworkVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = 380, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
         label = "LyricsPageArtworkReveal"
     )
     LaunchedEffect(currentSong?.id) {
