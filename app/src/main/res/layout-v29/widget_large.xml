@@ -94,27 +94,46 @@
             </LinearLayout>
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/widget_lyrics_text"
+        <!-- Keep the original lyrics slot height so the progress bar and controls
+             remain in exactly the same positions; render the panel at 75% of that slot. -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="65"
             android:layout_marginTop="5dp"
-            android:background="@drawable/widget_lyrics_background"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif"
-            android:gravity="center_vertical"
-            android:includeFontPadding="false"
-            android:lineSpacingMultiplier="0.85"
-            android:maxLines="2"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
-            android:paddingTop="1dp"
-            android:paddingBottom="1dp"
-            android:text="Sing along Quantune"
-            android:textColor="@color/widget_on_background"
-            android:textSize="11.7sp"
-            android:textStyle="bold" />
+            android:orientation="vertical">
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/widget_lyrics_text"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="6"
+                android:background="@drawable/widget_lyrics_background"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif"
+                android:gravity="center_vertical"
+                android:includeFontPadding="false"
+                android:lineSpacingMultiplier="0.85"
+                android:maxLines="2"
+                android:paddingStart="6dp"
+                android:paddingEnd="6dp"
+                android:paddingTop="1dp"
+                android:paddingBottom="1dp"
+                android:text="Sing along Quantune"
+                android:textColor="@color/widget_on_background"
+                android:textSize="11.7sp"
+                android:textStyle="bold" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+        </LinearLayout>
 
         <ProgressBar
             android:id="@+id/widget_progress"
