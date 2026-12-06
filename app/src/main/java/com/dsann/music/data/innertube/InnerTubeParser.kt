@@ -31,6 +31,10 @@ object InnerTubeParser {
                 direct ?: obj.entrySet().firstNotNullOfOrNull { (_, child) -> findViewCountValue(child) }
             }
             element.isJsonArray -> element.asJsonArray.firstNotNullOfOrNull { findViewCountValue(it) }
+            element.isJsonPrimitive -> {
+                val primitive = element.asJsonPrimitive
+                if (primitive.isString) parseViewCountText(primitive.asString, allowBareNumber = false) else null
+            }
             else -> null
         }
     }
@@ -70,8 +74,18 @@ object InnerTubeParser {
         }
         val match = Regex("""(?i)([0-9]+(?:[,.][0-9]+)?)\s*([KMB])?\s*views?""")
             .find(text) ?: return null
-        val amount = match.groupValues[1].replace(",", "").toDoubleOrNull() ?: return null
-        val multiplier = when (match.groupValues[2].uppercase()) {
+        val rawAmount = match.groupValues[1]
+        val suffix = match.groupValues[2].uppercase()
+        val decimalAmount = if (suffix.isNotEmpty() &&
+            rawAmount.contains(",") &&
+            rawAmount.substringAfterLast(",").length in 1..2
+        ) {
+            rawAmount.replace(".", "").replace(',', '.')
+        } else {
+            rawAmount.replace(",", "")
+        }
+        val amount = decimalAmount.toDoubleOrNull() ?: return null
+        val multiplier = when (suffix) {
             "K" -> 1_000.0
             "M" -> 1_000_000.0
             "B" -> 1_000_000_000.0
@@ -665,7 +679,8 @@ object InnerTubeParser {
                                         playlistId = browseId.removePrefix("VL"),
                                         title = title,
                                         thumbnailUrl = thumbnail,
-                                        songCount = subtitle.split(" • ").lastOrNull()
+                                        songCount = subtitle.split(" • ").lastOrNull(),
+                                        viewCount = extractViewCount(renderer)
                                     ))
                                 }
                                 browseId.startsWith("MPREb") -> {
@@ -1202,7 +1217,8 @@ object InnerTubeParser {
                                         title = title,
                                         artists = listOf(OnlineArtistRef(subtitle.split(" • ").drop(1).firstOrNull() ?: "")),
                                         thumbnailUrl = thumbnail,
-                                        year = subtitle.split(" • ").lastOrNull()?.toIntOrNull()
+                                        year = subtitle.split(" • ").lastOrNull()?.toIntOrNull(),
+                                        viewCount = extractViewCount(renderer)
                                     ))
                                 }
                                 else -> null
