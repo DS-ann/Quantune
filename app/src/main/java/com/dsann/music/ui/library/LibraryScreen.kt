@@ -2761,6 +2761,8 @@ private fun PlaylistsTabContent(
                             playlist = playlist,
                             asList = showAsList,
                             onClick = {
+                                onLibrarySubpageChanged(true)
+                                (activity as? MainActivity)?.showBottomNavWithAnimation()
                                 showOnlinePlaylistActions = false
                                 selectedOnlinePlaylistPage = null
                                 selectedOnlinePlaylist = playlist
