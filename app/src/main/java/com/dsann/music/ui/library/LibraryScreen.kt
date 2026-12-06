@@ -2686,6 +2686,8 @@ private fun PlaylistsTabContent(
             }
         }
 
+        // Keep online playlist details inside this viewport, below the fixed Library heading.
+        // The horizontal slide uses the same duration, easing and direction as the Cache folder.
         AnimatedContent(
             targetState = selectedOnlinePlaylist,
             modifier = Modifier.fillMaxSize(),
