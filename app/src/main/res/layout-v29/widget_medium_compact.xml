@@ -76,20 +76,24 @@
             android:includeFontPadding="false"
             android:text="" />
 
-        <LinearLayout
+        <FrameLayout
             android:id="@+id/widget_info_column"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="vertical">
+            android:layout_weight="1">
+
+            <RelativeLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:layout_marginBottom="24.5dp"
+                android:clipChildren="false"
+                android:clipToPadding="false">
 
             <LinearLayout
                 android:id="@+id/widget_identity_column"
                 android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1"
-                android:gravity="center_vertical"
+                android:layout_height="wrap_content"
+                android:layout_centerVertical="true"
                 android:orientation="vertical">
 
                 <TextView
@@ -183,10 +187,10 @@
                 android:id="@+id/widget_controls_row"
                 android:layout_width="match_parent"
                 android:layout_height="27dp"
-                android:layout_marginTop="-6.5dp"
+                android:layout_below="@id/widget_identity_column"
+                android:layout_marginTop="4dp"
                 android:layout_marginStart="4dp"
                 android:layout_marginEnd="4dp"
-                android:layout_marginBottom="4dp"
                 android:gravity="top|end"
                 android:orientation="horizontal">
 
@@ -230,6 +234,7 @@
                     android:src="@drawable/widget_ic_next"
                     android:tint="#FFFFFFFF" />
             </LinearLayout>
-        </LinearLayout>
+            </RelativeLayout>
+        </FrameLayout>
     </LinearLayout>
 </FrameLayout>
