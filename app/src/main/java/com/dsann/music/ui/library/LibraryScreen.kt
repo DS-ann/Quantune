@@ -185,6 +185,8 @@ import com.dsann.music.data.innertube.YouTubeMusic
 import com.dsann.music.data.innertube.OnlineAlbum
 import com.dsann.music.data.innertube.OnlineArtist
 import com.dsann.music.data.innertube.OnlinePlaylist
+import com.dsann.music.data.innertube.PlaylistPage
+import com.dsann.music.data.innertube.SearchItem
 import com.dsann.music.data.innertube.collectionViewsSuffix
 import com.dsann.music.data.innertube.OnlineSong
 import com.dsann.music.model.SongItem
@@ -198,6 +200,8 @@ import com.dsann.music.ui.PlaylistDestinationPickerDialog
 import com.dsann.music.ui.YouTubeMusicPlaylistPickerDialog
 import com.dsann.music.ui.explore.AccountScreen
 import com.dsann.music.ui.explore.OnlineSongBottomSheet
+import com.dsann.music.ui.explore.OnlineCollectionActionsBottomSheet
+import com.dsann.music.ui.explore.PlaylistDetailView
 import com.dsann.music.ui.explore.SongCreditsScreen
 import com.dsann.music.viewmodel.AccountViewModel
 import com.dsann.music.viewmodel.ExploreViewModel
@@ -292,7 +296,9 @@ fun LibraryScreen(
     var showAccountScreen by rememberSaveable { mutableStateOf(false) }
     var showHistoryScreen by rememberSaveable { mutableStateOf(false) }
     var isLibrarySubpageOpen by rememberSaveable { mutableStateOf(false) }
-    val hideLibraryChrome = activeTab == "Downloaded songs" || isLibrarySubpageOpen
+    // Playlist detail pages slide over the Library content area; the Library heading
+    // remains fixed above that layer for every playlist type.
+    val hideLibraryChrome = activeTab == "Downloaded songs"
 
     val accountViewModel = remember(fragmentActivity) {
         fragmentActivity?.let { ViewModelProvider(it)[AccountViewModel::class.java] }
@@ -383,6 +389,7 @@ fun LibraryScreen(
     var selectedCachedSongForMenu by remember { mutableStateOf<CachedSongEntry?>(null) }
     var selectedDownloadedSongForMenu by remember { mutableStateOf<SongItem?>(null) }
     var songToAddPlaylist by remember { mutableStateOf<SongItem?>(null) }
+    var songsToAddPlaylist by remember { mutableStateOf<List<SongItem>?>(null) }
     var showAddToPlaylistDialog by remember { mutableStateOf(false) }
     val localPlaylistsForAdd by viewModel.localPlaylistsFlow.collectAsStateWithLifecycle(emptyList())
     var showLocalPlaylistPicker by remember { mutableStateOf(false) }
@@ -726,6 +733,12 @@ fun LibraryScreen(
                         isOfflineError = libraryOfflineError,
                         isPlayerBackActive = isPlayerBackActive,
                         onCachedSongLongClick = openCachedSongMenu,
+                        onSongMenuClick = { selectedSongForMenu = it },
+                        onAddSongsToPlaylist = { songs ->
+                            songsToAddPlaylist = songs
+                            songToAddPlaylist = null
+                            showAddToPlaylistDialog = songs.isNotEmpty()
+                        },
                         onOpenDownloads = {
                             activeTab = "Downloaded songs"
                             searchQuery = ""
@@ -1375,6 +1388,12 @@ itemsIndexed(
                         playlistsAsList,
                         isPlayerBackActive = isPlayerBackActive,
                         onCachedSongLongClick = openCachedSongMenu,
+                        onSongMenuClick = { selectedSongForMenu = it },
+                        onAddSongsToPlaylist = { songs ->
+                            songsToAddPlaylist = songs
+                            songToAddPlaylist = null
+                            showAddToPlaylistDialog = songs.isNotEmpty()
+                        },
                         onOpenDownloads = {
                             activeTab = "Downloaded songs"
                             searchQuery = ""
