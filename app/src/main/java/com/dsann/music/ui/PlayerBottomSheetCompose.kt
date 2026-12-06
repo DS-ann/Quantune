@@ -1375,11 +1375,11 @@ fun PlayerBottomSheetCompose(
                     playerContentExpansionFraction.value < 0.95f -> {
                     currentSheetContentState = PlayerSheetState.EXPANDED
                 }
-                // A single tap on the expanded artwork is not a Lyrics shortcut.
-                // Lyrics has its own explicit control; keeping this branch inert prevents
-                // ordinary cover taps from swallowing the configured double-tap/long-press
-                // gestures or unexpectedly switching the player into Lyrics mode.
-                playerContentExpansionFraction.value >= 0.98f && !isQueuePresentationActive -> Unit
+                // In portrait, a single tap on the expanded cover opens Lyrics. The
+                // shared artwork already animates into the Lyrics app-bar thumbnail,
+                // so this reuses the existing spring transition without a second overlay.
+                !isLandscapeWindow && playerContentExpansionFraction.value >= 0.98f &&
+                    !isQueuePresentationActive -> viewModel.setLyricsModeEnabled(true)
             }
         }
 
