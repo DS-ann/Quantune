@@ -136,7 +136,13 @@ private data class PreparedSyncedPageLine(
 )
 
 private data class PreparedSyncedPageLyrics(
-    val lines: List<PreparedSyncedPageLine>
+    val lines: List<PreparedSyncedPageLine>,
+    val timeline: List<LineSyncedLyricTimeline.Entry>,
+    val hasKaraoke: Boolean,
+    val hasTimedWordSweep: Boolean,
+    val activeSwitchTimes: LongArray,
+    val karaokeScrollBoundaries: LongArray,
+    val lineSyncedScrollBoundaries: LongArray
 )
 
 /**
@@ -337,25 +343,69 @@ internal fun SyncedLyricsPageContent(
                     scrollFinalWordEndMs = LineSyncedLyricTimeline.karaokeRowFinalWordEndMs(line)
                 )
             }
-            PreparedSyncedPageLyrics(preparedLines)
+
+            // Build every payload-sized lookup off the UI thread as well. Previously
+            // only word spans were prepared here; the active-switch and auto-scroll
+            // boundary arrays were then scanned on the main thread on first display.
+            val timeline = entries
+            val hasKaraoke = preparedLines.any {
+                it.entry.line.isWordByWord && it.mainWordSpans.isNotEmpty()
+            }
+            val hasTimedWordSweep = preparedLines.any {
+                it.mainWordSpans.isNotEmpty() || it.backgroundWordSpans.isNotEmpty()
+            }
+            val activeSwitchTimes = LineSyncedLyricTimeline.buildActiveSwitchTimes(timeline)
+
+            val karaokeScrollBoundaries = LongArray(timeline.size).also { boundaries ->
+                var greatest = Long.MIN_VALUE
+                timeline.forEachIndexed { index, entry ->
+                    preparationContext.ensureActive()
+                    val boundary = if (hasKaraoke) {
+                        LineSyncedLyricTimeline.karaokeScrollStartTimeMs(
+                            entryStartTimeMs = entry.startTimeMs,
+                            finalWordEndMs = preparedLines[index].scrollFinalWordEndMs
+                                ?: entry.lastWordEndMs,
+                            nextStartTimeMs = preparedLines.getOrNull(index + 1)?.scrollFirstWordStartMs
+                        )
+                    } else {
+                        Long.MAX_VALUE
+                    }
+                    greatest = maxOf(greatest, boundary)
+                    boundaries[index] = greatest
+                }
+            }
+            val lineSyncedScrollBoundaries = LongArray(timeline.size).also { boundaries ->
+                var greatest = Long.MIN_VALUE
+                timeline.forEachIndexed { index, entry ->
+                    preparationContext.ensureActive()
+                    val boundary = if (!hasKaraoke) {
+                        LineSyncedLyricTimeline.lineSyncedScrollStartTimeMs(
+                            currentLineStartTimeMs = entry.startTimeMs,
+                            nextLineStartTimeMs = timeline.getOrNull(index + 1)?.startTimeMs
+                        )
+                    } else {
+                        Long.MAX_VALUE
+                    }
+                    greatest = maxOf(greatest, boundary)
+                    boundaries[index] = greatest
+                }
+            }
+            PreparedSyncedPageLyrics(
+                lines = preparedLines,
+                timeline = timeline,
+                hasKaraoke = hasKaraoke,
+                hasTimedWordSweep = hasTimedWordSweep,
+                activeSwitchTimes = activeSwitchTimes,
+                karaokeScrollBoundaries = karaokeScrollBoundaries,
+                lineSyncedScrollBoundaries = lineSyncedScrollBoundaries
+            )
         }
     }
 
     val preparedLines = preparedPageLyrics?.lines.orEmpty()
-    val timeline = remember(preparedLines) { preparedLines.map { it.entry } }
-    // Only main-line word timing determines whether line changes follow karaoke
-    // completion boundaries. Background-vocal word sweeps can animate independently
-    // without changing ordinary synced-line activation to an early karaoke boundary.
-    val hasKaraoke = remember(preparedLines) {
-        preparedLines.any {
-            it.entry.line.isWordByWord && it.mainWordSpans.isNotEmpty()
-        }
-    }
-    val hasTimedWordSweep = remember(preparedLines) {
-        preparedLines.any {
-            it.mainWordSpans.isNotEmpty() || it.backgroundWordSpans.isNotEmpty()
-        }
-    }
+    val timeline = preparedPageLyrics?.timeline.orEmpty()
+    val hasKaraoke = preparedPageLyrics?.hasKaraoke ?: false
+    val hasTimedWordSweep = preparedPageLyrics?.hasTimedWordSweep ?: false
     val trackKey = currentSong?.videoId?.takeIf { it.isNotBlank() }
         ?: currentSong?.path?.takeIf { it.isNotBlank() }
         ?: currentSong?.id?.toString()
@@ -435,9 +485,7 @@ internal fun SyncedLyricsPageContent(
     // The visual active-line handoff uses the timeline's midpoint completion
     // boundary. Prefix maxima preserve sequential progression when provider timings
     // overlap, while keeping this frame-driven lookup logarithmic.
-    val activeSwitchTimes = remember(timeline) {
-        LineSyncedLyricTimeline.buildActiveSwitchTimes(timeline)
-    }
+    val activeSwitchTimes = preparedPageLyrics?.activeSwitchTimes ?: LongArray(0)
     LaunchedEffect(manuallySelectedKaraokeLine, positionState.intValue, timeline) {
         val selectedIndex = manuallySelectedKaraokeLine ?: return@LaunchedEffect
         val selectedEntry = timeline.getOrNull(selectedIndex) ?: run {
@@ -481,25 +529,7 @@ internal fun SyncedLyricsPageContent(
 
     // Karaoke follows the outgoing row's final word. Ordinary LRC follows a
     // separate two-thirds-gap boundary between consecutive line-start timestamps.
-    val karaokeScrollBoundaries = remember(timeline, hasKaraoke) {
-        LongArray(timeline.size).also { boundaries ->
-            var greatest = Long.MIN_VALUE
-            timeline.forEachIndexed { index, entry ->
-                val boundary = if (hasKaraoke) {
-                    LineSyncedLyricTimeline.karaokeScrollStartTimeMs(
-                        entryStartTimeMs = entry.startTimeMs,
-                        finalWordEndMs = preparedLines[index].scrollFinalWordEndMs
-                            ?: entry.lastWordEndMs,
-                        nextStartTimeMs = preparedLines.getOrNull(index + 1)?.scrollFirstWordStartMs
-                    )
-                } else {
-                    Long.MAX_VALUE
-                }
-                greatest = maxOf(greatest, boundary)
-                boundaries[index] = greatest
-            }
-        }
-    }
+    val karaokeScrollBoundaries = preparedPageLyrics?.karaokeScrollBoundaries ?: LongArray(0)
     val karaokeScrollTargetIndex by remember(
         timeline, karaokeScrollBoundaries, positionState,
         songDurationMs, finalWordEndMs, hasKaraoke
@@ -532,23 +562,7 @@ internal fun SyncedLyricsPageContent(
         }
     }
 
-    val lineSyncedScrollBoundaries = remember(timeline, hasKaraoke) {
-        LongArray(timeline.size).also { boundaries ->
-            var greatest = Long.MIN_VALUE
-            timeline.forEachIndexed { index, entry ->
-                val boundary = if (!hasKaraoke) {
-                    LineSyncedLyricTimeline.lineSyncedScrollStartTimeMs(
-                        currentLineStartTimeMs = entry.startTimeMs,
-                        nextLineStartTimeMs = timeline.getOrNull(index + 1)?.startTimeMs
-                    )
-                } else {
-                    Long.MAX_VALUE
-                }
-                greatest = maxOf(greatest, boundary)
-                boundaries[index] = greatest
-            }
-        }
-    }
+    val lineSyncedScrollBoundaries = preparedPageLyrics?.lineSyncedScrollBoundaries ?: LongArray(0)
     val lineSyncedScrollTargetIndex by remember(
         timeline, lineSyncedScrollBoundaries, positionState, songDurationMs, hasKaraoke
     ) {
