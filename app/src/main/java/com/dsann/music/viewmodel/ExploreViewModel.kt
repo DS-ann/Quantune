@@ -1921,6 +1921,16 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    // Dismiss the transient toast text without removing an offline detail page.
+    fun clearErrorMessage() {
+        _uiState.update {
+            it.copy(
+                error = null,
+                streamError = null
+            )
+        }
+    }
+
     // ========== Speed Dial & Not Interested ==========
 
     fun getPinnedSpeedDialSongs(): List<OnlineSong> {
