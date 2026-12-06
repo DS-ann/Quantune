@@ -336,7 +336,7 @@ fun ExploreScreen(
         val message = error?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
         if (rootTabActive) {
             com.dsann.music.ui.SnackbarController.showMessage(message)
-            viewModel.clearError()
+            viewModel.clearErrorMessage()
         }
     }
     var hasValidatedInternet by remember(context) {
