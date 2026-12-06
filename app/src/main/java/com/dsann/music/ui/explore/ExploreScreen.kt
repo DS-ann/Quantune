@@ -93,7 +93,6 @@ import com.dsann.music.ui.theme.findActivity
 import com.dsann.music.ui.theme.LocalPageTransitionDurationMillis
 import com.dsann.music.ui.theme.observeKey
 import com.dsann.music.ui.theme.OutlinedButton
-import com.dsann.music.ui.theme.Snackbar
 import com.dsann.music.ui.theme.Surface
 import com.dsann.music.ui.theme.Text
 import com.dsann.music.ui.theme.TextField
@@ -330,6 +329,16 @@ fun ExploreScreen(
     }
 
     val rootTabActive = LocalRootTabActive.current
+
+    // Detail failures (including offline album/playlist opens from Search) must use
+    // the Activity snackbar layer so the player and navigation chrome cannot cover them.
+    LaunchedEffect(error, rootTabActive) {
+        val message = error?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        if (rootTabActive) {
+            com.dsann.music.ui.SnackbarController.showMessage(message)
+            viewModel.clearError()
+        }
+    }
     var hasValidatedInternet by remember(context) {
         mutableStateOf(NetworkFailureClassifier.hasValidatedInternet(context))
     }
@@ -2394,13 +2403,6 @@ fun ExploreScreen(
                 }
                 
 
-                // Error Snackbar
-                error?.let { errorMsg ->
-                    Snackbar(
-                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp),
-                        action = { DsmusicTextButton(onClick = { viewModel.clearError() }) { Text("OK") } }
-                    ) { Text(errorMsg) }
-                }
 
                 // Song 3-Dot Menu Bottom Sheet (Premium Overhaul like YTM)
                 // Song 3-Dot Menu Bottom Sheet (Premium Overhaul like YTM)
