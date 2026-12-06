@@ -2330,10 +2330,15 @@ class PlayerSharedViewModel @Inject constructor(
     fun getCurrentSongQueueIndex(): Int {
         val songs = _songList.value
         val activeId = _currentSong.value?.id
+        // The same track can appear more than once in a queue. Prefer the stored
+        // playback index when it still points at the active track; resolving by ID
+        // first would always select the first duplicate and falsely disable Previous.
+        val indexed = _currentSongIndex.value.takeIf { index ->
+            index in songs.indices && activeId != null && songs[index].id == activeId
+        }
+        if (indexed != null) return indexed
         val resolved = activeId?.let(::findSongIndexById) ?: -1
-        return resolved.takeIf { it in songs.indices }
-            ?: _currentSongIndex.value.takeIf { it in songs.indices }
-            ?: -1
+        return resolved.takeIf { it in songs.indices } ?: -1
     }
 
     /** Queue-boundary state for every transport surface. Autoplay recommendations are not
