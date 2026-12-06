@@ -250,11 +250,13 @@ class MainActivity : AppCompatActivity() {
 
         // Version 1.8.0 migration: make the full-player progress bar segmented once.
         // The migration marker preserves any later manual style choice across launches.
-        if (BuildConfig.VERSION_NAME == "1.8.0") {
-            getSharedPreferences("AppSettings", Context.MODE_PRIVATE).edit {
-                if (!getBoolean("v1_8_0_segmented_player_progress_migrated", false)) {
+        if (BuildConfig.VERSION.NAME == "1.8.0") {
+            val appSettings = getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+            val migrationKey = "v1_8_0_segmented_player_progress_migrated"
+            if (!appSettings.getBoolean(migrationKey, false)) {
+                appSettings.edit {
                     putString("scrubber_style", "Segmented Block")
-                    putBoolean("v1_8_0_segmented_player_progress_migrated", true)
+                    putBoolean(migrationKey, true)
                 }
             }
         }
