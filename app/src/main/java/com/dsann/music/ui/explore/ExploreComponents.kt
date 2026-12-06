@@ -460,6 +460,14 @@ fun SongArtistWithViews(
     var resolvedViewCount by remember(availableVideoId, cachedViewCount) {
         mutableStateOf(cachedViewCount)
     }
+    LaunchedEffect(availableVideoId, validInitialCount) {
+        if (availableVideoId != null && validInitialCount != null) {
+            // InnerTube-provided metadata is already available at first composition.
+            // Persist it immediately so every other surface (player, queue, minimizer,
+            // notifications and history) can render the same count without a second lookup.
+            NewPipeStreamExtractor.cacheViewCount(availableVideoId, validInitialCount)
+        }
+    }
     LaunchedEffect(availableVideoId, cachedViewCount) {
         if (cachedViewCount == null && availableVideoId != null) {
             resolvedViewCount = NewPipeStreamExtractor.getViewCount(availableVideoId)
@@ -913,7 +921,10 @@ fun SearchBrowseCard(
             "Album • " + item.album.artists.joinToString { it.name }, false
         )
         is SearchItem.Artist -> QuadSearchCard(
-            item.artist.thumbnailUrl, item.artist.title, "Artist", true
+            item.artist.thumbnailUrl,
+            item.artist.title,
+            "Artist" + (item.artist.subscriberCount?.let { " • $it" } ?: ""),
+            true
         )
         is SearchItem.Playlist -> QuadSearchCard(
             item.playlist.thumbnailUrl, item.playlist.title,
@@ -996,7 +1007,7 @@ fun BentoCell(
     val subtitle = when (item) {
         is SearchItem.Song -> item.song.artist
         is SearchItem.Album -> item.album.artists.joinToString { it.name }
-        is SearchItem.Artist -> "Artist"
+        is SearchItem.Artist -> "Artist" + (item.artist.subscriberCount?.let { " • $it" } ?: "")
         is SearchItem.Playlist -> item.playlist.author?.name ?: "Playlist"
     }
     val thumbnailUrl = when (item) {
