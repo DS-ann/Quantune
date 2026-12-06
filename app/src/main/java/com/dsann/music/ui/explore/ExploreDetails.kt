@@ -653,6 +653,7 @@ fun AdaptiveDetailContainer(
     onBack: () -> Unit,
     landscapeHeaderOnLeft: Boolean = false,
     compactCoverHeader: Boolean = false,
+    loadingPlaceholder: Boolean = false,
     bottomContentPadding: Dp = 176.dp,
     content: LazyListScope.() -> Unit
 ) {
@@ -717,67 +718,91 @@ fun AdaptiveDetailContainer(
                     ) {
                         val coverSize = minOf(maxWidth * 0.86f, maxHeight * 0.82f, 300.dp)
                         val coverShape = if (isCircular) CircleShape else RoundedCornerShape(24.dp)
-                        Box(
-                            modifier = Modifier
-                                .size(coverSize)
-                                .clip(coverShape)
-                        ) {
-                            AsyncImage(
-                                model = rememberExploreImageRequest(thumbnailUrl, 512),
-                                contentDescription = null,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .then(
-                                        if (sharedElementKey != null) {
-                                            Modifier.sharedElementIfAvailable("image-$sharedElementKey")
-                                        } else Modifier
-                                    ),
-                                contentScale = ContentScale.Crop
+                        if (loadingPlaceholder) {
+                            ShimmerModifier(
+                                width = coverSize,
+                                height = coverSize,
+                                shape = coverShape
                             )
-                            // Match the portrait hero's artwork veil while retaining the
-                            // fixed two-pane landscape header and its metadata/actions.
+                        } else {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Black.copy(alpha = 0.26f),
-                                                Color.Transparent,
-                                                DsmusicTheme.colorScheme.background.copy(alpha = 0.58f)
+                                    .size(coverSize)
+                                    .clip(coverShape)
+                            ) {
+                                AsyncImage(
+                                    model = rememberExploreImageRequest(thumbnailUrl, 512),
+                                    contentDescription = null,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .then(
+                                            if (sharedElementKey != null) {
+                                                Modifier.sharedElementIfAvailable("image-$sharedElementKey")
+                                            } else Modifier
+                                        ),
+                                    contentScale = ContentScale.Crop
+                                )
+                                // Match the portrait hero's artwork veil while retaining the
+                                // fixed two-pane landscape header and its metadata/actions.
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Black.copy(alpha = 0.26f),
+                                                    Color.Transparent,
+                                                    DsmusicTheme.colorScheme.background.copy(alpha = 0.58f)
+                                                )
                                             )
                                         )
-                                    )
-                            )
+                                )
+                            }
                         }
                     }
-                    Text(
-                        text = title,
-                        style = DsmusicTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = DsmusicTheme.colorScheme.onBackground,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .then(
-                                if (sharedElementKey != null) {
-                                    Modifier.sharedElementIfAvailable("title-$sharedElementKey")
-                                } else Modifier
-                            )
-                    )
+                    if (loadingPlaceholder) {
+                        ShimmerModifier(
+                            width = 176.dp,
+                            height = 24.dp,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                    } else {
+                        Text(
+                            text = title,
+                            style = DsmusicTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = DsmusicTheme.colorScheme.onBackground,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (sharedElementKey != null) {
+                                        Modifier.sharedElementIfAvailable("title-$sharedElementKey")
+                                    } else Modifier
+                                )
+                        )
+                    }
                     Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = subtitle,
-                        style = DsmusicTheme.typography.bodyMedium,
-                        color = DsmusicTheme.colorScheme.primary.copy(alpha = 0.85f),
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    if (loadingPlaceholder) {
+                        ShimmerModifier(
+                            width = 116.dp,
+                            height = 15.dp,
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                    } else {
+                        Text(
+                            text = subtitle,
+                            style = DsmusicTheme.typography.bodyMedium,
+                            color = DsmusicTheme.colorScheme.primary.copy(alpha = 0.85f),
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     if (headerActions != null) {
                         Spacer(Modifier.height(10.dp))
                         Row(
@@ -926,41 +951,63 @@ fun AdaptiveDetailContainer(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val coverModifier = Modifier
-                            .size(116.dp)
-                            .clip(if (isCircular) CircleShape else RoundedCornerShape(18.dp))
-                        AsyncImage(
-                            model = rememberExploreImageRequest(thumbnailUrl, 384),
-                            contentDescription = null,
-                            modifier = if (sharedElementKey != null) {
-                                coverModifier.sharedElementIfAvailable("image-$sharedElementKey")
-                            } else coverModifier,
-                            contentScale = ContentScale.Crop
-                        )
+                        val coverShape = if (isCircular) CircleShape else RoundedCornerShape(18.dp)
+                        if (loadingPlaceholder) {
+                            ShimmerModifier(
+                                width = 116.dp,
+                                height = 116.dp,
+                                shape = coverShape
+                            )
+                        } else {
+                            val coverModifier = Modifier
+                                .size(116.dp)
+                                .clip(coverShape)
+                            AsyncImage(
+                                model = rememberExploreImageRequest(thumbnailUrl, 384),
+                                contentDescription = null,
+                                modifier = if (sharedElementKey != null) {
+                                    coverModifier.sharedElementIfAvailable("image-$sharedElementKey")
+                                } else coverModifier,
+                                contentScale = ContentScale.Crop
+                            )
+                        }
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(7.dp)
                         ) {
-                            Text(
-                                text = title,
-                                style = DsmusicTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = DsmusicTheme.colorScheme.onSurface,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = if (sharedElementKey != null) {
-                                    Modifier.sharedElementIfAvailable("title-$sharedElementKey")
-                                } else Modifier
-                            )
-                            if (subtitle.isNotBlank()) {
-                                Text(
-                                    text = subtitle,
-                                    style = DsmusicTheme.typography.bodyMedium,
-                                    color = DsmusicTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                            if (loadingPlaceholder) {
+                                ShimmerModifier(
+                                    width = 152.dp,
+                                    height = 22.dp,
+                                    shape = RoundedCornerShape(7.dp)
                                 )
+                                ShimmerModifier(
+                                    width = 104.dp,
+                                    height = 14.dp,
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                            } else {
+                                Text(
+                                    text = title,
+                                    style = DsmusicTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = DsmusicTheme.colorScheme.onSurface,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = if (sharedElementKey != null) {
+                                        Modifier.sharedElementIfAvailable("title-$sharedElementKey")
+                                    } else Modifier
+                                )
+                                if (subtitle.isNotBlank()) {
+                                    Text(
+                                        text = subtitle,
+                                        style = DsmusicTheme.typography.bodyMedium,
+                                        color = DsmusicTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -1201,41 +1248,90 @@ fun ArtistTopSongItem(
 }
 
 /**
- * Animated skeleton shown while waiting for Detail content to load.
+ * Loading state that uses the same AdaptiveDetailContainer geometry as the real
+ * artist, album and playlist pages. Only the page data is replaced by shimmer shapes,
+ * so the destination remains in place when its response arrives.
  */
 @Composable
-fun DetailScreenSkeleton() {
-    Column(
-        modifier = Modifier.fillMaxSize()
-            .background(DsmusicTheme.colorScheme.background)
-            .padding(16.dp)
-    ) {
-        Spacer(modifier = Modifier.height(24.dp))
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            ShimmerModifier(width = 140.dp, height = 140.dp, shape = RoundedCornerShape(16.dp))
-            Spacer(modifier = Modifier.width(16.dp))
-            Column {
-                ShimmerModifier(width = 160.dp, height = 24.dp, shape = RoundedCornerShape(8.dp))
-                Spacer(modifier = Modifier.height(8.dp))
-                ShimmerModifier(width = 100.dp, height = 16.dp, shape = RoundedCornerShape(6.dp))
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ShimmerModifier(width = 90.dp, height = 36.dp, shape = RoundedCornerShape(18.dp))
-                    ShimmerModifier(width = 90.dp, height = 36.dp, shape = RoundedCornerShape(18.dp))
-                }
-            }
+fun DetailScreenSkeleton(
+    detailType: com.dsann.music.viewmodel.DetailType,
+    onBack: () -> Unit,
+    bottomContentPadding: Dp = 176.dp
+) {
+    val configuration = LocalConfiguration.current
+    val isLandscape = configuration.orientation ==
+        android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    val isArtist = detailType == com.dsann.music.viewmodel.DetailType.ARTIST
+
+    AdaptiveDetailContainer(
+        isLandscape = isLandscape,
+        thumbnailUrl = null,
+        title = "",
+        subtitle = "",
+        isCircular = isArtist,
+        onBack = onBack,
+        landscapeHeaderOnLeft = true,
+        compactCoverHeader = true,
+        loadingPlaceholder = true,
+        bottomContentPadding = bottomContentPadding,
+        headerActions = {
+            ShimmerModifier(
+                width = 116.dp,
+                height = 40.dp,
+                shape = CircleShape
+            )
+            ShimmerModifier(
+                width = 42.dp,
+                height = 40.dp,
+                shape = CircleShape
+            )
+            ShimmerModifier(
+                width = 52.dp,
+                height = 52.dp,
+                shape = CircleShape
+            )
         }
-        Spacer(modifier = Modifier.height(32.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            repeat(6) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    ShimmerModifier(width = 48.dp, height = 48.dp, shape = RoundedCornerShape(6.dp))
+    ) {
+        item {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+            )
+        }
+        repeat(8) {
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ShimmerModifier(
+                        width = 56.dp,
+                        height = 56.dp,
+                        shape = RoundedCornerShape(8.dp)
+                    )
                     Spacer(modifier = Modifier.width(16.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        ShimmerModifier(width = 160.dp, height = 16.dp, shape = RoundedCornerShape(8.dp))
-                        Spacer(modifier = Modifier.height(4.dp))
-                        ShimmerModifier(width = 100.dp, height = 12.dp, shape = RoundedCornerShape(6.dp))
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        ShimmerModifier(
+                            width = 164.dp,
+                            height = 15.dp,
+                            shape = RoundedCornerShape(6.dp)
+                        )
+                        ShimmerModifier(
+                            width = 108.dp,
+                            height = 12.dp,
+                            shape = RoundedCornerShape(5.dp)
+                        )
                     }
+                    ShimmerModifier(
+                        width = 24.dp,
+                        height = 24.dp,
+                        shape = CircleShape
+                    )
                 }
             }
         }
