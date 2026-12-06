@@ -7,6 +7,7 @@ package com.dsann.music.ui.library
 import com.dsann.music.ui.rememberTaperedSongDividersEnabled
 import com.dsann.music.ui.taperedSongDivider
 import com.dsann.music.ui.NowPlayingCoverIndicator
+import com.dsann.music.ui.explore.OnlineSongSubtitle
 import com.dsann.music.ui.rememberNowPlayingCoverColor
 
 import com.dsann.music.ui.theme.DsmusicPageHeading
@@ -183,6 +184,7 @@ import com.dsann.music.data.innertube.YouTubeMusic
 import com.dsann.music.data.innertube.OnlineAlbum
 import com.dsann.music.data.innertube.OnlineArtist
 import com.dsann.music.data.innertube.OnlinePlaylist
+import com.dsann.music.data.innertube.collectionViewsSuffix
 import com.dsann.music.data.innertube.OnlineSong
 import com.dsann.music.model.SongItem
 import com.dsann.music.service.AudioPlaybackService
@@ -1878,7 +1880,7 @@ private fun UnifiedLibraryContent(
             list.add(object : UnifiedLibraryItem {
                 override val title = playlist.title
                 override val thumbnailUrl = playlist.thumbnailUrl
-                override val subtitle = "Playlist" + (if (playlist.songCount?.isNotEmpty() == true) " • ${playlist.songCount}" else "")
+                override val subtitle = "Playlist" + (if (playlist.songCount?.isNotEmpty() == true) " • ${playlist.songCount}" else "") + collectionViewsSuffix(playlist.viewCount)
                 override val onClick = {
                     exploreViewModel?.cameFromLibrary = true
                     exploreViewModel?.loadPlaylist(playlist.playlistId)
@@ -1892,7 +1894,7 @@ private fun UnifiedLibraryContent(
             list.add(object : UnifiedLibraryItem {
                 override val title = album.title
                 override val thumbnailUrl = album.thumbnailUrl
-                override val subtitle = "Album" + (if (album.artists.isNotEmpty()) " • ${album.artists.firstOrNull()?.name}" else "")
+                override val subtitle = "Album" + (if (album.artists.isNotEmpty()) " • ${album.artists.firstOrNull()?.name}" else "") + collectionViewsSuffix(album.viewCount)
                 override val onClick = {
                     exploreViewModel?.cameFromLibrary = true
                     exploreViewModel?.loadAlbum(album.browseId)
@@ -3483,7 +3485,7 @@ private fun OnlinePlaylistCard(
                 Text(playlist.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             },
             supportingContent = {
-                Text(playlist.songCount ?: "Playlist", color = DsmusicTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text((playlist.songCount ?: "Playlist") + collectionViewsSuffix(playlist.viewCount), color = DsmusicTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             },
             leadingContent = {
                 if (!playlist.thumbnailUrl.isNullOrBlank()) {
@@ -3554,7 +3556,7 @@ private fun OnlinePlaylistCard(
                     color = DsmusicTheme.colorScheme.onSurface
                 )
                 Text(
-                    playlist.songCount ?: "Playlist",
+                    (playlist.songCount ?: "Playlist") + collectionViewsSuffix(playlist.viewCount),
                     style = DsmusicTheme.typography.bodySmall,
                     color = DsmusicTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
@@ -3744,7 +3746,7 @@ private fun SongsTabContent(
                     val playingCoverColor = rememberNowPlayingCoverColor(song.thumbnailUrl, isPlaying)
                     DsmusicListItem(
                         headlineContent = { Text(song.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        supportingContent = { Text(song.artist, color = DsmusicTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        supportingContent = { OnlineSongSubtitle(song, color = DsmusicTheme.colorScheme.onSurfaceVariant) },
                         leadingContent = {
                             Box(
                                 modifier = Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)),
@@ -3882,7 +3884,7 @@ private fun OnlineAlbumCard(
     if (asList) {
         DsmusicListItem(
             headlineContent = { Text(album.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            supportingContent = { Text(album.artists.firstOrNull()?.name ?: "Unknown Artist", color = DsmusicTheme.colorScheme.onSurfaceVariant, maxLines = 1) },
+            supportingContent = { Text((album.artists.firstOrNull()?.name ?: "Unknown Artist") + collectionViewsSuffix(album.viewCount), color = DsmusicTheme.colorScheme.onSurfaceVariant, maxLines = 1) },
             leadingContent = {
                 if (!album.thumbnailUrl.isNullOrBlank()) {
                     AsyncImage(
