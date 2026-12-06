@@ -1692,7 +1692,8 @@ itemsIndexed(
                                     SongsTabContent(
                                         nestedScrollConnection = nestedScrollConnection,
                                         viewModel = viewModel,
-                                        isOfflineError = libraryOfflineError
+                                        isOfflineError = libraryOfflineError,
+                                        showTitle = false
                                     )
                                 }
                             }
@@ -4003,7 +4004,8 @@ private fun PodcastsTabContent(
 private fun SongsTabContent(
     nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection,
     viewModel: PlayerSharedViewModel,
-    isOfflineError: Boolean
+    isOfflineError: Boolean,
+    showTitle: Boolean = true
 ) {
     val context = LocalContext.current
     val activity = remember { getActivityFromContext(context) as? androidx.fragment.app.FragmentActivity }
@@ -4024,14 +4026,15 @@ private fun SongsTabContent(
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        Text(
-            "Liked Songs (YT Music)",
-            style = DsmusicTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = DsmusicTheme.colorScheme.onSurface
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
+        if (showTitle) {
+            Text(
+                "Liked Songs (YT Music)",
+                style = DsmusicTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = DsmusicTheme.colorScheme.onSurface
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+        }
 
         if (onlineSongs.isEmpty()) {
             Box(
