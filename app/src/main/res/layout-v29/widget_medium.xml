@@ -8,8 +8,8 @@
         android:id="@+id/widget_aura"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="4dp"
+        android:layout_marginTop="5dp"
+        android:layout_marginBottom="5dp"
         android:alpha="0.48"
         android:background="@drawable/widget_background"
         android:clipToOutline="true"
@@ -18,8 +18,8 @@
     <ImageView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="4dp"
+        android:layout_marginTop="5dp"
+        android:layout_marginBottom="5dp"
         android:background="@drawable/widget_scrim"
         android:clipToOutline="true" />
 
@@ -27,8 +27,8 @@
         android:id="@+id/widget_content_root"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginTop="4dp"
-        android:layout_marginBottom="4dp"
+        android:layout_marginTop="5dp"
+        android:layout_marginBottom="5dp"
         android:orientation="horizontal"
         android:gravity="center_vertical"
         android:paddingStart="2dp"
@@ -120,22 +120,11 @@
                             android:id="@+id/widget_progress"
                             style="?android:attr/progressBarStyleHorizontal"
                             android:layout_width="match_parent"
-                            android:layout_height="8dp"
-                            android:layout_gravity="center_vertical"
-                            android:layout_marginStart="10dp"
-                            android:layout_marginEnd="10dp"
+                            android:layout_height="match_parent"
+                            android:layout_gravity="center"
                             android:padding="0dp"
                             android:progress="0"
                             android:progressDrawable="@drawable/widget_progress_bar" />
-
-                        <ImageView
-                            android:id="@+id/widget_progress_marker"
-                            android:layout_width="20dp"
-                            android:layout_height="20dp"
-                            android:layout_gravity="start|center_vertical"
-                            android:layout_marginStart="0dp"
-                            android:contentDescription="Playback position"
-                            android:src="@drawable/widget_progress_marker" />
                     </FrameLayout>
 
                     <LinearLayout
@@ -170,10 +159,12 @@
             <LinearLayout
                 android:id="@+id/widget_controls_row"
                 android:layout_width="match_parent"
-                android:layout_height="38dp"
-                android:layout_marginEnd="2dp"
+                android:layout_height="35dp"
+                android:layout_marginTop="3dp"
+                android:layout_marginStart="4dp"
+                android:layout_marginEnd="4dp"
                 android:layout_marginBottom="4dp"
-                android:gravity="center_vertical"
+                android:gravity="top"
                 android:orientation="horizontal">
 
                 <ImageButton
