@@ -2371,10 +2371,11 @@ private fun PlaylistsTabContent(
     LaunchedEffect(showCachePlaylist, selectedLocalPlaylist?.id, selectedOnlinePlaylist?.playlistId) {
         val isSubpageOpen = showCachePlaylist || selectedLocalPlaylist != null || selectedOnlinePlaylist != null
         if (isSubpageOpen) {
-            onLibrarySubpageChanged(true)
+            // Opening is handled synchronously by each folder/playlist click. Doing it here
+            // would wait for a frame and let the Library heading briefly remain above the page.
             (activity as? MainActivity)?.showBottomNavWithAnimation()
         } else {
-            // Keep the full-screen viewport while the matching AnimatedContent exit slide completes.
+            // Keep the full-screen viewport until the matching exit slide has completely finished.
             delay(pageTransitionDurationMillis.toLong())
             onLibrarySubpageChanged(false)
         }
@@ -2554,7 +2555,10 @@ private fun PlaylistsTabContent(
                         DsmusicLibraryListTile(
                             title = "Cache",
                             subtitle = "Cached audio, artwork and lyrics",
-                            onClick = { showCachePlaylist = true }
+                            onClick = {
+                                onLibrarySubpageChanged(true)
+                                showCachePlaylist = true
+                            }
                         ) {
                             Icon(Icons.Rounded.Folder, null, tint = DsmusicTheme.colorScheme.onPrimaryContainer)
                         }
@@ -2609,7 +2613,10 @@ private fun PlaylistsTabContent(
                         DsmusicLibraryListTile(
                             title = playlist.title,
                             subtitle = "On this device",
-                            onClick = { selectedLocalPlaylist = playlist }
+                            onClick = {
+                            onLibrarySubpageChanged(true)
+                            selectedLocalPlaylist = playlist
+                        }
                         ) {
                             Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = DsmusicTheme.colorScheme.onPrimaryContainer)
                         }
@@ -2639,6 +2646,7 @@ private fun PlaylistsTabContent(
                         playlist = playlist,
                         asList = showAsList,
                         onClick = {
+                            onLibrarySubpageChanged(true)
                             showOnlinePlaylistActions = false
                             selectedOnlinePlaylistPage = null
                             selectedOnlinePlaylist = playlist
@@ -2693,8 +2701,8 @@ private fun PlaylistsTabContent(
             }
         }
 
-        // Keep online playlist details inside this viewport, below the fixed Library heading.
-        // The horizontal slide uses the same duration, easing and direction as the Cache folder.
+        // Online playlist details occupy the same full-screen viewport as Cache and local playlists.
+        // Library chrome is hidden synchronously before the slide starts, so the page never resizes mid-transition.
         AnimatedContent(
             targetState = selectedOnlinePlaylist,
             modifier = Modifier.fillMaxSize(),
