@@ -328,7 +328,8 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 isSearching = false,
                 isLoadingMoreHome = false,
-                isLoadingDetail = false
+                isLoadingDetail = false,
+                loadingDetailType = null
             )
         }
     }
@@ -1454,7 +1455,7 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                     !exactMatch.albumName.isNullOrBlank() ->
                         loadAlbumByName(exactMatch.albumName, exactMatch.artist)
                     else -> _uiState.update {
-                        it.copy(isLoadingDetail = false, error = "Album information is unavailable for this song")
+                        it.copy(isLoadingDetail = false, loadingDetailType = null, error = "Album information is unavailable for this song")
                     }
                 }
             } catch (error: Exception) {
@@ -1738,7 +1739,9 @@ class ExploreViewModel(application: Application) : AndroidViewModel(application)
                 searchSections = emptyList(),
                 isSearching = false,
                 searchOfflineError = false,
-                detailOfflineError = false
+                detailOfflineError = false,
+                isLoadingDetail = false,
+                loadingDetailType = null
             )
         }
         cameFromLibrary = false
