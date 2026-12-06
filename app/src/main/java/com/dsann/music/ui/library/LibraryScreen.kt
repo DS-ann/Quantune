@@ -1489,6 +1489,7 @@ itemsIndexed(
                     exploreViewModel = exploreViewModel,
                     onPlaylistAddClick = { onlineSongItem ->
                         songToAddPlaylist = onlineSongItem
+                        songsToAddPlaylist = null
                         showAddToPlaylistDialog = true
                     },
                     onViewCreditsClick = { s ->
@@ -1549,6 +1550,7 @@ itemsIndexed(
                     exploreViewModel = exploreViewModel,
                     onPlaylistAddClick = { selectedSong ->
                         songToAddPlaylist = selectedDownloadedSongForMenu ?: selectedSong
+                        songsToAddPlaylist = null
                         showAddToPlaylistDialog = true
                     },
                     onViewCreditsClick = { creditSong -> showCreditsForSong = creditSong },
@@ -1562,14 +1564,21 @@ itemsIndexed(
             }
         }
 
-        val playlistSong = songToAddPlaylist
-        val playlistVideoId = playlistSong?.videoId?.takeIf {
-            it.isNotBlank() && !it.startsWith("local-track-", ignoreCase = true)
+        val selectedPlaylistSongs = (songsToAddPlaylist ?: listOfNotNull(songToAddPlaylist))
+            .distinctBy { it.videoId?.takeIf(String::isNotBlank) ?: it.id.toString() }
+        val playlistVideoIds = selectedPlaylistSongs.mapNotNull { song ->
+            song.videoId?.takeIf {
+                it.isNotBlank() && !it.startsWith("local-track-", ignoreCase = true)
+            }
+        }.distinct()
+        fun clearPlaylistAddSelection() {
+            songsToAddPlaylist = null
+            songToAddPlaylist = null
         }
 
-        if (showAddToPlaylistDialog && playlistSong != null) {
+        if (showAddToPlaylistDialog && selectedPlaylistSongs.isNotEmpty()) {
             PlaylistDestinationPickerDialog(
-                showYouTubeMusicOption = playlistVideoId != null,
+                showYouTubeMusicOption = playlistVideoIds.isNotEmpty(),
                 onQuantunePlaylistSelected = {
                     showAddToPlaylistDialog = false
                     showLocalPlaylistPicker = true
@@ -1580,12 +1589,12 @@ itemsIndexed(
                 },
                 onDismiss = {
                     showAddToPlaylistDialog = false
-                    songToAddPlaylist = null
+                    clearPlaylistAddSelection()
                 }
             )
         }
 
-        if (showLocalPlaylistPicker && playlistSong != null) {
+        if (showLocalPlaylistPicker && selectedPlaylistSongs.isNotEmpty()) {
             LocalPlaylistPickerDialog(
                 playlists = localPlaylistsForAdd,
                 onCreateNew = {
@@ -1593,33 +1602,33 @@ itemsIndexed(
                     showCreateLocalPlaylistDialog = true
                 },
                 onPlaylistSelected = { playlist ->
-                    viewModel.addSongToLocalPlaylist(playlist.id, playlistSong)
+                    viewModel.addSongsToLocalPlaylist(playlist.id, selectedPlaylistSongs)
                     showLocalPlaylistPicker = false
-                    songToAddPlaylist = null
+                    clearPlaylistAddSelection()
                     com.dsann.music.ui.SnackbarController.showMessage(
-                        "Added to app playlist: ${playlist.title}"
+                        "Added ${selectedPlaylistSongs.size} tracks to app playlist: ${playlist.title}"
                     )
                 },
                 onDismiss = {
                     showLocalPlaylistPicker = false
-                    songToAddPlaylist = null
+                    clearPlaylistAddSelection()
                 }
             )
         }
 
-        if (showYouTubePlaylistPicker && playlistSong != null && playlistVideoId != null) {
+        if (showYouTubePlaylistPicker && selectedPlaylistSongs.isNotEmpty() && playlistVideoIds.isNotEmpty()) {
             YouTubeMusicPlaylistPickerDialog(
-                videoIds = listOf(playlistVideoId),
+                videoIds = playlistVideoIds,
                 onPlaylistAdded = { playlistTitle ->
                     showYouTubePlaylistPicker = false
-                    songToAddPlaylist = null
+                    clearPlaylistAddSelection()
                     com.dsann.music.ui.SnackbarController.showMessage(
-                        "Added to YouTube Music playlist: $playlistTitle"
+                        "Added ${playlistVideoIds.size} tracks to YouTube Music playlist: $playlistTitle"
                     )
                 },
                 onDismiss = {
                     showYouTubePlaylistPicker = false
-                    songToAddPlaylist = null
+                    clearPlaylistAddSelection()
                 }
             )
         }
