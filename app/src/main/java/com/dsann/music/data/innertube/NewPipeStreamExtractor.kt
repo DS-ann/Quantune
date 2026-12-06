@@ -5,6 +5,8 @@ import android.net.Uri
 import android.util.Log
 import android.util.LruCache
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.stream.AudioStream
@@ -55,9 +57,12 @@ object NewPipeStreamExtractor {
     private const val STREAM_URL_CACHE_TTL_MS = 15L * 60L * 1000L
     private const val STREAM_INFO_CACHE_TTL_MS = 15L * 60L * 1000L
     private const val STREAM_URL_EXPIRY_SAFETY_MS = 60_000L
+    private const val VIEW_COUNT_CACHE_TTL_MS = 6L * 60L * 60L * 1000L
+    private const val EMPTY_VIEW_COUNT_CACHE_TTL_MS = 5L * 60L * 1000L
 
     private data class CachedStreamUrl(val url: String, val expiresAtMs: Long)
     private data class CachedStreamInfo(val info: StreamInfo, val expiresAtMs: Long)
+    private data class CachedViewCount(val count: Long?, val expiresAtMs: Long)
 
     // Tier 1: Fastest. Keep only URLs that are comfortably inside their signed lifetime.
     private val streamUrlCache = LruCache<String, CachedStreamUrl>(500)
@@ -65,12 +70,16 @@ object NewPipeStreamExtractor {
     private val streamInfoCache = LruCache<String, CachedStreamInfo>(200)
     // Tier 3: Parsed UI data.
     private val playerResultCache = LruCache<String, PlayerResult>(200)
+    private val viewCountCache = LruCache<String, CachedViewCount>(1000)
 
     private val cacheLock = Any()
 
     // === Request Deduplication ===
     private val inFlightRequests = ConcurrentHashMap<String, Deferred<String?>>()
     private val inFlightPlayerResults = ConcurrentHashMap<String, Deferred<PlayerResult?>>()
+    private val inFlightViewCounts = ConcurrentHashMap<String, Deferred<Long?>>()
+    // Keep metadata-only requests from flooding the extractor when a long list is visible.
+    private val viewCountSemaphore = Semaphore(permits = 2)
 
     private val extractorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -251,6 +260,7 @@ object NewPipeStreamExtractor {
         streamUrlCache.evictAll()
         streamInfoCache.evictAll()
         playerResultCache.evictAll()
+        viewCountCache.evictAll()
         cachedPrefs = null
     }
 
@@ -258,6 +268,7 @@ object NewPipeStreamExtractor {
         streamUrlCache.remove(videoId)
         streamInfoCache.remove(videoId)
         playerResultCache.remove(videoId)
+        viewCountCache.remove(videoId)
     }
 
     /**
@@ -283,6 +294,53 @@ object NewPipeStreamExtractor {
             }
             .minOrNull()
         return earliestStreamExpiry?.let { minOf(conservativeExpiry, it) } ?: conservativeExpiry
+    }
+
+    /**
+     * Retrieve a video's public view count without resolving or selecting a playback stream.
+     * Reuses the shared StreamInfo cache, caches successful counts longer, and limits concurrent
+     * metadata lookups so scrolling a song list does not launch an unbounded request burst.
+     */
+    suspend fun getViewCount(videoId: String?): Long? = withContext(Dispatchers.IO) {
+        val id = videoId?.trim()?.takeIf { it.isNotEmpty() } ?: return@withContext null
+        val now = System.currentTimeMillis()
+        val cached = synchronized(cacheLock) { viewCountCache.get(id) }
+        if (cached != null && cached.expiresAtMs > now) return@withContext cached.count
+        if (cached != null) synchronized(cacheLock) { viewCountCache.remove(id) }
+
+        val deferred = synchronized(inFlightViewCounts) {
+            inFlightViewCounts[id] ?: extractorScope.async(start = CoroutineStart.LAZY) {
+                try {
+                    val count = viewCountSemaphore.withPermit {
+                        fetchStreamInfo(id)?.viewCount?.takeIf { it > 0L }
+                    }
+                    val fetchedAt = System.currentTimeMillis()
+                    val ttl = if (count != null) VIEW_COUNT_CACHE_TTL_MS
+                        else EMPTY_VIEW_COUNT_CACHE_TTL_MS
+                    synchronized(cacheLock) {
+                        viewCountCache.put(id, CachedViewCount(count, fetchedAt + ttl))
+                    }
+                    count
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    Log.w(TAG, "View count lookup failed for $id: ${error.message}")
+                    synchronized(cacheLock) {
+                        viewCountCache.put(
+                            id,
+                            CachedViewCount(null, System.currentTimeMillis() + EMPTY_VIEW_COUNT_CACHE_TTL_MS)
+                        )
+                    }
+                    null
+                } finally {
+                    inFlightViewCounts.remove(id)
+                }
+            }.also {
+                inFlightViewCounts[id] = it
+                it.start()
+            }
+        }
+        deferred.await()
     }
 
     private suspend fun fetchStreamInfo(videoId: String): StreamInfo? {
@@ -917,7 +975,8 @@ object NewPipeStreamExtractor {
                         thumbnailUrl = thumbnailUrl,
                         durationMs = info.duration * 1000,
                         streams = streams,
-                        likesCount = likesFormatted
+                        likesCount = likesFormatted,
+                        viewCount = info.viewCount.takeIf { it > 0L }
                     )
                     if (!metadataOnly) {
                         synchronized(cacheLock) {
