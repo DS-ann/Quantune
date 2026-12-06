@@ -1335,7 +1335,8 @@ object YouTubeMusic {
                     artist = shortByline.trim(),
                     duration = lengthText,
                     durationMs = parseDuration(lengthText),
-                    thumbnailUrl = thumb
+                    thumbnailUrl = thumb,
+                    viewCount = InnerTubeParser.extractViewCount(renderer)
                 ))
             }
             songs
