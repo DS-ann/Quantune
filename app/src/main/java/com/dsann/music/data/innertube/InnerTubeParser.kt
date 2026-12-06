@@ -14,6 +14,72 @@ object InnerTubeParser {
 
     private const val TAG = "InnerTubeParser"
 
+    /**
+     * Reads only genuine view-count fields/text from a source renderer. It deliberately does not
+     * interpret playlist item counts, durations, subscriber counts, or live viewer text as views.
+     */
+    fun extractViewCount(container: JsonObject?): Long? = findViewCountValue(container)
+
+    private fun findViewCountValue(element: JsonElement?): Long? {
+        if (element == null || element.isJsonNull) return null
+        return when {
+            element.isJsonObject -> {
+                val obj = element.asJsonObject
+                val direct = obj.get("viewCount")?.let { parseViewCountElement(it, allowBareNumber = true) }
+                    ?: obj.get("viewCountText")?.let { parseViewCountElement(it, allowBareNumber = false) }
+                    ?: obj.get("views")?.let { parseViewCountElement(it, allowBareNumber = true) }
+                direct ?: obj.entrySet().firstNotNullOfOrNull { (_, child) -> findViewCountValue(child) }
+            }
+            element.isJsonArray -> element.asJsonArray.firstNotNullOfOrNull { findViewCountValue(it) }
+            else -> null
+        }
+    }
+
+    private fun parseViewCountElement(element: JsonElement, allowBareNumber: Boolean): Long? {
+        if (element.isJsonPrimitive) {
+            val primitive = element.asJsonPrimitive
+            if (allowBareNumber && primitive.isNumber) {
+                return runCatching { primitive.asLong }.getOrNull()?.takeIf { it > 0L }
+            }
+            return parseViewCountText(primitive.asString, allowBareNumber)
+        }
+        if (element.isJsonObject) {
+            val obj = element.asJsonObject
+            val simpleText = obj.get("simpleText")?.takeIf { it.isJsonPrimitive }?.asString
+            val runsText = obj.getAsJsonArray("runs")?.joinToString("") { run ->
+                run.takeIf { it.isJsonObject }?.asJsonObject?.get("text")
+                    ?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            }
+            return parseViewCountText(simpleText ?: runsText, allowBareNumber)
+        }
+        if (element.isJsonArray) {
+            val text = element.asJsonArray.joinToString("") { run ->
+                run.takeIf { it.isJsonObject }?.asJsonObject?.get("text")
+                    ?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            }
+            return parseViewCountText(text, allowBareNumber)
+        }
+        return null
+    }
+
+    private fun parseViewCountText(value: String?, allowBareNumber: Boolean): Long? {
+        val text = value?.trim().orEmpty()
+        if (text.isBlank()) return null
+        if (allowBareNumber) {
+            text.replace(",", "").toLongOrNull()?.takeIf { it > 0L }?.let { return it }
+        }
+        val match = Regex("""(?i)([0-9]+(?:[,.][0-9]+)?)\\s*([KMB])?\\s*views?""")
+            .find(text) ?: return null
+        val amount = match.groupValues[1].replace(",", "").toDoubleOrNull() ?: return null
+        val multiplier = when (match.groupValues[2].uppercase()) {
+            "K" -> 1_000.0
+            "M" -> 1_000_000.0
+            "B" -> 1_000_000_000.0
+            else -> 1.0
+        }
+        return (amount * multiplier).toLong().takeIf { it > 0L }
+    }
+
     // ========== Search & Explore ==========
 
     fun parseSectionPage(response: JsonObject): HomeSection? {
@@ -151,7 +217,8 @@ object InnerTubeParser {
                     artist = artist,
                     thumbnailUrl = thumbnail,
                     isVideo = true,
-                    isLive = true
+                    isLive = true,
+                    viewCount = extractViewCount(renderer)
                 )
             }.getOrNull()
         }.distinctBy { it.videoId }
@@ -200,7 +267,8 @@ object InnerTubeParser {
                     durationMs = parseDuration(duration),
                     thumbnailUrl = thumbnailUrl,
                     isEpisode = true,
-                    podcastId = podcastId
+                    podcastId = podcastId,
+                    viewCount = extractViewCount(renderer)
                 )
             }.getOrNull()
         }.distinctBy { it.videoId }
@@ -527,7 +595,8 @@ object InnerTubeParser {
                         thumbnailUrl = thumbnail,
                         isVideo = !musicVideoType.isNullOrBlank() && musicVideoType != "MUSIC_VIDEO_TYPE_ATV",
                         isEpisode = musicVideoType == "MUSIC_VIDEO_TYPE_PODCAST_EPISODE",
-                        podcastId = podcastId
+                        podcastId = podcastId,
+                        viewCount = extractViewCount(renderer)
                     ))
                 }
                 // Album or Artist (has browseEndpoint)
@@ -550,7 +619,8 @@ object InnerTubeParser {
                                 title = title,
                                 artists = listOf(OnlineArtistRef(artistName)),
                                 thumbnailUrl = thumbnail,
-                                year = subtitle.split(" • ").lastOrNull()?.toIntOrNull()
+                                year = subtitle.split(" • ").lastOrNull()?.toIntOrNull(),
+                                viewCount = extractViewCount(renderer)
                             ))
                         }
                         "MUSIC_PAGE_TYPE_ARTIST" -> {
@@ -566,7 +636,8 @@ object InnerTubeParser {
                                 playlistId = browseId.removePrefix("VL"),
                                 title = title,
                                 thumbnailUrl = thumbnail,
-                                songCount = subtitle.split(" • ").lastOrNull()
+                                songCount = subtitle.split(" • ").lastOrNull(),
+                                viewCount = extractViewCount(renderer)
                             ))
                         }
                         "MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE" -> {
@@ -1068,7 +1139,8 @@ object InnerTubeParser {
                         artist = refs.takeIf { it.isNotEmpty() }?.joinToString(", ") { it.name } ?: getCleanArtist(subtitle),
                         artistId = refs.firstOrNull()?.id,
                         thumbnailUrl = thumbnail,
-                        artistRefs = refs
+                        artistRefs = refs,
+                        viewCount = extractViewCount(renderer)
                     ))
                 }
                 browseEndpoint != null -> {
@@ -1084,7 +1156,8 @@ object InnerTubeParser {
                                 title = title,
                                 artists = listOf(OnlineArtistRef(subtitle.split(" • ").drop(1).firstOrNull() ?: "")),
                                 thumbnailUrl = thumbnail,
-                                year = subtitle.split(" • ").lastOrNull()?.toIntOrNull()
+                                year = subtitle.split(" • ").lastOrNull()?.toIntOrNull(),
+                                viewCount = extractViewCount(renderer)
                             ))
                         }
                         "MUSIC_PAGE_TYPE_ARTIST" -> {
@@ -1100,7 +1173,8 @@ object InnerTubeParser {
                                 playlistId = browseId.removePrefix("VL"),
                                 title = title,
                                 thumbnailUrl = thumbnail,
-                                songCount = subtitle.split(" • ").lastOrNull()
+                                songCount = subtitle.split(" • ").lastOrNull(),
+                                viewCount = extractViewCount(renderer)
                             ))
                         }
                         else -> {
@@ -1190,7 +1264,8 @@ object InnerTubeParser {
                     title = title,
                     artists = artists,
                     year = year,
-                    thumbnailUrl = thumbnail
+                    thumbnailUrl = thumbnail,
+                    viewCount = extractViewCount(header)
                 ),
                 songs = songs
             )
@@ -1228,7 +1303,8 @@ object InnerTubeParser {
                 artist = artist.trim(),
                 duration = duration,
                 durationMs = parseDuration(duration),
-                thumbnailUrl = thumbnail
+                thumbnailUrl = thumbnail,
+                viewCount = extractViewCount(renderer)
             )
         } catch (e: Exception) {
             Log.w(TAG, "Failed to parse album song: ${e.message}")
@@ -1360,7 +1436,8 @@ object InnerTubeParser {
                         playlistId = browseId.removePrefix("VL"),
                         title = title,
                         thumbnailUrl = thumbnail,
-                        songCount = subtitle.split(" • ").lastOrNull()
+                        songCount = subtitle.split(" • ").lastOrNull(),
+                        viewCount = extractViewCount(twoRow)
                     ))
                 } catch (_: Exception) {}
             } else if (item.has("musicResponsiveListItemRenderer")) {
@@ -1375,7 +1452,8 @@ object InnerTubeParser {
                         playlistId = browseId.removePrefix("VL"),
                         title = title,
                         thumbnailUrl = thumbnail,
-                        songCount = ""
+                        songCount = "",
+                        viewCount = extractViewCount(listItem)
                     ))
                 } catch (_: Exception) {}
             }
@@ -1485,7 +1563,8 @@ object InnerTubeParser {
                         title = title,
                         artists = listOf(OnlineArtistRef(subtitle.split(" • ").drop(1).firstOrNull() ?: subtitle.split(" • ").firstOrNull() ?: "")),
                         thumbnailUrl = thumbnail,
-                        year = subtitle.split(" • ").lastOrNull()?.toIntOrNull()
+                        year = subtitle.split(" • ").lastOrNull()?.toIntOrNull(),
+                        viewCount = extractViewCount(twoRow)
                     ))
                 } catch (_: Exception) {}
             } else if (item.has("musicResponsiveListItemRenderer")) {
@@ -1501,7 +1580,8 @@ object InnerTubeParser {
                         title = title,
                         artists = emptyList(),
                         thumbnailUrl = thumbnail,
-                        year = null
+                        year = null,
+                        viewCount = extractViewCount(listItem)
                     ))
                 } catch (_: Exception) {}
             }
