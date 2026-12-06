@@ -450,7 +450,8 @@ object InnerTubeParser {
                         duration = detailTexts.lastOrNull { it.trim().matches(Regex("(\\d+:)?\\d+:\\d+")) },
                         durationMs = parseDuration(detailTexts.lastOrNull { it.trim().matches(Regex("(\\d+:)?\\d+:\\d+")) }),
                         thumbnailUrl = thumbnailUrl,
-                        isVideo = !videoType.isNullOrBlank() && videoType != "MUSIC_VIDEO_TYPE_ATV"
+                        isVideo = !videoType.isNullOrBlank() && videoType != "MUSIC_VIDEO_TYPE_ATV",
+                        viewCount = extractViewCount(card)
                     )
                 )
             } else {
@@ -467,7 +468,8 @@ object InnerTubeParser {
                             title = title,
                             artists = listOfNotNull(parts.drop(1).firstOrNull()?.takeIf { it.isNotBlank() }?.let(::OnlineArtistRef)),
                             year = parts.lastOrNull()?.toIntOrNull(),
-                            thumbnailUrl = thumbnailUrl
+                            thumbnailUrl = thumbnailUrl,
+                            viewCount = extractViewCount(card)
                         )
                     )
                     "MUSIC_PAGE_TYPE_ARTIST", "MUSIC_PAGE_TYPE_USER_CHANNEL" -> SearchItem.Artist(
@@ -483,7 +485,8 @@ object InnerTubeParser {
                             playlistId = browseId.removePrefix("VL"),
                             title = title,
                             thumbnailUrl = thumbnailUrl,
-                            songCount = parts.lastOrNull()
+                            songCount = parts.lastOrNull(),
+                            viewCount = extractViewCount(card)
                         )
                     )
                     else -> when {
@@ -491,7 +494,7 @@ object InnerTubeParser {
                             OnlineArtist(browseId, title, thumbnailUrl, subscriberCount = subtitle)
                         )
                         browseId.startsWith("VL") || browseId.startsWith("PL") -> SearchItem.Playlist(
-                            OnlinePlaylist(browseId.removePrefix("VL"), title, thumbnailUrl = thumbnailUrl, songCount = parts.lastOrNull())
+                            OnlinePlaylist(browseId.removePrefix("VL"), title, thumbnailUrl = thumbnailUrl, songCount = parts.lastOrNull(), viewCount = extractViewCount(card))
                         )
                         browseId.startsWith("MPREb") -> SearchItem.Album(
                             OnlineAlbum(
@@ -499,7 +502,8 @@ object InnerTubeParser {
                                 title = title,
                                 artists = listOfNotNull(parts.drop(1).firstOrNull()?.takeIf { it.isNotBlank() }?.let(::OnlineArtistRef)),
                                 year = parts.lastOrNull()?.toIntOrNull(),
-                                thumbnailUrl = thumbnailUrl
+                                thumbnailUrl = thumbnailUrl,
+                                viewCount = extractViewCount(card)
                             )
                         )
                         else -> null
