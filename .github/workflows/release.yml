@@ -164,8 +164,8 @@ jobs:
             else
               # Curated highlights for the current Quantune release.
               printf '%s\n' \
-                '- **Lyrics updates:** improved lyrics fetching, synchronization, and display.' \
-                '- **Animation fixes:** smoother transitions and more consistent animations throughout the app.'
+                '- Modified gapless playback' \
+                '- Fix queue bugs'
             fi
             printf '## Choose your APK\n\n'
             printf '| Download | Device compatibility |\n|---|---|\n'
