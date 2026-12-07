@@ -129,7 +129,7 @@ internal object SongFileMetadataReader {
                 activePlaybackUri?.toString(),
                 song.contentUri.toString()
             ).distinct()
-            val facts = cacheUris.firstNotNullOfOrNull { cacheUri ->
+            val cacheFacts = cacheUris.mapNotNull { cacheUri ->
                 runCatching {
                     AudioPlaybackService.getCachedAudioFacts(
                         context.applicationContext,
@@ -139,6 +139,10 @@ internal object SongFileMetadataReader {
                     )
                 }.getOrNull()
             }
+            // Prefer the complete exact cache source if the active URI and the queue's
+            // stored cache URI ever differ (for example after a restored playback session).
+            val facts = cacheFacts.firstOrNull { it.isComplete && it.cachedBytes > 0L }
+                ?: cacheFacts.firstOrNull { it.cachedBytes > 0L }
             if (facts != null && facts.isComplete && facts.cachedBytes > 0L) {
                 val duration = song.duration.takeIf { it > 0L }
                 val bytes = facts.totalBytes ?: facts.cachedBytes
