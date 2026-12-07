@@ -1270,7 +1270,7 @@ class AudioPlaybackService : MediaSessionService() {
                         val previousSong = vm.currentSong.value
                         if (
                             nextSong != null &&
-                            (previousSong?.id != nextSong.id || previousSong.videoId != nextSong.videoId)
+                            (previousSong?.id != nextSong.id || previousSong?.videoId != nextSong.videoId)
                         ) {
                             // Recovery attempts belong to one track only. A failed stream on an
                             // earlier queue item must not consume the retry budget of later songs.
