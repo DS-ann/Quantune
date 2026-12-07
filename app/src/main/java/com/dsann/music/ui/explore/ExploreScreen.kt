@@ -310,8 +310,9 @@ fun ExploreScreen(
                 val queue = songQueue.orEmpty().ifEmpty { listOf(item.song) }
                 val index = queue.indexOfFirst { it.videoId == item.song.videoId }.coerceAtLeast(0)
                 viewModel.playOnlineSongWithQueue(item.song, queue, index)
+                // Close the suggestion editor when needed, but keep the submitted query,
+                // filter, and result list mounted while playback starts.
                 isSearchActive = false
-                viewModel.setSearchQuery("")
             }
             is SearchItem.Album -> {
                 isSearchActive = false
