@@ -125,14 +125,20 @@ internal object SongFileMetadataReader {
         activePlaybackUri: Uri? = null
     ): SongFileMetadata {
         if (song.isCachedTrack) {
-            val facts = runCatching {
-                AudioPlaybackService.getCachedAudioFacts(
-                    context.applicationContext,
-                    song.id.toString(),
-                    song.videoId,
-                    song.contentUri.toString()
-                )
-            }.getOrNull()
+            val cacheUris = listOfNotNull(
+                activePlaybackUri?.toString(),
+                song.contentUri.toString()
+            ).distinct()
+            val facts = cacheUris.firstNotNullOfOrNull { cacheUri ->
+                runCatching {
+                    AudioPlaybackService.getCachedAudioFacts(
+                        context.applicationContext,
+                        song.id.toString(),
+                        song.videoId,
+                        cacheUri
+                    )
+                }.getOrNull()
+            }
             if (facts != null && facts.isComplete && facts.cachedBytes > 0L) {
                 val duration = song.duration.takeIf { it > 0L }
                 val bytes = facts.totalBytes ?: facts.cachedBytes
@@ -147,17 +153,17 @@ internal object SongFileMetadataReader {
                     durationMs = duration,
                     estimatedBitrateBps = estimatedBitrate,
                     mimeType = facts.mimeType,
-                    fileName = runCatching { song.contentUri.lastPathSegment }.getOrNull()
-                        ?.takeIf { it.isNotBlank() }
+                    fileName = "Cached audio"
                 )
             }
-            // The cached flag is only a queue hint. If its complete backing resource is gone,
-            // report the real source as remote so Song Info and its metadata lookup cannot claim
-            // that a deleted cache file is still playing.
+            // Cache playlist rows use a cache-only MediaSource. Missing/incomplete cache
+            // metadata must not relabel that offline queue entry as a live YouTube stream.
+            // Leave unavailable size/codec fields empty while retaining the true queue source.
             return SongFileMetadata(
-                isRemote = true,
+                isRemote = false,
                 durationMs = song.duration.takeIf { it > 0L },
-                mimeType = null
+                mimeType = facts?.mimeType,
+                fileName = "Cached audio"
             )
         }
         if (isRemoteSong(song, activePlaybackUri)) return SongFileMetadata(isRemote = true)
