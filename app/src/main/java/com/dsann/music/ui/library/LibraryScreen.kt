@@ -1178,9 +1178,9 @@ itemsIndexed(
                                                                 selectedDownloadIds + item.id
                                                             }
                                                         } else {
-                                                            viewModel.setSongList(
-                                                                sortedAndGrouped.filterIsInstance<SongItem>()
-                                                            )
+                                                            // Opening a download's action sheet must not replace the
+                                                            // currently playing queue. The selected download is added
+                                                            // only when the user explicitly chooses Play next/Queue.
                                                             selectedDownloadedSongForMenu = item
                                                         }
                                                     }
