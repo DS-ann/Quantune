@@ -3829,6 +3829,24 @@ class AudioPlaybackService : MediaSessionService() {
     fun isPlaying(): Boolean = player.isPlaying
     fun getCurrentSourceUri(): Uri? = originalSourceUri ?: currentSourceUri
 
+    /**
+     * Returns the URI actually installed in Media3 for this queue track. SongItem.contentUri
+     * can remain a MediaStore URI after a YouTube URL was resolved for gapless playback, so
+     * Song Info must consult the active media item rather than infer source from the queue row.
+     */
+    fun getCurrentPlaybackUriForSong(songId: String, videoId: String? = null): Uri? {
+        if (!isPlayerInitialized || songId.isBlank()) return null
+        val item = player.currentMediaItem ?: return null
+        if (item.mediaId != songId) return null
+
+        val requestedVideoId = videoId?.takeIf { it.isNotBlank() }
+        val itemVideoId = mediaItemVideoId(item)
+        if (requestedVideoId != null && itemVideoId != null && itemVideoId != requestedVideoId) {
+            return null
+        }
+        return item.localConfiguration?.uri
+    }
+
     private fun playbackPositionTrackKey(): String? {
         val song = viewModel?.currentSong?.value ?: widgetRestoredSong
         return song?.let { "${it.id}:${it.videoId.orEmpty()}" }
