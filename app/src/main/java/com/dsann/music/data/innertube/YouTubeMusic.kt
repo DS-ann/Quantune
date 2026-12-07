@@ -37,8 +37,8 @@ object YouTubeMusic {
     private const val NETWORK_ROUTE_PREFIX = "playback_route_network:"
     private const val MAX_REMEMBERED_NETWORKS = 20
     private val pendingPlaybackNetworks = ConcurrentHashMap<String, String>()
-    // Fresh-install Auto order; the selected route is persisted after Media3 reaches READY.
-    private val playbackRoutes = listOf("VISIONOS", "NEWPIPE", "INNERTUBE", "WEB_REMIX", "ACCOUNT", "COMPATIBLE")
+    // Fresh-install Auto order prioritizes the NewPipe/InnerTube routes used most reliably by playback; the selected route is persisted after Media3 reaches READY.
+    private val playbackRoutes = listOf("NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "ACCOUNT", "COMPATIBLE")
 
     private fun appPreferences() =
         com.dsann.music.DsmusicApplication.instance.getSharedPreferences(
