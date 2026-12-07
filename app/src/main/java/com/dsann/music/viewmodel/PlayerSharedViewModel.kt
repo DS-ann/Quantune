@@ -2327,18 +2327,27 @@ class PlayerSharedViewModel @Inject constructor(
      * which makes notification transport controls appear unavailable or target
      * the wrong neighbour.
      */
+    private fun isSameQueueTrack(first: SongItem, second: SongItem): Boolean {
+        val firstVideoId = first.videoId?.takeIf { it.isNotBlank() }
+        val secondVideoId = second.videoId?.takeIf { it.isNotBlank() }
+        return if (firstVideoId != null && secondVideoId != null) {
+            firstVideoId == secondVideoId
+        } else {
+            first.id == second.id
+        }
+    }
+
     fun getCurrentSongQueueIndex(): Int {
         val songs = _songList.value
-        val activeId = _currentSong.value?.id
-        // The same track can appear more than once in a queue. Prefer the stored
-        // playback index when it still points at the active track; resolving by ID
-        // first would always select the first duplicate and falsely disable Previous.
+        val activeSong = _currentSong.value ?: return -1
+        // Preserve the exact active occurrence when duplicates exist, but validate it with
+        // the remote identity as well as the numeric ID. Online IDs are hash-derived and can
+        // otherwise collide with a different local MediaStore row.
         val indexed = _currentSongIndex.value.takeIf { index ->
-            index in songs.indices && activeId != null && songs[index].id == activeId
+            index in songs.indices && isSameQueueTrack(songs[index], activeSong)
         }
         if (indexed != null) return indexed
-        val resolved = activeId?.let(::findSongIndexById) ?: -1
-        return resolved.takeIf { it in songs.indices } ?: -1
+        return songs.indexOfFirst { queuedSong -> isSameQueueTrack(queuedSong, activeSong) }
     }
 
     /** Queue-boundary state for every transport surface. Autoplay recommendations are not
@@ -2650,21 +2659,37 @@ class PlayerSharedViewModel @Inject constructor(
     fun addToQueueNext(song: SongItem) {
         val currentQueue = _songList.value
         val activeSong = _currentSong.value
-        val activeIndex = _currentSongIndex.value.takeIf { index ->
-            index in currentQueue.indices &&
-                (activeSong == null || currentQueue[index].id == activeSong.id)
-        } ?: activeSong?.let { active ->
-            currentQueue.indexOfFirst { it.id == active.id }
-        } ?: -1
+        var activeIndex = if (activeSong != null) {
+            _currentSongIndex.value.takeIf { index ->
+                index in currentQueue.indices && isSameQueueTrack(currentQueue[index], activeSong)
+            } ?: currentQueue.indexOfFirst { queuedSong ->
+                isSameQueueTrack(queuedSong, activeSong)
+            }
+        } else {
+            -1
+        }
+
+        // A queue may have been replaced while a track continues playing (for example,
+        // while a Library action sheet is opened). Keep that active track as queue item 0
+        // instead of inserting downloads ahead of it with an invalid current index.
+        val queueToUpdate = if (activeSong != null && activeIndex < 0) {
+            activeIndex = 0
+            ArrayList<SongItem>(currentQueue.size + 1).apply {
+                add(activeSong)
+                addAll(currentQueue)
+            }
+        } else {
+            currentQueue
+        }
 
         // Remove existing copies of the requested track before inserting it next. If the
-        // requested track is currently playing, retain that exact queue occurrence.
-        // Recalculate the active index while building the new list: removing a copy that
-        // appeared before the current item shifts its index and caused "next of next".
-        val newList = ArrayList<SongItem>(currentQueue.size + 1)
+        // requested track is currently playing, retain that exact active queue occurrence.
+        // Match by video ID when both entries have one; numeric online hashes can collide
+        // with local MediaStore IDs and must not cause an unrelated track to be removed.
+        val newList = ArrayList<SongItem>(queueToUpdate.size + 1)
         var newCurrentIndex = -1
-        currentQueue.forEachIndexed { index, queuedSong ->
-            if (queuedSong.id != song.id || index == activeIndex) {
+        queueToUpdate.forEachIndexed { index, queuedSong ->
+            if (!isSameQueueTrack(queuedSong, song) || index == activeIndex) {
                 if (index == activeIndex) newCurrentIndex = newList.size
                 newList.add(queuedSong)
             }
