@@ -16,6 +16,8 @@ internal object FreshInstallAppSettings {
 
     private val defaults: Map<String, Any> = linkedMapOf(
         "mini_swipe_right" to "SEEK_AHEAD",
+        "gapless_playback_enabled" to true,
+        "crossfade_enabled" to false,
         "ui_density" to "Comfortable",
         "player_times" to "Both",
         "show_synced_lyrics_in_player" to true,
