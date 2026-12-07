@@ -2017,17 +2017,17 @@ class AudioPlaybackService : MediaSessionService() {
             .apply {
                 if (!albumTitle.isNullOrBlank()) setAlbumTitle(albumTitle)
                 song.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { setArtworkUri(it.toUri()) }
+                song.videoId?.takeIf { it.isNotBlank() }?.let { videoId ->
+                    setExtras(Bundle().apply {
+                        putString(EXTRA_MEDIA_VIDEO_ID, videoId)
+                    })
+                }
             }
             .build()
-        metadata.setExtras(Bundle().apply {
-            song.videoId?.takeIf { it.isNotBlank() }?.let {
-                putString(EXTRA_MEDIA_VIDEO_ID, it)
-            }
-        })
         val pendingItem = MediaItem.Builder()
             .setMediaId(songId)
             .setUri(Uri.parse("dsmusic-pending://$songId"))
-            .setMediaMetadata(metadata.build())
+            .setMediaMetadata(metadata)
             .build()
 
         val currentIndex = player.currentMediaItemIndex
