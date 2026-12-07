@@ -181,6 +181,7 @@ class AudioPlaybackService : MediaSessionService() {
         private const val KEY_CROSSFADE_ENABLED = "crossfade_enabled"
         private const val KEY_CROSSFADE_DURATION = "crossfade_duration"
         private const val KEY_GAPLESS_PLAYBACK_ENABLED = "gapless_playback_enabled"
+        private const val EXTRA_MEDIA_VIDEO_ID = "com.dsann.music.extra.MEDIA_VIDEO_ID"
         private const val KEY_AUDIO_FOCUS = "audio_focus"
 
         val CMD_TOGGLE_LOOP = SessionCommand(ACTION_TOGGLE_LOOP, Bundle.EMPTY)
@@ -1069,7 +1070,7 @@ class AudioPlaybackService : MediaSessionService() {
                 if (
                     player.playWhenReady &&
                     readySong != null &&
-                    player.currentMediaItem?.mediaId == readySong.id.toString()
+                    mediaItemMatchesSong(player.currentMediaItem, readySong)
                 ) {
                     YouTubeMusic.rememberSuccessfulPlaybackClient(readySong.videoId)
                 }
@@ -1258,8 +1259,12 @@ class AudioPlaybackService : MediaSessionService() {
                     val songs = vm.songList.value
                     
                     // Find exact match by mediaId (stable song identifier)
+                    val transitionedVideoId = mediaItemVideoId(mediaItem)
                     val matchedIdx = if (!transitionedMediaId.isNullOrEmpty()) {
-                        songs.indexOfFirst { it.id.toString() == transitionedMediaId }
+                        songs.indexOfFirst { song ->
+                            song.id.toString() == transitionedMediaId &&
+                                (transitionedVideoId == null || song.videoId == transitionedVideoId)
+                        }
                     } else {
                         -1
                     }
@@ -1285,7 +1290,7 @@ class AudioPlaybackService : MediaSessionService() {
                         if (
                             player.playWhenReady &&
                             player.playbackState == Player.STATE_READY &&
-                            mediaItem?.mediaId == nextSong?.id?.toString()
+                            nextSong != null && mediaItemMatchesSong(mediaItem, nextSong)
                         ) {
                             YouTubeMusic.rememberSuccessfulPlaybackClient(nextSong?.videoId)
                         }
@@ -1358,8 +1363,7 @@ class AudioPlaybackService : MediaSessionService() {
             viewModel?.let { vm ->
                 val activeSong = vm.currentSong.value
                 if (activeSong != null &&
-                    (mediaItem?.mediaId.isNullOrBlank() ||
-                        activeSong.id.toString() == mediaItem?.mediaId)
+                    (mediaItem == null || mediaItemMatchesSong(mediaItem, activeSong))
                 ) {
                     ensureWidgetLyricsForSong(
                         vm = vm,
@@ -2015,10 +2019,15 @@ class AudioPlaybackService : MediaSessionService() {
                 song.thumbnailUrl?.takeIf { it.isNotBlank() }?.let { setArtworkUri(it.toUri()) }
             }
             .build()
+        metadata.setExtras(Bundle().apply {
+            song.videoId?.takeIf { it.isNotBlank() }?.let {
+                putString(EXTRA_MEDIA_VIDEO_ID, it)
+            }
+        })
         val pendingItem = MediaItem.Builder()
             .setMediaId(songId)
             .setUri(Uri.parse("dsmusic-pending://$songId"))
-            .setMediaMetadata(metadata)
+            .setMediaMetadata(metadata.build())
             .build()
 
         val currentIndex = player.currentMediaItemIndex
@@ -2522,7 +2531,7 @@ class AudioPlaybackService : MediaSessionService() {
                             generation, vm, activeSongId, queueSnapshot, shuffleEnabled, repeatMode
                         )
                     ) return@withContext
-                    if (player.currentMediaItem?.mediaId != activeSongId.toString()) {
+                    if (!mediaItemMatchesSong(player.currentMediaItem, currentSong)) {
                         Log.d(TAG, "Skipped preload because the active Media3 item changed")
                         return@withContext
                     }
@@ -2535,7 +2544,11 @@ class AudioPlaybackService : MediaSessionService() {
                         nextPlayer?.stop()
                         nextPlayer?.clearMediaItems()
                         val nextItem = buildMediaItem(
-                            nextUri, nextSong.title, nextSong.artist, nextSong.id.toString()
+                            nextUri,
+                            nextSong.title,
+                            nextSong.artist,
+                            nextSong.id.toString(),
+                            nextSong.videoId
                         )
                         if (nextSong.isCachedTrack) {
                             nextPlayer?.setMediaSource(buildCacheOnlyMediaSource(nextItem))
@@ -2548,7 +2561,11 @@ class AudioPlaybackService : MediaSessionService() {
                         Log.d(TAG, "Preloaded next song into the crossfade player")
                     } else if (gaplessPlaybackEnabled && player.mediaItemCount < 2) {
                         val nextItem = buildMediaItem(
-                            nextUri, nextSong.title, nextSong.artist, nextSong.id.toString()
+                            nextUri,
+                            nextSong.title,
+                            nextSong.artist,
+                            nextSong.id.toString(),
+                            nextSong.videoId
                         )
                         if (nextSong.isCachedTrack) {
                             player.addMediaSource(buildCacheOnlyMediaSource(nextItem))
@@ -3136,13 +3153,24 @@ class AudioPlaybackService : MediaSessionService() {
             uri,
             song?.title ?: currentSongName,
             song?.artist ?: "Unknown Artist",
-            songId
+            songId,
+            song?.videoId
         )
     }
 
-    private fun buildMediaItem(uri: Uri, title: String, artist: String, songId: String = ""): MediaItem {
+    private fun buildMediaItem(
+        uri: Uri,
+        title: String,
+        artist: String,
+        songId: String = "",
+        videoId: String? = null
+    ): MediaItem {
+        val expectedVideoId = videoId?.takeIf { it.isNotBlank() }
         val activeSong = (viewModel?.currentSong?.value ?: widgetRestoredSong)
-            ?.takeIf { it.id.toString() == songId }
+            ?.takeIf {
+                it.id.toString() == songId &&
+                    (expectedVideoId == null || it.videoId == expectedVideoId)
+            }
         val cachedMetadata = if (uri.scheme == "http" || uri.scheme == "https") {
             getCachedMediaMetadata(this, uri.toString())
         } else {
@@ -3174,8 +3202,13 @@ class AudioPlaybackService : MediaSessionService() {
         }
         
         if (uri.scheme == "http" || uri.scheme == "https") {
-            val cachedSong = viewModel?.songList?.value?.firstOrNull { it.id.toString() == songId }
-                ?: viewModel?.currentSong?.value?.takeIf { it.id.toString() == songId }
+            val cachedSong = viewModel?.songList?.value?.firstOrNull {
+                it.id.toString() == songId &&
+                    (expectedVideoId == null || it.videoId == expectedVideoId)
+            } ?: viewModel?.currentSong?.value?.takeIf {
+                it.id.toString() == songId &&
+                    (expectedVideoId == null || it.videoId == expectedVideoId)
+            }
             resolvedTitle?.let { safeTitle ->
                 rememberMediaCacheMetadata(
                     this,
@@ -3191,11 +3224,34 @@ class AudioPlaybackService : MediaSessionService() {
             }
         }
 
+        val resolvedVideoId = expectedVideoId
+            ?: activeSong?.videoId?.takeIf { it.isNotBlank() }
+        if (resolvedVideoId != null) {
+            metadataBuilder.setExtras(Bundle().apply {
+                putString(EXTRA_MEDIA_VIDEO_ID, resolvedVideoId)
+            })
+        }
+
         return MediaItem.Builder()
             .setUri(uri)
-            .setMediaId(songId) // Stable ID for shuffle-mode resync
+            .setMediaId(songId) // Stable numeric ID retained for existing session commands.
             .setMediaMetadata(metadataBuilder.build())
             .build()
+    }
+
+    private fun mediaItemVideoId(item: MediaItem?): String? =
+        item?.mediaMetadata?.extras?.getString(EXTRA_MEDIA_VIDEO_ID)
+            ?.takeIf { it.isNotBlank() }
+
+    /**
+     * Keep the numeric media ID for compatibility, but verify YouTube identity whenever the
+     * queued item carries it. This prevents a hash-derived online ID from matching a local
+     * MediaStore row with the same number after a native gapless transition.
+     */
+    private fun mediaItemMatchesSong(item: MediaItem?, song: SongItem): Boolean {
+        if (item?.mediaId != song.id.toString()) return false
+        val itemVideoId = mediaItemVideoId(item)
+        return itemVideoId == null || itemVideoId == song.videoId
     }
 
     /**
@@ -3799,11 +3855,11 @@ class AudioPlaybackService : MediaSessionService() {
         }
 
         if (isPlayerInitialized) {
-            val mediaId = player.currentMediaItem?.mediaId
-            val expectedSongId = song?.id?.toString()
-            val mediaItemMatchesSong = !mediaId.isNullOrBlank() &&
-                (expectedSongId == null || mediaId == expectedSongId || mediaId == "$expectedSongId-audio")
-            if (mediaItemMatchesSong && player.playbackState != Player.STATE_IDLE) {
+            val activeItem = player.currentMediaItem
+            val activeSongMatches = song == null ||
+                mediaItemMatchesSong(activeItem, song) ||
+                activeItem?.mediaId == "${song.id}-audio"
+            if (activeSongMatches && player.playbackState != Player.STATE_IDLE) {
                 val livePosition = player.currentPosition.coerceAtLeast(0L)
                 if (livePosition > 0L || acceptZeroFromPlayer) {
                     stablePlaybackPositionMs = livePosition
@@ -4521,16 +4577,18 @@ class AudioPlaybackService : MediaSessionService() {
         // During a Media3 transition, the active item can change before the Activity
         // ViewModel publishes its new currentSong value. Resolve the widget track by the
         // active mediaId first so its title and artwork cannot lag one track behind.
+        val activeVideoId = mediaItemVideoId(item)
         val queuedSong = mediaId?.let { activeMediaId ->
             viewModel?.songList?.value?.firstOrNull {
-                it.id.toString() == activeMediaId
+                it.id.toString() == activeMediaId &&
+                    (activeVideoId == null || it.videoId == activeVideoId)
             }
         }
         val viewModelSong = viewModel?.currentSong?.value
         val activeSong = if (item != null) {
             queuedSong
-                ?: viewModelSong?.takeIf { it.id.toString() == mediaId }
-                ?: widgetRestoredSong?.takeIf { it.id.toString() == mediaId }
+                ?: viewModelSong?.takeIf { mediaItemMatchesSong(item, it) }
+                ?: widgetRestoredSong?.takeIf { mediaItemMatchesSong(item, it) }
         } else {
             viewModelSong ?: widgetRestoredSong
         }
