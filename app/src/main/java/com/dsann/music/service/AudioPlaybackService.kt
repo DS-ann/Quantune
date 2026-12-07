@@ -1267,7 +1267,20 @@ class AudioPlaybackService : MediaSessionService() {
                     val nextIdx = if (matchedIdx >= 0) matchedIdx else vm.getNextSongIndex()
                     if (nextIdx >= 0) {
                         val nextSong = songs.getOrNull(nextIdx)
-                        cleanupEndedVideoCacheIfNeeded(vm.currentSong.value, nextSong)
+                        val previousSong = vm.currentSong.value
+                        if (
+                            nextSong != null &&
+                            (previousSong?.id != nextSong.id || previousSong.videoId != nextSong.videoId)
+                        ) {
+                            // Recovery attempts belong to one track only. A failed stream on an
+                            // earlier queue item must not consume the retry budget of later songs.
+                            lastPlaybackRecoveryVideoId = null
+                            playbackRecoveryStage = 0
+                            forceWebRemixOnNextResolveVideoId = null
+                            forceCompatibleFallbackOnNextResolveVideoId = null
+                            failedStreamVideoId = null
+                        }
+                        cleanupEndedVideoCacheIfNeeded(previousSong, nextSong)
                         vm.updateSongIndexOnly(nextIdx)
                         if (
                             player.playWhenReady &&
@@ -2489,10 +2502,19 @@ class AudioPlaybackService : MediaSessionService() {
                             generation, vm, activeSongId, queueSnapshot, shuffleEnabled, repeatMode
                         )
                     ) return@launch
-                    if (!resolvedUrl.isNullOrEmpty()) {
-                        nextUri = resolvedUrl.toUri()
-                        preCacheFirstChunk(resolvedUrl)
+                    if (resolvedUrl.isNullOrBlank()) {
+                        // Never insert an empty/innertube placeholder into Media3's native queue.
+                        // Leave the current item alone; STATE_ENDED will advance through
+                        // playSongAtIndex(), which runs the foreground resolver for this track.
+                        Log.w(
+                            TAG,
+                            "Skipping native preload for " + nextSong.title +
+                                ": no playable URL; normal queue loading will resolve it"
+                        )
+                        return@launch
                     }
+                    nextUri = resolvedUrl.toUri()
+                    preCacheFirstChunk(resolvedUrl)
                 }
 
                 withContext(Dispatchers.Main) {
