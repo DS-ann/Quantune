@@ -1759,7 +1759,9 @@ fun InfoContent(song: SongItem?) {
             mainActivity?.audioService?.getCurrentAudioFormatDetails(it.id.toString())
         }
         value = withContext(Dispatchers.IO) {
-            val onlineMetadata = song?.videoId?.takeIf { it.isNotBlank() }?.let {
+            val onlineMetadata = song?.takeIf {
+                !it.isCachedTrack && !it.isDownloadedOffline
+            }?.videoId?.takeIf { it.isNotBlank() }?.let {
                 OnlineStreamMetadataReader.read(it)
             }
             readSongInfoDetails(context, song, liveFormat, onlineMetadata)
@@ -1822,10 +1824,15 @@ private fun readSongInfoDetails(
             !it.startsWith("content://", ignoreCase = true) &&
             !it.startsWith("file://", ignoreCase = true)
     }?.let { File(it) }?.takeIf { it.isFile }
-    val remote = !song.videoId.isNullOrBlank() ||
-        rawPath.startsWith("http://", ignoreCase = true) ||
-        rawPath.startsWith("https://", ignoreCase = true) ||
-        sourceUri.scheme == "http" || sourceUri.scheme == "https"
+    // An offline Cache/Downloads row keeps its original YouTube video ID for identity,
+    // artwork and playlist actions. That ID must not override its actual offline source.
+    val isOfflineSource = song.isCachedTrack || song.isDownloadedOffline
+    val remote = !isOfflineSource && (
+        !song.videoId.isNullOrBlank() ||
+            rawPath.startsWith("http://", ignoreCase = true) ||
+            rawPath.startsWith("https://", ignoreCase = true) ||
+            sourceUri.scheme == "http" || sourceUri.scheme == "https"
+    )
     val localUri = !remote && (sourceUri.scheme == "content" || sourceUri.scheme == "file")
 
     var durationMs = song.duration
@@ -1979,6 +1986,7 @@ private fun readSongInfoDetails(
         "Sample rate tag not included"
     }
     val location = when {
+        song.isCachedTrack -> "Quantune cache"
         file != null -> file.absolutePath
         localUri -> sourceUri.toString()
         remote -> {
