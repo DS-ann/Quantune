@@ -2680,14 +2680,35 @@ fun FullPlayer(
         if (showSongInfoDialog) {
             val song = uiState.currentSong
             if (song != null) {
+                // Use the actual URI installed in Media3 for the current song. The queue
+                // SongItem can retain its original local MediaStore URI while gapless playback
+                // is already playing the resolved YouTube network stream.
+                val activePlaybackUri = audioService?.getCurrentPlaybackUriForSong(
+                    song.id.toString(),
+                    song.videoId
+                )
                 val songFileMetadata by produceState(
-                    initialValue = SongFileMetadata(isRemote = SongFileMetadataReader.isRemoteSong(song)),
+                    initialValue = SongFileMetadata(
+                        isRemote = SongFileMetadataReader.isRemoteSong(song, activePlaybackUri)
+                    ),
                     key1 = song.id,
                     key2 = song.path,
-                    key3 = listOf(song.data, song.contentUri.toString(), song.isCachedTrack)
+                    key3 = listOf(
+                        song.data,
+                        song.contentUri.toString(),
+                        song.isCachedTrack,
+                        song.isDownloadedOffline,
+                        song.videoId,
+                        activePlaybackUri?.toString(),
+                        audioService
+                    )
                 ) {
                     value = withContext(Dispatchers.IO) {
-                        SongFileMetadataReader.read(context.applicationContext, song)
+                        SongFileMetadataReader.read(
+                            context.applicationContext,
+                            song,
+                            activePlaybackUri
+                        )
                     }
                 }
                 val streamFormat by produceState(
