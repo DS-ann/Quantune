@@ -99,8 +99,17 @@ internal data class SongFileMetadata(
 
 internal object SongFileMetadataReader {
 
-    fun isRemoteSong(song: SongItem): Boolean {
+    fun isRemoteSong(song: SongItem, activePlaybackUri: Uri? = null): Boolean {
         if (song.isCachedTrack || song.isDownloadedOffline) return false
+        // The queue SongItem may still contain its original MediaStore path even after
+        // Media3 has resolved and started the YouTube stream. The active item's URI is
+        // authoritative for the track currently being played.
+        val activeScheme = activePlaybackUri?.scheme
+        if (activeScheme.equals("http", ignoreCase = true) ||
+            activeScheme.equals("https", ignoreCase = true) ||
+            activeScheme.equals("innertube", ignoreCase = true)
+        ) return true
+
         val path = song.path.orEmpty()
         val uri = runCatching { song.contentUri }.getOrNull()
         return path.startsWith("http://", ignoreCase = true) ||
@@ -110,7 +119,11 @@ internal object SongFileMetadataReader {
             uri?.scheme.equals("innertube", ignoreCase = true)
     }
 
-    fun read(context: Context, song: SongItem): SongFileMetadata {
+    fun read(
+        context: Context,
+        song: SongItem,
+        activePlaybackUri: Uri? = null
+    ): SongFileMetadata {
         if (song.isCachedTrack) {
             val facts = runCatching {
                 AudioPlaybackService.getCachedAudioFacts(
@@ -147,7 +160,7 @@ internal object SongFileMetadataReader {
                 mimeType = null
             )
         }
-        if (isRemoteSong(song)) return SongFileMetadata(isRemote = true)
+        if (isRemoteSong(song, activePlaybackUri)) return SongFileMetadata(isRemote = true)
 
         val localFile = sequenceOf(song.path, song.data)
             .filterNotNull()
