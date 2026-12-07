@@ -103,11 +103,16 @@ class DsmusicApplication : Application(), ImageLoaderFactory {
             return
         }
 
-        // versionCode 109 is Quantune 1.9.0. Comparing install/update timestamps distinguishes
-        // an update of an existing installation from a fresh install of 1.9.0.
+        // versionCode 109 is Quantune 1.9.0. Fresh installs get the enabled default
+        // from FreshInstallAppSettings; mark them migrated so a later update does not
+        // overwrite a user's choice. Existing installs are enabled only on their upgrade.
         val isVersion190OrNewer = packageInfo.versionCode >= 109
+        if (!isVersion190OrNewer) return
         val isUpgrade = packageInfo.lastUpdateTime > packageInfo.firstInstallTime
-        if (!isVersion190OrNewer || !isUpgrade) return
+        if (!isUpgrade) {
+            state.edit().putBoolean(migrationKey, true).apply()
+            return
+        }
 
         val appSettings = getSharedPreferences("AppSettings", MODE_PRIVATE)
         val saved = appSettings.edit()
@@ -129,9 +134,8 @@ class DsmusicApplication : Application(), ImageLoaderFactory {
         CrashDiagnostics.install(this)
         // Seed the requested profile before any Settings or player ViewModel reads preferences.
         FreshInstallAppSettings.apply(this)
-        // Enable gapless playback once for existing installations upgrading to Quantune 1.9.0+
-        // (versionCode 109). Do not change the default on a genuinely fresh install, and do not
-        // override the user's choice on later launches after this one-time migration.
+        // Enable gapless playback by default on fresh installs and once for existing
+        // installations upgrading to Quantune 1.9.0+ (versionCode 109).
         applyGaplessPlaybackUpgrade()
         // Defer stream extractor and cache maintenance initialization until after first draw.
         val appContext = applicationContext
