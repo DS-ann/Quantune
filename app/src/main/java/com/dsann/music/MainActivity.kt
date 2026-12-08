@@ -116,6 +116,7 @@ import com.dsann.music.ui.SettingsScreenContent
 import com.dsann.music.ui.SettingsViewModel
 import com.dsann.music.ui.TagEditorScreenEntryPoint
 import com.dsann.music.ui.explore.ExploreScreen
+import com.dsann.music.ui.explore.ExploreHomePrecomposition
 import com.dsann.music.ui.explore.GoogleSignInScreen
 import com.dsann.music.ui.library.LibraryScreen
 import com.dsann.music.ui.library.LocalMusicScreen
@@ -325,9 +326,9 @@ class MainActivity : AppCompatActivity() {
                 val rootTabOrder = remember { listOf("explore", "search", "library", "local_music", "settings") }
                 val rootTabIndices = remember { rootTabOrder.withIndex().associate { it.value to it.index } }
                 val rootTabStateHolder = rememberSaveableStateHolder()
-                // Use the Android 6 memory-saving tab policy on every Android version.
-                // Only the active root stays composed; SaveableStateHolder restores saveable
-                // UI state when a tab is opened again without retaining its full UI tree.
+                // Keep Explore's lightweight placeholder mounted as a warm screen shell.
+                // Only the selected root keeps its real UI, collectors and feed content composed;
+                // every other tab still follows the memory-saving one-active-root policy.
                 val isLegacyAndroid6 = Build.VERSION.SDK_INT <= Build.VERSION_CODES.M
                 val visitedRootTabs = remember { mutableStateListOf<String>() }
                 var lastRootTab by remember { mutableStateOf("explore") }
@@ -468,7 +469,8 @@ class MainActivity : AppCompatActivity() {
                             rootTabSlideDirection = if (incomingIndex >= outgoingIndex) 1f else -1f
                             if (outgoingRoute == null) {
                                 visitedRootTabs.clear()
-                                visitedRootTabs.add(targetRoute)
+                                visitedRootTabs.add("explore")
+                                if (targetRoute != "explore") visitedRootTabs.add(targetRoute)
                                 renderedRootTab = targetRoute
                                 incomingRootTab = null
                                 rootTabSlideProgress.snapTo(1f)
@@ -502,8 +504,11 @@ class MainActivity : AppCompatActivity() {
                                 incomingRootTab = null
                                 rootTabSlideProgress.snapTo(1f)
                                 rootTabOpacity.snapTo(1f)
+                                // Keep only Explore's placeholder plus the selected real root.
+                                // Its actual screen is composed again when Explore is selected.
                                 visitedRootTabs.clear()
-                                visitedRootTabs.add(targetRoute)
+                                visitedRootTabs.add("explore")
+                                if (targetRoute != "explore") visitedRootTabs.add(targetRoute)
                             }
                         }
                     }
@@ -655,7 +660,11 @@ class MainActivity : AppCompatActivity() {
                                     rootTabStateHolder.SaveableStateProvider(cachedRoute) {
                                         CachedRootTabLifecycle(active = tabLifecycleActive) {
                                             when (cachedRoute) {
-                                        "explore" -> ExploreScreen(
+                                        "explore" -> if (!tabIsActive) {
+                                            // Keep a static Explore shell composed like the
+                                            // navigation rail, without retaining its real feed UI.
+                                            ExploreHomePrecomposition(Modifier.fillMaxSize())
+                                        } else ExploreScreen(
                                             viewModel = exploreViewModel,
                                             playerSharedViewModel = playerViewModel,
                                             bottomContentPadding = exploreBottomContentPadding,
