@@ -452,33 +452,15 @@ internal fun SyncedLyricsCompose(
                     }
                 }
         } else {
+            // A paused seek does not need a display-frame clock. Sample the playhead
+            // at 5 Hz while paused; the playing karaoke path above remains frame-accurate.
             while (true) {
-                if (!isPlaying) {
-                    // Keep paused seeks responsive without running an idle display-frame loop.
-                    val actualMs = timedPositionProvider().coerceAtLeast(0)
-                    val rewoundToStart = actualMs < previousPosition - 750 &&
-                        actualMs <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L) + 1200L
-                    karaokePlaybackClock.reset(actualMs)
-                    if (lineSyncClock.intValue != actualMs) lineSyncClock.intValue = actualMs
-                    if (lyricClock.intValue != actualMs) lyricClock.intValue = actualMs
-                    previousPosition = actualMs
-                    delay(if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.M) 80L else 60L)
-                } else {
-                    // Ordinary synced lyrics only need accurate line changes, not word-sweep FPS.
-                    val interval = if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.M) 84L else 40L
-                    delay(interval)
-                    val actualMs = timedPositionProvider().coerceAtLeast(0)
-                    val rewoundToStart = actualMs < previousPosition - 750 &&
-                        actualMs <= (displayItems.firstOrNull()?.activeStartTimeMs ?: 0L) + 1200L
-                    if (rewoundToStart) {
-                        // A replay/restart of the same song does not change currentSong.id.
-                        // Re-anchor the active clock without changing the listener's list position.
-                        karaokePlaybackClock.reset(actualMs)
-                    }
-                    if (lineSyncClock.intValue != actualMs) lineSyncClock.intValue = actualMs
-                    if (lyricClock.intValue != actualMs) lyricClock.intValue = actualMs
-                    previousPosition = actualMs
-                }
+                val actualMs = timedPositionProvider().coerceAtLeast(0)
+                karaokePlaybackClock.reset(actualMs)
+                if (lineSyncClock.intValue != actualMs) lineSyncClock.intValue = actualMs
+                if (lyricClock.intValue != actualMs) lyricClock.intValue = actualMs
+                previousPosition = actualMs
+                delay(200L)
             }
         }
     }
