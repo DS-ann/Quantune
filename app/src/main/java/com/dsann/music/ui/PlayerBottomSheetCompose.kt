@@ -1705,20 +1705,17 @@ fun PlayerBottomSheetCompose(
                         !isExpandingWithFinger &&
                         kotlin.math.abs(dragY) > kotlin.math.abs(dragX)
                     ) {
+                        // Only an upward pull expands the sheet. Every downward pull is
+                        // reserved for the configured mini-player gesture and is dispatched
+                        // on drag end, regardless of how far the finger travels.
                         val startsExpansion = dragY < 0f
-                        // Keep the configured mini-swipe-down action for ordinary swipes.
-                        // A deliberate pull beyond most of the capsule height becomes a
-                        // resisted overscroll, allowing the shared cover to follow the finger.
-                        val startsOverscroll = dragY > size.height * 0.65f
-                        if (startsExpansion || startsOverscroll) {
+                        if (startsExpansion) {
                             isExpandingWithFinger = true
                             sheetVerticalDragGestureHandler.onDragStart()
-                            // Include the full accumulated movement when the overscroll
-                            // threshold is crossed so the cover never jumps to the finger.
                             sheetVerticalDragGestureHandler.onVerticalDrag(
                                 uptimeMillis = change.uptimeMillis,
                                 position = change.position,
-                                dragAmount = if (startsOverscroll) dragY else amount.y
+                                dragAmount = amount.y
                             )
                         }
                     } else if (isExpandingWithFinger) {
