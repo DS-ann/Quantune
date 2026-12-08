@@ -848,7 +848,8 @@ class AudioPlaybackService : MediaSessionService() {
     private var widgetLyricUpdateRunnable: Runnable? = null
     private var widgetLyricScheduledBoundaryMs: Long? = null
     private lateinit var handler: Handler
-    // The Handler below does slower playback housekeeping; position snapshots use vsync.
+    // Shared playback snapshots and service housekeeping use this low-frequency Handler loop.
+    private lateinit var progressUpdateRunnable: Runnable
 
     private var screenWakeReceiverRegistered = false
     private var pendingWidgetRefreshAfterScreenWake = false
