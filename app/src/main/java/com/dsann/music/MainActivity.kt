@@ -433,9 +433,24 @@ class MainActivity : AppCompatActivity() {
                         else -> null
                     }
 
-                    // Keep both pages mounted only for the short transition so their edges
-                    // stay attached while the pair travels as one horizontal track.
-                    var renderedRootTab by remember { mutableStateOf<String?>(null) }
+                    // Treat Explore as the settled first root on returning launches. This lets
+                    // its lightweight shell occupy the first content frame alongside the rail,
+                    // instead of starting off-screen and waiting for the transition effect.
+                    var renderedRootTab by remember {
+                        mutableStateOf<String?>(if (hasSeenOnboarding) "explore" else null)
+                    }
+                    // Show only the static Explore skeleton for the first two frame boundaries.
+                    // The real Explore screen (and its UI collectors) is then composed normally.
+                    var showInitialExplorePrecomposition by remember(hasSeenOnboarding) {
+                        mutableStateOf(hasSeenOnboarding)
+                    }
+                    LaunchedEffect(hasSeenOnboarding) {
+                        if (hasSeenOnboarding) {
+                            androidx.compose.runtime.withFrameNanos { }
+                            androidx.compose.runtime.withFrameNanos { }
+                            showInitialExplorePrecomposition = false
+                        }
+                    }
                     var incomingRootTab by remember { mutableStateOf<String?>(null) }
                     // Navigation updates currentRoute during composition, before LaunchedEffect
                     // gets a chance to initialise the animation. Derive the pending incoming
@@ -665,9 +680,10 @@ class MainActivity : AppCompatActivity() {
                                     rootTabStateHolder.SaveableStateProvider(cachedRoute) {
                                         CachedRootTabLifecycle(active = tabLifecycleActive) {
                                             when (cachedRoute) {
-                                        "explore" -> if (!tabIsActive) {
-                                            // Keep a static Explore shell composed like the
-                                            // navigation rail, without retaining its real feed UI.
+                                        "explore" -> if (!tabIsActive || showInitialExplorePrecomposition) {
+                                            // Keep a static Explore shell visible from the same
+                                            // first frame as the navigation rail. It performs no
+                                            // thumbnail, animation or network work.
                                             ExploreHomePrecomposition(Modifier.fillMaxSize())
                                         } else ExploreScreen(
                                             viewModel = exploreViewModel,
