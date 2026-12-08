@@ -328,6 +328,7 @@ class AudioPlaybackService : MediaSessionService() {
             val limitBytes = prefs.getInt(KEY_MEDIA_CACHE_LIMIT_GB, DEFAULT_MEDIA_CACHE_LIMIT_GB)
                 .coerceIn(1, 10).toLong() * BYTES_PER_GB
             cache?.let { cacheEvictor?.configure(it, enabled, limitBytes) }
+            if (!enabled) activeService?.cancelCurrentTrackCache()
         }
 
         @Synchronized
@@ -934,6 +935,7 @@ class AudioPlaybackService : MediaSessionService() {
 
     // Complete the active remote track in SimpleCache, not just ExoPlayer's short playback buffer.
     private var fullTrackCacheJob: Job? = null
+    private var currentTrackCacheRetryRunnable: Runnable? = null
     @Volatile private var fullTrackCacheKey: String? = null
     // After a user explicitly removes/clears a playing track, do not immediately refill it.
     @Volatile private var cacheSuppressedSongId: String? = null
@@ -1040,6 +1042,7 @@ class AudioPlaybackService : MediaSessionService() {
                 cancelWidgetLyricRefresh()
                 handler.removeCallbacks(progressUpdateRunnable)
                 stopProgressFrameUpdates()
+                cancelCurrentTrackCache()
             }
             updateWidgetState(isPlaying)
             if (isPlaying) {
@@ -2720,6 +2723,10 @@ class AudioPlaybackService : MediaSessionService() {
     }
 
     private fun cancelCurrentTrackCache() {
+        currentTrackCacheRetryRunnable?.let { retry ->
+            if (::handler.isInitialized) handler.removeCallbacks(retry)
+        }
+        currentTrackCacheRetryRunnable = null
         activeFullTrackCacheWriter?.cancel()
         activeFullTrackCacheWriter = null
         fullTrackCacheJob?.cancel()
@@ -2798,11 +2805,15 @@ class AudioPlaybackService : MediaSessionService() {
                     withContext(Dispatchers.Main) {
                         if (fullTrackCacheKey == cacheKey) {
                             fullTrackCacheKey = null
-                            handler.postDelayed({
+                            currentTrackCacheRetryRunnable?.let(handler::removeCallbacks)
+                            val retry = Runnable {
+                                currentTrackCacheRetryRunnable = null
                                 if (player.isPlaying && player.currentMediaItem?.mediaId == songId) {
                                     startCurrentTrackCache()
                                 }
-                            }, 5_000L)
+                            }
+                            currentTrackCacheRetryRunnable = retry
+                            handler.postDelayed(retry, 5_000L)
                         }
                     }
                     return@launch
