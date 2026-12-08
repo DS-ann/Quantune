@@ -165,7 +165,9 @@ class FloatingLyricsOverlayService : Service(), LifecycleOwner, SavedStateRegist
     private val refresh = object : Runnable {
         override fun run() {
             updateContent()
-            if (panel != null) handler.postDelayed(this, 200L)
+            // The lyric renderer owns its own playback-frame clock. Native controls and
+            // metadata only need a modest fallback refresh while the overlay is open.
+            if (panel != null) handler.postDelayed(this, 500L)
         }
     }
 

@@ -2004,16 +2004,9 @@ class PlayerSharedViewModel @Inject constructor(
         if (_repeatMode.value == REPEAT_ONCE) resetRepeatOnceCycleFromCurrent()
         Log.d(TAG, "Song list updated: ${songs.size} songs; reset Autoplay seed history")
         
-        // Proactive queue warmer
-        if (songs.isNotEmpty()) {
-            bgScope.launch(Dispatchers.IO) {
-                songs.take(3).forEach { song ->
-                    if (!song.isCachedTrack && !song.isDownloadedOffline) {
-                        song.videoId?.let { YouTubeMusic.prefetchStream(it) }
-                    }
-                }
-            }
-        }
+        // Do not prefetch the first three queue rows on every queue replacement.
+        // The selected track's next-song scheduler and Media3's transition preloader
+        // already prepare the immediate successor when it is actually relevant.
     }
 
     fun setLocalSongs(songs: List<SongItem>) {

@@ -461,20 +461,16 @@ internal fun SyncedLyricsPageContent(
                         positionState.intValue = displayPosition
                     }
                 }
-        } else {
+        } else if (!isPlaying && timeline.isNotEmpty()) {
+            // Paused seeks still update the selected lyric line, but they do not need
+            // a high-frequency playback clock. Timed lyrics refresh at 5 Hz while paused.
             while (true) {
                 val actualPosition = currentPositionProvider().coerceAtLeast(0)
                 playbackClock.reset(actualPosition)
                 if (positionState.intValue != actualPosition) {
                     positionState.intValue = actualPosition
                 }
-                delay(
-                    if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.M) {
-                        84L
-                    } else {
-                        40L
-                    }
-                )
+                delay(200L)
             }
         }
     }

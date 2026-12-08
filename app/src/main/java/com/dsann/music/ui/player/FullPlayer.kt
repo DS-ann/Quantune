@@ -236,16 +236,9 @@ private fun PortraitSyncedLyricPreview(
             val nextLine = displayTimeline.getOrNull(targetIndex)
             if (value != nextLine) value = nextLine
 
-            // Poll the native playback clock without driving per-frame recomposition.
-            delay(
-                if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.M) {
-                    84L
-                } else if (isPlaying) {
-                    48L
-                } else {
-                    84L
-                }
-            )
+            // This is a single-line preview, not the karaoke renderer. A 120 ms
+            // playing cadence is sufficient for line changes; paused seeks use 200 ms.
+            delay(if (isPlaying) 120L else 200L)
         }
     }
 
