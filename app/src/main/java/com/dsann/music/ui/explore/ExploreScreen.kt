@@ -199,7 +199,7 @@ fun Modifier.sharedElementIfAvailable(key: String): Modifier {
 }
 
 @Composable
-private fun ExploreHomePrecomposition(modifier: Modifier = Modifier) {
+internal fun ExploreHomePrecomposition(modifier: Modifier = Modifier) {
     // Static placeholders keep Explore's layout ready while the first feed request runs.
     // They deliberately avoid thumbnail loading, animation and any network-backed content.
     val blockColor = DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.065f)
