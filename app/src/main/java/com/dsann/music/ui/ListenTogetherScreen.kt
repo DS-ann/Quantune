@@ -37,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.layout.ContentScale
 import coil.compose.AsyncImage
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -260,6 +261,15 @@ fun ListenTogetherScreen(viewModel: PlayerSharedViewModel, onBack: () -> Unit) {
             if (localNetworkPermissionGranted) client.discoverLocalRooms(context)
             else if (requiredLocalPermission != null) localPermissionLauncher.launch(requiredLocalPermission)
         } else {
+            client.stopLocalRoomDiscovery()
+        }
+    }
+
+    // Local NSD discovery holds a Wi-Fi multicast lock. Stop discovery when this
+    // screen leaves composition; an active room advertisement/connection is separate
+    // and remains owned by the session client.
+    DisposableEffect(client) {
+        onDispose {
             client.stopLocalRoomDiscovery()
         }
     }
