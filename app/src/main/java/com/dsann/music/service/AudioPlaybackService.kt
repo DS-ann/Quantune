@@ -24,7 +24,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
-import android.view.Choreographer
 import android.provider.MediaStore
 import android.util.Log
 import android.util.Size
@@ -65,7 +64,6 @@ import com.dsann.music.model.SongItem
 import com.dsann.music.data.innertube.YouTubeMusic
 import com.dsann.music.data.innertube.NewPipeStreamExtractor
 import com.dsann.music.ui.widget.DsmusicWidgetProvider
-import com.dsann.music.ui.player.AppAnimationFrameRateController
 import com.dsann.music.viewmodel.PlayerSharedViewModel
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -851,9 +849,7 @@ class AudioPlaybackService : MediaSessionService() {
     private var widgetLyricScheduledBoundaryMs: Long? = null
     private lateinit var handler: Handler
     // The Handler below does slower playback housekeeping; position snapshots use vsync.
-    private lateinit var progressUpdateRunnable: Runnable
-    private var progressFrameUpdatesRunning = false
-    private var lastUiFrameBucket = Long.MIN_VALUE
+
     private var screenWakeReceiverRegistered = false
     private var pendingWidgetRefreshAfterScreenWake = false
     private val widgetRefreshAfterWakeRunnable = Runnable {
@@ -890,40 +886,6 @@ class AudioPlaybackService : MediaSessionService() {
             }
         }
     }
-    private val progressFrameCallback = object : Choreographer.FrameCallback {
-        override fun doFrame(frameTimeNanos: Long) {
-            if (!progressFrameUpdatesRunning || !isPlayerInitialized || !player.isPlaying) {
-                progressFrameUpdatesRunning = false
-                lastUiFrameBucket = Long.MIN_VALUE
-                return
-            }
-
-            // Match Compose's absolute-vsync bucket calculation and AppSettings preference.
-            // Device (0) emits every display frame; fixed modes cap snapshots to that rate.
-            val selectedFrameRate = AppAnimationFrameRateController.frameRate.value
-            val intervalNanos = if (selectedFrameRate > 0) {
-                1_000_000_000L / selectedFrameRate
-            } else {
-                0L
-            }
-            val frameBucket = if (intervalNanos > 0L) frameTimeNanos / intervalNanos else frameTimeNanos
-            if (intervalNanos == 0L || frameBucket != lastUiFrameBucket) {
-                val positionMs = getStablePlaybackPositionMs()
-                    .coerceAtMost(Int.MAX_VALUE.toLong())
-                    .toInt()
-                viewModel?.setCurrentPosition(positionMs)
-                lastUiFrameBucket = frameBucket
-            }
-
-            if (progressFrameUpdatesRunning && player.isPlaying) {
-                Choreographer.getInstance().postFrameCallback(this)
-            } else {
-                progressFrameUpdatesRunning = false
-                lastUiFrameBucket = Long.MIN_VALUE
-            }
-        }
-    }
-
     private var currentSourceUri: Uri? = null
     private var originalSourceUri: Uri? = null
     private var isNextSongPreCached = false
@@ -1036,12 +998,10 @@ class AudioPlaybackService : MediaSessionService() {
             if (isPlaying) {
                 handler.removeCallbacks(progressUpdateRunnable)
                 handler.post(progressUpdateRunnable)
-                startProgressFrameUpdates()
                 scheduleNextWidgetLyricRefresh(getStablePlaybackPositionMs())
             } else {
                 cancelWidgetLyricRefresh()
                 handler.removeCallbacks(progressUpdateRunnable)
-                stopProgressFrameUpdates()
                 cancelCurrentTrackCache()
             }
             updateWidgetState(isPlaying)
@@ -1442,9 +1402,6 @@ class AudioPlaybackService : MediaSessionService() {
                 setupMediaSession()
                 loadAudioPreferences()
                 setupPreferenceListener()
-                withContext(Dispatchers.IO) {
-                    AppAnimationFrameRateController.load(applicationContext)
-                }
                 setupProgressTracking()
                 isPlayerInitialized = true
                 if (pendingWidgetRefreshAfterScreenWake) {
@@ -1657,7 +1614,6 @@ class AudioPlaybackService : MediaSessionService() {
         if (::progressUpdateRunnable.isInitialized) {
             handler.removeCallbacks(progressUpdateRunnable)
         }
-        stopProgressFrameUpdates()
         cancelQueuePreload()
         handler.removeCallbacks(widgetRefreshAfterWakeRunnable)
         handler.removeCallbacks(widgetWakeFollowUpRunnable)
@@ -1783,7 +1739,6 @@ class AudioPlaybackService : MediaSessionService() {
         }
         this.viewModel = vm
         val lyricsWidgetPresent = hasLyricsWidgetInstalled(forceRefresh = true)
-        if (player.isPlaying) startProgressFrameUpdates()
 
         // Do not rely only on a future StateFlow emission: the first song may already
         // be selected/restored before this service attaches to the Activity ViewModel.
@@ -4011,27 +3966,6 @@ class AudioPlaybackService : MediaSessionService() {
         handler.postDelayed(widgetRefreshAfterWakeRunnable, 500L)
     }
 
-    private fun startProgressFrameUpdates() {
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.M) return
-        if (progressFrameUpdatesRunning || viewModel == null || !isPlayerInitialized || !player.isPlaying) {
-            return
-        }
-        // Service may start before the user has opened Playback settings.
-        serviceScope.launch(Dispatchers.IO) {
-            AppAnimationFrameRateController.load(applicationContext)
-        }
-        progressFrameUpdatesRunning = true
-        lastUiFrameBucket = Long.MIN_VALUE
-        Choreographer.getInstance().postFrameCallback(progressFrameCallback)
-    }
-
-    private fun stopProgressFrameUpdates() {
-        if (!progressFrameUpdatesRunning) return
-        progressFrameUpdatesRunning = false
-        lastUiFrameBucket = Long.MIN_VALUE
-        Choreographer.getInstance().removeFrameCallback(progressFrameCallback)
-    }
-
     private fun setupProgressTracking() {
         progressUpdateRunnable = object : Runnable {
             override fun run() {
@@ -4042,14 +3976,12 @@ class AudioPlaybackService : MediaSessionService() {
                 if (player.playbackState != Player.STATE_IDLE && player.playbackState != Player.STATE_ENDED) {
                     val pos = getStablePlaybackPositionMs()
                     val dur = player.duration
-                    // API 23 intentionally does not run a Choreographer publisher. Publish a
-                    // 4 Hz shared snapshot here for elapsed-time labels and non-draw consumers;
-                    // the visible mini/full-player seek bars sample Media3 directly during draw.
-                    if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.M && player.isPlaying) {
-                        viewModel?.setCurrentPosition(
-                            pos.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-                        )
-                    }
+                    // Publish a low-frequency shared snapshot for labels and non-draw consumers.
+                    // Live player/lyrics drawing reads Media3 directly and must not keep a
+                    // second display-vsync loop running inside the playback service.
+                    viewModel?.setCurrentPosition(
+                        pos.coerceAtLeast(0L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    )
                     val nowMs = System.currentTimeMillis()
                     if (dur > 0) viewModel?.setDuration(dur.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
 
@@ -4108,15 +4040,12 @@ class AudioPlaybackService : MediaSessionService() {
                         }
                     }
                 }
-                // Keep housekeeping low-frequency. Only newer Android versions publish
-                // shared position snapshots on display vsync; API 23 uses the 4 Hz Handler path.
-                val lyricsModeActive = viewModel?.isLyricsModeEnabled?.value == true
+                // One low-frequency publisher serves every Android version. Karaoke and
+                // player progress visuals retain their own visible-frame clocks in Compose.
                 val intervalMs = when {
-                    Build.VERSION.SDK_INT <= Build.VERSION_CODES.M && player.isPlaying -> 250L
-                    lyricsModeActive && player.isPlaying -> 180L
-                    // API 23 uses a 4 Hz shared UI snapshot; newer versions publish on vsync.
-                    Build.VERSION.SDK_INT <= Build.VERSION_CODES.M -> 2_000L
-                    else -> 400L
+                    player.isPlaying && Build.VERSION.SDK_INT <= Build.VERSION_CODES.M -> 250L
+                    player.isPlaying -> 400L
+                    else -> 2_000L
                 }
                 handler.postDelayed(this, intervalMs)
             }
