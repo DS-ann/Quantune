@@ -23,6 +23,7 @@ internal object FreshInstallAppSettings {
         "show_synced_lyrics_in_player" to true,
         "amoled_black" to false,
         "mini_swipe_up" to "OPEN",
+        "mini_swipe_down" to "STOP",
         "player_visualizer" to "Bars (16)",
         "player_visualizer_color_style" to "Gradient (Horizontal)",
         "ui_font_weight" to "Lighter",
