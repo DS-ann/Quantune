@@ -15,7 +15,7 @@ enum class PlayerGestureAction(val label: String) {
     QUEUE("Up next"),
     LYRICS("Lyrics"),
     VIDEO("Video"),
-    STOP("Stop"),
+    STOP("Close player"),
     OPEN("Open the player"),
     NONE("Nothing");
 
