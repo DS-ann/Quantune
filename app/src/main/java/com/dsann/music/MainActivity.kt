@@ -330,7 +330,12 @@ class MainActivity : AppCompatActivity() {
                 // Only the selected root keeps its real UI, collectors and feed content composed;
                 // every other tab still follows the memory-saving one-active-root policy.
                 val isLegacyAndroid6 = Build.VERSION.SDK_INT <= Build.VERSION_CODES.M
-                val visitedRootTabs = remember { mutableStateListOf<String>() }
+                val visitedRootTabs = remember(hasSeenOnboarding) {
+                    mutableStateListOf<String>().apply {
+                        // Prepare the lightweight Explore shell in the very first app frame.
+                        if (hasSeenOnboarding) add("explore")
+                    }
+                }
                 var lastRootTab by remember { mutableStateOf("explore") }
                 LaunchedEffect(currentNavController) {
                     navController = currentNavController
