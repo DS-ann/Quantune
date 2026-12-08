@@ -198,6 +198,90 @@ fun Modifier.sharedElementIfAvailable(key: String): Modifier {
     } else this
 }
 
+@Composable
+private fun ExploreHomePrecomposition(modifier: Modifier = Modifier) {
+    // Static placeholders keep Explore's layout ready while the first feed request runs.
+    // They deliberately avoid thumbnail loading, animation and any network-backed content.
+    val blockColor = DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.065f)
+    val lineColor = DsmusicTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            repeat(4) {
+                Box(
+                    Modifier
+                        .width(if (it == 0) 72.dp else 58.dp)
+                        .height(30.dp)
+                        .clip(CircleShape)
+                        .background(blockColor)
+                )
+            }
+        }
+
+        repeat(4) { section ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        Modifier
+                            .width(if (section == 0) 142.dp else 116.dp)
+                            .height(18.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(lineColor)
+                    )
+                    Box(
+                        Modifier
+                            .width(46.dp)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(blockColor)
+                    )
+                }
+
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(4) {
+                        Column(
+                            modifier = Modifier.width(116.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(blockColor)
+                            )
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(if (it % 2 == 0) 0.86f else 0.72f)
+                                    .height(12.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(lineColor)
+                            )
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(0.55f)
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(5.dp))
+                                    .background(blockColor)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ===== Explore Screen =====
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -2300,22 +2384,9 @@ fun ExploreScreen(
 
                                                             (isLoadingHome || (isRefreshing && homeSections.isEmpty())) &&
                                                                 hasValidatedInternet -> {
-                                                                Box(
-                                                                    modifier = Modifier.fillMaxSize(),
-                                                                    contentAlignment = Alignment.Center
-                                                                ) {
-                                                                    Column(
-                                                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                                                    ) {
-                                                                        LoadingIndicator(modifier = Modifier.size(36.dp))
-                                                                        Text(
-                                                                            "Loading Explore",
-                                                                            style = DsmusicTheme.typography.bodyMedium,
-                                                                            color = DsmusicTheme.colorScheme.onSurfaceVariant
-                                                                        )
-                                                                    }
-                                                                }
+                                                                ExploreHomePrecomposition(
+                                                                    modifier = Modifier.fillMaxSize()
+                                                                )
                                                             }
 
                                                             homeFeedError != null && homeSections.isEmpty() -> {
