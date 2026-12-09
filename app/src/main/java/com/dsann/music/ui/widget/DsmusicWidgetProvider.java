@@ -9,6 +9,11 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.text.Layout;
@@ -28,6 +33,7 @@ import android.text.Spanned;
 import android.text.style.ForegroundColorSpan;
 import android.widget.RemoteViews;
 import android.view.Gravity;
+import android.graphics.drawable.Drawable;
 
 import androidx.annotation.NonNull;
 import androidx.palette.graphics.Palette;
@@ -43,6 +49,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Objects;
+import java.util.WeakHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -74,6 +81,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
             new long[]{2_000L, 5_000L, 12_000L, 25_000L, 45_000L, 60_000L};
 
     private static final Object WIDGET_ARTWORK_LOCK = new Object();
+    // Keep the source artwork unchanged for persistence/notifications; cache its circular widget render.
+    private static final Map<Bitmap, Bitmap> CIRCULAR_WIDGET_ARTWORK_CACHE = new WeakHashMap<>();
+    private static Bitmap SMALL_WIDGET_IDLE_ARTWORK;
     private static final LinkedHashMap<Integer, Bitmap> LAST_WIDGET_ARTWORKS =
             new LinkedHashMap<Integer, Bitmap>(MAX_RETAINED_WIDGET_ARTWORKS, 0.75f, true) {
                 @Override
@@ -1069,9 +1079,11 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 Bitmap retainedArtwork = getWidgetArtworkForSnapshot(
                         context, id, String.valueOf(song.id), artworkKey);
                 if (retainedArtwork != null) {
-                    views.setImageViewBitmap(R.id.widget_album_art, retainedArtwork);
+                    views.setImageViewBitmap(R.id.widget_album_art,
+                            layoutId == R.layout.widget_small
+                                    ? getCircularWidgetArtwork(retainedArtwork) : retainedArtwork);
                 } else if (layoutId == R.layout.widget_small) {
-                    views.setImageViewResource(R.id.widget_album_art, R.drawable.widget_idle_art);
+                    views.setImageViewBitmap(R.id.widget_album_art, getSmallWidgetIdleArtwork(context));
                 } else {
                     views.setImageViewResource(R.id.widget_album_art, R.drawable.widget_default_art);
                 }
@@ -1136,7 +1148,9 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 if (song != null) {
                     Bitmap retainedArtwork = getRetainedWidgetArtwork(context, id);
                     if (retainedArtwork != null) {
-                        fallback.setImageViewBitmap(R.id.widget_album_art, retainedArtwork);
+                        fallback.setImageViewBitmap(R.id.widget_album_art,
+                                layoutId == R.layout.widget_small
+                                        ? getCircularWidgetArtwork(retainedArtwork) : retainedArtwork);
                     }
                 }
                 manager.updateAppWidget(id, fallback);
@@ -1434,13 +1448,67 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 .apply();
     }
 
+    /**
+     * Returns a cached alpha-masked circular bitmap for the 2x2 widget.
+     * Do not depend on launcher-side clipToOutline: some older RemoteViews hosts
+     * ignore outline clipping even though the view has an oval background.
+     */
+    private static Bitmap getCircularWidgetArtwork(Bitmap source) {
+        if (source == null || source.isRecycled()) return source;
+        synchronized (WIDGET_ARTWORK_LOCK) {
+            Bitmap cached = CIRCULAR_WIDGET_ARTWORK_CACHE.get(source);
+            if (cached != null && !cached.isRecycled()) return cached;
+        }
+
+        int size = Math.min(source.getWidth(), source.getHeight());
+        if (size <= 0) return source;
+        Bitmap circular = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(circular);
+        BitmapShader shader = new BitmapShader(
+                source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        float scale = Math.max(size / (float) source.getWidth(),
+                size / (float) source.getHeight());
+        float dx = (size - source.getWidth() * scale) * 0.5f;
+        float dy = (size - source.getHeight() * scale) * 0.5f;
+        Matrix matrix = new Matrix();
+        matrix.setScale(scale, scale);
+        matrix.postTranslate(dx, dy);
+        shader.setLocalMatrix(matrix);
+
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        paint.setShader(shader);
+        canvas.drawCircle(size * 0.5f, size * 0.5f, size * 0.5f, paint);
+        synchronized (WIDGET_ARTWORK_LOCK) {
+            CIRCULAR_WIDGET_ARTWORK_CACHE.put(source, circular);
+        }
+        return circular;
+    }
+
+    /** Creates the empty-state artwork as a real circular bitmap for legacy widget hosts. */
+    private static Bitmap getSmallWidgetIdleArtwork(Context context) {
+        synchronized (WIDGET_ARTWORK_LOCK) {
+            if (SMALL_WIDGET_IDLE_ARTWORK != null && !SMALL_WIDGET_IDLE_ARTWORK.isRecycled()) {
+                return SMALL_WIDGET_IDLE_ARTWORK;
+            }
+            final int size = 512;
+            Bitmap source = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(source);
+            Drawable idleArtwork = context.getResources().getDrawable(R.drawable.widget_idle_art);
+            idleArtwork.setBounds(0, 0, size, size);
+            idleArtwork.draw(canvas);
+            SMALL_WIDGET_IDLE_ARTWORK = getCircularWidgetArtwork(source);
+            source.recycle();
+            return SMALL_WIDGET_IDLE_ARTWORK;
+        }
+    }
+
     private static void applySmallWidgetIdleArtwork(
             Context context, RemoteViews existingViews, int widgetId) {
         RemoteViews idle = existingViews != null
                 ? existingViews
                 : new RemoteViews(context.getPackageName(), R.layout.widget_small);
         clearRetainedWidgetArtwork(context, widgetId);
-        idle.setImageViewResource(R.id.widget_album_art, R.drawable.widget_idle_art);
+        idle.setImageViewBitmap(R.id.widget_album_art, getSmallWidgetIdleArtwork(context));
         idle.setFloat(R.id.widget_album_art, "setTranslationX", 0f);
         idle.setFloat(R.id.widget_album_art, "setAlpha", 1f);
         idle.setFloat(R.id.widget_album_art, "setScaleX", 1f);
@@ -1494,13 +1562,14 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 rememberWidgetArtwork(widgetId, expectedArtworkKey, resource);
 
                 if (smallWidget) {
+                    Bitmap circularArtwork = getCircularWidgetArtwork(resource);
                     if (animateSmallCover) {
                         animateSmallArtworkArrival(
-                                appContext, widgetId, resource, direction, expectedArtworkKey);
+                                appContext, widgetId, circularArtwork, direction, expectedArtworkKey);
                     } else {
                         RemoteViews cover = new RemoteViews(
                                 appContext.getPackageName(), R.layout.widget_small);
-                        cover.setImageViewBitmap(R.id.widget_album_art, resource);
+                        cover.setImageViewBitmap(R.id.widget_album_art, circularArtwork);
                         AppWidgetManager.getInstance(appContext)
                                 .partiallyUpdateAppWidget(widgetId, cover);
                     }
