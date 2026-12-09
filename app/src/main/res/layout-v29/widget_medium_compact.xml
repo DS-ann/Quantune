@@ -183,12 +183,13 @@
                 </LinearLayout>
             </LinearLayout>
 
+            </RelativeLayout>
+
             <LinearLayout
                 android:id="@+id/widget_controls_row"
                 android:layout_width="match_parent"
                 android:layout_height="27dp"
-                android:layout_below="@id/widget_identity_column"
-                android:layout_marginTop="4dp"
+                android:layout_gravity="bottom"
                 android:layout_marginStart="4dp"
                 android:layout_marginEnd="4dp"
                 android:gravity="top|end"
@@ -234,7 +235,7 @@
                     android:src="@drawable/widget_ic_next"
                     android:tint="#FFFFFFFF" />
             </LinearLayout>
-            </RelativeLayout>
+
         </FrameLayout>
     </LinearLayout>
 </FrameLayout>
