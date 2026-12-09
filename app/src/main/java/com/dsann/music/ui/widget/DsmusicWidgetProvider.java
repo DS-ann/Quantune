@@ -212,14 +212,13 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
         final int targetLayoutId = layoutId;
         final Class<?> targetProviderClass = providerClass;
 
-        // AppWidgetProvider callbacks run on the main looper. Move preference migration,
-        // widget-ID Binder queries and RemoteViews publication to the serial worker.
-        // onUpdate is a BroadcastReceiver callback. The widget update itself runs on a
-        // worker to keep AppWidgetManager Binder work off the main thread, so retain the
-        // broadcast until that worker has published the initial RemoteViews.
+        // The initial RemoteViews must not wait behind the serial progress/lyrics update
+        // queue. On older widget hosts that delay can exceed the BroadcastReceiver deadline
+        // and leave the newly added widget showing "Cannot load widget". Use a short-lived
+        // worker for this one initialization only; routine partial updates remain serialized.
         final android.content.BroadcastReceiver.PendingResult pendingResult = goAsync();
         try {
-            PARTIAL_WIDGET_UPDATE_EXECUTOR.execute(() -> {
+            Thread initialUpdateThread = new Thread(() -> {
                 try {
                     AppWidgetManager manager = AppWidgetManager.getInstance(appContext);
                     for (int appWidgetId : widgetIds) {
@@ -230,26 +229,25 @@ public class DsmusicWidgetProvider extends AppWidgetProvider {
                 } catch (RuntimeException updateError) {
                     Log.w(TAG, "Could not initialize newly added widgets", updateError);
                 } finally {
-                    // Required on Android 6-16: without finish(), the broadcast can time out;
-                    // without goAsync(), the process can be reclaimed before the queued render.
+                    // The first complete RemoteViews has now been published (or its failure
+                    // logged). Finish this broadcast before asking playback to publish live state.
                     pendingResult.finish();
+                    try {
+                        Intent refreshIntent = new Intent(
+                                appContext, com.dsann.music.service.AudioPlaybackService.class);
+                        refreshIntent.setAction("com.dsann.music.ACTION_WIDGET_REFRESH_STATE");
+                        appContext.startService(refreshIntent);
+                    } catch (Exception refreshError) {
+                        Log.w(TAG, "Could not refresh widget state after adding a widget", refreshError);
+                    }
                 }
-            });
+            }, "DsmusicWidgetInitialUpdate");
+            initialUpdateThread.start();
         } catch (RuntimeException scheduleError) {
             pendingResult.finish();
-            Log.w(TAG, "Could not schedule initial widget update", scheduleError);
+            Log.w(TAG, "Could not start initial widget update worker", scheduleError);
         }
         refreshInstalledWidgetCache(appContext, true);
-
-        // onUpdate has no access to the current playback item itself. Ask the running playback
-        // service to replace these initial placeholders with the real track/position immediately.
-        try {
-            Intent refreshIntent = new Intent(appContext, com.dsann.music.service.AudioPlaybackService.class);
-            refreshIntent.setAction("com.dsann.music.ACTION_WIDGET_REFRESH_STATE");
-            appContext.startService(refreshIntent);
-        } catch (Exception e) {
-            Log.w(TAG, "Could not refresh widget state after adding a widget", e);
-        }
     }
 
     @Override
