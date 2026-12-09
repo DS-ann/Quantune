@@ -85,15 +85,19 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_marginBottom="31dp"
                 android:clipChildren="false"
                 android:clipToPadding="false">
+                <LinearLayout
+                    android:id="@+id/widget_compact_content_stack"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_centerInParent="true"
+                    android:orientation="vertical">
 
             <LinearLayout
                 android:id="@+id/widget_identity_column"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_centerVertical="true"
                 android:orientation="vertical">
 
                 <TextView
@@ -189,9 +193,9 @@
                 android:id="@+id/widget_controls_row"
                 android:layout_width="match_parent"
                 android:layout_height="27dp"
-                android:layout_gravity="bottom"
                 android:layout_marginStart="4dp"
                 android:layout_marginEnd="4dp"
+                android:layout_marginTop="3dp"
                 android:gravity="top|end"
                 android:orientation="horizontal">
 
@@ -235,6 +239,8 @@
                     android:src="@drawable/widget_ic_next"
                     android:tint="#FFFFFFFF" />
             </LinearLayout>
+                </LinearLayout>
+            </RelativeLayout>
 
         </FrameLayout>
     </LinearLayout>
