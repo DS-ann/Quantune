@@ -85,7 +85,7 @@
             <RelativeLayout
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
-                android:layout_marginBottom="24.5dp"
+                android:layout_marginBottom="31dp"
                 android:clipChildren="false"
                 android:clipToPadding="false">
 
