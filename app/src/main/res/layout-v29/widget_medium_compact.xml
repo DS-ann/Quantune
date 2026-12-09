@@ -187,7 +187,6 @@
                 </LinearLayout>
             </LinearLayout>
 
-            </RelativeLayout>
 
             <LinearLayout
                 android:id="@+id/widget_controls_row"
