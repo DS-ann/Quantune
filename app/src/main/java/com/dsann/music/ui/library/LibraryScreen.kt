@@ -4,7 +4,6 @@
 
 package com.dsann.music.ui.library
 
-import androidx.compose.ui.layout.onSizeChanged
 import com.dsann.music.ui.rememberTaperedSongDividersEnabled
 import com.dsann.music.ui.taperedSongDivider
 import com.dsann.music.ui.NowPlayingCoverIndicator
@@ -314,7 +313,6 @@ fun LibraryScreen(
         else -> false
     }
     var isRefreshing by remember { mutableStateOf(false) }
-    var libraryChromeHeightPx by remember { mutableStateOf(0) }
 
     var showAccountScreen by rememberSaveable { mutableStateOf(false) }
     var showHistoryScreen by rememberSaveable { mutableStateOf(false) }
@@ -1257,12 +1255,11 @@ itemsIndexed(
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .onSizeChanged { libraryChromeHeightPx = it.height }
-                ) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Measure the fixed Library chrome and scrolling content in one parent pass.
+                // This avoids a one-frame overlap while an onSizeChanged callback reports the
+                // header height after a newly selected Library root has already been drawn.
+                Column(modifier = Modifier.fillMaxWidth()) {
                 if (!hideLibraryChrome) {
                 // Fixed D.S Launcher-style Library header. The header is static; only the content list scrolls.
                 Row(
@@ -1392,10 +1389,8 @@ itemsIndexed(
 
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        top = with(LocalDensity.current) { libraryChromeHeightPx.toDp() }
-                    )
+                    .fillMaxWidth()
+                    .weight(1f)
                     .nestedScroll(nestedScrollConnection)
                     .clipToBounds()
                     .graphicsLayer {
