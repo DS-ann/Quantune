@@ -1503,24 +1503,74 @@ class PlayerSharedViewModel @Inject constructor(
         }
     }
 
+    // Read only the current-track snapshot synchronously so the collapsed player can be
+    // part of the first Compose frame. The full queue remains an IO task to keep startup light.
+    private var lastPlaybackSongPrimed = false
+    private var lastPlaybackRestoreStarted = false
+    private var primedLastPlaybackSong: SongItem? = null
+    private var primedLastPlaybackPositionMs = 0L
+
+    private fun primeLastPlaybackSongForFirstFrame() {
+        if (lastPlaybackSongPrimed) return
+        lastPlaybackSongPrimed = true
+
+        val lastSong = runCatching {
+            PlaybackStateManager.getLastSong(appContext)
+        }.getOrNull()
+        primedLastPlaybackSong = lastSong
+        primedLastPlaybackPositionMs = runCatching {
+            PlaybackStateManager.getLastPosition(appContext)
+        }.getOrDefault(0L)
+
+        if (lastSong != null) {
+            if (!lastSong.videoId.isNullOrEmpty()) {
+                lastSong.contentUri = "innertube://${lastSong.videoId}".toUri()
+            }
+            _currentSong.value = lastSong
+            _duration.value = lastSong.duration.toInt()
+            _currentPosition.value = primedLastPlaybackPositionMs.toInt()
+            _songUri.value = lastSong.contentUri
+        }
+    }
+
     /**
      * Prime the player with its last persisted memory.
      */
     fun loadLastPlaybackState() {
+        primeLastPlaybackSongForFirstFrame()
+        if (lastPlaybackRestoreStarted) return
+        lastPlaybackRestoreStarted = true
+
+        val primedSong = primedLastPlaybackSong ?: return
+        val primedPosition = primedLastPlaybackPositionMs
+
         bgScope.launch(Dispatchers.IO) {
-            val lastSong = PlaybackStateManager.getLastSong(appContext) ?: return@launch
+            val lastSong = primedSong
             val lastQueue = PlaybackStateManager.getLastQueue(appContext)
             val lastIndex = PlaybackStateManager.getLastIndex(appContext)
-            val lastPos = PlaybackStateManager.getLastPosition(appContext)
+            val lastPos = primedPosition
 
             Log.d(TAG, "Loading persisted playback state: ${lastSong.title} at pos $lastPos")
 
             withContext(Dispatchers.Main) {
+                // A user selection or an already-running Media3 session may publish a newer
+                // track while the queue snapshot is being read. Never replace that selection
+                // with the stale persisted item.
+                val activeSong = _currentSong.value
+                val savedVideoId = lastSong.videoId?.takeIf { it.isNotBlank() }
+                val activeVideoId = activeSong?.videoId?.takeIf { it.isNotBlank() }
+                val activeStillMatchesSnapshot = activeSong == null ||
+                    if (savedVideoId != null && activeVideoId != null) {
+                        savedVideoId == activeVideoId
+                    } else {
+                        activeSong.id == lastSong.id
+                    }
+                if (!activeStillMatchesSnapshot) return@withContext
+
                 // The current song and queue index are persisted separately. Prefer the saved
                 // index only when it still points to this track; older snapshots can otherwise
                 // restore the row immediately before the song that was actually playing.
                 val restoredQueue = ArrayList(lastQueue)
-                val savedVideoId = lastSong.videoId?.takeIf { it.isNotBlank() }
                 val matchingIndices = restoredQueue.indices.filter { index ->
                     val queuedSong = restoredQueue[index]
                     val queuedVideoId = queuedSong.videoId?.takeIf { it.isNotBlank() }
@@ -1543,11 +1593,6 @@ class PlayerSharedViewModel @Inject constructor(
                 _currentSong.value = lastSong
                 _duration.value = lastSong.duration.toInt()
                 _currentPosition.value = lastPos.toInt()
-
-                // Prepare lazy resolver pointer
-                if (!lastSong.videoId.isNullOrEmpty()) {
-                    lastSong.contentUri = "innertube://${lastSong.videoId}".toUri()
-                }
                 _songUri.value = lastSong.contentUri
 
                 Log.d(TAG, "Restored queue index $restoredIndex for ${lastSong.title}")
