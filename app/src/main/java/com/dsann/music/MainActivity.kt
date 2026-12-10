@@ -283,6 +283,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             val currentSong by playerViewModel.currentSong.collectAsStateWithLifecycle()
+            val exploreHomeUiState by exploreViewModel.uiState.collectAsStateWithLifecycle()
             val measuredBottomNavHeightPx by playerViewModel.bottomNavHeight.collectAsStateWithLifecycle()
             val playerBackgroundColor by playerViewModel.playerBackgroundColor.collectAsStateWithLifecycle()
             val dynamicAlbumColor = if (currentSong != null) playerBackgroundColor else null
@@ -439,15 +440,24 @@ class MainActivity : AppCompatActivity() {
                     var renderedRootTab by remember {
                         mutableStateOf<String?>(if (hasSeenOnboarding) "explore" else null)
                     }
-                    // Show only the static Explore skeleton for the first two frame boundaries.
-                    // The real Explore screen (and its UI collectors) is then composed normally.
+                    // Keep the network-free Explore shell on screen for the first app frame.
+                    // Hand off to the real Explore tree only after cached feed data is available,
+                    // a feed request has started, or an error state is ready to display.
                     var showInitialExplorePrecomposition by remember(hasSeenOnboarding) {
                         mutableStateOf(hasSeenOnboarding)
                     }
                     LaunchedEffect(hasSeenOnboarding) {
                         if (hasSeenOnboarding) {
                             androidx.compose.runtime.withFrameNanos { }
-                            androidx.compose.runtime.withFrameNanos { }
+                            kotlinx.coroutines.withTimeoutOrNull(1_500L) {
+                                androidx.compose.runtime.snapshotFlow { exploreHomeUiState }
+                                    .first { state ->
+                                        state.homeSections.isNotEmpty() ||
+                                            state.isLoadingHome ||
+                                            state.isRefreshing ||
+                                            state.homeFeedError != null
+                                    }
+                            }
                             showInitialExplorePrecomposition = false
                         }
                     }
