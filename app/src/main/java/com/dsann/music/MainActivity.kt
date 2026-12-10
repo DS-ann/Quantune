@@ -284,7 +284,6 @@ class MainActivity : AppCompatActivity() {
             }
 
             val currentSong by playerViewModel.currentSong.collectAsStateWithLifecycle()
-            val exploreHomeUiState by exploreViewModel.uiState.collectAsStateWithLifecycle()
             val measuredBottomNavHeightPx by playerViewModel.bottomNavHeight.collectAsStateWithLifecycle()
             val playerBackgroundColor by playerViewModel.playerBackgroundColor.collectAsStateWithLifecycle()
             val dynamicAlbumColor = if (currentSong != null) playerBackgroundColor else null
@@ -442,25 +441,10 @@ class MainActivity : AppCompatActivity() {
                         mutableStateOf<String?>(if (hasSeenOnboarding) "explore" else null)
                     }
                     // Keep the network-free Explore shell on screen for the first app frame.
-                    // Hand off to the real Explore tree only after cached feed data is available,
-                    // a feed request has started, or an error state is ready to display.
+                    // Its ViewModel is deliberately not created until after that frame, so cached
+                    // YouTube feed parsing cannot delay the initial layout or restored mini-player.
                     var showInitialExplorePrecomposition by remember(hasSeenOnboarding) {
                         mutableStateOf(hasSeenOnboarding)
-                    }
-                    LaunchedEffect(hasSeenOnboarding) {
-                        if (hasSeenOnboarding) {
-                            androidx.compose.runtime.withFrameNanos { }
-                            kotlinx.coroutines.withTimeoutOrNull(1_500L) {
-                                androidx.compose.runtime.snapshotFlow { exploreHomeUiState }
-                                    .first { state ->
-                                        state.homeSections.isNotEmpty() ||
-                                            state.isLoadingHome ||
-                                            state.isRefreshing ||
-                                            state.homeFeedError != null
-                                    }
-                            }
-                            showInitialExplorePrecomposition = false
-                        }
                     }
                     var incomingRootTab by remember { mutableStateOf<String?>(null) }
                     // Navigation updates currentRoute during composition, before LaunchedEffect
@@ -545,7 +529,24 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     LaunchedEffect(currentDestination?.route) {
-                        exploreViewModel.setExplorePageActive(currentDestination?.route == "explore")
+                        val isExploreActive = currentDestination?.route == "explore"
+                        exploreViewModel.setExplorePageActive(isExploreActive)
+                        if (isExploreActive && showInitialExplorePrecomposition) {
+                            // The first skeleton frame has now been drawn. Wait until the cached
+                            // feed is available, loading has started, or an error is ready; then
+                            // replace the shell with ExploreScreen without an empty-content flash.
+                            kotlinx.coroutines.withTimeoutOrNull(1_500L) {
+                                androidx.compose.runtime.snapshotFlow {
+                                    exploreViewModel.uiState.value
+                                }.first { state ->
+                                    state.homeSections.isNotEmpty() ||
+                                        state.isLoadingHome ||
+                                        state.isRefreshing ||
+                                        state.homeFeedError != null
+                                }
+                            }
+                            showInitialExplorePrecomposition = false
+                        }
                         // Search has its own ViewModel and loads only the dedicated moods/genres
                         // catalogue. It must not trigger a second copy of the Explore home feed.
                         searchViewModel.setExplorePageActive(
