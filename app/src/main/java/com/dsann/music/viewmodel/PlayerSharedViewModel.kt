@@ -1514,12 +1514,14 @@ class PlayerSharedViewModel @Inject constructor(
         if (lastPlaybackSongPrimed) return
         lastPlaybackSongPrimed = true
 
+        // This compact snapshot is stored in AppSettings, which is already loaded during
+        // Application startup. Never parse the full playback queue preferences on the UI thread.
         val lastSong = runCatching {
-            PlaybackStateManager.getLastSong(appContext)
+            PlaybackStateManager.getStartupSong(appContext)
         }.getOrNull()
         primedLastPlaybackSong = lastSong
         primedLastPlaybackPositionMs = runCatching {
-            PlaybackStateManager.getLastPosition(appContext)
+            PlaybackStateManager.getStartupPosition(appContext)
         }.getOrDefault(0L)
 
         if (lastSong != null) {
@@ -1541,14 +1543,20 @@ class PlayerSharedViewModel @Inject constructor(
         if (lastPlaybackRestoreStarted) return
         lastPlaybackRestoreStarted = true
 
-        val primedSong = primedLastPlaybackSong ?: return
+        val primedSong = primedLastPlaybackSong
         val primedPosition = primedLastPlaybackPositionMs
 
         bgScope.launch(Dispatchers.IO) {
-            val lastSong = primedSong
+            // Older installations may not have the compact startup snapshot yet. Load their
+            // existing persisted track off the UI thread, then populate it for later launches.
+            val lastSong = primedSong ?: PlaybackStateManager.getLastSong(appContext) ?: return@launch
             val lastQueue = PlaybackStateManager.getLastQueue(appContext)
             val lastIndex = PlaybackStateManager.getLastIndex(appContext)
-            val lastPos = primedPosition
+            val lastPos = if (primedSong != null) {
+                primedPosition
+            } else {
+                PlaybackStateManager.getLastPosition(appContext)
+            }
 
             Log.d(TAG, "Loading persisted playback state: ${lastSong.title} at pos $lastPos")
 
@@ -1559,12 +1567,12 @@ class PlayerSharedViewModel @Inject constructor(
                 val activeSong = _currentSong.value
                 val savedVideoId = lastSong.videoId?.takeIf { it.isNotBlank() }
                 val activeVideoId = activeSong?.videoId?.takeIf { it.isNotBlank() }
-                val activeStillMatchesSnapshot = activeSong != null &&
-                    if (savedVideoId != null && activeVideoId != null) {
+                val activeStillMatchesSnapshot = when {
+                    activeSong == null -> primedSong == null
+                    savedVideoId != null && activeVideoId != null ->
                         savedVideoId == activeVideoId
-                    } else {
-                        activeSong.id == lastSong.id
-                    }
+                    else -> activeSong.id == lastSong.id
+                }
                 if (!activeStillMatchesSnapshot) return@withContext
 
                 // The current song and queue index are persisted separately. Prefer the saved
