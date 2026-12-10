@@ -16,7 +16,11 @@ object PlaybackStateManager {
     
     private const val TAG = "PlaybackStateManager"
     private const val PREF_NAME = "playback_state"
-    
+    // AppSettings is already opened during Application startup. Keeping one small song
+    // snapshot there avoids synchronously loading/parsing the potentially large queue file.
+    private const val STARTUP_SONG_KEY = "startup_player_song_json"
+    private const val STARTUP_POSITION_KEY = "startup_player_position_ms"
+
     private const val KEY_CURRENT_SONG = "current_song_json"
     private const val KEY_CURRENT_INDEX = "current_index"
     private const val KEY_PLAYBACK_POS = "playback_position_ms"
@@ -40,10 +44,10 @@ object PlaybackStateManager {
         currentIndex: Int
     ) {
         try {
+            val currentSongJson = currentSong?.let { gson.toJson(it) }
             getPrefs(context).edit {
-
-                if (currentSong != null) {
-                    putString(KEY_CURRENT_SONG, gson.toJson(currentSong))
+                if (currentSongJson != null) {
+                    putString(KEY_CURRENT_SONG, currentSongJson)
                 } else {
                     remove(KEY_CURRENT_SONG)
                 }
@@ -57,7 +61,15 @@ object PlaybackStateManager {
                 } else {
                     remove(KEY_QUEUE)
                 }
-
+            }
+            // Keep the one-track startup snapshot separate from the full queue JSON.
+            context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE).edit {
+                if (currentSongJson != null) {
+                    putString(STARTUP_SONG_KEY, currentSongJson)
+                } else {
+                    remove(STARTUP_SONG_KEY)
+                }
+                putLong(STARTUP_POSITION_KEY, positionMs)
             }
             Log.d(TAG, "Saved state: pos=$positionMs ms, queueSize=${queue?.size ?: 0}")
         } catch (e: Exception) {
@@ -71,6 +83,31 @@ object PlaybackStateManager {
     @JvmStatic
     fun savePosition(context: Context, positionMs: Long) {
         getPrefs(context).edit { putLong(KEY_PLAYBACK_POS, positionMs) }
+        context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE).edit {
+            putLong(STARTUP_POSITION_KEY, positionMs)
+        }
+    }
+
+    /**
+     * Fast one-track snapshot for the first app frame. AppSettings is already loaded by
+     * DsmusicApplication, so this does not parse the larger playback queue preferences file.
+     */
+    @JvmStatic
+    fun getStartupSong(context: Context): SongItem? {
+        val json = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+            .getString(STARTUP_SONG_KEY, null) ?: return null
+        return try {
+            gson.fromJson(json, SongItem::class.java)
+        } catch (e: Exception) {
+            Log.e(TAG, "Error decoding startup song: ${e.message}")
+            null
+        }
+    }
+
+    @JvmStatic
+    fun getStartupPosition(context: Context): Long {
+        return context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+            .getLong(STARTUP_POSITION_KEY, 0L)
     }
 
     @JvmStatic
@@ -109,5 +146,9 @@ object PlaybackStateManager {
     @JvmStatic
     fun clear(context: Context) {
         getPrefs(context).edit { clear() }
+        context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE).edit {
+            remove(STARTUP_SONG_KEY)
+            remove(STARTUP_POSITION_KEY)
+        }
     }
 }
