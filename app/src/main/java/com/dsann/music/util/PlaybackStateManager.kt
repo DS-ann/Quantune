@@ -93,6 +93,15 @@ object PlaybackStateManager {
      * DsmusicApplication, so this does not parse the larger playback queue preferences file.
      */
     @JvmStatic
+    fun saveStartupSnapshot(context: Context, song: SongItem, positionMs: Long) {
+        val json = gson.toJson(song)
+        context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE).edit {
+            putString(STARTUP_SONG_KEY, json)
+            putLong(STARTUP_POSITION_KEY, positionMs)
+        }
+    }
+
+    @JvmStatic
     fun getStartupSong(context: Context): SongItem? {
         val json = context.getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
             .getString(STARTUP_SONG_KEY, null) ?: return null
