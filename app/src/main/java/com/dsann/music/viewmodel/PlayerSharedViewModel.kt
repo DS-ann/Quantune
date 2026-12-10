@@ -1555,7 +1555,11 @@ class PlayerSharedViewModel @Inject constructor(
             val lastPos = if (primedSong != null) {
                 primedPosition
             } else {
-                PlaybackStateManager.getLastPosition(appContext)
+                PlaybackStateManager.getLastPosition(appContext).also { position ->
+                    // One-time compatibility path for installs that predate the compact
+                    // startup snapshot; future cold launches can show the player immediately.
+                    PlaybackStateManager.saveStartupSnapshot(appContext, lastSong, position)
+                }
             }
 
             Log.d(TAG, "Loading persisted playback state: ${lastSong.title} at pos $lastPos")
