@@ -530,6 +530,11 @@ class MainActivity : AppCompatActivity() {
 
                     LaunchedEffect(currentDestination?.route) {
                         val isExploreActive = currentDestination?.route == "explore"
+                        if (isExploreActive && showInitialExplorePrecomposition) {
+                            // Let Android present the static shell and restored player before
+                            // constructing ExploreViewModel and parsing its cached YT feed.
+                            androidx.compose.runtime.withFrameNanos { }
+                        }
                         exploreViewModel.setExplorePageActive(isExploreActive)
                         if (isExploreActive && showInitialExplorePrecomposition) {
                             // The first skeleton frame has now been drawn. Wait until the cached
