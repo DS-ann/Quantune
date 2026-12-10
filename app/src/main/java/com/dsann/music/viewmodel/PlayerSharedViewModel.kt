@@ -1229,6 +1229,13 @@ class PlayerSharedViewModel @Inject constructor(
     private val _currentSongDownloadProgress = MutableStateFlow<Int?>(null)
     val currentSongDownloadProgress: StateFlow<Int?> = _currentSongDownloadProgress.asStateFlow()
 
+    // Read only the current-track snapshot synchronously so the collapsed player can be
+    // part of the first Compose frame. The full queue remains an IO task to keep startup light.
+    private var lastPlaybackSongPrimed = false
+    private var lastPlaybackRestoreStarted = false
+    private var primedLastPlaybackSong: SongItem? = null
+    private var primedLastPlaybackPositionMs = 0L
+
     // ========== INITIALIZATION ==========
 
     init {
@@ -1503,13 +1510,6 @@ class PlayerSharedViewModel @Inject constructor(
         }
     }
 
-    // Read only the current-track snapshot synchronously so the collapsed player can be
-    // part of the first Compose frame. The full queue remains an IO task to keep startup light.
-    private var lastPlaybackSongPrimed = false
-    private var lastPlaybackRestoreStarted = false
-    private var primedLastPlaybackSong: SongItem? = null
-    private var primedLastPlaybackPositionMs = 0L
-
     private fun primeLastPlaybackSongForFirstFrame() {
         if (lastPlaybackSongPrimed) return
         lastPlaybackSongPrimed = true
@@ -1559,7 +1559,7 @@ class PlayerSharedViewModel @Inject constructor(
                 val activeSong = _currentSong.value
                 val savedVideoId = lastSong.videoId?.takeIf { it.isNotBlank() }
                 val activeVideoId = activeSong?.videoId?.takeIf { it.isNotBlank() }
-                val activeStillMatchesSnapshot = activeSong == null ||
+                val activeStillMatchesSnapshot = activeSong != null &&
                     if (savedVideoId != null && activeVideoId != null) {
                         savedVideoId == activeVideoId
                     } else {
