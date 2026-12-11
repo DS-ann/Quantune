@@ -191,6 +191,20 @@ public class UpdateManager {
 
         long downloadId = prefs.getLong("download_id", -1L);
         if (downloadId >= 0L) {
+            if (lastRelease == null) {
+                String savedUrl = prefs.getString("download_apk_url", null);
+                if (savedUrl != null) {
+                    lastRelease = new GitHubReleaseClient.ReleaseInfo(
+                            prefs.getString("download_release_tag", "latest"),
+                            "",
+                            prefs.getString("download_apk_name", ""),
+                            savedUrl,
+                            prefs.getString("download_checksum_url", ""),
+                            prefs.getLong("download_expected_size", -1L),
+                            prefs.getString("download_expected_sha256", "")
+                    );
+                }
+            }
             showProgressDialog(
                     prefs.getString("download_release_tag", "latest"),
                     "Checking download status..."
@@ -362,6 +376,7 @@ public class UpdateManager {
                     .putLong("download_id", id)
                     .putString("download_filename", filename)
                     .putString("download_release_tag", release.tagName)
+                    .putString("download_apk_url", release.apkUrl)
                     .putString("download_apk_name", release.apkName == null ? "" : release.apkName)
                     .putLong("download_expected_size", release.apkSize)
                     .putString("download_expected_sha256", release.apkSha256 == null ? "" : release.apkSha256)
@@ -611,6 +626,7 @@ public class UpdateManager {
                     .remove("download_id")
                     .remove("download_filename")
                     .remove("download_release_tag")
+                    .remove("download_apk_url")
                     .remove("download_apk_name")
                     .remove("download_expected_size")
                     .remove("download_expected_sha256")
@@ -886,6 +902,7 @@ public class UpdateManager {
                 .remove("download_id")
                 .remove("download_filename")
                 .remove("download_release_tag")
+                .remove("download_apk_url")
                 .remove("download_apk_name")
                 .remove("download_expected_size")
                 .remove("download_expected_sha256")
