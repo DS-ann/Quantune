@@ -3,7 +3,6 @@
 package com.dsann.music
 
 import android.Manifest
-import android.app.AlertDialog
 import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.ComponentName
@@ -1632,76 +1631,6 @@ onNavigateToLibrary = {
         handleIntent(intent)
         if (::updateManager.isInitialized) {
             updateManager.onHostResumed()
-        }
-    }
-
-    private fun handleIntent(intent: Intent?) {
-        val prefs = getSharedPreferences("update_prefs", MODE_PRIVATE)
-        val uriString = prefs.getString("pending_update_uri", null) ?: return
-        val sourceUri = try {
-            Uri.parse(uriString)
-        } catch (e: Exception) {
-            Log.e(TAG, "Invalid downloaded update URI", e)
-            return
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !packageManager.canRequestPackageInstalls()
-        ) {
-            if (!updateInstallPermissionPrompted) {
-                updateInstallPermissionPrompted = true
-                AlertDialog.Builder(this)
-                    .setTitle("Allow Quantune updates")
-                    .setMessage("Android needs permission to install updates downloaded from GitHub Releases. Allow Quantune to install this update in the next screen.")
-                    .setPositiveButton("Open Settings") { _, _ ->
-                        try {
-                            val settingsIntent = Intent(
-                                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:$packageName")
-                            )
-                            startActivity(settingsIntent)
-                        } catch (e: Exception) {
-                            Log.e(TAG, "Could not open install permission settings", e)
-                        }
-                    }
-                    .setNegativeButton("Later", null)
-                    .show()
-            }
-            return
-        }
-
-        try {
-            val installerUri = if ("file".equals(sourceUri.scheme, ignoreCase = true)) {
-                val path = sourceUri.path ?: throw IllegalArgumentException("Downloaded APK path is empty.")
-                val apkFile = java.io.File(path)
-                if (!apkFile.isFile || apkFile.length() <= 0L) {
-                    throw IllegalStateException("Downloaded Quantune APK is missing or empty.")
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    androidx.core.content.FileProvider.getUriForFile(
-                        this,
-                        "$packageName.fileprovider",
-                        apkFile
-                    )
-                } else {
-                    Uri.fromFile(apkFile)
-                }
-            } else {
-                sourceUri
-            }
-
-            val installIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(installerUri, "application/vnd.android.package-archive")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
-            startActivity(installIntent)
-            prefs.edit().remove("pending_update_uri").apply()
-            updateInstallPermissionPrompted = false
-        } catch (e: Exception) {
-            Log.e(TAG, "Could not open the Quantune update installer", e)
-            com.dsann.music.ui.SnackbarController.showMessage(
-                "The downloaded update could not be opened. Check the Downloads notification and try again."
-            )
         }
     }
 
