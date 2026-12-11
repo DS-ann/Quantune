@@ -1013,7 +1013,7 @@ public class UpdateManager {
     }
 
     private int primaryColor(Activity activity) {
-        return MaterialColors.getColor(activity, com.google.android.material.R.attr.colorPrimary, 0xff7c9cff);
+        return androidx.core.content.ContextCompat.getColor(activity, com.dsann.music.R.color.md_theme_primary);
     }
 
     private int surfaceTextColor(Activity activity) {
@@ -1062,8 +1062,6 @@ public class UpdateManager {
                 return "GitHub returned an invalid download response. Please try again.";
             case DownloadManager.ERROR_TOO_MANY_REDIRECTS:
                 return "The GitHub download redirected too many times.";
-            case DownloadManager.ERROR_BLOCKED:
-                return "Android blocked the download.";
             default:
                 return "The update download failed (error " + reason + "). Check your connection and try again.";
         }
