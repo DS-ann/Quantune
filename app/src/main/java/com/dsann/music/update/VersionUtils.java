@@ -1,37 +1,55 @@
 package com.dsann.music.update;
 
-import android.util.Log;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
-public class VersionUtils {
+public final class VersionUtils {
 
-    private static final String TAG = "VersionUtils";
+    private static final Pattern VERSION_PATTERN =
+            Pattern.compile("^[vV]?(\\d+)\\.(\\d+)\\.(\\d+)$");
+
+    private VersionUtils() {
+    }
+
+    public static boolean isValidVersion(String value) {
+        return parse(value) != null;
+    }
 
     public static boolean isNewer(String remoteVersion, String localVersion) {
+        return compareVersions(remoteVersion, localVersion) > 0;
+    }
+
+    public static boolean isSameVersion(String first, String second) {
+        return compareVersions(first, second) == 0
+                && isValidVersion(first)
+                && isValidVersion(second);
+    }
+
+    public static int compareVersions(String first, String second) {
+        int[] firstParts = parse(first);
+        int[] secondParts = parse(second);
+        if (firstParts == null || secondParts == null) return 0;
+
+        for (int i = 0; i < 3; i++) {
+            if (firstParts[i] > secondParts[i]) return 1;
+            if (firstParts[i] < secondParts[i]) return -1;
+        }
+        return 0;
+    }
+
+    private static int[] parse(String value) {
+        if (value == null) return null;
+        Matcher matcher = VERSION_PATTERN.matcher(value.trim());
+        if (!matcher.matches()) return null;
+
         try {
-            // Remove 'v' prefix if present
-            String remote = remoteVersion.startsWith("v") ? remoteVersion.substring(1) : remoteVersion;
-            String local = localVersion.startsWith("v") ? localVersion.substring(1) : localVersion;
-
-            String[] remoteParts = remote.split("\\.");
-            String[] localParts = local.split("\\.");
-
-            int maxLength = Math.max(remoteParts.length, localParts.length);
-
-            for (int i = 0; i < maxLength; i++) {
-                int remotePart = i < remoteParts.length ? Integer.parseInt(remoteParts[i]) : 0;
-                int localPart = i < localParts.length ? Integer.parseInt(localParts[i]) : 0;
-
-                if (remotePart > localPart) {
-                    return true;
-                } else if (remotePart < localPart) {
-                    return false;
-                }
-            }
-            return false; // Versions are equal
-
-        } catch (Exception e) {
-            Log.e(TAG, "Error comparing versions", e);
-            return false;
+            return new int[] {
+                    Integer.parseInt(matcher.group(1)),
+                    Integer.parseInt(matcher.group(2)),
+                    Integer.parseInt(matcher.group(3))
+            };
+        } catch (NumberFormatException ignored) {
+            return null;
         }
     }
 }
