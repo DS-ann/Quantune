@@ -821,7 +821,7 @@ public class UpdateManager {
                     apkFile
             );
             Intent installIntent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
-            installIntent.setData(apkUri);
+            installIntent.setDataAndType(apkUri, "application/vnd.android.package-archive");
             installIntent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             preferences().edit()
                     .putBoolean("waiting_for_install_permission", false)
