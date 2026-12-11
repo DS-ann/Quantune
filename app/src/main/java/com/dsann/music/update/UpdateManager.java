@@ -240,6 +240,9 @@ public class UpdateManager {
 
     public void onHostPaused() {
         hostResumed = false;
+        if (updateDialog != null && updateDialog.isShowing()) {
+            deferredRelease = lastRelease;
+        }
         mainHandler.removeCallbacks(pollRunnable);
         dismissDialogs();
     }
@@ -347,7 +350,8 @@ public class UpdateManager {
             request.setDescription("Downloading and verifying the official Quantune release.");
             request.setMimeType("application/vnd.android.package-archive");
             request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setAllowedOverMetered(true);
+            // Metered downloads are allowed by DownloadManager's default policy.
+            // Avoid calling setAllowedOverMetered(), which is unavailable on API 23.
             request.setAllowedOverRoaming(false);
             request.setDestinationInExternalFilesDir(
                     appContext, Environment.DIRECTORY_DOWNLOADS, filename
