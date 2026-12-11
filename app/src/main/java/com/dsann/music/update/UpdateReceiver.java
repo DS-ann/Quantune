@@ -9,7 +9,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
-import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
 
@@ -22,6 +21,8 @@ import com.dsann.music.R;
 public class UpdateReceiver extends BroadcastReceiver {
 
     private static final String TAG = "UpdateReceiver";
+    private static final String CHANNEL_ID = "quantune_updates";
+    private static final int NOTIFICATION_ID = 7124;
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -35,111 +36,79 @@ public class UpdateReceiver extends BroadcastReceiver {
             return;
         }
 
-        DownloadManager downloadManager =
+        DownloadManager manager =
                 (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
-        if (downloadManager == null) {
-            Log.e(TAG, "Download Manager is unavailable while handling the completed update.");
+        if (manager == null) {
+            Log.e(TAG, "Download Manager is unavailable after the update download completed.");
             return;
         }
 
-        Cursor cursor = null;
-        try {
-            DownloadManager.Query query = new DownloadManager.Query().setFilterById(downloadId);
-            cursor = downloadManager.query(query);
+        try (Cursor cursor = manager.query(new DownloadManager.Query().setFilterById(downloadId))) {
             if (cursor == null || !cursor.moveToFirst()) {
-                Log.e(TAG, "Could not read the completed Quantune update download.");
+                Log.w(TAG, "Completed update download could not be queried.");
                 return;
             }
 
             int statusColumn = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS);
-            if (statusColumn < 0) {
-                Log.e(TAG, "Download Manager did not return a status column.");
+            if (statusColumn < 0 || cursor.getInt(statusColumn) != DownloadManager.STATUS_SUCCESSFUL) {
+                // The foreground updater will surface a useful error the next time it polls.
                 return;
             }
 
-            int status = cursor.getInt(statusColumn);
-            if (status != DownloadManager.STATUS_SUCCESSFUL) {
-                int reasonColumn = cursor.getColumnIndex(DownloadManager.COLUMN_REASON);
-                int reason = reasonColumn >= 0 ? cursor.getInt(reasonColumn) : -1;
-                Log.e(TAG, "Quantune update download did not complete successfully. Status="
-                        + status + ", reason=" + reason);
-                prefs.edit().remove("download_id").apply();
-                return;
-            }
-
-            int uriColumn = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI);
-            String downloadedUri = uriColumn >= 0 ? cursor.getString(uriColumn) : null;
-            Uri apkUri = downloadedUri == null ? downloadManager.getUriForDownloadedFile(downloadId)
-                    : Uri.parse(downloadedUri);
-
-            if (apkUri == null || apkUri.toString().trim().isEmpty()) {
-                Log.e(TAG, "Quantune update completed without a readable APK URI.");
-                return;
-            }
-
-            // The activity handles Android 8+ unknown-app installation permission in the foreground.
-            prefs.edit()
-                    .putString("pending_update_uri", apkUri.toString())
-                    .remove("download_id")
-                    .apply();
-
-            postInstallNotification(context);
+            // Do not pass an unverified DownloadManager URI to Android's installer.
+            // UpdateManager reopens the saved download, verifies checksum/package/version,
+            // and only then makes the APK available to the package installer.
+            postInstallReadyNotification(context);
         } catch (Exception e) {
-            Log.e(TAG, "Failed to hand the downloaded Quantune APK to the installer flow.", e);
-        } finally {
-            if (cursor != null) cursor.close();
+            Log.e(TAG, "Could not inspect the completed Quantune update download.", e);
         }
     }
 
-    private void postInstallNotification(Context context) {
-        final String channelId = "quantune_updates";
-        final int notificationId = 7124;
-
+    private void postInstallReadyNotification(Context context) {
         NotificationManager manager =
                 (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
         if (manager == null) return;
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationChannel channel = new NotificationChannel(
-                    channelId,
+                    CHANNEL_ID,
                     "Quantune updates",
                     NotificationManager.IMPORTANCE_DEFAULT
             );
-            channel.setDescription("Notifications when a Quantune release update is ready to install.");
+            channel.setDescription("Notifications when a Quantune update download is complete.");
             manager.createNotificationChannel(channel);
         }
 
         Intent openApp = new Intent(context, MainActivity.class);
-        openApp.setAction("com.dsann.music.action.INSTALL_UPDATE");
+        openApp.setAction("com.dsann.music.action.OPEN_UPDATE_MANAGER");
         openApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
                 | Intent.FLAG_ACTIVITY_CLEAR_TOP
                 | Intent.FLAG_ACTIVITY_SINGLE_TOP);
 
         PendingIntent pendingIntent = PendingIntent.getActivity(
                 context,
-                notificationId,
+                NOTIFICATION_ID,
                 openApp,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        NotificationCompat.Builder notification = new NotificationCompat.Builder(context, channelId)
+        NotificationCompat.Builder notification = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_update)
-                .setContentTitle("Quantune update downloaded")
-                .setContentText("Tap to open Quantune and install the latest release.")
+                .setContentTitle("Quantune download complete")
+                .setContentText("Open Quantune to verify and install the update.")
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(
-                        "The GitHub Release APK is ready. Tap to continue with Android's installer."
+                        "The update APK has downloaded. Open Quantune to verify the file and continue to Android's installer."
                 ))
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT);
 
         try {
-            NotificationManagerCompat.from(context).notify(notificationId, notification.build());
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification.build());
         } catch (SecurityException e) {
-            // Android 13+ may deny notifications when POST_NOTIFICATIONS has not been granted.
-            // The APK URI remains stored and will be picked up the next time Quantune resumes.
-            Log.w(TAG, "Update notification permission is unavailable; pending install was retained.", e);
+            // Android 13+ may deny notifications. The in-app updater will recover the
+            // completed DownloadManager task the next time Quantune is opened.
+            Log.w(TAG, "Update notification permission is unavailable; download state was retained.", e);
         }
     }
-
 }
