@@ -130,9 +130,7 @@ import com.dsann.music.ui.theme.applySolidSystemNavigationBarColor
 import com.dsann.music.ui.theme.rememberDsmusicDarkTheme
 import com.dsann.music.ui.onboarding.OnboardingScreen
 import android.content.Context
-import com.dsann.music.update.GitHubReleaseClient
 import com.dsann.music.update.UpdateManager
-import com.dsann.music.update.VersionUtils
 import com.dsann.music.viewmodel.ExploreViewModel
 import com.dsann.music.viewmodel.PlayerSharedViewModel
 import dagger.hilt.android.AndroidEntryPoint
@@ -1425,74 +1423,9 @@ onNavigateToLibrary = {
     }
 
     private fun checkForUpdateOnLaunch() {
-        if (!shouldCheckForUpdate()) {
-            Log.d(TAG, "Update check skipped (checked recently)")
-            return
+        if (::updateManager.isInitialized) {
+            updateManager.checkForUpdate(BuildConfig.VERSION_NAME, true)
         }
-
-        lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val client = GitHubReleaseClient("DS-ann", "Quantune")
-                val release = client.latestRelease ?: return@launch
-                getSharedPreferences("update_prefs", MODE_PRIVATE).edit {
-                    putLong("last_update_check", System.currentTimeMillis())
-                }
-
-                val currentVersion = BuildConfig.VERSION_NAME
-                if (VersionUtils.isNewer(release.tagName, currentVersion)) {
-                    withContext(Dispatchers.Main) {
-                        showUpdateDialog(release)
-                    }
-                } else {
-                    Log.d(TAG, "App is up to date (current: $currentVersion, latest: ${release.tagName})")
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Update check failed", e)
-            }
-        }
-    }
-
-    private fun showUpdateDialog(release: GitHubReleaseClient.ReleaseInfo) {
-        val message = StringBuilder("Version ${release.tagName} is now available!\n\n")
-        release.changelog?.takeIf { it.isNotEmpty() }?.let { changelog ->
-            val displayLog = if (changelog.length > 350) "${changelog.substring(0, 350)}..." else changelog
-            message.append("What's New:\n").append(displayLog)
-        }
-
-        AlertDialog.Builder(this)
-            .setTitle("Update Available")
-            .setMessage(message.toString())
-            .setCancelable(true)
-            .setPositiveButton("Update Now") { _, _ ->
-                val rootView = findViewById<View>(android.R.id.content)
-                updateManager.downloadRelease(rootView, release)
-            }
-            .setNegativeButton("Later") { dialog, _ -> dialog.dismiss() }
-            .setNeutralButton("Don't Show Again") { dialog, _ ->
-                disableUpdateCheck()
-                dialog.dismiss()
-            }
-            .show()
-    }
-
-    private fun shouldCheckForUpdate(): Boolean {
-        val prefs = getSharedPreferences("update_prefs", MODE_PRIVATE)
-        if (prefs.getBoolean("update_check_disabled", false)) return false
-
-        val lastCheck = prefs.getLong("last_update_check", 0)
-        val currentTime = System.currentTimeMillis()
-        val oneDayMillis = 24 * 60 * 60 * 1000L
-
-        // Record the timestamp only after GitHub returned a valid release.
-        // A temporary network failure must not suppress the next launch's retry.
-        return currentTime - lastCheck > oneDayMillis
-    }
-
-    private fun disableUpdateCheck() {
-        getSharedPreferences("update_prefs", MODE_PRIVATE).edit {
-            putBoolean("update_check_disabled", true)
-        }
-        Log.d(TAG, "Auto update check disabled by user")
     }
 
     private var audioServiceStartupRequested = false
@@ -1603,7 +1536,9 @@ onNavigateToLibrary = {
         // retained. Refresh the theme-dependent Settings controls from the new resources.
         ViewModelProvider(this)[SettingsViewModel::class.java].refreshSystemTheme()
         setupSystemBars()
-        handlePendingUpdateInstall()
+        if (::updateManager.isInitialized) {
+            updateManager.onHostResumed()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -1657,6 +1592,10 @@ onNavigateToLibrary = {
     }
 
     override fun onStop() {
+        // Stop foreground progress polling while DownloadManager continues the APK download.
+        if (::updateManager.isInitialized) {
+            updateManager.onHostPaused()
+        }
         // Playback and widgets continue in the service, but a screen-only MediaStore scan
         // should not compete for storage I/O while the app is in the background.
         cancelLocalMusicScan(playerViewModel)
@@ -1664,6 +1603,9 @@ onNavigateToLibrary = {
     }
 
     override fun onDestroy() {
+        if (::updateManager.isInitialized) {
+            updateManager.onHostDestroyed()
+        }
         super.onDestroy()
         if (isServiceBound) {
             try {
@@ -1688,12 +1630,12 @@ onNavigateToLibrary = {
         super.onNewIntent(intent)
         setIntent(intent)
         handleIntent(intent)
-        handlePendingUpdateInstall()
+        if (::updateManager.isInitialized) {
+            updateManager.onHostResumed()
+        }
     }
 
-    private var updateInstallPermissionPrompted = false
-
-    private fun handlePendingUpdateInstall() {
+    private fun handleIntent(intent: Intent?) {
         val prefs = getSharedPreferences("update_prefs", MODE_PRIVATE)
         val uriString = prefs.getString("pending_update_uri", null) ?: return
         val sourceUri = try {
