@@ -87,8 +87,8 @@ public class GitHubReleaseClient {
         connection.setRequestMethod("GET");
         connection.setRequestProperty("User-Agent", "Quantune-Android-Updater");
         connection.setRequestProperty("Accept", "application/vnd.github+json");
-        connection.setConnectTimeout(10000);
-        connection.setReadTimeout(15000);
+        connection.setConnectTimeout(12000);
+        connection.setReadTimeout(20000);
         connection.setInstanceFollowRedirects(true);
         return connection;
     }
@@ -99,7 +99,7 @@ public class GitHubReleaseClient {
                 new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                response.append(line);
+                response.append(line).append('\n');
             }
         }
         return response.toString();
@@ -111,7 +111,10 @@ public class GitHubReleaseClient {
         JSONArray assets = json.optJSONArray("assets");
 
         String apkName = selectApkAssetName(assets);
-        String apkUrl = apkName == null ? null : findAssetUrl(assets, apkName);
+        JSONObject apkAsset = findAsset(assets, apkName);
+        String apkUrl = apkAsset == null ? null : apkAsset.optString("browser_download_url", null);
+        long apkSize = apkAsset == null ? -1L : apkAsset.optLong("size", -1L);
+        String digest = apkAsset == null ? null : normalizeSha256(apkAsset.optString("digest", null));
         String checksumUrl = apkName == null ? null : findAssetUrl(assets, apkName + ".sha256");
 
         // Backward compatibility with older releases that used a single APK and checksum.txt.
@@ -119,13 +122,13 @@ public class GitHubReleaseClient {
             checksumUrl = findAssetUrl(assets, "checksum.txt");
         }
 
-        return new ReleaseInfo(tagName, body, apkUrl, checksumUrl);
+        return new ReleaseInfo(tagName, body, apkName, apkUrl, checksumUrl, apkSize, digest);
     }
 
     private String selectApkAssetName(JSONArray assets) {
         if (assets == null) return null;
 
-        // The official release workflow publishes a combined ARM Universal APK.
+        // The official workflow publishes a combined ARM Universal APK.
         if (hasAsset(assets, "Quantune-Universal.apk")) {
             return "Quantune-Universal.apk";
         }
@@ -150,31 +153,59 @@ public class GitHubReleaseClient {
     }
 
     private boolean hasAsset(JSONArray assets, String expectedName) {
-        return findAssetUrl(assets, expectedName) != null;
+        return findAsset(assets, expectedName) != null;
+    }
+
+    private JSONObject findAsset(JSONArray assets, String expectedName) {
+        if (assets == null || expectedName == null) return null;
+        for (int i = 0; i < assets.length(); i++) {
+            JSONObject asset = assets.optJSONObject(i);
+            if (asset != null && expectedName.equals(asset.optString("name"))) return asset;
+        }
+        return null;
     }
 
     private String findAssetUrl(JSONArray assets, String expectedName) {
-        if (assets == null) return null;
-        for (int i = 0; i < assets.length(); i++) {
-            JSONObject asset = assets.optJSONObject(i);
-            if (asset == null || !expectedName.equals(asset.optString("name"))) continue;
-            String url = asset.optString("browser_download_url", null);
-            if (url != null && !url.trim().isEmpty()) return url;
+        JSONObject asset = findAsset(assets, expectedName);
+        if (asset == null) return null;
+        String url = asset.optString("browser_download_url", null);
+        return url == null || url.trim().isEmpty() ? null : url;
+    }
+
+    private static String normalizeSha256(String value) {
+        if (value == null) return null;
+        String normalized = value.trim();
+        if (normalized.regionMatches(true, 0, "sha256:", 0, 7)) {
+            normalized = normalized.substring(7);
         }
-        return null;
+        return normalized.matches("(?i)^[a-f0-9]{64}$") ? normalized.toLowerCase() : null;
     }
 
     public static class ReleaseInfo {
         public final String tagName;
         public final String changelog;
+        public final String apkName;
         public final String apkUrl;
         public final String checksumUrl;
+        public final long apkSize;
+        public final String apkSha256;
 
-        public ReleaseInfo(String tagName, String changelog, String apkUrl, String checksumUrl) {
+        public ReleaseInfo(
+                String tagName,
+                String changelog,
+                String apkName,
+                String apkUrl,
+                String checksumUrl,
+                long apkSize,
+                String apkSha256
+        ) {
             this.tagName = tagName;
             this.changelog = changelog;
+            this.apkName = apkName;
             this.apkUrl = apkUrl;
             this.checksumUrl = checksumUrl;
+            this.apkSize = apkSize;
+            this.apkSha256 = apkSha256;
         }
     }
 }
