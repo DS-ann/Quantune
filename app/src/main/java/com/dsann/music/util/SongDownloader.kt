@@ -637,6 +637,35 @@ object SongDownloader {
         job.start()
     }
 
+    /**
+     * Starts a queue/batch download only when this video is not already active.
+     * Unlike downloadSong(), this never interprets an active task as a cancel request.
+     */
+    fun startDownloadIfNotActive(context: Context, song: SongItem): Boolean {
+        val videoId = song.videoId?.takeIf { it.isNotBlank() } ?: return false
+        val task = DownloadTask()
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            performDownload(context.applicationContext, song, videoId, task)
+        }
+        task.job = job
+
+        if (activeDownloads.putIfAbsent(videoId, task) != null) {
+            job.cancel()
+            return false
+        }
+
+        _activeDownloadIds.value = activeDownloads.keys.toSet()
+        _downloadProgress.value += (videoId to 0)
+        job.invokeOnCompletion {
+            if (task.cancelled) task.outputFile?.delete()
+            activeDownloads.remove(videoId, task)
+            _activeDownloadIds.value = activeDownloads.keys.toSet()
+            _downloadProgress.value -= videoId
+        }
+        job.start()
+        return true
+    }
+
     fun cancelDownload(context: Context, song: SongItem) {
         val videoId = song.videoId ?: return
         cancelDownloadInternal(
