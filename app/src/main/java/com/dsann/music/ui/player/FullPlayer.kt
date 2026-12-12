@@ -2946,7 +2946,7 @@ fun FullPlayer(
                             var playbackSpeed by remember(audioService, song.id) {
                                 mutableStateOf(
                                     (audioService?.getPlaybackSpeedForLyrics() ?: 1f)
-                                        .coerceIn(0.5f, 1.5f)
+                                        .coerceIn(0.25f, 2.0f)
                                 )
                             }
                             Spacer(Modifier.height(4.dp))
@@ -2980,20 +2980,20 @@ fun FullPlayer(
                                 value = playbackSpeed,
                                 onValueChange = { selectedSpeed ->
                                     val normalizedSpeed = kotlin.math.round(selectedSpeed * 100f) / 100f
-                                    playbackSpeed = normalizedSpeed.coerceIn(0.5f, 1.5f)
+                                    playbackSpeed = normalizedSpeed.coerceIn(0.25f, 2.0f)
                                     audioService?.setPlaybackSpeed(playbackSpeed)
                                 },
-                                valueRange = 0.5f..1.5f,
-                                steps = 99,
+                                valueRange = 0.25f..2.0f,
+                                steps = 174,
                                 enabled = audioService != null
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text("0.5×", style = DsmusicTheme.typography.labelSmall,
+                                Text("0.25×", style = DsmusicTheme.typography.labelSmall,
                                     color = DsmusicTheme.colorScheme.onSurfaceVariant)
-                                Text("1.5×", style = DsmusicTheme.typography.labelSmall,
+                                Text("2.0×", style = DsmusicTheme.typography.labelSmall,
                                     color = DsmusicTheme.colorScheme.onSurfaceVariant)
                             }
                             details.forEach { (label, value) ->
