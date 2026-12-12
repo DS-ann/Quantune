@@ -434,12 +434,14 @@ fun SlidingQueueDrawer(
                             contentType = { _, entry -> if (entry.song == null) "queue-drag-placeholder" else "queue-song" }
                         ) { displayIndex, entry ->
                             val recentlyDropped = entry.stableKey == dragDropState.recentlyDraggedItemKey
-                            val animatedModifier = if (recentlyDropped) Modifier else Modifier.animateItem(
+                            val animatedModifier = if (
+                                recentlyDropped || entry.stableKey == dragDropState.draggedItemKey
+                            ) Modifier else Modifier.animateItem(
                                 fadeInSpec = null,
                                 fadeOutSpec = null,
                                 placementSpec = spring(
                                     dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = Spring.StiffnessMediumLow
+                                    stiffness = Spring.StiffnessVeryHigh
                                 )
                             )
                             QueueDisplayRow(
