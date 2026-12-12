@@ -2347,6 +2347,7 @@ fun QueueSongActionsBottomSheet(
     song: SongItem,
     playerSharedViewModel: PlayerSharedViewModel,
     onDismissRequest: () -> Unit,
+    queueIndex: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val configuration = LocalConfiguration.current
@@ -2365,13 +2366,17 @@ fun QueueSongActionsBottomSheet(
             override fun onAddToQueue(songItem: SongItem) = Unit
 
             override fun onDelete(songItem: SongItem) {
-                playerSharedViewModel.removeFromQueue(songItem.id)
+                val index = queueIndex
+                if (index != null) playerSharedViewModel.removeFromQueueAt(index)
+                else playerSharedViewModel.removeFromQueue(songItem.id)
             }
 
             override fun onEdit(songItem: SongItem) = Unit
 
             override fun onPlay(songItem: SongItem) {
-                playerSharedViewModel.playSong(songItem)
+                val index = queueIndex
+                if (index != null) playerSharedViewModel.playSongAtIndex(index)
+                else playerSharedViewModel.playSong(songItem)
             }
 
             override fun onFavorite(songItem: SongItem, isFav: Boolean) = Unit
