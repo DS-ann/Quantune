@@ -648,13 +648,13 @@ fun QueueBottomSheetContent(
                             ) { displayIndex, entry ->
                                 val recentlyDropped = entry.stableKey == dragDropState.recentlyDraggedItemKey
                                 val animatedModifier = if (
-                                    recentlyDropped || entry.stableKey == dragDropState.draggedItemKey
+                                    recentlyDropped
                                 ) Modifier else Modifier.animateItem(
                                     fadeInSpec = null,
                                     fadeOutSpec = null,
                                     placementSpec = spring(
                                         dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = 20_000f
+                                        stiffness = 1_600f
                                     )
                                 )
                                 QueueDisplayRow(
@@ -822,13 +822,13 @@ fun QueueBottomSheetContent(
                                 ) { displayIndex, entry ->
                                     val recentlyDropped = entry.stableKey == dragDropState.recentlyDraggedItemKey
                                     val animatedModifier = if (
-                                    recentlyDropped || entry.stableKey == dragDropState.draggedItemKey
+                                    recentlyDropped
                                 ) Modifier else Modifier.animateItem(
                                         fadeInSpec = null,
                                         fadeOutSpec = null,
                                         placementSpec = spring(
                                             dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = 20_000f
+                                            stiffness = 1_600f
                                         )
                                     )
                                     QueueDisplayRow(
@@ -983,6 +983,7 @@ fun QueueListItem(
     rowKey: String = song.id.toString(),
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
+    isDragging: Boolean = false,
     onToggleSelection: () -> Unit = {},
     @SuppressLint("ModifierParameter") modifier: Modifier = Modifier,
     onClick: () -> Unit
@@ -1082,8 +1083,11 @@ fun QueueListItem(
             }
             .clip(shapes.shape)
             .background(
-                if (isPlaying) DsmusicTheme.colorScheme.primary.copy(alpha = 0.18f)
-                else Color.Transparent
+                when {
+                    isDragging -> DsmusicTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                    isPlaying -> DsmusicTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    else -> Color.Transparent
+                }
             )
             .taperedSongDivider(
                 enabled = taperedDividersEnabled && showDivider,
@@ -1304,6 +1308,7 @@ internal fun QueueDraggedSongOverlay(
             showDivider = targetIndex < songs.lastIndex,
             rowKey = entry.stableKey,
             selectionMode = selectionMode,
+            isDragging = true,
             onToggleSelection = { onToggleSelection(entry.stableKey) },
             onLongClick = { onSongLongClick(song, originalIndex) },
             onSwipeRemove = { onSwipeRemove(originalIndex) },
@@ -1355,7 +1360,7 @@ class DragDropState(
     var draggedDistance by mutableFloatStateOf(0f)
     var initiallyDraggedElement by mutableStateOf<LazyListItemInfo?>(null)
     var currentIndexOfDraggedItem by mutableStateOf<Int?>(null)
-    private var pointerY = 0f
+    private var pointerY by mutableFloatStateOf(0f)
     private var pointerOffsetWithinDraggedItem = 0f
     var recentlyDraggedItemKey: Any? by mutableStateOf(null)
         private set
