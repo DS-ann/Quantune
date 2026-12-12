@@ -13,6 +13,8 @@ Last updated: 2026-12-12
 - [x] Persistent liked tracks, listening history and named playlists.
 - [x] Add / remove playlist entries and remove tracks from the local library.
 - [x] Import / export M3U and M3U8 playlists, including relative file paths.
+- [x] Read embedded audio title, artist, album and duration tags through jaudiotagger.
+- [x] Edit title, artist and album tags directly in local files; embed validated JPG / PNG cover artwork.
 - [x] Local LRC sidecar parsing and synchronized-line timeline.
 - [x] Online lyric lookup through LRCLIB with exact normalized title / artist matching and a client-identifying User-Agent.
 - [x] Windows microphone capture through the default recording device, local audio fingerprint generation and Shazam match lookup.
@@ -35,8 +37,8 @@ Last updated: 2026-12-12
 - [ ] Listen Together network sessions and synchronized playback.
 - [ ] Song recognition verified against real microphone hardware on Windows 10 / 11.
 - [ ] Windows System Media Transport Controls metadata / artwork session, taskbar media controls and robust native toast notifications. Current media-key and tray controls are the initial desktop equivalents.
-- [ ] Full audio metadata extraction / tag editing, artwork extraction and broad codec coverage (FLAC, ALAC, AAC, Opus and other formats).
-- [ ] Automated playback, LRC, persistence, M3U, media-key, microphone and UI tests.
+- [ ] Full audio metadata extraction / tag editing for every codec and container, artwork extraction / display throughout all UI surfaces, and broad codec coverage (FLAC, ALAC, AAC, Opus and other formats).
+- [ ] Automated playback, metadata, LRC, persistence, M3U, media-key, microphone and UI tests.
 - [ ] Verify native installers and playback on real Windows 10 / 11 devices.
 
 ## Platform mapping
@@ -51,6 +53,7 @@ Last updated: 2026-12-12
 | Floating lyrics overlay permission | Always-on-top desktop lyrics window |
 | SharedPreferences / Room | Per-user Preferences store and M3U / M3U8 import-export; Room migration is pending |
 | Microphone permission / AudioRecord | Explicit capture request from the default Windows recording device; Windows privacy settings govern access |
+| Android tag editor / MediaStore tag write | Direct jaudiotagger writes to the local audio file |
 | Android lifecycle / splash | Desktop window lifecycle and close-to-tray behaviour |
 
 These implementations provide equivalent interaction patterns, not Android API compatibility.

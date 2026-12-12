@@ -21,7 +21,13 @@ import javax.sound.sampled.UnsupportedAudioFileException
 import javax.swing.SwingUtilities
 import kotlin.math.log10
 
-data class Track(val file: File, val title: String, val artist: String) {
+data class Track(
+    val file: File,
+    val title: String,
+    val artist: String,
+    val album: String? = null,
+    val durationMs: Long = 0L
+) {
     companion object {
         fun fromFile(file: File): Track {
             val name = file.nameWithoutExtension
@@ -45,6 +51,7 @@ class DesktopPlayer {
     private val lyricsService = DesktopLyricsService()
     private val songRecognitionService = DesktopSongRecognitionService()
     private val lyricsRequested = ConcurrentHashMap.newKeySet<String>()
+    private val metadataScans = ConcurrentHashMap.newKeySet<String>()
 
     val library = mutableStateListOf<Track>()
     val queue = mutableStateListOf<Track>()
@@ -91,6 +98,7 @@ class DesktopPlayer {
         restorePlaylists()
         currentTrack = preferences.get("lastTrack", null)?.let(::trackFromPath) ?: queue.firstOrNull()
         currentTrack?.let { loadLyrics(it, fetchOnline = true) }
+        refreshMetadataAsync(library + queue)
     }
 
     fun addFiles(files: List<File>) {
@@ -98,20 +106,21 @@ class DesktopPlayer {
             it.isFile && it.extension.lowercase(Locale.ROOT) in supportedExtensions
         }.distinctBy { it.absoluteFile.toPath().normalize().toString() }
 
-        var added = 0
+        val newlyAdded = mutableListOf<Track>()
         accepted.forEach { file ->
             val track = Track.fromFile(file)
             if (library.none { it.identity == track.identity }) {
                 library.add(track)
-                added++
+                newlyAdded.add(track)
             }
         }
-        if (added == 0) {
+        if (newlyAdded.isEmpty()) {
             errorMessage = "No new supported audio files were selected. Current formats: MP3, WAV, AIFF and AU."
             return
         }
         if (queue.isEmpty()) queue.addAll(library)
         persistAll()
+        refreshMetadataAsync(newlyAdded)
         if (currentTrack == null) {
             currentTrack = queue.firstOrNull()
             currentTrack?.let { loadLyrics(it, fetchOnline = true) }
@@ -386,6 +395,7 @@ class DesktopPlayer {
         )
         if (queue.isEmpty()) queue.addAll(library)
         persistAll()
+        refreshMetadataAsync(importedTracks)
         return true
     }
 
@@ -419,6 +429,80 @@ class DesktopPlayer {
 
     fun reloadLyrics() {
         currentTrack?.let { loadLyrics(it, fetchOnline = true, force = true) }
+    }
+
+    fun updateTrackMetadata(
+        track: Track,
+        title: String,
+        artist: String,
+        album: String,
+        coverArtBytes: ByteArray? = null
+    ) {
+        if (title.isBlank() || artist.isBlank()) {
+            errorMessage = "Title and artist are required."
+            return
+        }
+        Thread({
+            val result = runCatching {
+                DesktopMediaMetadataService.write(track.file, title, artist, album, coverArtBytes)
+                DesktopMediaMetadataService.read(track.file)
+                    ?: DesktopAudioMetadata(title.trim(), artist.trim(), album.trim().takeIf { it.isNotBlank() }, track.durationMs)
+            }
+            SwingUtilities.invokeLater {
+                result.onSuccess { metadata ->
+                    applyMetadata(track.identity, metadata)
+                    errorMessage = "Audio tags saved successfully."
+                }.onFailure { error ->
+                    errorMessage = "Could not write audio tags: " + (error.message ?: error.javaClass.simpleName)
+                }
+            }
+        }, "Quantune audio tag writer").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun refreshMetadataAsync(tracks: List<Track>) {
+        val pending = tracks.distinctBy { it.identity }
+            .filter { metadataScans.add(it.identity) }
+        if (pending.isEmpty()) return
+        Thread({
+            pending.forEach { track ->
+                try {
+                    val metadata = DesktopMediaMetadataService.read(track.file)
+                    if (metadata != null) {
+                        SwingUtilities.invokeLater { applyMetadata(track.identity, metadata) }
+                    }
+                } finally {
+                    metadataScans.remove(track.identity)
+                }
+            }
+        }, "Quantune library metadata scanner").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun applyMetadata(identity: String, metadata: DesktopAudioMetadata) {
+        fun merge(track: Track): Track = track.copy(
+            title = metadata.title ?: track.title,
+            artist = metadata.artist ?: track.artist,
+            album = metadata.album ?: track.album,
+            durationMs = metadata.durationMs.takeIf { it > 0L } ?: track.durationMs
+        )
+
+        val libraryIndex = library.indexOfFirst { it.identity == identity }
+        if (libraryIndex >= 0) library[libraryIndex] = merge(library[libraryIndex])
+        val queueIndex = queue.indexOfFirst { it.identity == identity }
+        if (queueIndex >= 0) queue[queueIndex] = merge(queue[queueIndex])
+
+        val active = currentTrack
+        if (active?.identity == identity) {
+            currentTrack = merge(active)
+            if (lyrics.isEmpty()) {
+                currentTrack?.let { loadLyrics(it, fetchOnline = true, force = true) }
+            }
+        }
     }
 
     fun startSongRecognition() {

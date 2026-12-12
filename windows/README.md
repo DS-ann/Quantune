@@ -27,6 +27,7 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds the Wi
 - Local playback controls, queue reorder, shuffle, repeat, seek and volume.
 - Persistent library, queue, liked tracks, listening history and playlists in the current Windows user's preferences store.
 - Add / remove tracks from playlists, remove library entries and import / export M3U / M3U8 playlists with relative paths.
+- Read embedded title, artist, album and duration tags; edit those tags and embed JPG / PNG cover artwork into local audio files.
 - Local LRC sidecar lyrics and exact track / artist lookup through LRCLIB.
 - Song recognition using the Windows default recording device, local fingerprint generation and Shazam matching. Only the fingerprint is transmitted; captured audio is not sent.
 - Windows notification-area icon with transport commands and now-playing notifications while hidden.
@@ -36,12 +37,12 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds the Wi
 
 ## Windows-specific replacements
 
-Android MediaStore is replaced with filesystem and file-picker access. The Android foreground audio service is replaced by the desktop player engine and a tray-resident application lifecycle. Android playback notifications and media buttons are replaced by a Windows notification-area menu and multimedia key registration. Android home-screen player widgets and the floating lyrics permission overlay are replaced by independent always-on-top desktop windows. Android microphone recording is replaced by explicit user-started capture from the default Windows recording device. Android Room playlists are represented by desktop playlists and can be imported / exported as M3U files.
+Android MediaStore is replaced with filesystem and file-picker access. The Android foreground audio service is replaced by the desktop player engine and a tray-resident application lifecycle. Android playback notifications and media buttons are replaced by a Windows notification-area menu and multimedia key registration. Android home-screen player widgets and the floating lyrics permission overlay are replaced by independent always-on-top desktop windows. Android microphone recording is replaced by explicit user-started capture from the default Windows recording device. Android Room playlists are represented by desktop playlists and can be imported / exported as M3U files. Android tag editing is replaced by direct filesystem tag writes with jaudiotagger.
 
 These are Windows-native behaviour equivalents, not Android APIs running on Windows.
 
 ## Remaining work
 
-This is an incremental port, not yet full Android feature parity. Online music discovery and streaming, all Android resolver integrations, the full lyrics-provider chain and karaoke / translation, downloads and stream cache, crossfade / gapless playback, EQ and visualizers, Listen Together, full artwork / tag editing, robust system media transport metadata integration and broad codec support still need desktop implementations.
+This is an incremental port, not yet full Android feature parity. Online music discovery and streaming, all Android resolver integrations, the full lyrics-provider chain and karaoke / translation, downloads and stream cache, crossfade / gapless playback, EQ and visualizers, Listen Together, full system media transport metadata integration and broad codec support still need desktop implementations.
 
 See PORTING_STATUS.md for the tracked list. Android-only services and resources are deliberately not copied into the Windows source set.

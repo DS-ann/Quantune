@@ -766,7 +766,13 @@ private fun TrackRow(
     playlistId: String? = null
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    var showTagEditor by remember(track.identity) { mutableStateOf(false) }
+    var editTitle by remember(track.identity, track.title) { mutableStateOf(track.title) }
+    var editArtist by remember(track.identity, track.artist) { mutableStateOf(track.artist) }
+    var editAlbum by remember(track.identity, track.album) { mutableStateOf(track.album.orEmpty()) }
+    var coverArtBytes by remember(track.identity) { mutableStateOf<ByteArray?>(null) }
     val selected = player.currentTrack?.identity == track.identity
+
     Surface(
         onClick = { player.play(track) },
         modifier = Modifier.fillMaxWidth(),
@@ -786,7 +792,19 @@ private fun TrackRow(
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                Text(track.artist, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), maxLines = 1)
+                val subtitle = listOfNotNull(
+                    track.artist.takeIf { it.isNotBlank() },
+                    track.album?.takeIf { it.isNotBlank() }
+                ).joinToString("  ·  ")
+                Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), maxLines = 1)
+            }
+            if (track.durationMs > 0L) {
+                Text(
+                    formatTime(track.durationMs),
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                    modifier = Modifier.padding(horizontal = 5.dp)
+                )
             }
             if (showReorder && index >= 0) {
                 IconButton(onClick = { player.moveTrack(index, -1) }, enabled = index > 0) { Text("↑") }
@@ -798,6 +816,16 @@ private fun TrackRow(
             Box {
                 IconButton(onClick = { menuOpen = true }) { Text("⋮", fontSize = 19.sp) }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Edit audio tags") },
+                        onClick = {
+                            editTitle = track.title
+                            editArtist = track.artist
+                            editAlbum = track.album.orEmpty()
+                            menuOpen = false
+                            showTagEditor = true
+                        }
+                    )
                     if (playlistId != null) {
                         DropdownMenuItem(
                             text = { Text("Remove from playlist") },
@@ -824,6 +852,50 @@ private fun TrackRow(
                 Text(if (selected && player.isPlaying) "Ⅱ" else "▶", fontSize = 16.sp, color = Accent)
             }
         }
+    }
+
+    if (showTagEditor) {
+        AlertDialog(
+            onDismissRequest = { showTagEditor = false },
+            title = { Text("Edit audio tags") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        track.file.name,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                    )
+                    OutlinedTextField(
+                        value = editTitle,
+                        onValueChange = { editTitle = it },
+                        singleLine = true,
+                        label = { Text("Title") }
+                    )
+                    OutlinedTextField(
+                        value = editArtist,
+                        onValueChange = { editArtist = it },
+                        singleLine = true,
+                        label = { Text("Artist") }
+                    )
+                    OutlinedTextField(
+                        value = editAlbum,
+                        onValueChange = { editAlbum = it },
+                        singleLine = true,
+                        label = { Text("Album") }
+                    )
+                    OutlinedButton(onClick = { chooseCoverImage(player) { coverArtBytes = it } }) {
+                        Text(if (coverArtBytes == null) "Choose cover art" else "Cover art selected")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    player.updateTrackMetadata(track, editTitle, editArtist, editAlbum, coverArtBytes)
+                    showTagEditor = false
+                }) { Text("Save tags") }
+            },
+            dismissButton = { TextButton(onClick = { showTagEditor = false }) { Text("Cancel") } }
+        )
     }
 }
 
@@ -992,6 +1064,27 @@ private fun choosePlaylistImport(player: DesktopPlayer) {
             player.errorMessage = "The playlist did not contain any available local audio files."
         }
     }
+}
+
+private fun chooseCoverImage(player: DesktopPlayer, onSelected: (ByteArray) -> Unit) {
+    val chooser = JFileChooser().apply {
+        dialogTitle = "Choose embedded cover art"
+        fileSelectionMode = JFileChooser.FILES_ONLY
+        fileFilter = FileNameExtensionFilter("Image files", "jpg", "jpeg", "png")
+    }
+    if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return
+    val file = chooser.selectedFile
+    if (file.length() !in 1..(8L * 1024L * 1024L)) {
+        player.errorMessage = "Cover art must be a non-empty image no larger than 8 MB."
+        return
+    }
+    val bytes = runCatching { file.readBytes() }.getOrNull()
+    val validImage = runCatching { javax.imageio.ImageIO.read(file) != null }.getOrDefault(false)
+    if (bytes == null || !validImage) {
+        player.errorMessage = "Quantune could not read the selected image."
+        return
+    }
+    onSelected(bytes)
 }
 
 private fun choosePlaylistExport(name: String, onSave: (File) -> Unit) {
