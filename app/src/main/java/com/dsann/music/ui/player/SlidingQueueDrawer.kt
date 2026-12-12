@@ -65,7 +65,7 @@ fun SlidingQueueDrawer(
     playerBackgroundColor: Int,
     dynamicAccentColor: Color,
     isDark: Boolean,
-    onSongLongClick: (SongItem) -> Unit,
+    onSongLongClick: (SongItem, Int) -> Unit,
     onRemoveFromQueue: (Int) -> Unit,
     playerSharedViewModel: PlayerSharedViewModel,
     modifier: Modifier = Modifier
