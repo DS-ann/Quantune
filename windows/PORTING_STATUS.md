@@ -8,6 +8,7 @@ Last updated: 2026-12-12
 - [x] Dedicated Windows GitHub Actions build workflow.
 - [x] Quantune desktop navigation and Explore, Library, Queue, Lyrics, Playlists, Liked Songs, Listening History, Song Recognition and Settings pages.
 - [x] Local file and recursive folder import, persistent library and queue.
+- [x] Additional pure-Java Java Sound decoders for FLAC, AAC / M4A, Ogg Vorbis and APE alongside MP3, WAV, AIFF and AU.
 - [x] Local title / artist search over the Windows music library.
 - [x] Local playback controls, seek, volume, previous / next, queue reorder, shuffle and repeat-current-track.
 - [x] Persistent liked tracks, listening history and named playlists.
@@ -38,7 +39,8 @@ Last updated: 2026-12-12
 - [ ] Listen Together network sessions and synchronized playback.
 - [ ] Song recognition verified against real microphone hardware on Windows 10 / 11.
 - [ ] Windows System Media Transport Controls metadata / artwork session, taskbar media controls and robust native toast notifications. Current media-key and tray controls are the initial desktop equivalents.
-- [ ] Full audio metadata extraction / tag editing for every codec and container, artwork extraction / display throughout all UI surfaces, and broad codec coverage (FLAC, ALAC, AAC, Opus and other formats).
+- [ ] Opus, ALAC and other remaining codec coverage; verify every included Java Sound decoder with real sample files and Windows playback devices.
+- [ ] Full artwork extraction / display throughout every UI surface and tag editing for every supported container.
 - [ ] Automated playback, metadata, LRC, persistence, M3U, media-key, microphone and UI tests.
 - [ ] Verify native installers and playback on real Windows 10 / 11 devices.
 

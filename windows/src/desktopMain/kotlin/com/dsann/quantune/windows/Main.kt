@@ -375,7 +375,7 @@ private fun ExplorePage(player: DesktopPlayer) {
         if (player.queue.isEmpty()) {
             EmptyPanel(
                 title = "Your library starts here",
-                subtitle = "Add MP3, WAV, AIFF or AU files to begin listening.",
+                subtitle = "Add MP3, WAV, AIFF, AU, FLAC, M4A, AAC, Ogg Vorbis or APE files to begin listening.",
                 action = "Choose music",
                 onAction = { chooseMusicFiles(player::addFiles) }
             )
@@ -1166,7 +1166,10 @@ private fun chooseMusicFiles(onPicked: (List<File>) -> Unit) {
         dialogTitle = "Add music to Quantune"
         isMultiSelectionEnabled = true
         fileSelectionMode = JFileChooser.FILES_ONLY
-        fileFilter = FileNameExtensionFilter("Audio files (MP3, WAV, AIFF, AU)", "mp3", "wav", "aiff", "aif", "au")
+        fileFilter = FileNameExtensionFilter(
+            "Audio files (MP3, WAV, AIFF, AU, FLAC, M4A, AAC, OGG, APE)",
+            "mp3", "wav", "aiff", "aif", "au", "flac", "m4a", "aac", "ogg", "ape"
+        )
     }
     if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
         val selected = chooser.selectedFiles?.toList().orEmpty().ifEmpty { listOfNotNull(chooser.selectedFile) }
@@ -1181,7 +1184,7 @@ private fun chooseMusicFolder(onPicked: (List<File>) -> Unit) {
     }
     if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
         val folder = chooser.selectedFile
-        val supported = setOf("mp3", "wav", "aiff", "aif", "au")
+        val supported = setOf("mp3", "wav", "aiff", "aif", "au", "flac", "m4a", "aac", "ogg", "ape")
         val files = folder.walkTopDown()
             .filter { it.isFile && it.extension.lowercase(Locale.ROOT) in supported }
             .take(5000)

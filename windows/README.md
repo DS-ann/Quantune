@@ -21,7 +21,7 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds and up
 ## Implemented Windows features
 
 - Compose Desktop UI with Explore, Library, Queue, Lyrics, Playlists, Liked Songs, Listening History, Song Recognition and Settings.
-- Local audio file and recursive folder import; title / artist search across the local library.
+- Local audio file and recursive folder import; title / artist search across the local library. Java Sound decoders cover MP3, WAV, AIFF, AU, FLAC, AAC/M4A, Ogg Vorbis and APE.
 - Local playback controls, queue reorder, shuffle, repeat, seek and volume.
 - Persistent library, queue, liked tracks, listening history and playlists in the current Windows user's preferences store.
 - Add / remove tracks from playlists, remove library entries and import / export M3U / M3U8 playlists with relative paths.
@@ -41,6 +41,6 @@ These are Windows-native behaviour equivalents, not Android APIs running on Wind
 
 ## Remaining work
 
-This is an incremental port, not yet full Android feature parity. Online music discovery and streaming, all Android resolver integrations, the full lyrics-provider chain and karaoke / translation, downloads and stream cache, crossfade / gapless playback, EQ and visualizers, Listen Together, full system media transport metadata integration and broad codec support still need desktop implementations.
+This is an incremental port, not yet full Android feature parity. Online music discovery and streaming, all Android resolver integrations, the full lyrics-provider chain and karaoke / translation, downloads and stream cache, crossfade / gapless playback, EQ and visualizers, Listen Together, full system media transport metadata integration, Opus decoding and further less-common codec support still need desktop implementations.
 
 See PORTING_STATUS.md for the tracked list. Android-only services and resources are deliberately not copied into the Windows source set.

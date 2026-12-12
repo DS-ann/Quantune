@@ -87,7 +87,10 @@ class DesktopPlayer {
     private var clip: Clip? = null
     private var progressTimer: Timer? = null
     private var completionHandled = AtomicBoolean(false)
-    private val supportedExtensions = setOf("mp3", "wav", "aiff", "aif", "au")
+    private val supportedExtensions = setOf(
+        "mp3", "wav", "aiff", "aif", "au",
+        "flac", "m4a", "aac", "ogg", "ape"
+    )
 
     init {
         library.addAll(readTrackPaths("library"))
@@ -115,7 +118,7 @@ class DesktopPlayer {
             }
         }
         if (newlyAdded.isEmpty()) {
-            errorMessage = "No new supported audio files were selected. Current formats: MP3, WAV, AIFF and AU."
+            errorMessage = "No new supported audio files were selected. Current formats: MP3, WAV, AIFF, AU, FLAC, M4A, AAC, Ogg Vorbis and APE."
             return
         }
         if (queue.isEmpty()) queue.addAll(library)
@@ -246,7 +249,7 @@ class DesktopPlayer {
             isPlaying = false
             errorMessage = "Quantune could not play " + track.file.name + ". " +
                 (error.message ?: error.javaClass.simpleName) +
-                "\n\nThis build supports MP3, WAV, AIFF and AU where a compatible Java Sound decoder is available."
+                "\n\nThis build supports MP3, WAV, AIFF, AU, FLAC, AAC/M4A, Ogg Vorbis and APE where a compatible Java Sound decoder is available."
         }
     }
 
