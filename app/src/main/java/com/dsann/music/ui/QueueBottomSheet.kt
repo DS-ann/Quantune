@@ -162,8 +162,8 @@ class QueueBottomSheet : BottomSheetDialogFragment() {
                 ) {
                     QueueBottomSheetContent(
                         viewModel = viewModel,
-                        onSongLongClick = { song ->
-                            showQueueSongActions(requireContext(), song, viewModel)
+                        onSongLongClick = { song, queueIndex ->
+                            showQueueSongActions(requireContext(), song, queueIndex, viewModel)
                         }
                     )
                 }
@@ -404,7 +404,7 @@ internal fun startQueueDownloads(
 @Composable
 fun QueueBottomSheetContent(
     viewModel: PlayerSharedViewModel,
-    onSongLongClick: (SongItem) -> Unit = {}
+    onSongLongClick: (SongItem, Int) -> Unit = { _, _ -> }
 ) {
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -1208,7 +1208,7 @@ internal fun QueueDisplayRow(
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
     onToggleSelection: () -> Unit = {},
-    onLongClick: (SongItem) -> Unit,
+    onLongClick: (SongItem, Int) -> Unit,
     onSwipeRemove: (Int) -> Unit,
     onPlaySongAtIndex: (Int) -> Unit
 ) {
@@ -1237,7 +1237,7 @@ internal fun QueueDisplayRow(
             selectionMode = selectionMode,
             isSelected = isSelected,
             onToggleSelection = onToggleSelection,
-            onLongClick = { onLongClick(song) },
+            onLongClick = { onLongClick(song, originalIndex) },
             onSwipeRemove = { onSwipeRemove(originalIndex) },
             onClick = { if (originalIndex >= 0) onPlaySongAtIndex(originalIndex) }
         )
@@ -1253,7 +1253,7 @@ internal fun QueueDraggedSongOverlay(
     contentPadding: PaddingValues,
     selectionMode: Boolean = false,
     onToggleSelection: (String) -> Unit = {},
-    onSongLongClick: (SongItem) -> Unit,
+    onSongLongClick: (SongItem, Int) -> Unit,
     onSwipeRemove: (Int) -> Unit,
     onPlaySongAtIndex: (Int) -> Unit
 ) {
@@ -1292,7 +1292,7 @@ internal fun QueueDraggedSongOverlay(
             rowKey = entry.stableKey,
             selectionMode = selectionMode,
             onToggleSelection = { onToggleSelection(entry.stableKey) },
-            onLongClick = { onSongLongClick(song) },
+            onLongClick = { onSongLongClick(song, originalIndex) },
             onSwipeRemove = { onSwipeRemove(originalIndex) },
             modifier = Modifier.fillMaxWidth(),
             onClick = { onPlaySongAtIndex(originalIndex) }
@@ -1692,6 +1692,7 @@ fun Modifier.dragContainer(dragDropState: DragDropState, enabled: Boolean): Modi
 fun showQueueSongActions(
     context: Context,
     song: SongItem,
+    queueIndex: Int,
     viewModel: PlayerSharedViewModel
 ) {
     val activity = context.findFragmentActivity() ?: return
@@ -1701,7 +1702,7 @@ fun showQueueSongActions(
     val sheet = SongActionsBottomSheet.newInstance(song, showAddToQueue = false, showRemoveFromQueue = true, showDelete = false, queueSongMode = true)
     sheet.setActionListener(object : SongActionsBottomSheet.ActionListener {
         override fun onPlay(song: SongItem) {
-            viewModel.playSong(song)
+            viewModel.playSongAtIndex(queueIndex)
         }
 
         override fun onPlayNext(song: SongItem) {
@@ -1709,7 +1710,7 @@ fun showQueueSongActions(
         }
 
         override fun onAddToQueue(song: SongItem) = Unit
-        override fun onDelete(song: SongItem) { viewModel.removeFromQueue(song.id) }
+        override fun onDelete(song: SongItem) { viewModel.removeFromQueueAt(queueIndex) }
         override fun onEdit(song: SongItem) = Unit
 
         override fun onFavorite(song: SongItem, isFav: Boolean) {
