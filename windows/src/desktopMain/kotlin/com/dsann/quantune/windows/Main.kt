@@ -210,7 +210,7 @@ private fun Sidebar(player: DesktopPlayer) {
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
             fontWeight = FontWeight.SemiBold
         )
-        DesktopPage.entries.forEach { page ->
+        DesktopPage.entries.filter { it != DesktopPage.PLAYLIST_DETAIL }.forEach { page ->
             val selected = player.page == page
             Surface(
                 onClick = { player.page = page },
@@ -246,7 +246,7 @@ private fun Sidebar(player: DesktopPlayer) {
         }
         Spacer(Modifier.height(14.dp))
         Text(
-            "Quantune Desktop  ·  0.1.0",
+            "Quantune Desktop  ·  0.2.0",
             modifier = Modifier.padding(start = 8.dp),
             fontSize = 10.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
@@ -284,7 +284,10 @@ private fun TopBar(player: DesktopPlayer) {
         Spacer(Modifier.weight(1f))
         OutlinedTextField(
             value = player.searchQuery,
-            onValueChange = { player.searchQuery = it },
+            onValueChange = {
+                player.searchQuery = it
+                if (it.isNotBlank()) player.page = DesktopPage.LIBRARY
+            },
             modifier = Modifier.width(310.dp).height(56.dp),
             singleLine = true,
             placeholder = { Text("Search your library") },
@@ -509,11 +512,13 @@ private fun PlaylistsPage(player: DesktopPlayer) {
                 Text("Your playlists", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(player.playlists.size.toString() + " saved playlists", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
             }
+            OutlinedButton(onClick = { choosePlaylistImport(player) }) { Text("Import M3U") }
+            Spacer(Modifier.width(8.dp))
             Button(onClick = { playlistName = ""; showCreate = true }) { Text("＋  Create playlist") }
         }
         Spacer(Modifier.height(14.dp))
         if (player.playlists.isEmpty()) {
-            EmptyPanel("No playlists yet", "Create a playlist, then add tracks from your library using the track menu.", "Create playlist") {
+            EmptyPanel("No playlists yet", "Create a playlist, or import an M3U / M3U8 playlist file.", "Create playlist") {
                 showCreate = true
             }
         } else {
@@ -531,6 +536,13 @@ private fun PlaylistsPage(player: DesktopPlayer) {
                                 Text(playlist.name, fontWeight = FontWeight.SemiBold)
                                 Text(playlist.trackPaths.size.toString() + " tracks", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
                             }
+                            TextButton(onClick = {
+                                choosePlaylistExport(playlist.name) { destination ->
+                                    if (!player.exportPlaylistFile(playlist.id, destination)) {
+                                        player.errorMessage = "This playlist has no available local tracks to export."
+                                    }
+                                }
+                            }) { Text("Export") }
                             TextButton(onClick = { player.removePlaylist(playlist.id) }) { Text("Delete") }
                         }
                     }
@@ -965,6 +977,38 @@ private fun FloatingLyricsWindow(player: DesktopPlayer) {
                 }
             }
         }
+    }
+}
+
+private fun choosePlaylistImport(player: DesktopPlayer) {
+    val chooser = JFileChooser().apply {
+        dialogTitle = "Import an M3U playlist"
+        isMultiSelectionEnabled = false
+        fileSelectionMode = JFileChooser.FILES_ONLY
+        fileFilter = FileNameExtensionFilter("M3U playlists", "m3u", "m3u8")
+    }
+    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+        if (!player.importPlaylistFile(chooser.selectedFile)) {
+            player.errorMessage = "The playlist did not contain any available local audio files."
+        }
+    }
+}
+
+private fun choosePlaylistExport(name: String, onSave: (File) -> Unit) {
+    val chooser = JFileChooser().apply {
+        dialogTitle = "Export playlist"
+        dialogType = JFileChooser.SAVE_DIALOG
+        isMultiSelectionEnabled = false
+        fileSelectionMode = JFileChooser.FILES_ONLY
+        fileFilter = FileNameExtensionFilter("M3U playlist", "m3u")
+        selectedFile = File(name.replace(Regex("[\\\\/:*?\"<>|]"), "_") + ".m3u")
+    }
+    if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
+        var destination = chooser.selectedFile
+        if (!destination.name.endsWith(".m3u", ignoreCase = true)) {
+            destination = File(destination.parentFile, destination.name + ".m3u")
+        }
+        onSave(destination)
     }
 }
 

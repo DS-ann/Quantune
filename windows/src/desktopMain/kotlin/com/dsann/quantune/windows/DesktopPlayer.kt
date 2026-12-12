@@ -335,6 +335,85 @@ class DesktopPlayer {
         }
     }
 
+    fun importPlaylistFile(source: File): Boolean {
+        if (!source.isFile ||
+            (!source.extension.equals("m3u", ignoreCase = true) &&
+                !source.extension.equals("m3u8", ignoreCase = true))
+        ) return false
+
+        val importedTracks = runCatching {
+            source.readLines(Charsets.UTF_8)
+                .asSequence()
+                .map(String::trim)
+                .filter { it.isNotBlank() && !it.startsWith("#") }
+                .mapNotNull { raw ->
+                    val candidate = runCatching {
+                        val parsed = java.net.URI(raw)
+                        when {
+                            parsed.scheme.equals("http", true) || parsed.scheme.equals("https", true) -> null
+                            parsed.scheme.equals("file", true) -> File(parsed)
+                            parsed.scheme != null -> null
+                            else -> {
+                                val entry = File(raw)
+                                if (entry.isAbsolute) entry else File(source.parentFile, raw)
+                            }
+                        }
+                    }.getOrElse {
+                        val entry = File(raw)
+                        if (entry.isAbsolute) entry else File(source.parentFile, raw)
+                    }
+                    candidate?.takeIf { it.isFile }?.let(Track::fromFile)
+                }
+                .distinctBy { it.identity }
+                .toList()
+        }.getOrDefault(emptyList())
+
+        if (importedTracks.isEmpty()) return false
+
+        importedTracks.forEach { track ->
+            if (library.none { it.identity == track.identity }) library.add(track)
+        }
+        val baseName = source.nameWithoutExtension.ifBlank { "Imported playlist" }
+        val uniqueName = generateSequence(baseName) { current -> "$current (imported)" }
+            .first { candidate -> playlists.none { it.name.equals(candidate, ignoreCase = true) } }
+            .take(64)
+        playlists.add(
+            DesktopPlaylist(
+                id = java.util.UUID.randomUUID().toString(),
+                name = uniqueName,
+                trackPaths = importedTracks.map { it.identity }
+            )
+        )
+        if (queue.isEmpty()) queue.addAll(library)
+        persistAll()
+        return true
+    }
+
+    fun exportPlaylistFile(playlistId: String, destination: File): Boolean {
+        val playlist = playlists.firstOrNull { it.id == playlistId } ?: return false
+        val existingTracks = tracksFor(playlist)
+        if (existingTracks.isEmpty()) return false
+
+        return runCatching {
+            val destinationDirectory = destination.absoluteFile.parentFile
+                ?: throw IllegalArgumentException("Choose a valid destination folder.")
+            val output = buildString {
+                appendLine("#EXTM3U")
+                appendLine("#PLAYLIST:\${playlist.name}")
+                existingTracks.forEach { track ->
+                    appendLine("#EXTINF:-1,\${track.artist} - \${track.title}")
+                    val path = track.file.absoluteFile.toPath().normalize()
+                    val base = destinationDirectory.toPath().toAbsolutePath().normalize()
+                    val storedPath = runCatching { base.relativize(path).toString() }
+                        .getOrElse { path.toString() }
+                    appendLine(storedPath)
+                }
+            }
+            destination.writeText(output, Charsets.UTF_8)
+            true
+        }.getOrDefault(false)
+    }
+
     fun tracksFor(playlist: DesktopPlaylist): List<Track> = playlist.trackPaths.mapNotNull(::trackFromPath)
     fun tracksForPaths(paths: List<String>): List<Track> = paths.mapNotNull(::trackFromPath)
 
