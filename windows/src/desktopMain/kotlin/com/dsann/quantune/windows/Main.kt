@@ -15,13 +15,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import com.dsann.music.data.lyrics.LineSyncedLyricTimeline
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.Locale
+import javax.imageio.ImageIO
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
@@ -758,6 +764,55 @@ private fun SettingRow(title: String, description: String, control: @Composable 
 }
 
 @Composable
+private fun TrackArtwork(
+    track: Track?,
+    size: Dp,
+    selected: Boolean = false
+) {
+    var artwork by remember(track?.identity, track?.file?.lastModified()) {
+        mutableStateOf<ImageBitmap?>(null)
+    }
+
+    LaunchedEffect(track?.identity, track?.file?.lastModified()) {
+        val file = track?.file
+        artwork = if (file == null) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                DesktopMediaMetadataService.readArtwork(file)?.let { bytes ->
+                    runCatching {
+                        ImageIO.read(ByteArrayInputStream(bytes))?.toComposeImageBitmap()
+                    }.getOrNull()
+                }
+            }
+        }
+    }
+
+    Surface(
+        shape = RoundedCornerShape(11.dp),
+        color = if (selected) Accent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
+        modifier = Modifier.size(size)
+    ) {
+        if (artwork != null) {
+            Image(
+                bitmap = artwork!!,
+                contentDescription = "Album artwork",
+                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    "♫",
+                    fontSize = (size.value * 0.52f).sp,
+                    color = if (selected) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun TrackRow(
     player: DesktopPlayer,
     track: Track,
@@ -780,15 +835,7 @@ private fun TrackRow(
         color = if (selected) Accent.copy(alpha = 0.13f) else MaterialTheme.colorScheme.surface
     ) {
         Row(Modifier.height(68.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(
-                shape = RoundedCornerShape(11.dp),
-                color = if (selected) Accent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
-                modifier = Modifier.size(42.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text("♫", fontSize = 21.sp, color = if (selected) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
-                }
-            }
+            TrackArtwork(track, 42.dp, selected)
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -940,7 +987,9 @@ private fun MiniPlayer(player: DesktopPlayer) {
             Modifier.fillMaxSize().padding(horizontal = 23.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.width(210.dp)) {
+            TrackArtwork(player.currentTrack, 54.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.width(190.dp)) {
                 Text(
                     player.currentTrack?.title ?: "Choose something to play",
                     fontSize = 13.sp,
@@ -996,6 +1045,8 @@ private fun FloatingMiniPlayer(player: DesktopPlayer) {
         verticalArrangement = Arrangement.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            TrackArtwork(player.currentTrack, 48.dp)
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(player.currentTrack?.title ?: "Quantune", fontWeight = FontWeight.SemiBold, maxLines = 1)
                 Text(player.currentTrack?.artist ?: "No track playing", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), maxLines = 1)

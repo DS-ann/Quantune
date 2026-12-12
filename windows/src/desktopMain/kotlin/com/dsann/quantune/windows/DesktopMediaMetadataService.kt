@@ -44,6 +44,24 @@ object DesktopMediaMetadataService {
         }
     }
 
+    fun readArtwork(file: File): ByteArray? {
+        if (!file.isFile) return null
+        return runCatching {
+            val audioFile = AudioFileIO.read(file)
+            val bytes = audioFile.tag?.artworkList?.firstOrNull()?.binaryData
+                ?.takeIf { it.isNotEmpty() && it.size <= MAX_ARTWORK_BYTES }
+                ?: return null
+            if (isSupportedImage(bytes)) bytes else null
+        }.getOrNull()
+    }
+
+    private const val MAX_ARTWORK_BYTES = 8 * 1024 * 1024
+
+    private fun isSupportedImage(bytes: ByteArray): Boolean =
+        (bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) ||
+            (bytes.size >= 8 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
+                bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte())
+
     fun write(
         file: File,
         title: String,

@@ -7,18 +7,16 @@ This folder contains the independent Windows desktop application target. The And
 Use JDK 21 or newer and the repository Gradle wrapper:
 
 ~~~powershell
-.\gradlew.bat -p windows --no-daemon clean packageWindowsZip
+.\gradlew.bat -p windows --no-daemon clean packageWindowsZip packageDistributionForCurrentOS
 ~~~
 
 Build outputs:
 
 - windows/build/distributions/Quantune-Windows.zip — self-contained app image.
-- windows/build/compose/binaries/main/exe/ — Windows installer executable.
-- windows/build/compose/binaries/main/msi/ — Windows MSI installer.
+- windows/build/compose/binaries/main/exe/Quantune-0.2.0.exe — Windows installer.
+- windows/build/compose/binaries/main/msi/Quantune-0.2.0.msi — MSI installer.
 
-The ZIP contains a self-contained app folder. Extract it and launch Quantune.exe.
-
-The GitHub Actions workflow at .github/workflows/windows-build.yml builds the Windows packages when this branch changes and can also be started manually from GitHub Actions.
+The GitHub Actions workflow at .github/workflows/windows-build.yml builds and uploads all three outputs for this branch.
 
 ## Implemented Windows features
 
@@ -27,17 +25,17 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds the Wi
 - Local playback controls, queue reorder, shuffle, repeat, seek and volume.
 - Persistent library, queue, liked tracks, listening history and playlists in the current Windows user's preferences store.
 - Add / remove tracks from playlists, remove library entries and import / export M3U / M3U8 playlists with relative paths.
-- Read embedded title, artist, album and duration tags; edit those tags and embed JPG / PNG cover artwork into local audio files.
+- Read embedded title, artist, album, duration and cover-art tags; display embedded artwork in track rows and player windows; edit tags and embed JPG / PNG cover art.
 - Local LRC sidecar lyrics and exact track / artist lookup through LRCLIB.
 - Song recognition using the Windows default recording device, local fingerprint generation and Shazam matching. Only the fingerprint is transmitted; captured audio is not sent.
 - Windows notification-area icon with transport commands and now-playing notifications while hidden.
 - Windows global play / pause, previous and next multimedia key registrations.
 - Close-to-tray playback, plus separate always-on-top mini-player and lyrics windows.
-- Self-contained Windows runtime and EXE / MSI packaging.
+- Self-contained Windows runtime, ZIP package, EXE installer and MSI installer.
 
 ## Windows-specific replacements
 
-Android MediaStore is replaced with filesystem and file-picker access. The Android foreground audio service is replaced by the desktop player engine and a tray-resident application lifecycle. Android playback notifications and media buttons are replaced by a Windows notification-area menu and multimedia key registration. Android home-screen player widgets and the floating lyrics permission overlay are replaced by independent always-on-top desktop windows. Android microphone recording is replaced by explicit user-started capture from the default Windows recording device. Android Room playlists are represented by desktop playlists and can be imported / exported as M3U files. Android tag editing is replaced by direct filesystem tag writes with jaudiotagger.
+Android MediaStore is replaced with filesystem and file-picker access. The Android foreground audio service is replaced by the desktop player engine and a tray-resident application lifecycle. Android playback notifications and media buttons are replaced by a Windows notification-area menu and multimedia key registration. Android home-screen player widgets and the floating lyrics permission overlay are replaced by independent always-on-top desktop windows. Android microphone recording is replaced by explicit user-started capture from the default Windows recording device. Android Room playlists are represented by desktop playlists and can be imported / exported as M3U files. Android tag editing is replaced by direct filesystem tag reads and writes with jaudiotagger.
 
 These are Windows-native behaviour equivalents, not Android APIs running on Windows.
 

@@ -13,7 +13,8 @@ Last updated: 2026-12-12
 - [x] Persistent liked tracks, listening history and named playlists.
 - [x] Add / remove playlist entries and remove tracks from the local library.
 - [x] Import / export M3U and M3U8 playlists, including relative file paths.
-- [x] Read embedded audio title, artist, album and duration tags through jaudiotagger.
+- [x] Read embedded audio title, artist, album, duration and cover-art tags through jaudiotagger.
+- [x] Display embedded artwork in library rows, the mini-player and floating mini-player.
 - [x] Edit title, artist and album tags directly in local files; embed validated JPG / PNG cover artwork.
 - [x] Local LRC sidecar parsing and synchronized-line timeline.
 - [x] Online lyric lookup through LRCLIB with exact normalized title / artist matching and a client-identifying User-Agent.
@@ -53,7 +54,7 @@ Last updated: 2026-12-12
 | Floating lyrics overlay permission | Always-on-top desktop lyrics window |
 | SharedPreferences / Room | Per-user Preferences store and M3U / M3U8 import-export; Room migration is pending |
 | Microphone permission / AudioRecord | Explicit capture request from the default Windows recording device; Windows privacy settings govern access |
-| Android tag editor / MediaStore tag write | Direct jaudiotagger writes to the local audio file |
+| Android tag editor / MediaStore tag write | Direct jaudiotagger reads/writes to local audio files and embedded cover-art display |
 | Android lifecycle / splash | Desktop window lifecycle and close-to-tray behaviour |
 
 These implementations provide equivalent interaction patterns, not Android API compatibility.
