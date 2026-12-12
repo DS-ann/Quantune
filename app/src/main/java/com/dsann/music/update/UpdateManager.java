@@ -205,10 +205,12 @@ public class UpdateManager {
                     );
                 }
             }
-            showProgressDialog(
-                    prefs.getString("download_release_tag", "latest"),
-                    "Checking download status..."
-            );
+            if (!prefs.getBoolean("download_run_in_background", false)) {
+                showProgressDialog(
+                        prefs.getString("download_release_tag", "latest"),
+                        "Checking download status..."
+                );
+            }
             schedulePoll(0L);
             return;
         }
@@ -383,6 +385,7 @@ public class UpdateManager {
                     .putString("download_checksum_url", release.checksumUrl == null ? "" : release.checksumUrl)
                     .remove("waiting_for_install_permission")
                     .remove("installer_launch_in_progress")
+                    .putBoolean("download_run_in_background", false)
                     .apply();
 
             lastRelease = release;
@@ -430,6 +433,9 @@ public class UpdateManager {
                 .setTitle("Downloading Quantune " + version)
                 .setView(content)
                 .setPositiveButton("Continue in background", (dialog, which) -> {
+                    // Persist this choice before Android dismisses the dialog. Progress polling
+                    // must not recreate the dialog while the download continues.
+                    preferences().edit().putBoolean("download_run_in_background", true).apply();
                     showSnackbar("Quantune will continue downloading in the background.");
                 })
                 .setNegativeButton("Cancel download", (dialog, which) -> cancelDownload())
@@ -444,7 +450,8 @@ public class UpdateManager {
     }
 
     private void updateProgressUi(int status, long downloaded, long total, int reason) {
-        if (!canShowDialogs()) return;
+        if (!canShowDialogs()
+                || preferences().getBoolean("download_run_in_background", false)) return;
 
         if (progressDialog == null || !progressDialog.isShowing()) {
             showProgressDialog(
@@ -478,7 +485,8 @@ public class UpdateManager {
     }
 
     private void showVerifyingUi() {
-        if (!canShowDialogs()) return;
+        if (!canShowDialogs()
+                || preferences().getBoolean("download_run_in_background", false)) return;
         if (progressDialog == null || !progressDialog.isShowing()) {
             showProgressDialog(preferences().getString("download_release_tag", "latest"),
                     "Verifying downloaded APK…");
@@ -631,6 +639,7 @@ public class UpdateManager {
                     .remove("download_expected_size")
                     .remove("download_expected_sha256")
                     .remove("download_checksum_url")
+                    .remove("download_run_in_background")
                     .remove("installer_launch_in_progress");
             editor.apply();
 
@@ -907,6 +916,7 @@ public class UpdateManager {
                 .remove("download_expected_size")
                 .remove("download_expected_sha256")
                 .remove("download_checksum_url")
+                .remove("download_run_in_background")
                 .apply();
     }
 
