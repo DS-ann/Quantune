@@ -541,7 +541,8 @@ fun LibraryScreen(
                             os.durationMs,
                             os.thumbnailUrl,
                             os.artistId,
-                            os.albumName
+                            os.albumName,
+                            viewCount = os.viewCount
                         )
                     }
                     viewModel.setSongList(songItems)
@@ -549,7 +550,8 @@ fun LibraryScreen(
                     viewModel.playSongAtIndex(currentIdx)
                 } else {
                     val songItem = SongItem.createOnlineSong(
-                        videoId, song.title, song.artist, "", durationMs, song.thumbnailUrl, song.artistId, song.albumName
+                        videoId, song.title, song.artist, "", durationMs, song.thumbnailUrl, song.artistId, song.albumName,
+                        viewCount = song.viewCount
                     )
                     viewModel.playSong(songItem)
                 }
@@ -2168,6 +2170,7 @@ fun SongListItem(
             SongArtistWithViews(
                 artist = song.artist,
                 videoId = song.videoId,
+                initialViewCount = song.viewCount,
                 style = DsmusicTheme.typography.bodySmall,
                 color = secondaryColor,
                 maxLines = 1
@@ -3059,6 +3062,7 @@ private fun LocalPlaylistSongRow(
                 SongArtistWithViews(
                     artist = song.artist,
                     videoId = song.videoId,
+                    initialViewCount = song.viewCount,
                     style = DsmusicTheme.typography.bodySmall,
                     color = DsmusicTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1
@@ -4103,7 +4107,8 @@ private fun SongsTabContent(
                                         "",
                                         s.durationMs,
                                         s.thumbnailUrl,
-                                        s.artistId
+                                        s.artistId,
+                                        viewCount = s.viewCount
                                     )
                                 }
                                 viewModel.setSongList(list)

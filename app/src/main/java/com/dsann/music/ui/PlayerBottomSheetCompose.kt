@@ -2670,6 +2670,7 @@ private fun MiniPlayerContentInternal(
             SongArtistWithViews(
                 artist = currentSong.artist,
                 videoId = currentSong.videoId,
+                initialViewCount = currentSong.viewCount,
                 style = DsmusicTheme.typography.bodySmall,
                 color = contentSecondary,
                 modifier = Modifier.fillMaxWidth(),

@@ -697,7 +697,8 @@ class PlayerSharedViewModel @Inject constructor(
                         onlineSong.durationMs,
                         onlineSong.thumbnailUrl,
                         onlineSong.artistId,
-                        onlineSong.albumName
+                        onlineSong.albumName,
+                        viewCount = onlineSong.viewCount
                     ).apply { isAutoplayRecommendation = true }
                 }
                 val latestIds = latest.mapNotNull { it.videoId }.toSet()

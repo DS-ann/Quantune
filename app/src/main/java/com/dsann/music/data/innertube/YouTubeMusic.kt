@@ -1540,7 +1540,8 @@ object YouTubeMusic {
                             "", // streamUrl placeholder
                             onlineSong.durationMs,
                             onlineSong.thumbnailUrl,
-                            onlineSong.artistId
+                            onlineSong.artistId,
+                            viewCount = onlineSong.viewCount
                         ).apply {
                             isAutoplayRecommendation = true
                         }

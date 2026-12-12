@@ -200,7 +200,8 @@ fun OnlineCollectionActionsBottomSheet(
         song.thumbnailUrl,
         song.artistId,
         song.albumName,
-        song.artistRefs
+        song.artistRefs,
+        viewCount = song.viewCount
     )
     LaunchedEffect(cachedSongs) {
         cachedSongs?.let { songs ->

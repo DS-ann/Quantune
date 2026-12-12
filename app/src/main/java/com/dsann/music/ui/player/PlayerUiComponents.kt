@@ -654,6 +654,7 @@ internal fun LyricsMetadataFooter(
             SongArtistWithViews(
                 artist = currentSong.artist,
                 videoId = currentSong.videoId,
+                initialViewCount = currentSong.viewCount,
                 style = metaStyle
             )
         }

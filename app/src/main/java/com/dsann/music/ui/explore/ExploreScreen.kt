@@ -536,7 +536,8 @@ fun ExploreScreen(
                             os.thumbnailUrl,
                             os.artistId,
                             os.albumName,
-                            os.artistRefs
+                            os.artistRefs,
+                            viewCount = os.viewCount
                         ).apply {
                             playbackContextName = playbackContextTitle
                         }
@@ -554,7 +555,8 @@ fun ExploreScreen(
                         song.thumbnailUrl,
                         song.artistId,
                         song.albumName,
-                        song.artistRefs
+                        song.artistRefs,
+                        viewCount = song.viewCount
                     ).apply {
                         playbackContextName = playbackContextTitle
                     }
@@ -1964,7 +1966,8 @@ fun ExploreScreen(
                                                                                     SongItem.createOnlineSong(
                                                                                         top.song.videoId, top.song.title, top.song.artist, "",
                                                                                         top.song.durationMs, top.song.thumbnailUrl, top.song.artistId,
-                                                                                        top.song.albumName
+                                                                                        top.song.albumName,
+                                                                                        viewCount = top.song.viewCount
                                                                                     )
                                                                                 )
                                                                             }
@@ -2029,7 +2032,8 @@ fun ExploreScreen(
                                                                                         SongItem.createOnlineSong(
                                                                                             item.song.videoId, item.song.title, item.song.artist, "",
                                                                                             item.song.durationMs, item.song.thumbnailUrl, item.song.artistId,
-                                                                                            item.song.albumName
+                                                                                            item.song.albumName,
+                                                                                        viewCount = item.song.viewCount
                                                                                         )
                                                                                     )
                                                                                 }
@@ -2132,7 +2136,8 @@ fun ExploreScreen(
                                                                                 SongItem.createOnlineSong(
                                                                                     item.song.videoId, item.song.title, item.song.artist, "",
                                                                                     item.song.durationMs, item.song.thumbnailUrl, item.song.artistId,
-                                                                                    item.song.albumName, item.song.artistRefs
+                                                                                    item.song.albumName, item.song.artistRefs,
+                                                                                viewCount = item.song.viewCount
                                                                                 )
                                                                             )
                                                                         }
@@ -2299,7 +2304,8 @@ fun ExploreScreen(
                                                                                         "",
                                                                                         song.durationMs,
                                                                                         song.thumbnailUrl,
-                                                                                        song.artistId
+                                                                                        song.artistId,
+                                                                                        viewCount = song.viewCount
                                                                                     )
                                                                                 )
                                                                             },

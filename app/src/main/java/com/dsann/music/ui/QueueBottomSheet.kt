@@ -836,6 +836,7 @@ fun QueueListItem(
                 SongArtistWithViews(
                     artist = song.artist,
                     videoId = song.videoId,
+                    initialViewCount = song.viewCount,
                     style = DsmusicTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     color = if (isPlaying) DsmusicTheme.colorScheme.primary.copy(alpha = 0.8f)
                         else DsmusicTheme.colorScheme.onSurfaceVariant,
