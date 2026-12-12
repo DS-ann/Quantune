@@ -776,6 +776,47 @@ private fun SettingsPage(player: DesktopPlayer) {
             Switch(checked = player.shuffle, onCheckedChange = { player.shuffle = it; player.persistSettings() })
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+        Text("Equalizer", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        SettingRow("Enable 10-band equalizer", "Applies software EQ to the next track opened.") {
+            Switch(
+                checked = player.equalizerEnabled,
+                onCheckedChange = {
+                    player.equalizerEnabled = it
+                    player.persistSettings()
+                }
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf("Flat", "Bass", "Rock", "Vocal", "Treble").forEach { preset ->
+                TextButton(
+                    onClick = { player.applyEqualizerPreset(preset) },
+                    contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)
+                ) { Text(preset, fontSize = 11.sp) }
+            }
+        }
+        DesktopEqualizer.BAND_FREQUENCIES_HZ.forEachIndexed { index, frequency ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (frequency >= 1000f) (frequency / 1000f).toString() + " kHz" else frequency.toInt().toString() + " Hz",
+                    modifier = Modifier.width(58.dp),
+                    fontSize = 11.sp
+                )
+                Slider(
+                    value = player.equalizerBands[index],
+                    onValueChange = { player.setEqualizerBand(index, it) },
+                    valueRange = DesktopEqualizer.MIN_GAIN_DB..DesktopEqualizer.MAX_GAIN_DB,
+                    enabled = player.equalizerEnabled,
+                    modifier = Modifier.weight(1f).height(30.dp)
+                )
+                Text(
+                    String.format(Locale.US, "%+.0f dB", player.equalizerBands[index]),
+                    modifier = Modifier.width(48.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    fontSize = 10.sp
+                )
+            }
+        }
+        HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Local storage and cache", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(

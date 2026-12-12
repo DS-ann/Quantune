@@ -11,6 +11,7 @@ Last updated: 2026-12-12
 - [x] Additional pure-Java Java Sound decoders for FLAC, AAC / M4A, Ogg Vorbis and APE alongside MP3, WAV, AIFF and AU.
 - [x] Local title / artist search over the Windows music library.
 - [x] Local playback controls, seek, volume, previous / next, queue reorder, shuffle and repeat-current-track.
+- [x] Ten-band software EQ with persistent gain values and common presets, applied to decoded PCM before playback.
 - [x] Persistent liked tracks, listening history and named playlists.
 - [x] Add / remove playlist entries and remove tracks from the local library.
 - [x] Import / export M3U and M3U8 playlists, including relative file paths.

@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.dsann.music.data.lyrics.LyricLine
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.Locale
 import java.util.Timer
@@ -14,6 +15,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.prefs.Preferences
 import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioInputStream
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.Clip
 import javax.sound.sampled.LineEvent
@@ -81,6 +83,12 @@ class DesktopPlayer {
     var isDark by mutableStateOf(preferences.getBoolean("darkTheme", true))
     var repeatOne by mutableStateOf(preferences.getBoolean("repeatOne", false))
     var shuffle by mutableStateOf(preferences.getBoolean("shuffle", false))
+    var equalizerEnabled by mutableStateOf(preferences.getBoolean("equalizerEnabled", false))
+    val equalizerBands = mutableStateListOf<Float>().apply {
+        repeat(DesktopEqualizer.BAND_FREQUENCIES_HZ.size) { index ->
+            add(preferences.getFloat("equalizerBand.$index", 0f).coerceIn(-12f, 12f))
+        }
+    }
     var searchQuery by mutableStateOf("")
     var onlineSearchQuery by mutableStateOf("")
     var onlineSearchStatus by mutableStateOf("Search YouTube Music to discover tracks.")
@@ -400,9 +408,26 @@ class DesktopPlayer {
             }
 
             val openedClip = AudioSystem.getClip()
+            var filteredStream: AudioInputStream? = null
             try {
-                openedClip.open(pcmStream)
+                val streamToOpen = if (
+                    equalizerEnabled &&
+                    equalizerBands.any { kotlin.math.abs(it) >= 0.01f }
+                ) {
+                    val pcmBytes = pcmStream.readBytes()
+                    DesktopEqualizer.applyInPlace(pcmBytes, pcmStream.format, equalizerBands.toList())
+                    val frameSize = pcmStream.format.frameSize.coerceAtLeast(1)
+                    AudioInputStream(
+                        ByteArrayInputStream(pcmBytes),
+                        pcmStream.format,
+                        (pcmBytes.size / frameSize).toLong()
+                    ).also { filteredStream = it }
+                } else {
+                    pcmStream
+                }
+                openedClip.open(streamToOpen)
             } finally {
+                runCatching { filteredStream?.close() }
                 runCatching { pcmStream.close() }
                 if (pcmStream !== source) runCatching { source.close() }
             }
@@ -759,7 +784,29 @@ class DesktopPlayer {
         preferences.putBoolean("darkTheme", isDark)
         preferences.putBoolean("repeatOne", repeatOne)
         preferences.putBoolean("shuffle", shuffle)
+        preferences.putBoolean("equalizerEnabled", equalizerEnabled)
+        equalizerBands.forEachIndexed { index, gain ->
+            preferences.putFloat("equalizerBand.$index", gain.coerceIn(-12f, 12f))
+        }
         runCatching { preferences.flush() }
+    }
+
+    fun setEqualizerBand(index: Int, gainDb: Float) {
+        if (index !in equalizerBands.indices) return
+        equalizerBands[index] = gainDb.coerceIn(-12f, 12f)
+        persistSettings()
+    }
+
+    fun applyEqualizerPreset(name: String) {
+        val values = when (name.lowercase(Locale.ROOT)) {
+            "bass" -> listOf(8f, 7f, 5f, 2f, 0f, -1f, 0f, 1f, 2f, 2f)
+            "rock" -> listOf(5f, 4f, 2f, -1f, -2f, 1f, 4f, 5f, 5f, 4f)
+            "vocal" -> listOf(-3f, -2f, -1f, 2f, 4f, 5f, 4f, 2f, 0f, -1f)
+            "treble" -> listOf(-4f, -3f, -2f, -1f, 0f, 1f, 3f, 5f, 7f, 8f)
+            else -> List(10) { 0f }
+        }
+        equalizerBands.indices.forEach { equalizerBands[it] = values[it] }
+        persistSettings()
     }
 
     private fun loadLyrics(track: Track, fetchOnline: Boolean, force: Boolean = false) {
