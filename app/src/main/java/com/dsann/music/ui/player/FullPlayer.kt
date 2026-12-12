@@ -1035,7 +1035,7 @@ fun FullPlayer(
     val isVideoMode by viewModel.isVideoMode.collectAsStateWithLifecycle()
     val videoPlaybackMetadata by viewModel.videoPlaybackMetadata.collectAsStateWithLifecycle()
     var showSongInfoDialog by remember { mutableStateOf(false) }
-    var selectedQueueSongForMenu by remember { mutableStateOf<SongItem?>(null) }
+    var selectedQueueSongForMenu by remember { mutableStateOf<Pair<SongItem, Int>?>(null) }
     val context = LocalContext.current
     val playerOnlineStreamMetadata by produceState<OnlineStreamMetadata?>(
         initialValue = null,
@@ -2638,16 +2638,17 @@ fun FullPlayer(
             playerBackgroundColor = uiState.playerBackgroundColor,
             dynamicAccentColor = dynamicAccentColor,
             isDark = isDark,
-            onSongLongClick = { song -> selectedQueueSongForMenu = song },
+            onSongLongClick = { song, queueIndex -> selectedQueueSongForMenu = song to queueIndex },
             onRemoveFromQueue = { index -> viewModel.removeFromQueueAt(index) },
             playerSharedViewModel = viewModel
         )
 
-        selectedQueueSongForMenu?.let { queueSong ->
+        selectedQueueSongForMenu?.let { (queueSong, queueIndex) ->
             QueueSongActionsBottomSheet(
                 song = queueSong,
                 playerSharedViewModel = viewModel,
-                onDismissRequest = { selectedQueueSongForMenu = null }
+                onDismissRequest = { selectedQueueSongForMenu = null },
+                queueIndex = queueIndex
             )
         }
 
