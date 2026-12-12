@@ -58,6 +58,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import com.dsann.music.ui.theme.HorizontalDivider
 import com.dsann.music.ui.theme.Icon
@@ -68,6 +69,10 @@ import com.dsann.music.ui.theme.ListItemShapes
 import com.dsann.music.ui.theme.DsmusicTheme
 import com.dsann.music.ui.theme.Surface
 import com.dsann.music.ui.theme.Text
+import com.dsann.music.ui.theme.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,6 +115,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.dsann.music.ui.theme.DsmusicAppThemeFromPreferences
 import com.dsann.music.viewmodel.PlayerSharedViewModel
+import com.dsann.music.util.SongDownloader
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -204,6 +210,194 @@ internal fun buildQueueDisplayEntries(
     if (fromIndex < 0) return entries
     val safeTarget = targetIndex.coerceIn(0, entries.lastIndex)
     return com.dsann.music.util.OrderUtils.move(entries, fromIndex, safeTarget)
+}
+
+/**
+ * Queue overflow menu shared by the standalone sheet and the expanded player queue.
+ * Entering selection mode changes the vertical-ellipsis control into a three-line menu.
+ */
+@Composable
+internal fun QueueManagementMenu(
+    selectionMode: Boolean,
+    selectedCount: Int,
+    queueSize: Int,
+    isBusy: Boolean,
+    onSelect: () -> Unit,
+    onDownloadQueue: () -> Unit,
+    onConvertQueueToPlaylist: () -> Unit,
+    onSelectAll: () -> Unit,
+    onDownloadSelected: () -> Unit,
+    onAddSelectedToPlaylist: () -> Unit,
+    onDone: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(
+            onClick = { expanded = true },
+            enabled = queueSize > 0 || selectionMode
+        ) {
+            Icon(
+                imageVector = if (selectionMode) Icons.Rounded.Menu else Icons.Rounded.MoreVert,
+                contentDescription = if (selectionMode) "Queue selection actions" else "Queue actions",
+                tint = DsmusicTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false }
+        ) {
+            if (!selectionMode) {
+                DropdownMenuItem(
+                    text = { Text("Select") },
+                    enabled = queueSize > 0 && !isBusy,
+                    onClick = {
+                        expanded = false
+                        onSelect()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Download full queue") },
+                    enabled = queueSize > 0 && !isBusy,
+                    onClick = {
+                        expanded = false
+                        onDownloadQueue()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Convert to playlist") },
+                    enabled = queueSize > 0 && !isBusy,
+                    onClick = {
+                        expanded = false
+                        onConvertQueueToPlaylist()
+                    }
+                )
+            } else {
+                DropdownMenuItem(
+                    text = { Text("Select all") },
+                    enabled = queueSize > 0 && !isBusy,
+                    onClick = {
+                        expanded = false
+                        onSelectAll()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Download selected ($selectedCount)") },
+                    enabled = selectedCount > 0 && !isBusy,
+                    onClick = {
+                        expanded = false
+                        onDownloadSelected()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Add to playlist / Create") },
+                    enabled = selectedCount > 0 && !isBusy,
+                    onClick = {
+                        expanded = false
+                        onAddSelectedToPlaylist()
+                    }
+                )
+                DropdownMenuItem(
+                    text = { Text("Done") },
+                    enabled = !isBusy,
+                    onClick = {
+                        expanded = false
+                        onDone()
+                    }
+                )
+            }
+        }
+    }
+}
+
+/** Local playlist destination picker used for both the full queue and a selection. */
+@Composable
+internal fun QueuePlaylistActionDialog(
+    viewModel: PlayerSharedViewModel,
+    songs: List<SongItem>,
+    show: Boolean,
+    onDismiss: () -> Unit,
+    onComplete: () -> Unit
+) {
+    if (!show || songs.isEmpty()) return
+    val playlists by viewModel.localPlaylistsFlow.collectAsStateWithLifecycle(emptyList())
+    val scope = rememberCoroutineScope()
+    var creatingPlaylist by remember(show) { mutableStateOf(false) }
+    var createInProgress by remember(show) { mutableStateOf(false) }
+
+    if (!creatingPlaylist) {
+        LocalPlaylistPickerDialog(
+            playlists = playlists,
+            onCreateNew = { creatingPlaylist = true },
+            onPlaylistSelected = { playlist ->
+                viewModel.addSongsToLocalPlaylist(playlist.id, songs)
+                SnackbarController.showMessage(
+                    "Added ${songs.size} tracks to ${playlist.title}"
+                )
+                onComplete()
+            },
+            onDismiss = onDismiss
+        )
+    } else {
+        CreateLocalPlaylistDialog(
+            onConfirm = { name ->
+                if (!createInProgress) {
+                    createInProgress = true
+                    scope.launch {
+                        try {
+                            viewModel.createLocalPlaylistWithSongs(name, songs)
+                            SnackbarController.showMessage(
+                                "Created playlist and added ${songs.size} tracks"
+                            )
+                            onComplete()
+                        } catch (error: Exception) {
+                            SnackbarController.showMessage(
+                                error.message ?: "Couldn't create the playlist."
+                            )
+                        } finally {
+                            createInProgress = false
+                        }
+                    }
+                }
+            },
+            onDismiss = {
+                if (!createInProgress) creatingPlaylist = false
+            }
+        )
+    }
+}
+
+/**
+ * Start only downloads that are not already running or complete. Calling downloadSong on
+ * an active item would cancel it, so active IDs must be filtered before dispatching a batch.
+ */
+internal fun startQueueDownloads(
+    scope: CoroutineScope,
+    context: Context,
+    songs: List<SongItem>,
+    onFinished: (started: Int, skipped: Int, error: Throwable?) -> Unit
+) {
+    scope.launch {
+        try {
+            val uniqueSongs = songs.distinctBy { song ->
+                song.videoId?.takeIf { it.isNotBlank() } ?: "local:${song.id}"
+            }
+            val eligible = withContext(Dispatchers.IO) {
+                uniqueSongs.filter { song ->
+                    val videoId = song.videoId?.takeIf { it.isNotBlank() }
+                        ?: return@filter false
+                    !SongDownloader.isDownloading(videoId) &&
+                        !SongDownloader.isSongDownloaded(context.applicationContext, song)
+                }
+            }
+            eligible.forEach { song ->
+                SongDownloader.downloadSong(context.applicationContext, song)
+            }
+            onFinished(eligible.size, uniqueSongs.size - eligible.size, null)
+        } catch (error: Exception) {
+            onFinished(0, songs.size, error)
+        }
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
