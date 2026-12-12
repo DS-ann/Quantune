@@ -62,7 +62,18 @@ object NewPipeStreamExtractor {
 
     private data class CachedStreamUrl(val url: String, val expiresAtMs: Long)
     private data class CachedStreamInfo(val info: StreamInfo, val expiresAtMs: Long)
-    private data class CachedViewCount(val count: Long?, val expiresAtMs: Long)
+    private data class CachedViewCount(
+        val count: Long?,
+        val artistName: String?,
+        val expiresAtMs: Long,
+        val lookupComplete: Boolean
+    )
+
+    data class SongDisplayMetadata(
+        val artistName: String?,
+        val viewCount: Long?,
+        val viewCountLookupComplete: Boolean
+    )
 
     // Tier 1: Fastest. Keep only URLs that are comfortably inside their signed lifetime.
     private val streamUrlCache = LruCache<String, CachedStreamUrl>(500)
@@ -79,7 +90,7 @@ object NewPipeStreamExtractor {
     // === Request Deduplication ===
     private val inFlightRequests = ConcurrentHashMap<String, Deferred<String?>>()
     private val inFlightPlayerResults = ConcurrentHashMap<String, Deferred<PlayerResult?>>()
-    private val inFlightViewCounts = ConcurrentHashMap<String, Deferred<Long?>>()
+    private val inFlightViewCounts = ConcurrentHashMap<String, Deferred<SongDisplayMetadata?>>()
     // Keep metadata-only requests from flooding the extractor when a long list is visible.
     // A small bounded fan-out lets the initially visible rows resolve together without
     // flooding NewPipe when a large list enters composition.
@@ -304,102 +315,222 @@ object NewPipeStreamExtractor {
      * Read a previously fetched count synchronously so Compose can render it in the first
      * frame instead of briefly showing an artist-only subtitle after every process restart.
      */
-    fun getCachedViewCount(videoId: String?): Long? {
+    /**
+     * Returns the paired artist + view metadata synchronously for the first Compose frame.
+     * This is deliberately keyed by video ID so every surface shares the same cached record.
+     */
+    fun getCachedSongDisplayMetadata(videoId: String?): SongDisplayMetadata? {
         val id = videoId?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         val now = System.currentTimeMillis()
+
         val memoryCached = synchronized(cacheLock) { viewCountCache.get(id) }
-        if (memoryCached != null && memoryCached.expiresAtMs > now) {
-            return memoryCached.count
+        if (memoryCached != null) {
+            if (memoryCached.expiresAtMs > now) {
+                return SongDisplayMetadata(
+                    memoryCached.artistName,
+                    memoryCached.count,
+                    memoryCached.lookupComplete
+                )
+            }
+            synchronized(cacheLock) { viewCountCache.remove(id) }
         }
 
-        // Playback stream resolution often already fetched this same StreamInfo. Read its
-        // view count synchronously rather than starting another asynchronous lookup from UI.
+        // If playback has already extracted this track, reuse its uploader and view count
+        // without starting another network request.
         val streamCached = synchronized(cacheLock) { streamInfoCache.get(id) }
         if (streamCached != null && streamCached.expiresAtMs > now) {
+            val artist = streamCached.info.uploaderName?.trim()?.takeIf { it.isNotEmpty() }
             val count = streamCached.info.viewCount?.takeIf { it > 0L }
-            if (count != null) {
-                cacheViewCount(id, count)
-                return count
+            if (artist != null || count != null) {
+                cacheSongDisplayMetadata(id, artist, count, lookupComplete = true)
+                return SongDisplayMetadata(artist, count, true)
             }
         }
 
         val context = appContext ?: runCatching {
             com.dsann.music.DsmusicApplication.instance.applicationContext
         }.getOrNull() ?: return null
-        val stored = context.getSharedPreferences(VIEW_COUNT_PREFS, Context.MODE_PRIVATE)
-            .getString(VIEW_COUNT_PREFS_KEY_PREFIX + id, null)
-            ?: return null
-        val parts = stored.split(':', limit = 2)
-        val count = parts.getOrNull(0)?.toLongOrNull()?.takeIf { it > 0L } ?: return null
-        val fetchedAt = parts.getOrNull(1)?.toLongOrNull() ?: return null
-        val expiresAt = fetchedAt + VIEW_COUNT_CACHE_TTL_MS
-        if (expiresAt <= now) return null
-        synchronized(cacheLock) {
-            viewCountCache.put(id, CachedViewCount(count, expiresAt))
+        val prefs = context.getSharedPreferences(VIEW_COUNT_PREFS, Context.MODE_PRIVATE)
+
+        // New paired cache record. JSON keeps artist strings (including punctuation) intact.
+        val storedMetadata = prefs.getString("song_" + id, null)
+        if (!storedMetadata.isNullOrBlank()) {
+            try {
+                val json = org.json.JSONObject(storedMetadata)
+                val fetchedAt = json.optLong("fetchedAt", 0L)
+                val count = json.optLong("viewCount", 0L).takeIf { it > 0L }
+                val artist = json.optString("artistName", "")
+                    .trim().takeIf { it.isNotEmpty() }
+                val lookupComplete = json.optBoolean("lookupComplete", count != null)
+                val ttl = when {
+                    count != null -> VIEW_COUNT_CACHE_TTL_MS
+                    lookupComplete -> EMPTY_VIEW_COUNT_CACHE_TTL_MS
+                    else -> 24L * 60L * 60L * 1000L
+                }
+                if (fetchedAt > 0L && now - fetchedAt < ttl &&
+                    (artist != null || count != null || lookupComplete)
+                ) {
+                    val cached = CachedViewCount(count, artist, fetchedAt + ttl, lookupComplete)
+                    synchronized(cacheLock) { viewCountCache.put(id, cached) }
+                    return SongDisplayMetadata(artist, count, lookupComplete)
+                }
+            } catch (error: Exception) {
+                Log.w(TAG, "Ignoring unreadable paired song metadata cache for $id", error)
+            }
         }
-        return count
+
+        // Read the previous count-only cache format so existing installs keep their saved counts.
+        val legacy = prefs.getString(VIEW_COUNT_PREFS_KEY_PREFIX + id, null)
+        if (!legacy.isNullOrBlank()) {
+            val parts = legacy.split(':', limit = 2)
+            val count = parts.getOrNull(0)?.toLongOrNull()?.takeIf { it > 0L }
+            val fetchedAt = parts.getOrNull(1)?.toLongOrNull()
+            if (count != null && fetchedAt != null &&
+                fetchedAt + VIEW_COUNT_CACHE_TTL_MS > now
+            ) {
+                val cached = CachedViewCount(
+                    count,
+                    null,
+                    fetchedAt + VIEW_COUNT_CACHE_TTL_MS,
+                    true
+                )
+                synchronized(cacheLock) { viewCountCache.put(id, cached) }
+                return SongDisplayMetadata(null, count, true)
+            }
+        }
+        return null
     }
 
+    fun getCachedViewCount(videoId: String?): Long? =
+        getCachedSongDisplayMetadata(videoId)?.viewCount
+
     /**
-     * Seed a real source-provided count into the same memory + disk cache used by the
-     * NewPipe lookup. This makes counts parsed from InnerTube immediately reusable by
-     * queue, player, history, and other song surfaces.
+     * Stores artist and views together. InnerTube-provided counts and NewPipe StreamInfo
+     * results therefore become a single reusable metadata record for queue/player/list rows.
      */
-    fun cacheViewCount(videoId: String?, viewCount: Long?) {
+    fun cacheSongDisplayMetadata(
+        videoId: String?,
+        artistName: String?,
+        viewCount: Long?,
+        lookupComplete: Boolean = viewCount != null
+    ) {
         val id = videoId?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        val count = viewCount?.takeIf { it > 0L } ?: return
-        val fetchedAt = System.currentTimeMillis()
-        synchronized(cacheLock) {
-            viewCountCache.put(id, CachedViewCount(count, fetchedAt + VIEW_COUNT_CACHE_TTL_MS))
+        val now = System.currentTimeMillis()
+        val previous = synchronized(cacheLock) { viewCountCache.get(id) }
+            ?.takeIf { it.expiresAtMs > now }
+            ?: readPersistedSongMetadata(id, now)
+
+        val newCount = viewCount?.takeIf { it > 0L }
+        val mergedCount = newCount ?: previous?.count
+        val newArtist = artistName?.trim()?.takeIf { it.isNotEmpty() }
+        val mergedArtist = newArtist ?: previous?.artistName
+        val completed = lookupComplete || (previous?.lookupComplete == true && newCount == null)
+
+        if (mergedCount == null && mergedArtist == null && !completed) return
+
+        val ttl = when {
+            mergedCount != null -> VIEW_COUNT_CACHE_TTL_MS
+            completed -> EMPTY_VIEW_COUNT_CACHE_TTL_MS
+            else -> 24L * 60L * 60L * 1000L
         }
+        val cached = CachedViewCount(mergedCount, mergedArtist, now + ttl, completed)
+        synchronized(cacheLock) { viewCountCache.put(id, cached) }
+
         val context = appContext ?: runCatching {
             com.dsann.music.DsmusicApplication.instance.applicationContext
         }.getOrNull() ?: return
-        context.getSharedPreferences(VIEW_COUNT_PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(VIEW_COUNT_PREFS_KEY_PREFIX + id, "$count:$fetchedAt")
+        val prefs = context.getSharedPreferences(VIEW_COUNT_PREFS, Context.MODE_PRIVATE)
+        val record = org.json.JSONObject()
+            .put("artistName", mergedArtist ?: "")
+            .put("viewCount", mergedCount ?: 0L)
+            .put("fetchedAt", now)
+            .put("lookupComplete", completed)
+        prefs.edit()
+            .putString("song_" + id, record.toString())
             .apply()
+        if (mergedCount != null) {
+            // Preserve the old key for compatibility with earlier app versions.
+            prefs.edit()
+                .putString(VIEW_COUNT_PREFS_KEY_PREFIX + id, "$mergedCount:$now")
+                .apply()
+        } else if (completed) {
+            prefs.edit()
+                .putString(VIEW_COUNT_PREFS_KEY_PREFIX + id, "0:$now")
+                .apply()
+        }
+    }
+
+    private fun readPersistedSongMetadata(id: String, now: Long): CachedViewCount? {
+        val context = appContext ?: runCatching {
+            com.dsann.music.DsmusicApplication.instance.applicationContext
+        }.getOrNull() ?: return null
+        val prefs = context.getSharedPreferences(VIEW_COUNT_PREFS, Context.MODE_PRIVATE)
+        val stored = prefs.getString("song_" + id, null)
+        if (!stored.isNullOrBlank()) {
+            runCatching {
+                val json = org.json.JSONObject(stored)
+                val fetchedAt = json.optLong("fetchedAt", 0L)
+                val count = json.optLong("viewCount", 0L).takeIf { it > 0L }
+                val artist = json.optString("artistName", "")
+                    .trim().takeIf { it.isNotEmpty() }
+                val complete = json.optBoolean("lookupComplete", count != null)
+                val ttl = when {
+                    count != null -> VIEW_COUNT_CACHE_TTL_MS
+                    complete -> EMPTY_VIEW_COUNT_CACHE_TTL_MS
+                    else -> 24L * 60L * 60L * 1000L
+                }
+                if (fetchedAt > 0L && now - fetchedAt < ttl &&
+                    (artist != null || count != null || complete)
+                ) CachedViewCount(count, artist, fetchedAt + ttl, complete) else null
+            }.getOrNull()?.let { return it }
+        }
+
+        val legacy = prefs.getString(VIEW_COUNT_PREFS_KEY_PREFIX + id, null) ?: return null
+        val parts = legacy.split(':', limit = 2)
+        val count = parts.getOrNull(0)?.toLongOrNull()?.takeIf { it > 0L } ?: return null
+        val fetchedAt = parts.getOrNull(1)?.toLongOrNull() ?: return null
+        if (fetchedAt + VIEW_COUNT_CACHE_TTL_MS <= now) return null
+        return CachedViewCount(count, null, fetchedAt + VIEW_COUNT_CACHE_TTL_MS, true)
     }
 
     /**
-     * Retrieve a video's public view count without resolving or selecting a playback stream.
-     * Reuses the shared StreamInfo cache, caches successful counts longer, and limits concurrent
-     * metadata lookups so scrolling a song list does not launch an unbounded request burst.
+     * Resolves the display metadata as one unit. The artist passed from YouTube Music remains
+     * authoritative; NewPipe supplies a fallback artist plus the public count from the same
+     * StreamInfo extraction when the original response has no count.
      */
-    suspend fun getViewCount(videoId: String?): Long? = withContext(Dispatchers.IO) {
+    suspend fun getSongDisplayMetadata(
+        videoId: String?,
+        fallbackArtistName: String? = null
+    ): SongDisplayMetadata? = withContext(Dispatchers.IO) {
         val id = videoId?.trim()?.takeIf { it.isNotEmpty() } ?: return@withContext null
-        val now = System.currentTimeMillis()
-        val cachedCount = getCachedViewCount(id)
-        if (cachedCount != null) return@withContext cachedCount
-        val cached = synchronized(cacheLock) { viewCountCache.get(id) }
-        if (cached != null && cached.expiresAtMs > now) return@withContext cached.count
-        if (cached != null) synchronized(cacheLock) { viewCountCache.remove(id) }
+        val fallbackArtist = fallbackArtistName?.trim()?.takeIf { it.isNotEmpty() }
+        val cached = getCachedSongDisplayMetadata(id)
+        if (cached?.viewCount != null || cached?.viewCountLookupComplete == true) {
+            val artist = fallbackArtist ?: cached?.artistName
+            if (cached?.viewCount != null && fallbackArtist != null) {
+                cacheSongDisplayMetadata(id, fallbackArtist, cached.viewCount, lookupComplete = true)
+            }
+            return@withContext SongDisplayMetadata(
+                artist,
+                cached?.viewCount,
+                cached?.viewCountLookupComplete == true
+            )
+        }
 
         val deferred = synchronized(inFlightViewCounts) {
             inFlightViewCounts[id] ?: extractorScope.async(start = CoroutineStart.LAZY) {
                 try {
-                    val count = viewCountSemaphore.withPermit {
-                        fetchStreamInfo(id)?.viewCount?.takeIf { it > 0L }
-                    }
-                    val fetchedAt = System.currentTimeMillis()
-                    val ttl = if (count != null) VIEW_COUNT_CACHE_TTL_MS
-                        else EMPTY_VIEW_COUNT_CACHE_TTL_MS
-                    synchronized(cacheLock) {
-                        viewCountCache.put(id, CachedViewCount(count, fetchedAt + ttl))
-                    }
-                    if (count != null) cacheViewCount(id, count)
-                    count
+                    val info = viewCountSemaphore.withPermit { fetchStreamInfo(id) }
+                    val artist = fallbackArtist ?: info?.uploaderName?.trim()?.takeIf { it.isNotEmpty() }
+                    val count = info?.viewCount?.takeIf { it > 0L }
+                    cacheSongDisplayMetadata(id, artist, count, lookupComplete = true)
+                    SongDisplayMetadata(artist, count, true)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    Log.w(TAG, "View count lookup failed for $id: ${error.message}")
-                    synchronized(cacheLock) {
-                        viewCountCache.put(
-                            id,
-                            CachedViewCount(null, System.currentTimeMillis() + EMPTY_VIEW_COUNT_CACHE_TTL_MS)
-                        )
-                    }
-                    null
+                    Log.w(TAG, "Song metadata lookup failed for $id: ${error.message}")
+                    cacheSongDisplayMetadata(id, fallbackArtist, null, lookupComplete = true)
+                    SongDisplayMetadata(fallbackArtist, null, true)
                 } finally {
                     inFlightViewCounts.remove(id)
                 }
@@ -408,7 +539,32 @@ object NewPipeStreamExtractor {
                 it.start()
             }
         }
-        deferred.await()
+        val result = deferred.await()
+        if (result != null && fallbackArtist != null && result.artistName != fallbackArtist) {
+            cacheSongDisplayMetadata(id, fallbackArtist, result.viewCount, lookupComplete = true)
+            result.copy(artistName = fallbackArtist)
+        } else {
+            result
+        }
+    }
+
+    /** Backwards-compatible count-only API; all lookups now cache the paired artist metadata too. */
+    suspend fun getViewCount(videoId: String?): Long? =
+        getSongDisplayMetadata(videoId, null)?.viewCount
+
+    /** Backwards-compatible entry point for count-only callers. */
+    fun cacheViewCount(videoId: String?, viewCount: Long?) {
+        val count = viewCount?.takeIf { it > 0L } ?: return
+        val id = videoId?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val existingArtist = getCachedSongDisplayMetadata(id)?.artistName
+        cacheSongDisplayMetadata(id, existingArtist, count, lookupComplete = true)
+        val fetchedAt = System.currentTimeMillis()
+        synchronized(cacheLock) {
+            viewCountCache.put(
+                id,
+                CachedViewCount(count, existingArtist, fetchedAt + VIEW_COUNT_CACHE_TTL_MS, true)
+            )
+        }
     }
 
     private suspend fun fetchStreamInfo(videoId: String): StreamInfo? {
@@ -441,8 +597,14 @@ object NewPipeStreamExtractor {
                     streamInfoCache.put(videoId, CachedStreamInfo(info, expiresAtMs))
                 }
             }
-            // Every successful playback metadata fetch also warms the view-count cache.
-            info.viewCount?.takeIf { it > 0L }?.let { cacheViewCount(videoId, it) }
+            // Playback extraction already returns uploader + view count together; persist
+            // the pair so song subtitles don't need a second metadata request.
+            cacheSongDisplayMetadata(
+                videoId,
+                info.uploaderName,
+                info.viewCount?.takeIf { it > 0L },
+                lookupComplete = true
+            )
             Log.d(
                 TAG,
                 "StreamInfo.getInfo took ${fetchedAtMs - infoStart}ms for $videoId; " +
