@@ -26,6 +26,8 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds and up
 - Persistent library, queue, liked tracks, listening history and playlists in the current Windows user's preferences store.
 - Add / remove tracks from playlists, remove library entries and import / export M3U / M3U8 playlists with relative paths.
 - Read embedded title, artist, album, duration and cover-art tags; display embedded artwork in track rows and player windows; edit tags and embed JPG / PNG cover art.
+- YouTube Music song search through the desktop NewPipe Extractor adapter; audio-only streams are resolved and cached locally before playback.
+- Bounded online audio cache (100 MB per track, 2 GB total, seven-day cache age) with cache-backed playback through the Windows decoder.
 - Local LRC sidecar lyrics and exact track / artist lookup through LRCLIB.
 - Song recognition using the Windows default recording device, local fingerprint generation and Shazam matching. Only the fingerprint is transmitted; captured audio is not sent.
 - Windows notification-area icon with transport commands and now-playing notifications while hidden.

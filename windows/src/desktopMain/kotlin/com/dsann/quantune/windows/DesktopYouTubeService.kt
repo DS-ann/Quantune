@@ -11,7 +11,14 @@ import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExt
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.net.HttpURLConnection
 import java.net.URI
+import java.net.URL
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse as JdkHttpResponse
@@ -130,6 +137,133 @@ class DesktopYouTubeService {
         val candidates = m4a.ifEmpty { mp3 }.ifEmpty { ogg }.ifEmpty { streams }
         val selected = candidates.maxByOrNull { it.averageBitrate } ?: candidates.first()
         return selected.toResolved(track.durationMs)
+    }
+
+    fun downloadAudio(
+        track: OnlineTrack,
+        cacheDirectory: File,
+        onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> }
+    ): File {
+        val resolved = resolveAudio(track)
+        val extension = when {
+            resolved.mimeType.contains("audio/mp4", ignoreCase = true) ||
+                resolved.mimeType.contains("audio/aac", ignoreCase = true) -> "m4a"
+            resolved.mimeType.contains("audio/mpeg", ignoreCase = true) -> "mp3"
+            resolved.mimeType.contains("audio/ogg", ignoreCase = true) -> "ogg"
+            resolved.mimeType.contains("audio/flac", ignoreCase = true) -> "flac"
+            else -> throw IllegalStateException(
+                "The online stream codec is not supported by this Windows build: " +
+                    resolved.mimeType.ifBlank { resolved.codec ?: "unknown codec" }
+            )
+        }
+
+        val id = track.id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+        require(id.length == 11) { "The online track identifier is invalid." }
+        if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) {
+            throw IllegalStateException("Quantune could not create its online audio cache folder.")
+        }
+
+        val target = File(cacheDirectory, id + "." + extension)
+        if (target.isFile && target.length() > MIN_CACHE_FILE_BYTES &&
+            System.currentTimeMillis() - target.lastModified() < CACHE_MAX_AGE_MS
+        ) {
+            target.setLastModified(System.currentTimeMillis())
+            return target
+        }
+
+        val temporary = File(cacheDirectory, id + "." + extension + ".part")
+        val connection = URL(resolved.url).openConnection() as HttpURLConnection
+        try {
+            connection.requestMethod = "GET"
+            connection.connectTimeout = 15_000
+            connection.readTimeout = 35_000
+            connection.instanceFollowRedirects = true
+            connection.setRequestProperty(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36"
+            )
+            connection.setRequestProperty("Referer", "https://www.youtube.com/")
+            connection.setRequestProperty("Accept", "*/*")
+
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                throw IllegalStateException(
+                    when (code) {
+                        403, 429 -> "The service refused this audio URL (HTTP " + code + "). Retry to resolve a fresh stream."
+                        404, 410 -> "The online audio URL expired. Retry the track to resolve a fresh URL."
+                        else -> "Could not retrieve the online audio stream (HTTP " + code + ")."
+                    }
+                )
+            }
+
+            val expectedBytes = connection.contentLengthLong.takeIf { it > 0L }
+            if (expectedBytes != null && expectedBytes > MAX_TRACK_BYTES) {
+                throw IllegalStateException("This online audio stream exceeds the 100 MB cache limit.")
+            }
+
+            var downloaded = 0L
+            BufferedInputStream(connection.inputStream).use { input ->
+                BufferedOutputStream(temporary.outputStream()).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        downloaded += count
+                        if (downloaded > MAX_TRACK_BYTES) {
+                            throw IllegalStateException("This online audio stream exceeded the 100 MB cache limit.")
+                        }
+                        output.write(buffer, 0, count)
+                        onProgress(downloaded, expectedBytes)
+                    }
+                    output.flush()
+                }
+            }
+
+            if (downloaded < MIN_CACHE_FILE_BYTES) {
+                throw IllegalStateException("The online audio stream returned an empty or incomplete file.")
+            }
+
+            try {
+                Files.move(
+                    temporary.toPath(),
+                    target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING,
+                    StandardCopyOption.ATOMIC_MOVE
+                )
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+            target.setLastModified(System.currentTimeMillis())
+            trimCache(cacheDirectory, target)
+            return target
+        } catch (error: Exception) {
+            runCatching { temporary.delete() }
+            throw error
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun trimCache(directory: File, protected: File) {
+        val files = directory.listFiles()
+            ?.filter { it.isFile && it != protected && !it.name.endsWith(".part", true) }
+            .orEmpty()
+            .sortedBy { it.lastModified() }
+        var total = directory.listFiles()
+            ?.filter { it.isFile && !it.name.endsWith(".part", true) }
+            ?.sumOf { it.length() } ?: 0L
+        for (file in files) {
+            if (total <= CACHE_LIMIT_BYTES) break
+            val size = file.length()
+            if (runCatching { file.delete() }.getOrDefault(false)) total -= size
+        }
+    }
+
+    companion object {
+        private const val MIN_CACHE_FILE_BYTES = 16_384L
+        private const val MAX_TRACK_BYTES = 100L * 1024L * 1024L
+        private const val CACHE_LIMIT_BYTES = 2L * 1024L * 1024L * 1024L
+        private const val CACHE_MAX_AGE_MS = 7L * 24L * 60L * 60L * 1000L
     }
 
     private fun AudioStream.toResolved(trackDurationMs: Long): ResolvedOnlineAudio {

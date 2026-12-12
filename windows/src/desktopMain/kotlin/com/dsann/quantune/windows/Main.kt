@@ -24,6 +24,8 @@ import androidx.compose.ui.window.*
 import com.dsann.music.data.lyrics.LineSyncedLyricTimeline
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.Locale
 import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
@@ -337,7 +339,7 @@ private fun ExplorePage(player: DesktopPlayer) {
                     )
                     Spacer(Modifier.height(9.dp))
                     Text(
-                        "Bring your music library into Quantune and make the next track yours.",
+                        "Discover music online or bring your local library into Quantune.",
                         color = Color.White.copy(alpha = 0.76f),
                         fontSize = 13.sp
                     )
@@ -359,7 +361,42 @@ private fun ExplorePage(player: DesktopPlayer) {
                 )
             }
         }
-        Spacer(Modifier.height(28.dp))
+
+        Spacer(Modifier.height(24.dp))
+        Text("Discover on YouTube Music", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Search songs, then play them through the Windows audio engine.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = player.onlineSearchQuery,
+                onValueChange = { player.onlineSearchQuery = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                placeholder = { Text("Search songs or artists") },
+                shape = RoundedCornerShape(14.dp)
+            )
+            Spacer(Modifier.width(9.dp))
+            Button(
+                onClick = { player.searchOnlineSongs() },
+                enabled = !player.isOnlineSearching && player.onlineSearchQuery.isNotBlank()
+            ) { Text(if (player.isOnlineSearching) "Searching…" else "Search") }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            player.onlineSearchStatus,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+        )
+        if (player.onlineResults.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            player.onlineResults.forEach { track -> TrackRow(player, track) }
+        }
+
+        Spacer(Modifier.height(26.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Recently added", fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -372,7 +409,7 @@ private fun ExplorePage(player: DesktopPlayer) {
             TextButton(onClick = { player.page = DesktopPage.LIBRARY }) { Text("View library") }
         }
         Spacer(Modifier.height(10.dp))
-        if (player.queue.isEmpty()) {
+        if (player.library.isEmpty()) {
             EmptyPanel(
                 title = "Your library starts here",
                 subtitle = "Add MP3, WAV, AIFF, AU, FLAC, M4A, AAC, Ogg Vorbis or APE files to begin listening.",
@@ -380,7 +417,7 @@ private fun ExplorePage(player: DesktopPlayer) {
                 onAction = { chooseMusicFiles(player::addFiles) }
             )
         } else {
-            player.queue.take(5).forEach { TrackRow(player, it) }
+            player.library.take(5).forEach { TrackRow(player, it) }
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -769,19 +806,23 @@ private fun TrackArtwork(
     size: Dp,
     selected: Boolean = false
 ) {
-    var artwork by remember(track?.identity, track?.file?.lastModified()) {
+    var artwork by remember(track?.identity, track?.file?.lastModified(), track?.thumbnailUrl) {
         mutableStateOf<ImageBitmap?>(null)
     }
 
-    LaunchedEffect(track?.identity, track?.file?.lastModified()) {
-        val file = track?.file
-        artwork = if (file == null) {
+    LaunchedEffect(track?.identity, track?.file?.lastModified(), track?.thumbnailUrl) {
+        val activeTrack = track
+        artwork = if (activeTrack == null) {
             null
         } else {
             withContext(Dispatchers.IO) {
-                DesktopMediaMetadataService.readArtwork(file)?.let { bytes ->
+                val embedded = if (activeTrack.file.isFile) {
+                    DesktopMediaMetadataService.readArtwork(activeTrack.file)
+                } else null
+                val bytes = embedded ?: activeTrack.thumbnailUrl?.let(::readRemoteArtwork)
+                bytes?.let { imageBytes ->
                     runCatching {
-                        ImageIO.read(ByteArrayInputStream(bytes))?.toComposeImageBitmap()
+                        ImageIO.read(ByteArrayInputStream(imageBytes))?.toComposeImageBitmap()
                     }.getOrNull()
                 }
             }
@@ -811,6 +852,32 @@ private fun TrackArtwork(
         }
     }
 }
+
+private fun readRemoteArtwork(address: String): ByteArray? = runCatching {
+    val connection = URL(address).openConnection() as HttpURLConnection
+    try {
+        connection.connectTimeout = 5_000
+        connection.readTimeout = 8_000
+        connection.instanceFollowRedirects = true
+        connection.setRequestProperty("User-Agent", "Quantune Windows/0.2")
+        if (connection.responseCode !in 200..299) return null
+        val length = connection.contentLengthLong
+        if (length > 3L * 1024L * 1024L) return null
+        connection.inputStream.use { input ->
+            val output = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (output.size() + count > 3 * 1024 * 1024) return null
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
+        }
+    } finally {
+        connection.disconnect()
+    }
+}.getOrNull()
 
 @Composable
 private fun TrackRow(
@@ -863,16 +930,18 @@ private fun TrackRow(
             Box {
                 IconButton(onClick = { menuOpen = true }) { Text("⋮", fontSize = 19.sp) }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text("Edit audio tags") },
-                        onClick = {
-                            editTitle = track.title
-                            editArtist = track.artist
-                            editAlbum = track.album.orEmpty()
-                            menuOpen = false
-                            showTagEditor = true
-                        }
-                    )
+                    if (track.remoteId == null || track.file.isFile) {
+                        DropdownMenuItem(
+                            text = { Text("Edit audio tags") },
+                            onClick = {
+                                editTitle = track.title
+                                editArtist = track.artist
+                                editAlbum = track.album.orEmpty()
+                                menuOpen = false
+                                showTagEditor = true
+                            }
+                        )
+                    }
                     if (playlistId != null) {
                         DropdownMenuItem(
                             text = { Text("Remove from playlist") },
@@ -890,8 +959,12 @@ private fun TrackRow(
                         DropdownMenuItem(text = { Text("Create a playlist first") }, enabled = false, onClick = {})
                     }
                     DropdownMenuItem(
-                        text = { Text("Remove from library") },
-                        onClick = { player.removeFromLibrary(track); menuOpen = false }
+                        text = { Text(if (track.remoteId != null) "Remove from queue" else "Remove from library") },
+                        onClick = {
+                            if (track.remoteId != null) player.removeFromQueue(track)
+                            else player.removeFromLibrary(track)
+                            menuOpen = false
+                        }
                     )
                 }
             }

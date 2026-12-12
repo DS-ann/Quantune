@@ -26,7 +26,10 @@ data class Track(
     val title: String,
     val artist: String,
     val album: String? = null,
-    val durationMs: Long = 0L
+    val durationMs: Long = 0L,
+    val remoteId: String? = null,
+    val sourceUrl: String? = null,
+    val thumbnailUrl: String? = null
 ) {
     companion object {
         fun fromFile(file: File): Track {
@@ -37,7 +40,8 @@ data class Track(
             } else Track(file, name, "Unknown artist")
         }
     }
-    val identity: String get() = file.absoluteFile.toPath().normalize().toString()
+    val identity: String get() = remoteId?.let { "youtube:" + it }
+        ?: file.absoluteFile.toPath().normalize().toString()
 }
 
 data class DesktopPlaylist(val id: String, val name: String, val trackPaths: List<String>)
@@ -52,6 +56,13 @@ class DesktopPlayer {
     private val songRecognitionService = DesktopSongRecognitionService()
     private val lyricsRequested = ConcurrentHashMap.newKeySet<String>()
     private val metadataScans = ConcurrentHashMap.newKeySet<String>()
+    private val youtubeService = DesktopYouTubeService()
+    private val onlineCacheDirectory = File(
+        System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Cache/YouTube").path }
+            ?: File(System.getProperty("user.home"), ".cache/Quantune/YouTube").path
+    )
+    private val onlineSearchGeneration = AtomicBoolean(false)
+    private var activeOnlineRequestId = 0L
 
     val library = mutableStateListOf<Track>()
     val queue = mutableStateListOf<Track>()
@@ -59,6 +70,7 @@ class DesktopPlayer {
     val likedPaths = mutableStateListOf<String>()
     val historyPaths = mutableStateListOf<String>()
     val playlists = mutableStateListOf<DesktopPlaylist>()
+    val onlineResults = mutableStateListOf<Track>()
 
     var page by mutableStateOf(DesktopPage.EXPLORE)
     var currentTrack by mutableStateOf<Track?>(null)
@@ -70,6 +82,11 @@ class DesktopPlayer {
     var repeatOne by mutableStateOf(preferences.getBoolean("repeatOne", false))
     var shuffle by mutableStateOf(preferences.getBoolean("shuffle", false))
     var searchQuery by mutableStateOf("")
+    var onlineSearchQuery by mutableStateOf("")
+    var onlineSearchStatus by mutableStateOf("Search YouTube Music to discover tracks.")
+    var isOnlineSearching by mutableStateOf(false)
+    var isOnlineLoading by mutableStateOf(false)
+    var onlineDownloadProgress by mutableStateOf(0f)
     var errorMessage by mutableStateOf<String?>(null)
     var lyricsStatus by mutableStateOf("Local lyrics are checked first. Online lookup uses LRCLIB.")
     var isLyricsLoading by mutableStateOf(false)
@@ -96,8 +113,8 @@ class DesktopPlayer {
         library.addAll(readTrackPaths("library"))
         queue.addAll(readTrackPaths("queue"))
         if (queue.isEmpty()) queue.addAll(library)
-        likedPaths.addAll(readPaths("liked").filter { File(it).isFile })
-        historyPaths.addAll(readPaths("history").filter { File(it).isFile })
+        likedPaths.addAll(readPaths("liked").filter { it.startsWith("youtube:") || File(it).isFile })
+        historyPaths.addAll(readPaths("history").filter { it.startsWith("youtube:") || File(it).isFile })
         restorePlaylists()
         currentTrack = preferences.get("lastTrack", null)?.let(::trackFromPath) ?: queue.firstOrNull()
         currentTrack?.let { loadLyrics(it, fetchOnline = true) }
@@ -130,7 +147,158 @@ class DesktopPlayer {
         }
     }
 
+    fun searchOnlineSongs(query: String = onlineSearchQuery) {
+        val cleanQuery = query.trim()
+        if (cleanQuery.isEmpty()) {
+            onlineSearchStatus = "Enter a song, artist or album to search."
+            return
+        }
+        onlineSearchQuery = cleanQuery
+        if (!onlineSearchGeneration.compareAndSet(false, true)) return
+        isOnlineSearching = true
+        onlineSearchStatus = "Searching YouTube Music…"
+        Thread({
+            val result = runCatching { youtubeService.searchSongs(cleanQuery, 35) }
+            SwingUtilities.invokeLater {
+                isOnlineSearching = false
+                onlineSearchGeneration.set(false)
+                result.onSuccess { items ->
+                    onlineResults.clear()
+                    onlineResults.addAll(items.map(::toDesktopTrack))
+                    onlineSearchStatus = if (items.isEmpty()) {
+                        "No music results were found."
+                    } else {
+                        items.size.toString() + " results from YouTube Music."
+                    }
+                }.onFailure { error ->
+                    onlineSearchStatus = error.message ?: "YouTube Music search failed."
+                }
+            }
+        }, "Quantune Windows online search").apply { isDaemon = true; start() }
+    }
+
+    private fun toDesktopTrack(item: OnlineTrack): Track {
+        val node = preferences.node("onlineTracks").node(item.id)
+        node.put("title", item.title.take(500))
+        node.put("artist", item.artist.take(500))
+        node.put("url", item.url.take(4000))
+        node.put("thumbnail", item.thumbnailUrl.orEmpty().take(4000))
+        node.putLong("durationMs", item.durationMs.coerceAtLeast(0L))
+        runCatching { node.flush() }
+        val cached = findOnlineCache(item.id)
+        return Track(
+            file = cached ?: File(onlineCacheDirectory, item.id + ".pending"),
+            title = item.title,
+            artist = item.artist,
+            durationMs = item.durationMs,
+            remoteId = item.id,
+            sourceUrl = item.url,
+            thumbnailUrl = item.thumbnailUrl
+        )
+    }
+
+    private fun findOnlineCache(id: String): File? {
+        val safeId = id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+        val cutoff = System.currentTimeMillis() - 7L * 24L * 60L * 60L * 1000L
+        return onlineCacheDirectory.listFiles()
+            ?.firstOrNull { file ->
+                file.isFile &&
+                    file.name.startsWith(safeId + ".") &&
+                    !file.name.endsWith(".part", ignoreCase = true) &&
+                    file.length() > 16_384L &&
+                    file.lastModified() >= cutoff &&
+                    file.extension.lowercase(Locale.ROOT) in supportedExtensions
+            }
+    }
+
+    private fun restoreOnlineTrack(id: String): Track? {
+        val safeId = id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+        if (safeId.length != 11) return null
+        val node = runCatching { preferences.node("onlineTracks").node(safeId) }.getOrNull() ?: return null
+        val title = node.get("title", "").takeIf { it.isNotBlank() } ?: return null
+        val artist = node.get("artist", "Unknown artist")
+        val url = node.get("url", "")
+        val thumb = node.get("thumbnail", "").takeIf { it.isNotBlank() }
+        val duration = node.getLong("durationMs", 0L).coerceAtLeast(0L)
+        return Track(
+            file = findOnlineCache(safeId) ?: File(onlineCacheDirectory, safeId + ".pending"),
+            title = title,
+            artist = artist,
+            durationMs = duration,
+            remoteId = safeId,
+            sourceUrl = url,
+            thumbnailUrl = thumb
+        )
+    }
+
+    private fun downloadAndPlayOnline(track: Track) {
+        val remoteId = track.remoteId ?: return
+        stopAndRelease()
+        val requestId = ++activeOnlineRequestId
+        isOnlineLoading = true
+        isPlaying = false
+        onlineDownloadProgress = 0f
+        onlineSearchStatus = "Resolving audio stream…"
+        Thread({
+            val online = OnlineTrack(
+                id = remoteId,
+                title = track.title,
+                artist = track.artist,
+                url = track.sourceUrl.orEmpty(),
+                durationMs = track.durationMs,
+                thumbnailUrl = track.thumbnailUrl
+            )
+            val result = runCatching {
+                youtubeService.downloadAudio(online, onlineCacheDirectory) { downloaded, total ->
+                    if (total != null && total > 0L) {
+                        val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                        SwingUtilities.invokeLater {
+                            if (activeOnlineRequestId == requestId) onlineDownloadProgress = progress
+                        }
+                    }
+                }
+            }
+            SwingUtilities.invokeLater {
+                if (activeOnlineRequestId != requestId || currentTrack?.identity != track.identity) return@invokeLater
+                isOnlineLoading = false
+                result.onSuccess { audioFile ->
+                    onlineSearchStatus = "Online audio ready."
+                    val updated = track.copy(file = audioFile)
+                    replaceTrackReferences(track.identity, updated)
+                    play(updated)
+                }.onFailure { error ->
+                    onlineSearchStatus = error.message ?: "Could not load online audio."
+                    errorMessage = onlineSearchStatus
+                    isPlaying = false
+                }
+            }
+        }, "Quantune Windows online audio").apply { isDaemon = true; start() }
+    }
+
+    private fun replaceTrackReferences(identity: String, updated: Track) {
+        val libraryIndex = library.indexOfFirst { it.identity == identity }
+        if (libraryIndex >= 0) library[libraryIndex] = updated
+        queue.indices.filter { queue[it].identity == identity }.forEach { index -> queue[index] = updated }
+        if (currentTrack?.identity == identity) currentTrack = updated
+        persistTracks("queue", queue)
+    }
+
+    fun removeFromQueue(track: Track) {
+        queue.removeAll { it.identity == track.identity }
+        if (currentTrack?.identity == track.identity) {
+            activeOnlineRequestId++
+            isOnlineLoading = false
+            stopAndRelease()
+            currentTrack = null
+            lyrics.clear()
+            preferences.remove("lastTrack")
+        }
+        persistTracks("queue", queue)
+    }
+
     fun clearQueue() {
+        activeOnlineRequestId++
+        isOnlineLoading = false
         stopAndRelease()
         queue.clear()
         currentTrack = null
@@ -169,10 +337,20 @@ class DesktopPlayer {
 
     fun play(track: Track) {
         val sameTrack = currentTrack?.identity == track.identity
+        if (!sameTrack) {
+            activeOnlineRequestId++
+            isOnlineLoading = false
+        }
         if (queue.none { it.identity == track.identity }) {
-            val libraryIndex = library.indexOfFirst { it.identity == track.identity }
             queue.clear()
-            if (libraryIndex >= 0) queue.addAll(library.drop(libraryIndex)) else queue.add(track)
+            if (track.remoteId != null) {
+                val resultIndex = onlineResults.indexOfFirst { it.identity == track.identity }
+                if (resultIndex >= 0) queue.addAll(onlineResults.drop(resultIndex))
+                else queue.add(track)
+            } else {
+                val libraryIndex = library.indexOfFirst { it.identity == track.identity }
+                if (libraryIndex >= 0) queue.addAll(library.drop(libraryIndex)) else queue.add(track)
+            }
             persistTracks("queue", queue)
         }
 
@@ -182,6 +360,12 @@ class DesktopPlayer {
             addToHistory(track)
             onTrackChanged?.invoke(track)
             loadLyrics(track, fetchOnline = true)
+        }
+
+        if (track.remoteId != null && !track.file.isFile) {
+            if (isOnlineLoading && sameTrack) return
+            downloadAndPlayOnline(track)
+            return
         }
 
         if (sameTrack && clip != null) {
@@ -254,6 +438,7 @@ class DesktopPlayer {
     }
 
     fun togglePlayPause() {
+        if (isOnlineLoading) return
         val active = clip
         if (active == null) {
             currentTrack?.let(::play)
@@ -597,10 +782,13 @@ class DesktopPlayer {
     private fun readTrackPaths(key: String): List<Track> =
         readPaths(key).mapNotNull(::trackFromPath).distinctBy { it.identity }
 
-    private fun trackFromPath(path: String): Track? = runCatching {
+    private fun trackFromPath(path: String): Track? {
+        if (path.startsWith("youtube:")) return restoreOnlineTrack(path.substringAfter("youtube:"))
+        return runCatching {
         val file = File(path)
         if (file.isFile && file.extension.lowercase(Locale.ROOT) in supportedExtensions) Track.fromFile(file) else null
-    }.getOrNull()
+        }.getOrNull()
+    }
 
     private fun persistPaths(key: String, paths: List<String>) {
         val safe = paths.distinct().take(20_000)
@@ -621,7 +809,8 @@ class DesktopPlayer {
                 val node = root.node(id)
                 val name = node.get("name", "").take(64)
                 val count = node.getInt("count", 0).coerceIn(0, 20_000)
-                val paths = (0 until count).mapNotNull { node.get("track.$it", null) }.filter { File(it).isFile }
+                val paths = (0 until count).mapNotNull { node.get("track.$it", null) }
+                    .filter { it.startsWith("youtube:") || File(it).isFile }
                 if (name.isNotBlank()) playlists.add(DesktopPlaylist(id, name, paths))
             }
         }
@@ -692,6 +881,8 @@ class DesktopPlayer {
     }
 
     fun close() {
+        activeOnlineRequestId++
+        isOnlineLoading = false
         persistAll()
         persistSettings()
         stopAndRelease()

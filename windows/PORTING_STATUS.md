@@ -30,11 +30,15 @@ Last updated: 2026-12-12
 ## Not yet implemented / not yet verified
 
 - [ ] Pixel-identical Android UI, exact animation timing and all Android layouts.
-- [ ] Online Explore catalogue, YouTube Music search, recommendations, artist / album / genre pages and online streaming.
-- [ ] Port of all Android stream resolvers and fallback / stream refresh behaviour.
+- [x] YouTube Music song search through desktop NewPipe Extractor and the dedicated JDK HTTP downloader.
+- [x] Audio-only stream resolution, local cache-backed online playback and cache trimming (100 MB per track, 2 GB total, seven-day cache age).
+- [ ] Full online Explore catalogue, recommendations, artist / album / genre pages and complete parity for every YouTube stream.
+- [ ] Port of all Android stream resolvers and fallback / stream refresh behaviour; current Windows online path uses NewPipe only.
+- [ ] Streams requiring current YouTube attestation / PO tokens are not guaranteed to resolve and are not bypassed.
 - [ ] Full Android lyrics provider order, karaoke word-sync formats, lyric translations and AI lyric translation.
 - [ ] Full playlist metadata parity and import of the Android Room database.
-- [ ] Downloads, stream cache, cache manager and offline playback of downloaded online tracks.
+- [x] Bounded cache for automatically downloaded online audio used by the player.
+- [ ] User-managed downloads, download manager UI, offline library management and Android cache migration.
 - [ ] Gapless playback, crossfade, EQ, audio effects and visualizers.
 - [ ] Listen Together network sessions and synchronized playback.
 - [ ] Song recognition verified against real microphone hardware on Windows 10 / 11.
