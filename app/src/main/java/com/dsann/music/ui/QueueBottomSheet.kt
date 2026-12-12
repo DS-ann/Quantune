@@ -1343,11 +1343,7 @@ class DragDropState(
     var initiallyDraggedElement by mutableStateOf<LazyListItemInfo?>(null)
     var currentIndexOfDraggedItem by mutableStateOf<Int?>(null)
     private var pointerY = 0f
-    private var slotStepPx = 1f
-    private var targetMovementRemainderPx = 0f
-    // Track the current movement direction so reversing the drag does not have
-    // to first undo the fractional remainder left by the previous slot crossing.
-    private var lastTargetMovementDirection = 0
+    private var pointerOffsetWithinDraggedItem = 0f
     var recentlyDraggedItemKey: Any? by mutableStateOf(null)
         private set
     private var autoScrollDirection = 0f
@@ -1361,26 +1357,19 @@ class DragDropState(
         get() = currentIndexOfDraggedItem != null
 
     val draggedItemOffset: Float?
-        get() = initiallyDraggedElement?.let { anchor ->
-            anchor.offset.toFloat() + draggedDistance
+        get() = initiallyDraggedElement?.let {
+            // The overlay stays directly under the pointer, even when the list is
+            // auto-scrolling beneath a stationary finger.
+            pointerY - pointerOffsetWithinDraggedItem
         }
 
     private fun beginDrag(item: LazyListItemInfo, initialIndex: Int, initialPointerY: Float) {
         stopAutoScroll()
         draggedDistance = 0f
-        targetMovementRemainderPx = 0f
-        lastTargetMovementDirection = 0
-        val visibleItems = lazyListState.layoutInfo.visibleItemsInfo
-        val next = visibleItems.firstOrNull { it.index == item.index + 1 }
-        val previous = visibleItems.firstOrNull { it.index == item.index - 1 }
-        slotStepPx = when {
-            next != null -> abs(next.offset - item.offset).toFloat()
-            previous != null -> abs(item.offset - previous.offset).toFloat()
-            else -> item.size.toFloat()
-        }.coerceAtLeast(item.size.toFloat()).coerceAtLeast(1f)
         initiallyDraggedElement = item
         currentIndexOfDraggedItem = initialIndex
         pointerY = initialPointerY
+        pointerOffsetWithinDraggedItem = initialPointerY - item.offset.toFloat()
     }
 
     fun hasVisibleRowAt(y: Float): Boolean =
@@ -1439,52 +1428,52 @@ class DragDropState(
         currentIndexOfDraggedItem = null
         draggedDistance = 0f
         pointerY = 0f
-        targetMovementRemainderPx = 0f
-        lastTargetMovementDirection = 0
+        pointerOffsetWithinDraggedItem = 0f
     }
 
     /**
-     * Accumulated movement advances the placeholder after the dragged row crosses
-     * roughly half a slot. Reset the fractional travel when direction reverses so
-     * the placeholder follows the finger symmetrically in both directions.
+     * Find the insertion slot from the measured row bounds rather than multiplying
+     * travel by one estimated row height. This handles variable-height rows and
+     * long jumps in one pointer update without leaving the placeholder behind.
+     *
+     * The dragged occurrence is already represented at currentTarget in displayEntries.
+     * Remove it conceptually, find the first remaining row below the dragged centre,
+     * then translate that preview index back to the canonical queue insertion index.
      */
-    fun clearRecentlyDraggedItemKey(key: Any?) {
-        if (recentlyDraggedItemKey == key) recentlyDraggedItemKey = null
-    }
-
-    private fun advanceTargetBy(deltaPx: Float) {
+    private fun updateTargetFromPointer() {
         val anchor = initiallyDraggedElement ?: return
-        if (kotlin.math.abs(deltaPx) < 0.1f) return
-        val movementDirection = if (deltaPx > 0f) 1 else -1
-        if (lastTargetMovementDirection != 0 &&
-            movementDirection != lastTargetMovementDirection
-        ) {
-            // Without this reset, a +0.55-slot crossing leaves -0.45 slot
-            // of remainder, so reversing needs an extra full slot to undo it.
-            targetMovementRemainderPx = 0f
-        }
-        lastTargetMovementDirection = movementDirection
-        targetMovementRemainderPx += deltaPx
-        val threshold = slotStepPx * 0.55f
-        val lastIndex = (lazyListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
-        var target = currentIndexOfDraggedItem ?: anchor.index
+        val layoutInfo = lazyListState.layoutInfo
+        val currentTarget = currentIndexOfDraggedItem ?: anchor.index
+        val draggedCenter = pointerY - pointerOffsetWithinDraggedItem + anchor.size / 2f
+        val rows = layoutInfo.visibleItemsInfo
+            .filter { it.key != anchor.key }
+            .sortedBy { it.offset + it.size / 2f }
+        if (rows.isEmpty()) return
 
-        while (targetMovementRemainderPx > threshold && target < lastIndex) {
-            target += 1
-            targetMovementRemainderPx -= slotStepPx
+        val next = rows.firstOrNull {
+            draggedCenter < it.offset + it.size / 2f
         }
-        while (targetMovementRemainderPx < -threshold && target > 0) {
-            target -= 1
-            targetMovementRemainderPx += slotStepPx
+        val previous = rows.lastOrNull {
+            draggedCenter >= it.offset + it.size / 2f
         }
-        currentIndexOfDraggedItem = target
+        val target = when {
+            next != null -> {
+                if (next.index < currentTarget) next.index else next.index - 1
+            }
+            previous != null -> {
+                if (previous.index < currentTarget) previous.index + 1 else previous.index
+            }
+            else -> currentTarget
+        }
+        val lastIndex = (layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+        currentIndexOfDraggedItem = target.coerceIn(0, lastIndex)
     }
 
     fun onDrag(dragAmount: Offset) {
         if (initiallyDraggedElement == null) return
         draggedDistance += dragAmount.y
         pointerY += dragAmount.y
-        advanceTargetBy(dragAmount.y)
+        updateTargetFromPointer()
         updateAutoScroll()
     }
 
@@ -1536,8 +1525,9 @@ class DragDropState(
                 val requested = autoScrollDirection * pixelsPerSecond *
                     (elapsedNanos / 1_000_000_000f)
                 val consumed = lazyListState.scrollBy(requested)
-                // Scrolling the list under a stationary finger advances the target too.
-                if (kotlin.math.abs(consumed) >= 0.1f) advanceTargetBy(consumed)
+                // Re-evaluate against the new measured row positions. This keeps the
+                // placeholder aligned while auto-scroll moves the list under the pointer.
+                if (kotlin.math.abs(consumed) >= 0.1f) updateTargetFromPointer()
 
                 if (kotlin.math.abs(consumed) < 0.1f) {
                     // At the absolute list boundary. A new drag event can restart this
