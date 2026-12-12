@@ -435,13 +435,13 @@ fun SlidingQueueDrawer(
                         ) { displayIndex, entry ->
                             val recentlyDropped = entry.stableKey == dragDropState.recentlyDraggedItemKey
                             val animatedModifier = if (
-                                recentlyDropped || entry.stableKey == dragDropState.draggedItemKey
+                                recentlyDropped
                             ) Modifier else Modifier.animateItem(
                                 fadeInSpec = null,
                                 fadeOutSpec = null,
                                 placementSpec = spring(
                                     dampingRatio = Spring.DampingRatioNoBouncy,
-                                    stiffness = 20_000f
+                                    stiffness = 1_600f
                                 )
                             )
                             QueueDisplayRow(
