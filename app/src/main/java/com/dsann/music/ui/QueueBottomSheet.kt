@@ -967,15 +967,19 @@ fun QueueListItem(
     showDivider: Boolean = true,
     onLongClick: () -> Unit = {},
     onSwipeRemove: () -> Unit = {},
+    rowKey: String = song.id.toString(),
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onToggleSelection: () -> Unit = {},
     @SuppressLint("ModifierParameter") modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val latestSwipeRemove = rememberUpdatedState(onSwipeRemove)
     val swipeThresholdPx = with(LocalDensity.current) { 88.dp.toPx() }
-    val swipeOffset = remember(song.id) { Animatable(0f) }
-    var swipeDragOffset by remember(song.id) { mutableFloatStateOf(0f) }
+    val swipeOffset = remember(rowKey) { Animatable(0f) }
+    var swipeDragOffset by remember(rowKey) { mutableFloatStateOf(0f) }
     val swipeAnimationScope = rememberCoroutineScope()
-    val rowInteractionSource = remember(song.id) { MutableInteractionSource() }
+    val rowInteractionSource = remember(rowKey) { MutableInteractionSource() }
     val taperedDividersEnabled = rememberTaperedSongDividersEnabled()
 
     Row(
@@ -990,7 +994,8 @@ fun QueueListItem(
                 alpha = 1f - fade
                 scaleY = 1f - fade * 0.06f
             }
-            .pointerInput(song.id, swipeThresholdPx) {
+            .pointerInput(rowKey, swipeThresholdPx, selectionMode) {
+                if (!selectionMode) {
                 val dismissalWidthPx = size.width.toFloat().coerceAtLeast(swipeThresholdPx)
                 var horizontalTravel = 0f
                 var dismissing = false
@@ -1060,6 +1065,7 @@ fun QueueListItem(
                         }
                     }
                 )
+                }
             }
             .clip(shapes.shape)
             .background(
@@ -1073,14 +1079,34 @@ fun QueueListItem(
             .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (selectionMode) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClick = onToggleSelection),
+                contentAlignment = Alignment.Center
+            ) {
+                Checkbox(
+                    checked = isSelected,
+                    onCheckedChange = { onToggleSelection() }
+                )
+            }
+            Spacer(modifier = Modifier.width(4.dp))
+        }
+
         Row(
             modifier = Modifier
                 .weight(1f)
                 .combinedClickable(
                     interactionSource = rowInteractionSource,
                     indication = null,
-                    onClick = onClick,
-                    onLongClick = onLongClick
+                    onClick = {
+                        if (selectionMode) onToggleSelection() else onClick()
+                    },
+                    onLongClick = {
+                        if (!selectionMode) onLongClick()
+                    }
                 )
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -1146,27 +1172,27 @@ fun QueueListItem(
 
         Spacer(modifier = Modifier.width(4.dp))
 
-        // The only trailing queue control: the three-bar drag handle.
-        // It has its own pointer region, so long-pressing the song body opens the song menu.
-        Box(
-            modifier = Modifier
-                .size(48.dp)
-                // Consume a normal tap here so it cannot reach SlidingQueueDrawer's
-                // panel-level close target. Drag gestures below still own long-press moves.
-                .clickable(
-                    interactionSource = remember(song.id) { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "=",
-                color = DsmusicTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                fontSize = 27.sp,
-                fontWeight = FontWeight.Bold,
-                lineHeight = 27.sp
-            )
+        if (!selectionMode) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clickable(
+                        interactionSource = remember(rowKey) { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "=",
+                    color = DsmusicTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    fontSize = 27.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 27.sp
+                )
+            }
+        } else {
+            Spacer(modifier = Modifier.width(48.dp))
         }
     }
 }
@@ -1179,8 +1205,11 @@ internal fun QueueDisplayRow(
     currentSongIndex: Int,
     dragDropState: DragDropState,
     itemModifier: Modifier,
+    selectionMode: Boolean = false,
+    isSelected: Boolean = false,
+    onToggleSelection: () -> Unit = {},
     onLongClick: (SongItem) -> Unit,
-    onSwipeRemove: (SongItem) -> Unit,
+    onSwipeRemove: (Int) -> Unit,
     onPlaySongAtIndex: (Int) -> Unit
 ) {
     val song = entry.song
@@ -1204,8 +1233,12 @@ internal fun QueueDisplayRow(
             dragDropState = dragDropState,
             index = originalIndex,
             showDivider = displayIndex < songs.lastIndex,
+            rowKey = entry.stableKey,
+            selectionMode = selectionMode,
+            isSelected = isSelected,
+            onToggleSelection = onToggleSelection,
             onLongClick = { onLongClick(song) },
-            onSwipeRemove = { onSwipeRemove(song) },
+            onSwipeRemove = { onSwipeRemove(originalIndex) },
             onClick = { if (originalIndex >= 0) onPlaySongAtIndex(originalIndex) }
         )
     }
@@ -1218,8 +1251,10 @@ internal fun QueueDraggedSongOverlay(
     currentSongIndex: Int,
     dragDropState: DragDropState,
     contentPadding: PaddingValues,
+    selectionMode: Boolean = false,
+    onToggleSelection: (String) -> Unit = {},
     onSongLongClick: (SongItem) -> Unit,
-    onSwipeRemove: (SongItem) -> Unit,
+    onSwipeRemove: (Int) -> Unit,
     onPlaySongAtIndex: (Int) -> Unit
 ) {
     val draggedEntryKey = dragDropState.draggedItemKey as? String ?: return
@@ -1254,8 +1289,11 @@ internal fun QueueDraggedSongOverlay(
             dragDropState = null,
             index = targetIndex,
             showDivider = targetIndex < songs.lastIndex,
+            rowKey = entry.stableKey,
+            selectionMode = selectionMode,
+            onToggleSelection = { onToggleSelection(entry.stableKey) },
             onLongClick = { onSongLongClick(song) },
-            onSwipeRemove = { onSwipeRemove(song) },
+            onSwipeRemove = { onSwipeRemove(originalIndex) },
             modifier = Modifier.fillMaxWidth(),
             onClick = { onPlaySongAtIndex(originalIndex) }
         )
