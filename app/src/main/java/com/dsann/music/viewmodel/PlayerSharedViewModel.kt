@@ -354,9 +354,28 @@ class PlayerSharedViewModel @Inject constructor(
 
     fun createLocalPlaylist(title: String) {
         bgScope.launch(Dispatchers.IO) {
-            playlistDao.insertPlaylist(PlaylistEntity(title = title))
+            playlistDao.insertPlaylist(PlaylistEntity(title = title.trim()))
         }
     }
+
+    /** Creates a local playlist and inserts its complete song snapshot in one IO operation. */
+    suspend fun createLocalPlaylistWithSongs(title: String, songs: List<SongItem>): Long =
+        withContext(Dispatchers.IO) {
+            val safeTitle = title.trim()
+            require(safeTitle.isNotEmpty()) { "Enter a playlist name." }
+            val playlistId = playlistDao.insertPlaylist(PlaylistEntity(title = safeTitle))
+            val uniqueSongs = songs.distinctBy { song ->
+                song.videoId?.takeIf { it.isNotBlank() } ?: "local:${song.id}"
+            }
+            if (uniqueSongs.isNotEmpty()) {
+                playlistDao.insertPlaylistSongs(
+                    uniqueSongs.mapIndexed { index, song ->
+                        song.toPlaylistSongEntity(playlistId, index)
+                    }
+                )
+            }
+            playlistId
+        }
 
     suspend fun markLocalPlaylistUploaded(playlistId: Long, youtubePlaylistId: String) {
         withContext(Dispatchers.IO) {
@@ -2640,8 +2659,11 @@ class PlayerSharedViewModel @Inject constructor(
         val newList = com.dsann.music.util.OrderUtils.move(songs, fromIndex, toIndex)
         if (newList === songs) return
 
+        // Derive the playing occurrence from identity before changing the list. The cached
+        // index can briefly lag a Media3 transition or another queue mutation.
+        val activeIndex = getCurrentSongQueueIndex()
         _currentSongIndex.value = com.dsann.music.util.OrderUtils.moveIndex(
-            currentIndex = _currentSongIndex.value,
+            currentIndex = activeIndex,
             fromIndex = fromIndex,
             toIndex = toIndex
         )
@@ -2682,14 +2704,26 @@ class PlayerSharedViewModel @Inject constructor(
     }
 
     fun removeFromQueue(songId: Long) {
+        val removeIndex = _songList.value.indexOfFirst { it.id == songId }
+        if (removeIndex >= 0) removeFromQueueAt(removeIndex)
+    }
+
+    /** Removes one exact queue occurrence, so duplicate copies of a track remain independent. */
+    fun removeFromQueueAt(index: Int) {
         val currentQueue = _songList.value
-        val removeIndex = currentQueue.indexOfFirst { it.id == songId }
-        if (removeIndex < 0) return
-        val updatedQueue = currentQueue.toMutableList().apply { removeAt(removeIndex) }
+        if (index !in currentQueue.indices) return
+        val activeSong = _currentSong.value
+        val activeIndex = getCurrentSongQueueIndex()
+        val updatedQueue = currentQueue.toMutableList().apply { removeAt(index) }
+        val updatedCurrentIndex = when {
+            activeSong == null || activeIndex !in currentQueue.indices -> -1
+            activeIndex == index -> updatedQueue.indexOfFirst { isSameQueueTrack(it, activeSong) }
+            activeIndex > index -> activeIndex - 1
+            else -> activeIndex
+        }
+
         _songList.value = updatedQueue
-        _currentSongIndex.value = _currentSong.value?.let { active ->
-            updatedQueue.indexOfFirst { it.id == active.id }
-        } ?: -1
+        _currentSongIndex.value = updatedCurrentIndex
         publishQueueNavigationStateChange()
         if (_repeatMode.value == REPEAT_ONCE) resetRepeatOnceCycleFromCurrent()
         audioService?.refreshNativeQueue()
