@@ -390,10 +390,16 @@ internal fun startQueueDownloads(
                         !SongDownloader.isSongDownloaded(context.applicationContext, song)
                 }
             }
+            var started = 0
+            var skipped = uniqueSongs.size - eligible.size
             eligible.forEach { song ->
-                SongDownloader.downloadSong(context.applicationContext, song)
+                if (SongDownloader.startDownloadIfNotActive(context.applicationContext, song)) {
+                    started += 1
+                } else {
+                    skipped += 1
+                }
             }
-            onFinished(eligible.size, uniqueSongs.size - eligible.size, null)
+            onFinished(started, skipped, null)
         } catch (error: Exception) {
             onFinished(0, songs.size, error)
         }
