@@ -66,6 +66,7 @@ public class UpdateManager {
     private volatile boolean hostResumed;
     private volatile boolean destroyed;
     // Once background mode is selected, no progress-dialog entry point may show it again.
+    private volatile boolean progressUiSuppressed;
 
     private AlertDialog updateDialog;
     private AlertDialog progressDialog;
@@ -258,6 +259,13 @@ public class UpdateManager {
         if (legacyUri != null) {
             prefs.edit().remove("pending_update_uri").apply();
             showSnackbar("Please download the update again so Quantune can verify it safely.");
+        }
+
+        // Show a deferred update prompt only after download/install recovery has been handled.
+        if (deferredRelease != null) {
+            GitHubReleaseClient.ReleaseInfo release = deferredRelease;
+            deferredRelease = null;
+            showUpdateAvailable(release);
         }
     }
 
