@@ -6,19 +6,20 @@ Last updated: 2026-12-12
 
 - [x] Independent Compose Desktop app, self-contained Windows runtime and EXE / MSI packaging configuration.
 - [x] Dedicated Windows GitHub Actions build workflow.
-- [x] Quantune desktop navigation and Explore, Library, Queue, Lyrics, Playlists, Liked Songs, Listening History and Settings pages.
+- [x] Quantune desktop navigation and Explore, Library, Queue, Lyrics, Playlists, Liked Songs, Listening History, Song Recognition and Settings pages.
 - [x] Local file and recursive folder import, persistent library and queue.
 - [x] Local playback controls, seek, volume, previous / next, queue reorder, shuffle and repeat-current-track.
 - [x] Persistent liked tracks, listening history and named playlists.
 - [x] Add / remove playlist entries and remove tracks from the local library.
 - [x] Local LRC sidecar parsing and synchronized-line timeline.
 - [x] Online lyric lookup through LRCLIB with exact normalized title / artist matching and a client-identifying User-Agent.
+- [x] Windows microphone capture through the default recording device, local audio fingerprint generation and Shazam match lookup.
 - [x] Windows system-tray icon with play / pause, previous / next, show app, floating windows and exit actions.
 - [x] Windows multimedia-key registration for play / pause, previous and next.
 - [x] Close-to-tray behaviour so playback continues while the main window is hidden.
 - [x] Tray notification when the track changes while the app is hidden.
 - [x] Always-on-top floating mini-player and floating lyrics windows as desktop replacements for Android widgets / overlay UI.
-- [x] Reuse platform-neutral Android lyric model and line timeline files.
+- [x] Reuse platform-neutral Android lyric model, line timeline and fingerprint logic (with a Java Base64 adapter).
 
 ## Not yet implemented / not yet verified
 
@@ -30,10 +31,10 @@ Last updated: 2026-12-12
 - [ ] Downloads, stream cache, cache manager and offline playback of downloaded online tracks.
 - [ ] Gapless playback, crossfade, EQ, audio effects and visualizers.
 - [ ] Listen Together network sessions and synchronized playback.
-- [ ] Song recognition, microphone capture and recognition-provider integrations.
+- [ ] Song recognition verified against real microphone hardware on Windows 10 / 11.
 - [ ] Windows System Media Transport Controls metadata / artwork session, taskbar media controls and robust native toast notifications. Current media-key and tray controls are the initial desktop equivalents.
 - [ ] Full audio metadata extraction / tag editing, artwork extraction and broad codec coverage (FLAC, ALAC, AAC, Opus and other formats).
-- [ ] Automated playback, LRC, persistence, media-key and UI tests.
+- [ ] Automated playback, LRC, persistence, media-key, microphone and UI tests.
 - [ ] Verify native installers and playback on real Windows 10 / 11 devices.
 
 ## Platform mapping
@@ -47,6 +48,7 @@ Last updated: 2026-12-12
 | Home-screen widgets | Always-on-top desktop mini-player window |
 | Floating lyrics overlay permission | Always-on-top desktop lyrics window |
 | SharedPreferences / Room | Per-user Preferences store for this milestone; structured database migration is still pending |
+| Microphone permission / AudioRecord | Explicit capture request from the default Windows recording device; Windows privacy settings govern access |
 | Android lifecycle / splash | Desktop window lifecycle and close-to-tray behaviour |
 
 These implementations provide equivalent interaction patterns, not Android API compatibility.

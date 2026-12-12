@@ -37,6 +37,7 @@ enum class DesktopPage(val title: String, val glyph: String) {
     LIKED("Liked songs", "♥"),
     HISTORY("Listening history", "◷"),
     PLAYLIST_DETAIL("Playlist", "♫"),
+    RECOGNITION("Song recognition", "⌕"),
     SETTINGS("Settings", "⚙")
 }
 
@@ -155,6 +156,7 @@ private fun QuantuneApp(player: DesktopPlayer) {
                     DesktopPage.LIKED -> TrackCollectionPage(player, "Liked songs", player.tracksForPaths(player.likedPaths))
                     DesktopPage.HISTORY -> TrackCollectionPage(player, "Listening history", player.tracksForPaths(player.historyPaths))
                     DesktopPage.PLAYLIST_DETAIL -> PlaylistDetailPage(player)
+                    DesktopPage.RECOGNITION -> SongRecognitionPage(player)
                     DesktopPage.SETTINGS -> SettingsPage(player)
                 }
             }
@@ -272,6 +274,7 @@ private fun TopBar(player: DesktopPlayer) {
                     DesktopPage.LIKED -> "Your favourite tracks"
                     DesktopPage.HISTORY -> "Recently played on this PC"
                     DesktopPage.PLAYLIST_DETAIL -> "A saved listening collection"
+                    DesktopPage.RECOGNITION -> "Identify music playing around you"
                     DesktopPage.SETTINGS -> "Make Quantune work your way"
                 },
                 fontSize = 12.sp,
@@ -602,6 +605,83 @@ private fun TrackCollectionPage(player: DesktopPlayer, title: String, tracks: Li
             LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 items(tracks, key = { it.identity }) { TrackRow(player, it) }
             }
+        }
+    }
+}
+
+@Composable
+private fun SongRecognitionPage(player: DesktopPlayer) {
+    val song = player.recognizedSong
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("SONG RECOGNITION", fontSize = 10.sp, letterSpacing = 2.sp, color = Accent)
+        Spacer(Modifier.height(12.dp))
+        Text("What’s playing?", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Quantune listens through your Windows default microphone, creates a fingerprint on this PC, and sends only that fingerprint for matching.",
+            modifier = Modifier.widthIn(max = 560.dp),
+            fontSize = 13.sp,
+            lineHeight = 19.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+        )
+        Spacer(Modifier.height(22.dp))
+        FilledTonalButton(
+            onClick = player::startSongRecognition,
+            enabled = !player.isRecognizing
+        ) {
+            Text(if (player.isRecognizing) "Listening…" else "Start recognition")
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            player.recognitionStatus,
+            modifier = Modifier.widthIn(max = 560.dp),
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+        )
+        if (song != null) {
+            Spacer(Modifier.height(24.dp))
+            Surface(
+                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surface
+            ) {
+                Column(Modifier.padding(22.dp)) {
+                    Text("MATCH FOUND", fontSize = 10.sp, letterSpacing = 1.5.sp, color = Accent)
+                    Spacer(Modifier.height(8.dp))
+                    Text(song.title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(song.artist, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+                    song.album?.let { Text(it, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)) }
+                    song.releaseDate?.let { Text("Released: " + it, fontSize = 11.sp) }
+                    song.genre?.let { Text("Genre: " + it, fontSize = 11.sp) }
+                    Spacer(Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.wrapContentWidth()) {
+                        song.shazamUrl?.let { TextButton(onClick = { openExternalUrl(it) }) { Text("Shazam") } }
+                        song.appleMusicUrl?.let { TextButton(onClick = { openExternalUrl(it) }) { Text("Apple Music") } }
+                        song.spotifyUrl?.let { TextButton(onClick = { openExternalUrl(it) }) { Text("Spotify") } }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
+        Text(
+            "Windows microphone access is controlled by Windows privacy settings. Quantune does not store the captured microphone audio.",
+            modifier = Modifier.widthIn(max = 560.dp),
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+        )
+    }
+}
+
+private fun openExternalUrl(value: String) {
+    runCatching {
+        val uri = java.net.URI(value)
+        require(uri.scheme == "https" || uri.scheme == "http")
+        if (java.awt.Desktop.isDesktopSupported()) {
+            java.awt.Desktop.getDesktop().browse(uri)
         }
     }
 }

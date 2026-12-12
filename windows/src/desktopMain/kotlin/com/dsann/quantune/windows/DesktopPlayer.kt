@@ -43,6 +43,7 @@ data class DesktopPlaylist(val id: String, val name: String, val trackPaths: Lis
 class DesktopPlayer {
     private val preferences = Preferences.userRoot().node("com/dsann/quantune/windows")
     private val lyricsService = DesktopLyricsService()
+    private val songRecognitionService = DesktopSongRecognitionService()
     private val lyricsRequested = ConcurrentHashMap.newKeySet<String>()
 
     val library = mutableStateListOf<Track>()
@@ -70,6 +71,9 @@ class DesktopPlayer {
     var showMiniPlayerWindow by mutableStateOf(false)
     var showLyricsOverlay by mutableStateOf(false)
     var isHiddenToTray by mutableStateOf(false)
+    var isRecognizing by mutableStateOf(false)
+    var recognitionStatus by mutableStateOf("Use the microphone to identify music playing nearby.")
+    var recognizedSong by mutableStateOf<RecognizedSong?>(null)
 
     var onTrackChanged: ((Track) -> Unit)? = null
 
@@ -336,6 +340,32 @@ class DesktopPlayer {
 
     fun reloadLyrics() {
         currentTrack?.let { loadLyrics(it, fetchOnline = true, force = true) }
+    }
+
+    fun startSongRecognition() {
+        if (isRecognizing) return
+        isRecognizing = true
+        recognizedSong = null
+        recognitionStatus = "Preparing microphone…"
+        Thread({
+            val result = runCatching {
+                songRecognitionService.recognize { stage ->
+                    SwingUtilities.invokeLater { recognitionStatus = stage }
+                }
+            }
+            SwingUtilities.invokeLater {
+                isRecognizing = false
+                result.onSuccess { match ->
+                    recognizedSong = match
+                    recognitionStatus = "Song identified."
+                }.onFailure { error ->
+                    recognitionStatus = error.message ?: "Song recognition failed. Please try again."
+                }
+            }
+        }, "Quantune Windows song recognition").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     fun persistSettings() {
