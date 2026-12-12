@@ -454,29 +454,45 @@ fun SongArtistWithViews(
     val validInitialCount = initialViewCount?.takeIf { it > 0L }
     // Seed the very first composition from the persistent view-count cache. This avoids
     // the artist-only frame on later visits and after app restarts.
-    val cachedViewCount = remember(availableVideoId, validInitialCount) {
-        validInitialCount ?: NewPipeStreamExtractor.getCachedViewCount(availableVideoId)
+    val cachedMetadata = remember(availableVideoId, validInitialCount, artist) {
+        NewPipeStreamExtractor.getCachedSongDisplayMetadata(availableVideoId)
+    }
+    val cachedViewCount = remember(availableVideoId, validInitialCount, cachedMetadata) {
+        validInitialCount ?: cachedMetadata?.viewCount
+            ?: NewPipeStreamExtractor.getCachedViewCount(availableVideoId)
     }
     var resolvedViewCount by remember(availableVideoId, cachedViewCount) {
         mutableStateOf(cachedViewCount)
     }
-    LaunchedEffect(availableVideoId, validInitialCount) {
-        if (availableVideoId != null && validInitialCount != null) {
-            // InnerTube-provided metadata is already available at first composition.
-            // Persist it immediately so every other surface (player, queue, minimizer,
-            // notifications and history) can render the same count without a second lookup.
-            NewPipeStreamExtractor.cacheViewCount(availableVideoId, validInitialCount)
-        }
-    }
-    LaunchedEffect(availableVideoId, cachedViewCount) {
-        if (cachedViewCount == null && availableVideoId != null) {
-            resolvedViewCount = NewPipeStreamExtractor.getViewCount(availableVideoId)
+    LaunchedEffect(availableVideoId, validInitialCount, artist, cachedMetadata?.viewCountLookupComplete) {
+        if (availableVideoId != null) {
+            if (validInitialCount != null) {
+                // The source returned artist and views in the same song result. Store them
+                // as one record before this song reaches queue/player surfaces.
+                NewPipeStreamExtractor.cacheSongDisplayMetadata(
+                    availableVideoId,
+                    artist,
+                    validInitialCount,
+                    lookupComplete = true
+                )
+            } else if (cachedMetadata?.viewCountLookupComplete != true) {
+                // The fallback StreamInfo lookup returns uploader + views together and caches
+                // the pair, rather than retrieving a view count as a detached field.
+                val metadata = NewPipeStreamExtractor.getSongDisplayMetadata(
+                    availableVideoId,
+                    artist
+                )
+                resolvedViewCount = metadata?.viewCount
+            }
         }
     }
 
     val subtitle = buildString {
         prefix?.takeIf { it.isNotBlank() }?.let { append(it).append(" • ") }
-        append(artist.ifBlank { "Unknown Artist" })
+        val displayArtist = artist.takeUnless {
+            it.isBlank() || it.equals("Unknown Artist", ignoreCase = true)
+        } ?: cachedMetadata?.artistName ?: "Unknown Artist"
+        append(displayArtist)
         resolvedViewCount?.takeIf { it > 0L }?.let {
             append(" • ").append(formatViewCount(it)).append(" views")
         }
@@ -2490,7 +2506,8 @@ fun OnlineSongBottomSheet(
             song.thumbnailUrl,
             song.artistId,
             albumName = song.albumName,
-            artistRefs = safeArtistRefs
+            artistRefs = safeArtistRefs,
+            viewCount = song.viewCount
         )
     }
 
