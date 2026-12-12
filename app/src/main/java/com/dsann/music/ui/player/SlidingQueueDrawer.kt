@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +33,9 @@ import androidx.compose.ui.zIndex
 import com.dsann.music.R
 import com.dsann.music.model.SongItem
 import com.dsann.music.ui.QueueListItem
+import com.dsann.music.ui.QueueManagementMenu
+import com.dsann.music.ui.QueuePlaylistActionDialog
+import com.dsann.music.ui.startQueueDownloads
 import com.dsann.music.ui.QueueSyncedLyricPreview
 import com.dsann.music.ui.buildQueueDisplayEntries
 import com.dsann.music.ui.QueueDisplayRow
@@ -62,7 +66,7 @@ fun SlidingQueueDrawer(
     dynamicAccentColor: Color,
     isDark: Boolean,
     onSongLongClick: (SongItem) -> Unit,
-    onRemoveFromQueue: (SongItem) -> Unit,
+    onRemoveFromQueue: (Int) -> Unit,
     playerSharedViewModel: PlayerSharedViewModel,
     modifier: Modifier = Modifier
 ) {
@@ -194,6 +198,66 @@ fun SlidingQueueDrawer(
             val boxScope = this
             val lazyListState = rememberLazyListState()
             val queueScope = rememberCoroutineScope()
+            val context = LocalContext.current
+            val selectionEntries = remember(songList) {
+                buildQueueDisplayEntries(songList, null, null)
+            }
+            val selectionKeys = remember(selectionEntries) { selectionEntries.map { it.stableKey } }
+            var selectionMode by remember { mutableStateOf(false) }
+            var selectedQueueKeys by remember { mutableStateOf(emptySet<String>()) }
+            var showQueuePlaylistDialog by remember { mutableStateOf(false) }
+            var isBulkDownloadRunning by remember { mutableStateOf(false) }
+
+            LaunchedEffect(selectionKeys) {
+                selectedQueueKeys = selectedQueueKeys.intersect(selectionKeys.toSet())
+                if (selectionKeys.isEmpty()) {
+                    selectionMode = false
+                    selectedQueueKeys = emptySet()
+                }
+            }
+            val selectedQueueSongs = remember(selectionEntries, selectedQueueKeys) {
+                selectionEntries.filter { it.stableKey in selectedQueueKeys }.map { it.song }
+            }
+            val requestQueueDownloads: (List<SongItem>) -> Unit = { requestedSongs ->
+                if (!isBulkDownloadRunning) {
+                    isBulkDownloadRunning = true
+                    startQueueDownloads(queueScope, context, requestedSongs) { started, skipped, error ->
+                        isBulkDownloadRunning = false
+                        if (error != null) {
+                            com.dsann.music.ui.SnackbarController.showMessage(
+                                error.message ?: "Couldn't start queue downloads."
+                            )
+                        } else if (started > 0) {
+                            com.dsann.music.ui.SnackbarController.showMessage(
+                                "Started $started downloads" +
+                                    if (skipped > 0) " • skipped $skipped already downloaded, active, or local" else ""
+                            )
+                        } else {
+                            com.dsann.music.ui.SnackbarController.showMessage(
+                                "No new downloads to start. The queue is already available offline or downloading."
+                            )
+                        }
+                        selectionMode = false
+                        selectedQueueKeys = emptySet()
+                    }
+                }
+            }
+            val toggleQueueSelection: (String) -> Unit = { key ->
+                selectedQueueKeys = if (key in selectedQueueKeys) selectedQueueKeys - key
+                else selectedQueueKeys + key
+            }
+            val exitQueueSelection: () -> Unit = {
+                selectionMode = false
+                selectedQueueKeys = emptySet()
+            }
+            val openFullQueuePlaylist: () -> Unit = {
+                selectedQueueKeys = emptySet()
+                showQueuePlaylistDialog = songList.isNotEmpty()
+            }
+            val openSelectedQueuePlaylist: () -> Unit = {
+                showQueuePlaylistDialog = selectedQueueSongs.isNotEmpty()
+            }
+
             val dragHandleWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
             val dragHandleTrailingInsetPx = with(androidx.compose.ui.platform.LocalDensity.current) { 22.dp.toPx() }
             // Keep the rendered queue fixed while the dragged row follows the pointer.
@@ -302,12 +366,12 @@ fun SlidingQueueDrawer(
                                 )
                             }
                             Text(
-                                text = "${songList.size} tracks",
+                                text = if (selectionMode) "${selectedQueueKeys.size} selected" else "${songList.size} tracks",
                                 style = DsmusicTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = DsmusicTheme.colorScheme.onSurfaceVariant
                             )
-                            if (songList.size > 1 && draggedEntryKey == null) {
+                            if (!selectionMode && songList.size > 1 && draggedEntryKey == null) {
                                 IconButton(onClick = { playerSharedViewModel.clearQueueExceptCurrentSong() }) {
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_delete),
@@ -317,6 +381,19 @@ fun SlidingQueueDrawer(
                                     )
                                 }
                             }
+                            QueueManagementMenu(
+                                selectionMode = selectionMode,
+                                selectedCount = selectedQueueKeys.size,
+                                queueSize = songList.size,
+                                isBusy = isBulkDownloadRunning,
+                                onSelect = { selectionMode = true; selectedQueueKeys = emptySet() },
+                                onDownloadQueue = { requestQueueDownloads(songList) },
+                                onConvertQueueToPlaylist = openFullQueuePlaylist,
+                                onSelectAll = { selectedQueueKeys = selectionKeys.toSet() },
+                                onDownloadSelected = { requestQueueDownloads(selectedQueueSongs) },
+                                onAddSelectedToPlaylist = openSelectedQueuePlaylist,
+                                onDone = exitQueueSelection
+                            )
                         }
                     }
                 }
@@ -334,10 +411,12 @@ fun SlidingQueueDrawer(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .queueDragHandleInput(
-                            dragDropState = dragDropState,
-                            handleWidthPx = dragHandleWidthPx,
-                            trailingInsetPx = dragHandleTrailingInsetPx
+                        .then(
+                            if (selectionMode) Modifier else Modifier.queueDragHandleInput(
+                                dragDropState = dragDropState,
+                                handleWidthPx = dragHandleWidthPx,
+                                trailingInsetPx = dragHandleTrailingInsetPx
+                            )
                         )
                 ) {
                     LazyColumn(
@@ -367,6 +446,9 @@ fun SlidingQueueDrawer(
                                 currentSongIndex = currentSongIndex,
                                 dragDropState = dragDropState,
                                 itemModifier = animatedModifier,
+                                selectionMode = selectionMode,
+                                isSelected = entry.stableKey in selectedQueueKeys,
+                                onToggleSelection = { toggleQueueSelection(entry.stableKey) },
                                 onLongClick = onSongLongClick,
                                 onSwipeRemove = onRemoveFromQueue,
                                 onPlaySongAtIndex = onPlaySongAtIndex
@@ -379,12 +461,25 @@ fun SlidingQueueDrawer(
                         currentSongIndex = currentSongIndex,
                         dragDropState = dragDropState,
                         contentPadding = PaddingValues(start = 16.dp, end = 16.dp),
+                        selectionMode = selectionMode,
+                        onToggleSelection = toggleQueueSelection,
                         onSongLongClick = onSongLongClick,
                         onSwipeRemove = onRemoveFromQueue,
                         onPlaySongAtIndex = onPlaySongAtIndex
                     )
                 }
             } // Column (header + list)
+
+            QueuePlaylistActionDialog(
+                viewModel = playerSharedViewModel,
+                songs = if (selectedQueueSongs.isNotEmpty()) selectedQueueSongs else songList,
+                show = showQueuePlaylistDialog,
+                onDismiss = { showQueuePlaylistDialog = false },
+                onComplete = {
+                    showQueuePlaylistDialog = false
+                    exitQueueSelection()
+                }
+            )
 
             // Connected ButtonGroup tray with curved top clip
             Surface(
