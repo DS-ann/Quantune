@@ -5582,7 +5582,7 @@ class AudioPlaybackService : MediaSessionService() {
     /** Applies a user-selected playback rate to the active audio or video item. */
     fun setPlaybackSpeed(speed: Float) {
         if (!isPlayerInitialized || !speed.isFinite()) return
-        player.setPlaybackSpeed(speed.coerceIn(0.5f, 1.5f))
+        player.setPlaybackSpeed(speed.coerceIn(0.25f, 2.0f))
     }
 
     fun getPlayerInstance(): ExoPlayer = player
