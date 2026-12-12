@@ -1,0 +1,55 @@
+import org.gradle.api.tasks.bundling.Zip
+
+plugins {
+    kotlin("multiplatform") version "2.5.0"
+    id("org.jetbrains.compose") version "1.13.0"
+    id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
+}
+
+kotlin {
+    jvm("desktop")
+
+    sourceSets {
+        val desktopMain by getting {
+            dependencies {
+                implementation(compose.runtime)
+                implementation(compose.foundation)
+                implementation(compose.material3)
+                implementation(compose.ui)
+                implementation(compose.desktop.currentOs)
+                implementation("com.googlecode.soundlibs:mp3spi:1.9.5.4")
+            }
+        }
+    }
+}
+
+compose.desktop {
+    application {
+        mainClass = "com.dsann.quantune.windows.MainKt"
+
+        nativeDistributions {
+            targetFormats(
+                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe,
+                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi
+            )
+            packageName = "Quantune"
+            packageVersion = "0.1.0"
+            description = "Quantune music player for Windows"
+            vendor = "DS-ann"
+            windows {
+                menuGroup = "Quantune"
+                shortcut = true
+                dirChooser = true
+            }
+        }
+    }
+}
+
+tasks.register<Zip>("packageWindowsZip") {
+    group = "distribution"
+    description = "Build a self-contained Windows application image and package it as a ZIP."
+    dependsOn("createDistributable")
+    archiveFileName.set("Quantune-Windows.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("distributions"))
+    from(layout.buildDirectory.dir("compose/binaries/main/app/Quantune"))
+}
