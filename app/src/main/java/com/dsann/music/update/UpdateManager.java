@@ -65,6 +65,7 @@ public class UpdateManager {
 
     private volatile boolean hostResumed;
     private volatile boolean destroyed;
+    // Once background mode is selected, no progress-dialog entry point may show it again.
 
     private AlertDialog updateDialog;
     private AlertDialog progressDialog;
@@ -81,6 +82,8 @@ public class UpdateManager {
     public UpdateManager(Activity activity) {
         this.appContext = activity.getApplicationContext();
         this.activityReference = new WeakReference<>(activity);
+        this.progressUiSuppressed =
+                preferences().getBoolean("download_run_in_background", false);
     }
 
     /**
@@ -156,6 +159,12 @@ public class UpdateManager {
 
                 if (VersionUtils.isNewer(release.tagName, currentVersion)) {
                     lastRelease = release;
+                    // Don't stack another updater prompt over a download or pending install.
+                    if (preferences().getLong("download_id", -1L) >= 0L
+                            || preferences().getString("pending_update_file", null) != null) {
+                        deferredRelease = null;
+                        return;
+                    }
                     if (hostResumed) {
                         showUpdateAvailable(release);
                     } else {
@@ -183,11 +192,7 @@ public class UpdateManager {
             showSnackbar("Quantune has been updated successfully.");
         }
 
-        if (deferredRelease != null) {
-            GitHubReleaseClient.ReleaseInfo release = deferredRelease;
-            deferredRelease = null;
-            showUpdateAvailable(release);
-        }
+        progressUiSuppressed = prefs.getBoolean("download_run_in_background", false);
 
         long downloadId = prefs.getLong("download_id", -1L);
         if (downloadId >= 0L) {
@@ -205,12 +210,14 @@ public class UpdateManager {
                     );
                 }
             }
-            if (!prefs.getBoolean("download_run_in_background", false)) {
+            progressUiSuppressed = prefs.getBoolean("download_run_in_background", false);
+            if (!progressUiSuppressed) {
                 showProgressDialog(
                         prefs.getString("download_release_tag", "latest"),
                         "Checking download status..."
                 );
             }
+            deferredRelease = null;
             schedulePoll(0L);
             return;
         }
@@ -256,7 +263,8 @@ public class UpdateManager {
 
     public void onHostPaused() {
         hostResumed = false;
-        if (updateDialog != null && updateDialog.isShowing()) {
+        if (updateDialog != null && updateDialog.isShowing()
+                && preferences().getLong("download_id", -1L) < 0L) {
             deferredRelease = lastRelease;
         }
         mainHandler.removeCallbacks(pollRunnable);
@@ -287,6 +295,11 @@ public class UpdateManager {
     }
 
     private void showUpdateAvailable(GitHubReleaseClient.ReleaseInfo release) {
+        if (preferences().getLong("download_id", -1L) >= 0L
+                || preferences().getString("pending_update_file", null) != null) {
+            deferredRelease = null;
+            return;
+        }
         if (!canShowDialogs()) {
             deferredRelease = release;
             return;
@@ -340,8 +353,12 @@ public class UpdateManager {
 
         long currentId = preferences().getLong("download_id", -1L);
         if (currentId >= 0L) {
-            showProgressDialog(preferences().getString("download_release_tag", release.tagName),
-                    "Resuming the existing update download...");
+            // Re-entering startDownload must not bypass background-mode suppression.
+            if (!progressUiSuppressed
+                    && !preferences().getBoolean("download_run_in_background", false)) {
+                showProgressDialog(preferences().getString("download_release_tag", release.tagName),
+                        "Resuming the existing update download...");
+            }
             schedulePoll(0L);
             return;
         }
@@ -374,6 +391,8 @@ public class UpdateManager {
             );
 
             long id = manager.enqueue(request);
+            progressUiSuppressed = false;
+            deferredRelease = null;
             preferences().edit()
                     .putLong("download_id", id)
                     .putString("download_filename", filename)
@@ -398,7 +417,9 @@ public class UpdateManager {
     }
 
     private void showProgressDialog(String version, String initialStatus) {
-        if (!canShowDialogs()) return;
+        // Central invariant: no caller can reopen this after "Continue in background".
+        if (!canShowDialogs() || progressUiSuppressed
+                || preferences().getBoolean("download_run_in_background", false)) return;
         Activity activity = getActivity();
         if (activity == null) return;
         if (progressDialog != null && progressDialog.isShowing()) return;
@@ -435,6 +456,8 @@ public class UpdateManager {
                 .setPositiveButton("Continue in background", (dialog, which) -> {
                     // Persist this choice before Android dismisses the dialog. Progress polling
                     // must not recreate the dialog while the download continues.
+                    progressUiSuppressed = true;
+                    deferredRelease = null;
                     preferences().edit().putBoolean("download_run_in_background", true).apply();
                     showSnackbar("Quantune will continue downloading in the background.");
                 })
@@ -450,7 +473,7 @@ public class UpdateManager {
     }
 
     private void updateProgressUi(int status, long downloaded, long total, int reason) {
-        if (!canShowDialogs()
+        if (!canShowDialogs() || progressUiSuppressed
                 || preferences().getBoolean("download_run_in_background", false)) return;
 
         if (progressDialog == null || !progressDialog.isShowing()) {
@@ -485,7 +508,7 @@ public class UpdateManager {
     }
 
     private void showVerifyingUi() {
-        if (!canShowDialogs()
+        if (!canShowDialogs() || progressUiSuppressed
                 || preferences().getBoolean("download_run_in_background", false)) return;
         if (progressDialog == null || !progressDialog.isShowing()) {
             showProgressDialog(preferences().getString("download_release_tag", "latest"),
@@ -645,6 +668,7 @@ public class UpdateManager {
 
             mainHandler.post(() -> {
                 verifying.set(false);
+                progressUiSuppressed = false;
                 dismissProgressDialog();
                 if (!destroyed && hostResumed) {
                     showSnackbar("Quantune " + archiveInfo.versionName + " has been downloaded and verified.");
@@ -907,6 +931,7 @@ public class UpdateManager {
     }
 
     private void clearDownloadPreferences() {
+        progressUiSuppressed = false;
         preferences().edit()
                 .remove("download_id")
                 .remove("download_filename")
