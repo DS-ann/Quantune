@@ -1443,7 +1443,15 @@ class DragDropState(
     private fun updateTargetFromPointer() {
         val anchor = initiallyDraggedElement ?: return
         val layoutInfo = lazyListState.layoutInfo
-        val currentTarget = currentIndexOfDraggedItem ?: anchor.index
+        // Use the placeholder's actually laid-out slot when Compose has not yet
+        // applied the latest target update; pointer events can arrive faster than
+        // a recomposition on a long drag.
+        val renderedPlaceholderIndex = layoutInfo.visibleItemsInfo
+            .firstOrNull { it.key == anchor.key }
+            ?.index
+        val currentTarget = renderedPlaceholderIndex
+            ?: currentIndexOfDraggedItem
+            ?: anchor.index
         val draggedCenter = pointerY - pointerOffsetWithinDraggedItem + anchor.size / 2f
         val rows = layoutInfo.visibleItemsInfo
             .filter { it.key != anchor.key }
