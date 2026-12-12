@@ -205,6 +205,7 @@ fun SlidingQueueDrawer(
             val selectionKeys = remember(selectionEntries) { selectionEntries.map { it.stableKey } }
             var selectionMode by remember { mutableStateOf(false) }
             var selectedQueueKeys by remember { mutableStateOf(emptySet<String>()) }
+            var queuePlaylistSongs by remember { mutableStateOf(emptyList<SongItem>()) }
             var showQueuePlaylistDialog by remember { mutableStateOf(false) }
             var isBulkDownloadRunning by remember { mutableStateOf(false) }
 
@@ -251,11 +252,13 @@ fun SlidingQueueDrawer(
                 selectedQueueKeys = emptySet()
             }
             val openFullQueuePlaylist: () -> Unit = {
+                queuePlaylistSongs = songList.toList()
                 selectedQueueKeys = emptySet()
-                showQueuePlaylistDialog = songList.isNotEmpty()
+                showQueuePlaylistDialog = queuePlaylistSongs.isNotEmpty()
             }
             val openSelectedQueuePlaylist: () -> Unit = {
-                showQueuePlaylistDialog = selectedQueueSongs.isNotEmpty()
+                queuePlaylistSongs = selectedQueueSongs.toList()
+                showQueuePlaylistDialog = queuePlaylistSongs.isNotEmpty()
             }
 
             val dragHandleWidthPx = with(androidx.compose.ui.platform.LocalDensity.current) { 48.dp.toPx() }
@@ -472,11 +475,15 @@ fun SlidingQueueDrawer(
 
             QueuePlaylistActionDialog(
                 viewModel = playerSharedViewModel,
-                songs = if (selectedQueueSongs.isNotEmpty()) selectedQueueSongs else songList,
+                songs = queuePlaylistSongs,
                 show = showQueuePlaylistDialog,
-                onDismiss = { showQueuePlaylistDialog = false },
+                onDismiss = {
+                    showQueuePlaylistDialog = false
+                    queuePlaylistSongs = emptyList()
+                },
                 onComplete = {
                     showQueuePlaylistDialog = false
+                    queuePlaylistSongs = emptyList()
                     exitQueueSelection()
                 }
             )
