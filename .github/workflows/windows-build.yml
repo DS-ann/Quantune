@@ -36,9 +36,9 @@ jobs:
 
       - name: Build the self-contained Windows app and installers
         shell: pwsh
-        run: .\gradlew.bat -p windows --no-daemon clean packageWindowsZip
+        run: .\gradlew.bat -p windows --no-daemon clean packageWindowsZip packageDistributionForCurrentOS
 
-      - name: Upload Windows build
+      - name: Upload Windows ZIP and native installers
         uses: actions/upload-artifact@v4
         with:
           name: Quantune-Windows
