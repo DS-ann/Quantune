@@ -411,6 +411,60 @@ fun QueueBottomSheetContent(
 
     val songList by viewModel.songListFlow.collectAsStateWithLifecycle()
     val currentSongIndex by viewModel.currentSongIndexFlow.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val queueActionScope = rememberCoroutineScope()
+    val selectionEntries = remember(songList) { buildQueueDisplayEntries(songList, null, null) }
+    val selectionKeys = remember(selectionEntries) { selectionEntries.map { it.stableKey } }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedQueueKeys by remember { mutableStateOf(emptySet<String>()) }
+    var showQueuePlaylistDialog by remember { mutableStateOf(false) }
+    var isBulkDownloadRunning by remember { mutableStateOf(false) }
+
+    LaunchedEffect(selectionKeys) {
+        selectedQueueKeys = selectedQueueKeys.intersect(selectionKeys.toSet())
+        if (selectionKeys.isEmpty()) {
+            selectionMode = false
+            selectedQueueKeys = emptySet()
+        }
+    }
+    val selectedQueueSongs = remember(selectionEntries, selectedQueueKeys) {
+        selectionEntries.filter { it.stableKey in selectedQueueKeys }.map { it.song }
+    }
+    val requestQueueDownloads: (List<SongItem>) -> Unit = { requestedSongs ->
+        if (!isBulkDownloadRunning) {
+            isBulkDownloadRunning = true
+            startQueueDownloads(queueActionScope, context, requestedSongs) { started, skipped, error ->
+                isBulkDownloadRunning = false
+                if (error != null) {
+                    SnackbarController.showMessage(error.message ?: "Couldn't start queue downloads.")
+                } else if (started > 0) {
+                    SnackbarController.showMessage(
+                        "Started $started downloads" +
+                            if (skipped > 0) " • skipped $skipped already downloaded, active, or local" else ""
+                    )
+                } else {
+                    SnackbarController.showMessage("No new downloads to start. The queue is already available offline or downloading.")
+                }
+                selectionMode = false
+                selectedQueueKeys = emptySet()
+            }
+        }
+    }
+    val toggleQueueSelection: (String) -> Unit = { key ->
+        selectedQueueKeys = if (key in selectedQueueKeys) selectedQueueKeys - key
+        else selectedQueueKeys + key
+    }
+    val exitQueueSelection: () -> Unit = {
+        selectionMode = false
+        selectedQueueKeys = emptySet()
+    }
+    val openFullQueuePlaylist: () -> Unit = {
+        selectedQueueKeys = emptySet()
+        showQueuePlaylistDialog = songList.isNotEmpty()
+    }
+    val openSelectedQueuePlaylist: () -> Unit = {
+        showQueuePlaylistDialog = selectedQueueSongs.isNotEmpty()
+    }
 
     // The queue stays in its original order while dragging. Only the dragged card
     // follows the finger; the final reorder is applied when the gesture is released.
@@ -496,12 +550,12 @@ fun QueueBottomSheetContent(
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "${displayedSongs.size} tracks",
+                            text = if (selectionMode) "${selectedQueueKeys.size} selected" else "${displayedSongs.size} tracks",
                             style = DsmusicTheme.typography.labelMedium,
                             color = DsmusicTheme.colorScheme.onSurfaceVariant,
                             fontWeight = FontWeight.Bold
                         )
-                        if (displayedSongs.size > 1 && draggedEntryKey == null) {
+                        if (!selectionMode && displayedSongs.size > 1 && draggedEntryKey == null) {
                             IconButton(onClick = { viewModel.clearQueueExceptCurrentSong() }) {
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_delete),
@@ -511,6 +565,19 @@ fun QueueBottomSheetContent(
                                 )
                             }
                         }
+                        QueueManagementMenu(
+                            selectionMode = selectionMode,
+                            selectedCount = selectedQueueKeys.size,
+                            queueSize = displayedSongs.size,
+                            isBusy = isBulkDownloadRunning,
+                            onSelect = { selectionMode = true; selectedQueueKeys = emptySet() },
+                            onDownloadQueue = { requestQueueDownloads(songList) },
+                            onConvertQueueToPlaylist = openFullQueuePlaylist,
+                            onSelectAll = { selectedQueueKeys = selectionKeys.toSet() },
+                            onDownloadSelected = { requestQueueDownloads(selectedQueueSongs) },
+                            onAddSelectedToPlaylist = openSelectedQueuePlaylist,
+                            onDone = exitQueueSelection
+                        )
                     }
                 }
 
@@ -529,10 +596,12 @@ fun QueueBottomSheetContent(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(max = 520.dp)
-                        .queueDragHandleInput(
-                            dragDropState = dragDropState,
-                            handleWidthPx = dragHandleWidthPx,
-                            trailingInsetPx = dragHandleTrailingInsetPx
+                        .then(
+                            if (selectionMode) Modifier else Modifier.queueDragHandleInput(
+                                dragDropState = dragDropState,
+                                handleWidthPx = dragHandleWidthPx,
+                                trailingInsetPx = dragHandleTrailingInsetPx
+                            )
                         )
                 ) {
                     if (displayedSongs.isEmpty()) {
@@ -586,8 +655,11 @@ fun QueueBottomSheetContent(
                                     currentSongIndex = currentSongIndex,
                                     dragDropState = dragDropState,
                                     itemModifier = animatedModifier,
+                                    selectionMode = selectionMode,
+                                    isSelected = entry.stableKey in selectedQueueKeys,
+                                    onToggleSelection = { toggleQueueSelection(entry.stableKey) },
                                     onLongClick = onSongLongClick,
-                                    onSwipeRemove = { song -> viewModel.removeFromQueue(song.id) },
+                                    onSwipeRemove = { index -> viewModel.removeFromQueueAt(index) },
                                     onPlaySongAtIndex = { index -> viewModel.playSongAtIndex(index) }
                                 )
                             }
@@ -598,8 +670,10 @@ fun QueueBottomSheetContent(
                             currentSongIndex = currentSongIndex,
                             dragDropState = dragDropState,
                             contentPadding = PaddingValues(start = 20.dp, end = 20.dp),
+                            selectionMode = selectionMode,
+                            onToggleSelection = toggleQueueSelection,
                             onSongLongClick = onSongLongClick,
-                            onSwipeRemove = { song -> viewModel.removeFromQueue(song.id) },
+                            onSwipeRemove = { index -> viewModel.removeFromQueueAt(index) },
                             onPlaySongAtIndex = { index -> viewModel.playSongAtIndex(index) }
                         )
                     }
@@ -634,13 +708,13 @@ fun QueueBottomSheetContent(
                                     color = DsmusicTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                    text = "${displayedSongs.size} tracks loaded",
+                                    text = if (selectionMode) "${selectedQueueKeys.size} selected" else "${displayedSongs.size} tracks loaded",
                                     style = DsmusicTheme.typography.bodySmall,
                                     color = DsmusicTheme.colorScheme.onSurfaceVariant,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            if (displayedSongs.size > 1 && draggedEntryKey == null) {
+                            if (!selectionMode && displayedSongs.size > 1 && draggedEntryKey == null) {
                                 IconButton(onClick = { viewModel.clearQueueExceptCurrentSong() }) {
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_delete),
@@ -650,6 +724,19 @@ fun QueueBottomSheetContent(
                                     )
                                 }
                             }
+                            QueueManagementMenu(
+                                selectionMode = selectionMode,
+                                selectedCount = selectedQueueKeys.size,
+                                queueSize = displayedSongs.size,
+                                isBusy = isBulkDownloadRunning,
+                                onSelect = { selectionMode = true; selectedQueueKeys = emptySet() },
+                                onDownloadQueue = { requestQueueDownloads(songList) },
+                                onConvertQueueToPlaylist = openFullQueuePlaylist,
+                                onSelectAll = { selectedQueueKeys = selectionKeys.toSet() },
+                                onDownloadSelected = { requestQueueDownloads(selectedQueueSongs) },
+                                onAddSelectedToPlaylist = openSelectedQueuePlaylist,
+                                onDone = exitQueueSelection
+                            )
                         }
 
                         QueueSyncedLyricPreview(
@@ -685,10 +772,12 @@ fun QueueBottomSheetContent(
                         modifier = Modifier
                             .weight(0.6f)
                             .fillMaxHeight()
-                            .queueDragHandleInput(
-                                dragDropState = dragDropState,
-                                handleWidthPx = dragHandleWidthPx,
-                                trailingInsetPx = dragHandleTrailingInsetPx
+                            .then(
+                                if (selectionMode) Modifier else Modifier.queueDragHandleInput(
+                                    dragDropState = dragDropState,
+                                    handleWidthPx = dragHandleWidthPx,
+                                    trailingInsetPx = dragHandleTrailingInsetPx
+                                )
                             )
                     ) {
                         if (displayedSongs.isEmpty()) {
@@ -740,8 +829,11 @@ fun QueueBottomSheetContent(
                                         currentSongIndex = currentSongIndex,
                                         dragDropState = dragDropState,
                                         itemModifier = animatedModifier,
+                                        selectionMode = selectionMode,
+                                        isSelected = entry.stableKey in selectedQueueKeys,
+                                        onToggleSelection = { toggleQueueSelection(entry.stableKey) },
                                         onLongClick = onSongLongClick,
-                                        onSwipeRemove = { song -> viewModel.removeFromQueue(song.id) },
+                                        onSwipeRemove = { index -> viewModel.removeFromQueueAt(index) },
                                         onPlaySongAtIndex = { index -> viewModel.playSongAtIndex(index) }
                                     )
                                 }
@@ -752,8 +844,10 @@ fun QueueBottomSheetContent(
                                 currentSongIndex = currentSongIndex,
                                 dragDropState = dragDropState,
                                 contentPadding = PaddingValues(end = 20.dp),
+                                selectionMode = selectionMode,
+                                onToggleSelection = toggleQueueSelection,
                                 onSongLongClick = onSongLongClick,
-                                onSwipeRemove = { song -> viewModel.removeFromQueue(song.id) },
+                                onSwipeRemove = { index -> viewModel.removeFromQueueAt(index) },
                                 onPlaySongAtIndex = { index -> viewModel.playSongAtIndex(index) }
                             )
                         }
@@ -762,6 +856,17 @@ fun QueueBottomSheetContent(
             }
         }
     }
+
+    QueuePlaylistActionDialog(
+        viewModel = viewModel,
+        songs = if (selectedQueueSongs.isNotEmpty()) selectedQueueSongs else songList,
+        show = showQueuePlaylistDialog,
+        onDismiss = { showQueuePlaylistDialog = false },
+        onComplete = {
+            showQueuePlaylistDialog = false
+            exitQueueSelection()
+        }
+    )
 }
 
 
