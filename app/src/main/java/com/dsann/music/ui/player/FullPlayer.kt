@@ -2639,7 +2639,7 @@ fun FullPlayer(
             dynamicAccentColor = dynamicAccentColor,
             isDark = isDark,
             onSongLongClick = { song -> selectedQueueSongForMenu = song },
-            onRemoveFromQueue = { song -> viewModel.removeFromQueue(song.id) },
+            onRemoveFromQueue = { index -> viewModel.removeFromQueueAt(index) },
             playerSharedViewModel = viewModel
         )
 
