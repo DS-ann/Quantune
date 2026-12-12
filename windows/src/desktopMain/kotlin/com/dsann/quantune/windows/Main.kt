@@ -34,49 +34,110 @@ enum class DesktopPage(val title: String, val glyph: String) {
     QUEUE("Queue", "≡"),
     LYRICS("Lyrics", "♪"),
     PLAYLISTS("Playlists", "▦"),
+    LIKED("Liked songs", "♥"),
+    HISTORY("Listening history", "◷"),
+    PLAYLIST_DETAIL("Playlist", "♫"),
     SETTINGS("Settings", "⚙")
 }
 
 fun main() = application {
     val player = remember { DesktopPlayer() }
+    val mainVisible = remember { mutableStateOf(true) }
+    val trayAvailable = remember { mutableStateOf(false) }
     val windowState = rememberWindowState(size = DpSize(1440.dp, 920.dp))
-    DisposableEffect(player) {
-        onDispose { player.close() }
+    val integration = remember(player) {
+        WindowsPlatformIntegration(
+            player = player,
+            showMainWindow = {
+                player.isHiddenToTray = false
+                mainVisible.value = true
+            },
+            exitApplication = { exitApplication() }
+        )
     }
+
+    DisposableEffect(player, integration) {
+        player.onTrackChanged = integration::notifyTrackChanged
+        trayAvailable.value = integration.install()
+        onDispose {
+            player.onTrackChanged = null
+            integration.close()
+            player.close()
+        }
+    }
+
     Window(
-        onCloseRequest = ::exitApplication,
+        visible = mainVisible.value,
+        onCloseRequest = {
+            if (trayAvailable.value) {
+                player.isHiddenToTray = true
+                mainVisible.value = false
+            } else {
+                exitApplication()
+            }
+        },
         title = "Quantune",
         state = windowState,
         resizable = true
     ) {
-        val scheme = if (player.isDark) {
-            darkColorScheme(
-                primary = Accent,
-                onPrimary = Color(0xFF20172F),
-                secondary = Color(0xFFCFBFFF),
-                background = Color(0xFF111015),
-                surface = Color(0xFF19171F),
-                surfaceVariant = Color(0xFF25222D),
-                onBackground = Color(0xFFF4F0FA),
-                onSurface = Color(0xFFF4F0FA)
-            )
-        } else {
-            lightColorScheme(
-                primary = AccentDeep,
-                onPrimary = Color.White,
-                secondary = Color(0xFF7555C8),
-                background = Color(0xFFF7F5FA),
-                surface = Color.White,
-                surfaceVariant = Color(0xFFEDE9F4),
-                onBackground = Color(0xFF211D2A),
-                onSurface = Color(0xFF211D2A)
-            )
-        }
-        MaterialTheme(colorScheme = scheme) {
+        MaterialTheme(colorScheme = desktopColorScheme(player.isDark)) {
             QuantuneApp(player)
         }
     }
+
+    if (player.showMiniPlayerWindow) {
+        Window(
+            onCloseRequest = { player.showMiniPlayerWindow = false },
+            title = "Quantune Mini Player",
+            alwaysOnTop = true,
+            resizable = false,
+            state = rememberWindowState(size = DpSize(510.dp, 150.dp))
+        ) {
+            MaterialTheme(colorScheme = desktopColorScheme(player.isDark)) {
+                FloatingMiniPlayer(player)
+            }
+        }
+    }
+
+    if (player.showLyricsOverlay) {
+        Window(
+            onCloseRequest = { player.showLyricsOverlay = false },
+            title = "Quantune Floating Lyrics",
+            alwaysOnTop = true,
+            resizable = true,
+            state = rememberWindowState(size = DpSize(500.dp, 560.dp))
+        ) {
+            MaterialTheme(colorScheme = desktopColorScheme(player.isDark)) {
+                FloatingLyricsWindow(player)
+            }
+        }
+    }
 }
+
+private fun desktopColorScheme(isDark: Boolean): ColorScheme =
+    if (isDark) {
+        darkColorScheme(
+            primary = Accent,
+            onPrimary = Color(0xFF20172F),
+            secondary = Color(0xFFCFBFFF),
+            background = Color(0xFF111015),
+            surface = Color(0xFF19171F),
+            surfaceVariant = Color(0xFF25222D),
+            onBackground = Color(0xFFF4F0FA),
+            onSurface = Color(0xFFF4F0FA)
+        )
+    } else {
+        lightColorScheme(
+            primary = AccentDeep,
+            onPrimary = Color.White,
+            secondary = Color(0xFF7555C8),
+            background = Color(0xFFF7F5FA),
+            surface = Color.White,
+            surfaceVariant = Color(0xFFEDE9F4),
+            onBackground = Color(0xFF211D2A),
+            onSurface = Color(0xFF211D2A)
+        )
+    }
 
 @Composable
 private fun QuantuneApp(player: DesktopPlayer) {
@@ -90,7 +151,10 @@ private fun QuantuneApp(player: DesktopPlayer) {
                     DesktopPage.LIBRARY -> LibraryPage(player)
                     DesktopPage.QUEUE -> QueuePage(player)
                     DesktopPage.LYRICS -> LyricsPage(player)
-                    DesktopPage.PLAYLISTS -> PlaylistsPage()
+                    DesktopPage.PLAYLISTS -> PlaylistsPage(player)
+                    DesktopPage.LIKED -> TrackCollectionPage(player, "Liked songs", player.tracksForPaths(player.likedPaths))
+                    DesktopPage.HISTORY -> TrackCollectionPage(player, "Listening history", player.tracksForPaths(player.historyPaths))
+                    DesktopPage.PLAYLIST_DETAIL -> PlaylistDetailPage(player)
                     DesktopPage.SETTINGS -> SettingsPage(player)
                 }
             }
@@ -205,6 +269,9 @@ private fun TopBar(player: DesktopPlayer) {
                     DesktopPage.QUEUE -> "Up next"
                     DesktopPage.LYRICS -> "Follow the words as the music plays"
                     DesktopPage.PLAYLISTS -> "Your listening collections"
+                    DesktopPage.LIKED -> "Your favourite tracks"
+                    DesktopPage.HISTORY -> "Recently played on this PC"
+                    DesktopPage.PLAYLIST_DETAIL -> "A saved listening collection"
                     DesktopPage.SETTINGS -> "Make Quantune work your way"
                 },
                 fontSize = 12.sp,
@@ -309,7 +376,7 @@ private fun ExplorePage(player: DesktopPlayer) {
 
 @Composable
 private fun LibraryPage(player: DesktopPlayer) {
-    val visibleTracks = player.queue.filter {
+    val visibleTracks = player.library.filter {
         player.searchQuery.isBlank() ||
             it.title.contains(player.searchQuery, ignoreCase = true) ||
             it.artist.contains(player.searchQuery, ignoreCase = true) ||
@@ -318,7 +385,7 @@ private fun LibraryPage(player: DesktopPlayer) {
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                player.queue.size.toString() + " tracks",
+                player.library.size.toString() + " tracks in library",
                 modifier = Modifier.weight(1f),
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
@@ -331,13 +398,13 @@ private fun LibraryPage(player: DesktopPlayer) {
         if (visibleTracks.isEmpty()) {
             EmptyPanel(
                 title = if (player.searchQuery.isBlank()) "No music in your library yet" else "No matching tracks",
-                subtitle = if (player.searchQuery.isBlank()) "Import music files from your computer to see them here." else "Try another title or artist.",
+                subtitle = if (player.searchQuery.isBlank()) "Import audio files or choose a music folder on this PC." else "Try another title or artist.",
                 action = if (player.searchQuery.isBlank()) "Add music" else null,
                 onAction = { chooseMusicFiles(player::addFiles) }
             )
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                items(visibleTracks, key = { it.file.absolutePath }) { track -> TrackRow(player, track) }
+                items(visibleTracks, key = { it.identity }) { track -> TrackRow(player, track) }
             }
         }
     }
@@ -390,11 +457,21 @@ private fun LyricsPage(player: DesktopPlayer) {
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
         )
-        Spacer(Modifier.height(25.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(player.lyricsStatus, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+            Spacer(Modifier.width(10.dp))
+            TextButton(
+                onClick = player::reloadLyrics,
+                enabled = !player.isLyricsLoading && player.currentTrack != null
+            ) { Text(if (player.isLyricsLoading) "Searching…" else "Refresh") }
+            TextButton(onClick = { player.showLyricsOverlay = true }) { Text("Floating lyrics") }
+        }
+        Spacer(Modifier.height(12.dp))
         if (player.lyrics.isEmpty()) {
             EmptyPanel(
-                title = "No local synced lyrics found",
-                subtitle = "Place an .lrc file beside the audio file using the same file name. Online lyrics providers are not connected in this Windows preview.",
+                title = if (player.isLyricsLoading) "Looking for lyrics…" else "No lyrics found",
+                subtitle = "Quantune checks for a matching local .lrc file first, then makes one exact-title / artist lookup through LRCLIB.",
                 action = "Open library",
                 onAction = { player.page = DesktopPage.LIBRARY }
             )
@@ -408,10 +485,10 @@ private fun LyricsPage(player: DesktopPlayer) {
                     Text(
                         line.content,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 13.dp),
-                        fontSize = if (index == activeIndex) 23.sp else 17.sp,
-                        lineHeight = if (index == activeIndex) 31.sp else 25.sp,
-                        fontWeight = if (index == activeIndex) FontWeight.Bold else FontWeight.Medium,
-                        color = if (index == activeIndex) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                        fontSize = if (index == activeIndex && player.lyricsAreSynced) 23.sp else 17.sp,
+                        lineHeight = if (index == activeIndex && player.lyricsAreSynced) 31.sp else 25.sp,
+                        fontWeight = if (index == activeIndex && player.lyricsAreSynced) FontWeight.Bold else FontWeight.Medium,
+                        color = if (index == activeIndex && player.lyricsAreSynced) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
                     )
                 }
             }
@@ -420,13 +497,113 @@ private fun LyricsPage(player: DesktopPlayer) {
 }
 
 @Composable
-private fun PlaylistsPage() {
-    EmptyPanel(
-        title = "Playlists are coming to Windows",
-        subtitle = "The Android playlist database is not being reused directly. Desktop playlist storage and editing are part of the next porting stage.",
-        action = null,
-        onAction = {}
-    )
+private fun PlaylistsPage(player: DesktopPlayer) {
+    var showCreate by remember { mutableStateOf(false) }
+    var playlistName by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Your playlists", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(player.playlists.size.toString() + " saved playlists", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+            }
+            Button(onClick = { playlistName = ""; showCreate = true }) { Text("＋  Create playlist") }
+        }
+        Spacer(Modifier.height(14.dp))
+        if (player.playlists.isEmpty()) {
+            EmptyPanel("No playlists yet", "Create a playlist, then add tracks from your library using the track menu.", "Create playlist") {
+                showCreate = true
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(player.playlists, key = { it.id }) { playlist ->
+                    Surface(
+                        onClick = { player.selectedPlaylistId = playlist.id; player.page = DesktopPage.PLAYLIST_DETAIL },
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("▦", fontSize = 24.sp, color = Accent)
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(playlist.name, fontWeight = FontWeight.SemiBold)
+                                Text(playlist.trackPaths.size.toString() + " tracks", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                            }
+                            TextButton(onClick = { player.removePlaylist(playlist.id) }) { Text("Delete") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCreate) {
+        AlertDialog(
+            onDismissRequest = { showCreate = false },
+            title = { Text("Create playlist") },
+            text = {
+                OutlinedTextField(
+                    value = playlistName,
+                    onValueChange = { playlistName = it.take(64) },
+                    singleLine = true,
+                    label = { Text("Playlist name") }
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (player.createPlaylist(playlistName)) showCreate = false
+                    else player.errorMessage = "Enter a unique playlist name."
+                }) { Text("Create") }
+            },
+            dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun PlaylistDetailPage(player: DesktopPlayer) {
+    val playlist = player.playlists.firstOrNull { it.id == player.selectedPlaylistId }
+    if (playlist == null) {
+        EmptyPanel("Playlist not found", "This playlist may have been removed.", "Back to playlists") {
+            player.page = DesktopPage.PLAYLISTS
+        }
+        return
+    }
+    val tracks = player.tracksFor(playlist)
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(playlist.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(tracks.size.toString() + " tracks", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+            }
+            TextButton(onClick = { player.page = DesktopPage.PLAYLISTS }) { Text("All playlists") }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (tracks.isEmpty()) {
+            EmptyPanel("This playlist is empty", "Open Library and use the track menu to add music.", "Open library") {
+                player.page = DesktopPage.LIBRARY
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                items(tracks, key = { it.identity }) { TrackRow(player, it, playlistId = playlist.id) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackCollectionPage(player: DesktopPlayer, title: String, tracks: List<Track>) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
+        Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Text(tracks.size.toString() + " tracks", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+        Spacer(Modifier.height(12.dp))
+        if (tracks.isEmpty()) {
+            EmptyPanel("Nothing here yet", "Tracks you like or play will appear here.", null, {})
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                items(tracks, key = { it.identity }) { TrackRow(player, it) }
+            }
+        }
+    }
 }
 
 @Composable
@@ -438,23 +615,37 @@ private fun SettingsPage(player: DesktopPlayer) {
         Text("Appearance", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         SettingRow("Dark theme", "Use Quantune's dark desktop palette.") {
-            Switch(checked = player.isDark, onCheckedChange = { player.isDark = it })
+            Switch(checked = player.isDark, onCheckedChange = { player.isDark = it; player.persistSettings() })
         }
+        HorizontalDivider(Modifier.padding(vertical = 18.dp))
+        Text("Windows integration", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        SettingRow("Floating mini-player", "Keep a compact player window above other apps.") {
+            Switch(checked = player.showMiniPlayerWindow, onCheckedChange = { player.showMiniPlayerWindow = it })
+        }
+        SettingRow("Floating lyrics", "Show synchronized lyrics in an always-on-top window.") {
+            Switch(checked = player.showLyricsOverlay, onCheckedChange = { player.showLyricsOverlay = it })
+        }
+        Text(
+            "Closing the main window sends Quantune to the notification area when the Windows system tray is available. Audio keeps playing.",
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
+        )
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Playback", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         SettingRow("Repeat current track", "Start the current track again when it finishes.") {
-            Switch(checked = player.repeatOne, onCheckedChange = { player.repeatOne = it })
+            Switch(checked = player.repeatOne, onCheckedChange = { player.repeatOne = it; player.persistSettings() })
         }
         SettingRow("Shuffle queue", "Choose the next queued track randomly.") {
-            Switch(checked = player.shuffle, onCheckedChange = { player.shuffle = it })
+            Switch(checked = player.shuffle, onCheckedChange = { player.shuffle = it; player.persistSettings() })
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("About", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Text("Quantune for Windows · Preview 0.1.0", fontSize = 14.sp)
+        Text("Quantune for Windows · Preview 0.2.0", fontSize = 14.sp)
         Text(
-            "This is the first desktop porting milestone. Online discovery, Android streaming resolvers, downloads, Listen Together, song recognition, widgets and other platform-specific features are not implemented yet.",
+            "Windows-specific features use the system tray, media keys and independent floating windows. Online music streaming, downloads, audio effects and Listen Together still require separate desktop ports.",
             modifier = Modifier.padding(top = 6.dp),
             fontSize = 12.sp,
             lineHeight = 18.sp,
@@ -479,9 +670,11 @@ private fun TrackRow(
     player: DesktopPlayer,
     track: Track,
     index: Int = -1,
-    showReorder: Boolean = false
+    showReorder: Boolean = false,
+    playlistId: String? = null
 ) {
-    val selected = player.currentTrack?.file?.absolutePath == track.file.absolutePath
+    var menuOpen by remember { mutableStateOf(false) }
+    val selected = player.currentTrack?.identity == track.identity
     Surface(
         onClick = { player.play(track) },
         modifier = Modifier.fillMaxWidth(),
@@ -506,6 +699,34 @@ private fun TrackRow(
             if (showReorder && index >= 0) {
                 IconButton(onClick = { player.moveTrack(index, -1) }, enabled = index > 0) { Text("↑") }
                 IconButton(onClick = { player.moveTrack(index, 1) }, enabled = index < player.queue.lastIndex) { Text("↓") }
+            }
+            IconButton(onClick = { player.toggleLiked(track) }) {
+                Text(if (player.isLiked(track)) "♥" else "♡", fontSize = 19.sp, color = if (player.isLiked(track)) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+            }
+            Box {
+                IconButton(onClick = { menuOpen = true }) { Text("⋮", fontSize = 19.sp) }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (playlistId != null) {
+                        DropdownMenuItem(
+                            text = { Text("Remove from playlist") },
+                            onClick = { player.removeFromPlaylist(playlistId, track); menuOpen = false }
+                        )
+                    }
+                    if (player.playlists.isNotEmpty()) {
+                        player.playlists.forEach { playlist ->
+                            DropdownMenuItem(
+                                text = { Text("Add to " + playlist.name) },
+                                onClick = { player.addToPlaylist(playlist.id, track); menuOpen = false }
+                            )
+                        }
+                    } else {
+                        DropdownMenuItem(text = { Text("Create a playlist first") }, enabled = false, onClick = {})
+                    }
+                    DropdownMenuItem(
+                        text = { Text("Remove from library") },
+                        onClick = { player.removeFromLibrary(track); menuOpen = false }
+                    )
+                }
             }
             IconButton(onClick = { player.play(track) }) {
                 Text(if (selected && player.isPlaying) "Ⅱ" else "▶", fontSize = 16.sp, color = Accent)
@@ -597,7 +818,71 @@ private fun MiniPlayer(player: DesktopPlayer) {
             Spacer(Modifier.width(20.dp))
             Column(Modifier.width(105.dp)) {
                 Text("VOLUME", fontSize = 9.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f))
-                Slider(value = player.volume, onValueChange = player::setVolume, modifier = Modifier.fillMaxWidth().height(22.dp))
+                Slider(value = player.volumeLevel, onValueChange = player::updateVolume, modifier = Modifier.fillMaxWidth().height(22.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun FloatingMiniPlayer(player: DesktopPlayer) {
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(player.currentTrack?.title ?: "Quantune", fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(player.currentTrack?.artist ?: "No track playing", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), maxLines = 1)
+            }
+            IconButton(onClick = player::previous) { Text("|◀") }
+            FilledIconButton(onClick = player::togglePlayPause) { Text(if (player.isPlaying) "Ⅱ" else "▶") }
+            IconButton(onClick = player::next) { Text("▶|") }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(formatTime(player.positionMs), fontSize = 10.sp)
+            Slider(
+                value = if (player.durationMs > 0L) (player.positionMs.toFloat() / player.durationMs).coerceIn(0f, 1f) else 0f,
+                onValueChange = { player.seek((it * player.durationMs).toLong()) },
+                enabled = player.durationMs > 0L,
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
+            )
+            Text(formatTime(player.durationMs), fontSize = 10.sp)
+        }
+    }
+}
+
+@Composable
+private fun FloatingLyricsWindow(player: DesktopPlayer) {
+    val timeline = remember(player.currentTrack, player.lyrics.size) {
+        LineSyncedLyricTimeline.build(player.lyrics.toList())
+    }
+    val active = LineSyncedLyricTimeline.activeLineIndexAtStart(timeline, player.positionMs, player.durationMs)
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(player.currentTrack?.title ?: "Quantune lyrics", fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(player.currentTrack?.artist ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+        Spacer(Modifier.height(12.dp))
+        if (player.lyrics.isEmpty()) {
+            Text(if (player.isLyricsLoading) "Searching for lyrics…" else player.lyricsStatus, fontSize = 13.sp)
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                contentPadding = PaddingValues(vertical = 30.dp)
+            ) {
+                itemsIndexed(player.lyrics) { index, line ->
+                    Text(
+                        line.content,
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        fontSize = if (index == active && player.lyricsAreSynced) 22.sp else 16.sp,
+                        fontWeight = if (index == active && player.lyricsAreSynced) FontWeight.Bold else FontWeight.Medium,
+                        color = if (index == active && player.lyricsAreSynced) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                    )
+                }
             }
         }
     }

@@ -10,7 +10,9 @@ import java.io.File
 import java.util.Locale
 import java.util.Timer
 import java.util.TimerTask
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.prefs.Preferences
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
 import javax.sound.sampled.Clip
@@ -19,69 +21,96 @@ import javax.sound.sampled.UnsupportedAudioFileException
 import javax.swing.SwingUtilities
 import kotlin.math.log10
 
-data class Track(
-    val file: File,
-    val title: String,
-    val artist: String
-) {
+data class Track(val file: File, val title: String, val artist: String) {
     companion object {
         fun fromFile(file: File): Track {
-            val baseName = file.nameWithoutExtension
-            val split = baseName.split(" - ", limit = 2)
-            return if (split.size == 2) {
-                Track(file, split[1].trim().ifBlank { baseName }, split[0].trim().ifBlank { "Unknown artist" })
-            } else {
-                Track(file, baseName, "Unknown artist")
-            }
+            val name = file.nameWithoutExtension
+            val parts = name.split(" - ", limit = 2)
+            return if (parts.size == 2) {
+                Track(file, parts[1].trim().ifBlank { name }, parts[0].trim().ifBlank { "Unknown artist" })
+            } else Track(file, name, "Unknown artist")
         }
     }
+    val identity: String get() = file.absoluteFile.toPath().normalize().toString()
 }
 
+data class DesktopPlaylist(val id: String, val name: String, val trackPaths: List<String>)
+
 /**
- * Initial Windows playback backend.
- *
- * Java Sound plus the MP3 SPI handles common local desktop formats. The engine is
- * intentionally separate from Android Media3: Android services and MediaSession
- * objects are not desktop-compatible.
+ * Windows desktop library/player. User data is stored per Windows account in
+ * Java Preferences, independently of Android MediaStore and Media3 services.
  */
 class DesktopPlayer {
+    private val preferences = Preferences.userRoot().node("com/dsann/quantune/windows")
+    private val lyricsService = DesktopLyricsService()
+    private val lyricsRequested = ConcurrentHashMap.newKeySet<String>()
+
+    val library = mutableStateListOf<Track>()
     val queue = mutableStateListOf<Track>()
     val lyrics = mutableStateListOf<LyricLine>()
+    val likedPaths = mutableStateListOf<String>()
+    val historyPaths = mutableStateListOf<String>()
+    val playlists = mutableStateListOf<DesktopPlaylist>()
 
     var page by mutableStateOf(DesktopPage.EXPLORE)
     var currentTrack by mutableStateOf<Track?>(null)
     var isPlaying by mutableStateOf(false)
     var positionMs by mutableLongStateOf(0L)
     var durationMs by mutableLongStateOf(0L)
-    var volume by mutableStateOf(0.72f)
-    var isDark by mutableStateOf(true)
-    var repeatOne by mutableStateOf(false)
-    var shuffle by mutableStateOf(false)
+    var volumeLevel by mutableStateOf(0.72f)
+    var isDark by mutableStateOf(preferences.getBoolean("darkTheme", true))
+    var repeatOne by mutableStateOf(preferences.getBoolean("repeatOne", false))
+    var shuffle by mutableStateOf(preferences.getBoolean("shuffle", false))
     var searchQuery by mutableStateOf("")
     var errorMessage by mutableStateOf<String?>(null)
+    var lyricsStatus by mutableStateOf("Local lyrics are checked first. Online lookup uses LRCLIB.")
+    var isLyricsLoading by mutableStateOf(false)
+    var lyricsAreSynced by mutableStateOf(true)
+    var selectedPlaylistId by mutableStateOf<String?>(null)
+    var showMiniPlayerWindow by mutableStateOf(false)
+    var showLyricsOverlay by mutableStateOf(false)
+    var isHiddenToTray by mutableStateOf(false)
+
+    var onTrackChanged: ((Track) -> Unit)? = null
 
     private var clip: Clip? = null
     private var progressTimer: Timer? = null
     private var completionHandled = AtomicBoolean(false)
     private val supportedExtensions = setOf("mp3", "wav", "aiff", "aif", "au")
 
+    init {
+        library.addAll(readTrackPaths("library"))
+        queue.addAll(readTrackPaths("queue"))
+        if (queue.isEmpty()) queue.addAll(library)
+        likedPaths.addAll(readPaths("liked").filter { File(it).isFile })
+        historyPaths.addAll(readPaths("history").filter { File(it).isFile })
+        restorePlaylists()
+        currentTrack = preferences.get("lastTrack", null)?.let(::trackFromPath) ?: queue.firstOrNull()
+        currentTrack?.let { loadLyrics(it, fetchOnline = true) }
+    }
+
     fun addFiles(files: List<File>) {
-        val accepted = files
-            .filter { it.isFile && it.extension.lowercase(Locale.ROOT) in supportedExtensions }
-            .distinctBy { it.absoluteFile.toPath().normalize().toString() }
+        val accepted = files.filter {
+            it.isFile && it.extension.lowercase(Locale.ROOT) in supportedExtensions
+        }.distinctBy { it.absoluteFile.toPath().normalize().toString() }
+
         var added = 0
         accepted.forEach { file ->
-            val path = file.absoluteFile.toPath().normalize().toString()
-            if (queue.none { it.file.absoluteFile.toPath().normalize().toString() == path }) {
-                queue.add(Track.fromFile(file))
+            val track = Track.fromFile(file)
+            if (library.none { it.identity == track.identity }) {
+                library.add(track)
                 added++
             }
         }
         if (added == 0) {
-            errorMessage = "No new supported audio files were selected. The Windows preview currently accepts MP3, WAV, AIFF and AU files."
-        } else if (currentTrack == null) {
+            errorMessage = "No new supported audio files were selected. Current formats: MP3, WAV, AIFF and AU."
+            return
+        }
+        if (queue.isEmpty()) queue.addAll(library)
+        persistAll()
+        if (currentTrack == null) {
             currentTrack = queue.firstOrNull()
-            currentTrack?.let(::loadLocalLyrics)
+            currentTrack?.let { loadLyrics(it, fetchOnline = true) }
         }
     }
 
@@ -90,9 +119,10 @@ class DesktopPlayer {
         queue.clear()
         currentTrack = null
         lyrics.clear()
-        positionMs = 0L
-        durationMs = 0L
-        isPlaying = false
+        lyricsStatus = "Queue cleared."
+        isLyricsLoading = false
+        preferences.remove("lastTrack")
+        persistTracks("queue", emptyList())
     }
 
     fun moveTrack(index: Int, offset: Int) {
@@ -100,12 +130,44 @@ class DesktopPlayer {
         if (index !in queue.indices || target !in queue.indices) return
         val item = queue.removeAt(index)
         queue.add(target, item)
+        persistTracks("queue", queue)
+    }
+
+    fun removeFromLibrary(track: Track) {
+        library.removeAll { it.identity == track.identity }
+        likedPaths.removeAll { it == track.identity }
+        queue.removeAll { it.identity == track.identity }
+        playlists.indices.forEach { index ->
+            val playlist = playlists[index]
+            playlists[index] = playlist.copy(trackPaths = playlist.trackPaths.filterNot { it == track.identity })
+        }
+        if (currentTrack?.identity == track.identity) {
+            stopAndRelease()
+            currentTrack = null
+            lyrics.clear()
+            lyricsStatus = "Track removed from library."
+            preferences.remove("lastTrack")
+        }
+        persistAll()
     }
 
     fun play(track: Track) {
-        val sameTrack = currentTrack?.file?.absolutePath == track.file.absolutePath
+        val sameTrack = currentTrack?.identity == track.identity
+        if (queue.none { it.identity == track.identity }) {
+            val libraryIndex = library.indexOfFirst { it.identity == track.identity }
+            queue.clear()
+            if (libraryIndex >= 0) queue.addAll(library.drop(libraryIndex)) else queue.add(track)
+            persistTracks("queue", queue)
+        }
+
         currentTrack = track
-        loadLocalLyrics(track)
+        preferences.put("lastTrack", track.identity)
+        if (!sameTrack) {
+            addToHistory(track)
+            onTrackChanged?.invoke(track)
+            loadLyrics(track, fetchOnline = true)
+        }
+
         if (sameTrack && clip != null) {
             val active = clip ?: return
             if (active.microsecondPosition >= active.microsecondLength && active.microsecondLength > 0L) {
@@ -127,22 +189,14 @@ class DesktopPlayer {
             ) {
                 source
             } else {
-                val sampleRate = originalFormat.sampleRate.takeIf { it.isFinite() && it > 0f } ?: 44100f
+                val rate = originalFormat.sampleRate.takeIf { it.isFinite() && it > 0f } ?: 44100f
                 val channels = originalFormat.channels.coerceAtLeast(1)
-                val targetFormat = AudioFormat(
-                    AudioFormat.Encoding.PCM_SIGNED,
-                    sampleRate,
-                    16,
-                    channels,
-                    channels * 2,
-                    sampleRate,
-                    false
-                )
-                if (!AudioSystem.isConversionSupported(targetFormat, originalFormat)) {
+                val target = AudioFormat(AudioFormat.Encoding.PCM_SIGNED, rate, 16, channels, channels * 2, rate, false)
+                if (!AudioSystem.isConversionSupported(target, originalFormat)) {
                     source.close()
                     throw UnsupportedAudioFileException("No PCM decoder is available for this audio format.")
                 }
-                AudioSystem.getAudioInputStream(targetFormat, source)
+                AudioSystem.getAudioInputStream(target, source)
             }
 
             val openedClip = AudioSystem.getClip()
@@ -166,6 +220,7 @@ class DesktopPlayer {
                     }
                 }
             }
+
             clip = openedClip
             durationMs = openedClip.microsecondLength / 1000L
             positionMs = 0L
@@ -178,7 +233,7 @@ class DesktopPlayer {
             isPlaying = false
             errorMessage = "Quantune could not play " + track.file.name + ". " +
                 (error.message ?: error.javaClass.simpleName) +
-                "\n\nThe current desktop preview supports MP3, WAV, AIFF and AU decoding. Some codec variants may not be supported yet."
+                "\n\nThis build supports MP3, WAV, AIFF and AU where a compatible Java Sound decoder is available."
         }
     }
 
@@ -201,21 +256,14 @@ class DesktopPlayer {
     }
 
     fun next() {
-        val current = currentTrack
-        if (current == null || queue.isEmpty()) return
-        val currentIndex = queue.indexOfFirst { it.file.absolutePath == current.file.absolutePath }
-        val nextIndex = if (shuffle && queue.size > 1) {
-            (queue.indices.filter { it != currentIndex }).random()
-        } else {
-            currentIndex + 1
-        }
-        if (nextIndex in queue.indices) {
-            play(queue[nextIndex])
-        } else if (repeatOne) {
-            play(current)
-        } else {
-            isPlaying = false
-            positionMs = durationMs
+        val current = currentTrack ?: return
+        if (queue.isEmpty()) return
+        val index = queue.indexOfFirst { it.identity == current.identity }
+        val nextIndex = if (shuffle && queue.size > 1) queue.indices.filter { it != index }.random() else index + 1
+        when {
+            nextIndex in queue.indices -> play(queue[nextIndex])
+            repeatOne -> play(current)
+            else -> { isPlaying = false; positionMs = durationMs }
         }
     }
 
@@ -226,13 +274,8 @@ class DesktopPlayer {
             return
         }
         val current = currentTrack ?: return
-        val index = queue.indexOfFirst { it.file.absolutePath == current.file.absolutePath }
-        val previousIndex = index - 1
-        if (previousIndex in queue.indices) {
-            play(queue[previousIndex])
-        } else {
-            seek(0L)
-        }
+        val index = queue.indexOfFirst { it.identity == current.identity }
+        if (index - 1 in queue.indices) play(queue[index - 1]) else seek(0L)
     }
 
     fun seek(targetMs: Long) {
@@ -242,21 +285,184 @@ class DesktopPlayer {
         positionMs = bounded
     }
 
-    fun setVolume(value: Float) {
-        volume = value.coerceIn(0f, 1f)
+    fun updateVolume(value: Float) {
+        volumeLevel = value.coerceIn(0f, 1f)
         applyVolume()
     }
 
+    fun isLiked(track: Track): Boolean = likedPaths.contains(track.identity)
+
+    fun toggleLiked(track: Track) {
+        if (isLiked(track)) likedPaths.remove(track.identity) else likedPaths.add(track.identity)
+        persistPaths("liked", likedPaths)
+    }
+
+    fun createPlaylist(name: String): Boolean {
+        val clean = name.trim().take(64)
+        if (clean.isBlank() || playlists.any { it.name.equals(clean, ignoreCase = true) }) return false
+        playlists.add(DesktopPlaylist(java.util.UUID.randomUUID().toString(), clean, emptyList()))
+        persistPlaylists()
+        return true
+    }
+
+    fun addToPlaylist(playlistId: String, track: Track) {
+        val index = playlists.indexOfFirst { it.id == playlistId }
+        if (index < 0) return
+        val playlist = playlists[index]
+        if (track.identity !in playlist.trackPaths) {
+            playlists[index] = playlist.copy(trackPaths = playlist.trackPaths + track.identity)
+            persistPlaylists()
+        }
+    }
+
+    fun removeFromPlaylist(playlistId: String, track: Track) {
+        val index = playlists.indexOfFirst { it.id == playlistId }
+        if (index < 0) return
+        val playlist = playlists[index]
+        playlists[index] = playlist.copy(trackPaths = playlist.trackPaths.filterNot { it == track.identity })
+        persistPlaylists()
+    }
+
+    fun removePlaylist(playlistId: String) {
+        playlists.removeAll { it.id == playlistId }
+        runCatching {
+            preferences.node("playlists").node(playlistId).removeNode()
+            preferences.flush()
+        }
+    }
+
+    fun tracksFor(playlist: DesktopPlaylist): List<Track> = playlist.trackPaths.mapNotNull(::trackFromPath)
+    fun tracksForPaths(paths: List<String>): List<Track> = paths.mapNotNull(::trackFromPath)
+
+    fun reloadLyrics() {
+        currentTrack?.let { loadLyrics(it, fetchOnline = true, force = true) }
+    }
+
+    fun persistSettings() {
+        preferences.putBoolean("darkTheme", isDark)
+        preferences.putBoolean("repeatOne", repeatOne)
+        preferences.putBoolean("shuffle", shuffle)
+        runCatching { preferences.flush() }
+    }
+
+    private fun loadLyrics(track: Track, fetchOnline: Boolean, force: Boolean = false) {
+        if (force) lyricsRequested.remove(track.identity)
+        val sidecar = File(track.file.parentFile, track.file.nameWithoutExtension + ".lrc")
+        if (sidecar.isFile) {
+            val local = lyricsService.parseLrc(runCatching { sidecar.readText(Charsets.UTF_8) }.getOrDefault(""))
+            if (local.isNotEmpty()) {
+                lyrics.clear()
+                lyrics.addAll(local)
+                lyricsAreSynced = true
+                lyricsStatus = "Local synced lyrics · " + sidecar.name
+                isLyricsLoading = false
+                return
+            }
+        }
+
+        lyrics.clear()
+        if (!fetchOnline || !lyricsRequested.add(track.identity)) {
+            lyricsStatus = "No local lyrics found."
+            isLyricsLoading = false
+            return
+        }
+
+        isLyricsLoading = true
+        lyricsStatus = "Searching LRCLIB…"
+        Thread({
+            val result = runCatching { lyricsService.fetch(track) }.getOrNull()
+            SwingUtilities.invokeLater {
+                if (currentTrack?.identity != track.identity) return@invokeLater
+                isLyricsLoading = false
+                if (result != null && result.lines.isNotEmpty()) {
+                    lyrics.clear()
+                    lyrics.addAll(result.lines)
+                    lyricsAreSynced = result.synced
+                    lyricsStatus = if (result.synced) "Synced lyrics · LRCLIB" else "Plain lyrics · LRCLIB"
+                } else {
+                    lyricsStatus = "No matching online lyrics were found."
+                }
+            }
+        }, "Quantune desktop lyrics lookup").apply { isDaemon = true; start() }
+    }
+
+    private fun addToHistory(track: Track) {
+        historyPaths.remove(track.identity)
+        historyPaths.add(0, track.identity)
+        while (historyPaths.size > 500) historyPaths.removeAt(historyPaths.lastIndex)
+        persistPaths("history", historyPaths)
+    }
+
+    private fun readPaths(key: String): List<String> {
+        val count = preferences.getInt("$key.count", 0).coerceIn(0, 20_000)
+        return (0 until count).mapNotNull { preferences.get("$key.$it", null) }
+    }
+
+    private fun readTrackPaths(key: String): List<Track> =
+        readPaths(key).mapNotNull(::trackFromPath).distinctBy { it.identity }
+
+    private fun trackFromPath(path: String): Track? = runCatching {
+        val file = File(path)
+        if (file.isFile && file.extension.lowercase(Locale.ROOT) in supportedExtensions) Track.fromFile(file) else null
+    }.getOrNull()
+
+    private fun persistPaths(key: String, paths: List<String>) {
+        val safe = paths.distinct().take(20_000)
+        val previousCount = preferences.getInt("$key.count", 0).coerceIn(0, 20_000)
+        safe.forEachIndexed { index, path -> preferences.put("$key.$index", path.take(7000)) }
+        for (index in safe.size until previousCount) preferences.remove("$key.$index")
+        preferences.putInt("$key.count", safe.size)
+        runCatching { preferences.flush() }
+    }
+
+    private fun persistTracks(key: String, tracks: List<Track>) =
+        persistPaths(key, tracks.map { it.identity })
+
+    private fun restorePlaylists() {
+        runCatching {
+            val root = preferences.node("playlists")
+            root.childrenNames().forEach { id ->
+                val node = root.node(id)
+                val name = node.get("name", "").take(64)
+                val count = node.getInt("count", 0).coerceIn(0, 20_000)
+                val paths = (0 until count).mapNotNull { node.get("track.$it", null) }.filter { File(it).isFile }
+                if (name.isNotBlank()) playlists.add(DesktopPlaylist(id, name, paths))
+            }
+        }
+    }
+
+    private fun persistPlaylists() {
+        runCatching {
+            val root = preferences.node("playlists")
+            val keep = playlists.map { it.id }.toSet()
+            root.childrenNames().filterNot { it in keep }.forEach { root.node(it).removeNode() }
+            playlists.forEach { playlist ->
+                val node = root.node(playlist.id)
+                node.put("name", playlist.name.take(64))
+                val paths = playlist.trackPaths.distinct().take(20_000)
+                val oldCount = node.getInt("count", 0).coerceIn(0, 20_000)
+                paths.forEachIndexed { index, path -> node.put("track.$index", path.take(7000)) }
+                for (index in paths.size until oldCount) node.remove("track.$index")
+                node.putInt("count", paths.size)
+            }
+            preferences.flush()
+        }
+    }
+
+    private fun persistAll() {
+        persistTracks("library", library)
+        persistTracks("queue", queue)
+        persistPaths("liked", likedPaths)
+        persistPaths("history", historyPaths)
+        persistPlaylists()
+    }
+
     private fun applyVolume() {
-        val gainControl = runCatching {
+        val control = runCatching {
             clip?.getControl(javax.sound.sampled.FloatControl.Type.MASTER_GAIN) as? javax.sound.sampled.FloatControl
         }.getOrNull() ?: return
-        val gain = if (volume <= 0.001f) {
-            gainControl.minimum
-        } else {
-            (20f * log10(volume)).coerceIn(gainControl.minimum, gainControl.maximum)
-        }
-        gainControl.value = gain
+        control.value = if (volumeLevel <= 0.001f) control.minimum
+        else (20f * log10(volumeLevel)).coerceIn(control.minimum, control.maximum)
     }
 
     private fun startProgressTimer(activeClip: Clip) {
@@ -264,11 +470,9 @@ class DesktopPlayer {
         progressTimer = Timer("Quantune playback clock", true).apply {
             scheduleAtFixedRate(object : TimerTask() {
                 override fun run() {
-                    val currentPosition = activeClip.microsecondPosition / 1000L
+                    val now = activeClip.microsecondPosition / 1000L
                     SwingUtilities.invokeLater {
-                        if (clip === activeClip) {
-                            positionMs = currentPosition.coerceIn(0L, durationMs)
-                        }
+                        if (clip === activeClip) positionMs = now.coerceIn(0L, durationMs)
                     }
                 }
             }, 0L, 150L)
@@ -277,39 +481,6 @@ class DesktopPlayer {
 
     private fun onTrackCompleted(track: Track) {
         if (repeatOne) play(track) else next()
-    }
-
-    private fun loadLocalLyrics(track: Track) {
-        lyrics.clear()
-        val sidecar = File(track.file.parentFile, track.file.nameWithoutExtension + ".lrc")
-        if (!sidecar.isFile) return
-        val timestampPattern = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
-        val parsed = runCatching {
-            sidecar.readLines(Charsets.UTF_8).flatMap { line ->
-                val timestamps = timestampPattern.findAll(line).toList()
-                val content = line.replace(timestampPattern, "").trim()
-                if (timestamps.isEmpty() || content.isBlank()) {
-                    emptyList()
-                } else {
-                    timestamps.mapNotNull { match ->
-                        val minutes = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
-                        val seconds = match.groupValues[2].toLongOrNull() ?: return@mapNotNull null
-                        val fractionText = match.groupValues.getOrNull(3).orEmpty()
-                        val fractionMs = when (fractionText.length) {
-                            1 -> (fractionText.toLongOrNull() ?: 0L) * 100L
-                            2 -> (fractionText.toLongOrNull() ?: 0L) * 10L
-                            3 -> fractionText.toLongOrNull() ?: 0L
-                            else -> 0L
-                        }
-                        LyricLine(
-                            startTimeMs = minutes * 60_000L + seconds * 1_000L + fractionMs,
-                            content = content
-                        )
-                    }
-                }
-            }.sortedBy { it.startTimeMs }
-        }.getOrElse { emptyList() }
-        lyrics.addAll(parsed)
     }
 
     private fun stopAndRelease() {
@@ -325,6 +496,8 @@ class DesktopPlayer {
     }
 
     fun close() {
+        persistAll()
+        persistSettings()
         stopAndRelease()
     }
 }

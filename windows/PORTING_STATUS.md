@@ -2,38 +2,53 @@
 
 Last updated: 2026-12-12
 
-## Implemented in the initial desktop milestone
+## Implemented in the Windows target
 
-- [x] Independent Compose Desktop Windows application project.
-- [x] Separate Windows build workflow and self-contained application ZIP artifact.
-- [x] Quantune branding and desktop navigation shell.
-- [x] Explore, Library, Queue, Lyrics and Settings pages.
-- [x] Import audio files and recursively import a music folder.
-- [x] Local playback controls: play, pause, previous, next, seek and volume.
-- [x] Queue reordering, shuffle and repeat-current-track controls.
-- [x] MP3, WAV, AIFF and AU playback through Java Sound (decoder support varies by file encoding).
-- [x] Read local .lrc sidecar files and synchronize the active line.
-- [x] Reuse Android's platform-independent LyricLine, LyricWord and LineSyncedLyricTimeline source files.
-- [x] Copy only the Quantune logo and the three lyric source files needed by this initial desktop project.
+- [x] Independent Compose Desktop app, self-contained Windows runtime and EXE / MSI packaging configuration.
+- [x] Dedicated Windows GitHub Actions build workflow.
+- [x] Quantune desktop navigation and Explore, Library, Queue, Lyrics, Playlists, Liked Songs, Listening History and Settings pages.
+- [x] Local file and recursive folder import, persistent library and queue.
+- [x] Local playback controls, seek, volume, previous / next, queue reorder, shuffle and repeat-current-track.
+- [x] Persistent liked tracks, listening history and named playlists.
+- [x] Add / remove playlist entries and remove tracks from the local library.
+- [x] Local LRC sidecar parsing and synchronized-line timeline.
+- [x] Online lyric lookup through LRCLIB with exact normalized title / artist matching and a client-identifying User-Agent.
+- [x] Windows system-tray icon with play / pause, previous / next, show app, floating windows and exit actions.
+- [x] Windows multimedia-key registration for play / pause, previous and next.
+- [x] Close-to-tray behaviour so playback continues while the main window is hidden.
+- [x] Tray notification when the track changes while the app is hidden.
+- [x] Always-on-top floating mini-player and floating lyrics windows as desktop replacements for Android widgets / overlay UI.
+- [x] Reuse platform-neutral Android lyric model and line timeline files.
 
-## Not yet ported
+## Not yet implemented / not yet verified
 
-- [ ] Pixel-identical Android UI, responsive tablet / phone layouts and all animations.
-- [ ] Online Explore catalogue, search, recommendations, artist / album / genre pages.
-- [ ] YouTube / InnerTube / NewPipe resolvers and online streaming.
-- [ ] Lyrics providers, automatic lyric fetching, karaoke and AI translation.
-- [ ] Persistent playlists, liked songs, history, tags and database migration.
-- [ ] Downloads, streaming cache, cache management and offline online-track playback.
-- [ ] Gapless playback, crossfade, equalizer, audio effects and visualizers.
-- [ ] Listen Together sessions and synchronization.
-- [ ] Song recognition and microphone capture.
-- [ ] Windows system media transport integration, taskbar controls and notifications.
-- [ ] Desktop equivalents for Android home-screen widgets and floating lyrics overlays.
-- [ ] Artwork extraction, metadata editing and full audio-format coverage.
-- [ ] Automated desktop UI, playback, queue and LRC tests.
+- [ ] Pixel-identical Android UI, exact animation timing and all Android layouts.
+- [ ] Online Explore catalogue, YouTube Music search, recommendations, artist / album / genre pages and online streaming.
+- [ ] Port of all Android stream resolvers and fallback / stream refresh behaviour.
+- [ ] Full Android lyrics provider order, karaoke word-sync formats, lyric translations and AI lyric translation.
+- [ ] Persistent playlist import / migration from an Android device and full playlist metadata parity.
+- [ ] Downloads, stream cache, cache manager and offline playback of downloaded online tracks.
+- [ ] Gapless playback, crossfade, EQ, audio effects and visualizers.
+- [ ] Listen Together network sessions and synchronized playback.
+- [ ] Song recognition, microphone capture and recognition-provider integrations.
+- [ ] Windows System Media Transport Controls metadata / artwork session, taskbar media controls and robust native toast notifications. Current media-key and tray controls are the initial desktop equivalents.
+- [ ] Full audio metadata extraction / tag editing, artwork extraction and broad codec coverage (FLAC, ALAC, AAC, Opus and other formats).
+- [ ] Automated playback, LRC, persistence, media-key and UI tests.
+- [ ] Verify native installers and playback on real Windows 10 / 11 devices.
 
-## Platform notes
+## Platform mapping
 
-The Android implementation is an Android application, not a shared Kotlin Multiplatform module. Its Android Activity / Service lifecycle, Media3 player, Android permissions, MediaStore, notifications, widgets and view / resource system cannot be transplanted into Windows unchanged.
+| Android capability | Windows implementation |
+|---|---|
+| MediaStore / storage permission | Windows file picker, filesystem scanning and per-user library paths |
+| MediaSessionService / foreground playback | Desktop audio engine; app can remain resident in the notification area |
+| Playback notification and action buttons | System-tray menu and track-change balloon notification |
+| Media buttons | Windows multimedia-key registration |
+| Home-screen widgets | Always-on-top desktop mini-player window |
+| Floating lyrics overlay permission | Always-on-top desktop lyrics window |
+| SharedPreferences / Room | Per-user Preferences store for this milestone; structured database migration is still pending |
+| Android lifecycle / splash | Desktop window lifecycle and close-to-tray behaviour |
 
-The desktop target is kept separate so Android releases remain untouched. Shared business logic should be moved into platform-neutral Kotlin modules incrementally; each Android-specific capability needs a corresponding Windows implementation before it can be marked complete.
+These implementations provide equivalent interaction patterns, not Android API compatibility.
+
+The Windows target remains isolated under windows/; Android releases and the main branch are not changed by this port.

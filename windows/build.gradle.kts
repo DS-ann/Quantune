@@ -8,7 +8,6 @@ plugins {
 
 kotlin {
     jvm("desktop")
-
     sourceSets {
         val desktopMain by getting {
             dependencies {
@@ -18,6 +17,9 @@ kotlin {
                 implementation(compose.ui)
                 implementation(compose.desktop.currentOs)
                 implementation("com.googlecode.soundlibs:mp3spi:1.9.5.4")
+                implementation("com.google.code.gson:gson:2.13.2")
+                implementation("net.java.dev.jna:jna:5.19.1")
+                implementation("net.java.dev.jna:jna-platform:5.19.1")
             }
         }
     }
@@ -26,14 +28,13 @@ kotlin {
 compose.desktop {
     application {
         mainClass = "com.dsann.quantune.windows.MainKt"
-
         nativeDistributions {
             targetFormats(
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Exe,
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi
             )
             packageName = "Quantune"
-            packageVersion = "0.1.0"
+            packageVersion = "0.2.0"
             description = "Quantune music player for Windows"
             vendor = "DS-ann"
             windows {
