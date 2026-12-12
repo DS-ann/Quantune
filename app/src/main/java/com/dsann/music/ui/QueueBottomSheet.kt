@@ -70,8 +70,8 @@ import com.dsann.music.ui.theme.DsmusicTheme
 import com.dsann.music.ui.theme.Surface
 import com.dsann.music.ui.theme.Text
 import com.dsann.music.ui.theme.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import com.dsann.music.ui.theme.DropdownMenu
+import com.dsann.music.ui.theme.DropdownMenuItem
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -1442,6 +1442,10 @@ class DragDropState(
         draggedDistance = 0f
         pointerY = 0f
         pointerOffsetWithinDraggedItem = 0f
+    }
+
+    fun clearRecentlyDraggedItemKey(key: Any?) {
+        if (recentlyDraggedItemKey == key) recentlyDraggedItemKey = null
     }
 
     /**
