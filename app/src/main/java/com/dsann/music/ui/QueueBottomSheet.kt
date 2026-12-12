@@ -298,8 +298,8 @@ internal fun QueueManagementMenu(
                     }
                 )
                 DropdownMenuItem(
-                    text = { Text("Done") },
-                    enabled = !isBusy,
+                    text = { Text("Cancel selection") },
+                    enabled = true,
                     onClick = {
                         expanded = false
                         onDone()
@@ -654,7 +654,7 @@ fun QueueBottomSheetContent(
                                     fadeOutSpec = null,
                                     placementSpec = spring(
                                         dampingRatio = Spring.DampingRatioNoBouncy,
-                                        stiffness = Spring.StiffnessHigh
+                                        stiffness = Spring.StiffnessVeryHigh
                                     )
                                 )
                                 QueueDisplayRow(
@@ -828,7 +828,7 @@ fun QueueBottomSheetContent(
                                         fadeOutSpec = null,
                                         placementSpec = spring(
                                             dampingRatio = Spring.DampingRatioNoBouncy,
-                                            stiffness = Spring.StiffnessMediumLow
+                                            stiffness = Spring.StiffnessVeryHigh
                                         )
                                     )
                                     QueueDisplayRow(
@@ -1289,8 +1289,8 @@ internal fun QueueDraggedSongOverlay(
             .zIndex(20f)
             .graphicsLayer {
                 translationY = y
-                scaleX = 1.035f
-                scaleY = 1.035f
+                scaleX = 1f
+                scaleY = 1f
                 shadowElevation = 0f
                 shape = RoundedCornerShape(18.dp)
             }
@@ -1494,12 +1494,24 @@ class DragDropState(
         currentIndexOfDraggedItem = target.coerceIn(0, lastIndex)
     }
 
-    fun onDrag(dragAmount: Offset) {
+    /**
+     * Track the pointer in the stable queue viewport's coordinate space instead of
+     * accumulating deltas. This prevents drift when pointer events are coalesced and
+     * keeps the dragged row directly under the finger during long moves and auto-scroll.
+     */
+    fun onDragToPosition(position: Offset) {
         if (initiallyDraggedElement == null) return
-        draggedDistance += dragAmount.y
-        pointerY += dragAmount.y
+        val deltaY = position.y - pointerY
+        if (kotlin.math.abs(deltaY) >= 0.01f) {
+            draggedDistance += deltaY
+            pointerY = position.y
+        }
         updateTargetFromPointer()
         updateAutoScroll()
+    }
+
+    fun onDrag(dragAmount: Offset) {
+        onDragToPosition(Offset(0f, pointerY + dragAmount.y))
     }
 
     private fun updateAutoScroll() {
@@ -1666,7 +1678,7 @@ fun Modifier.queueDragHandleInput(
                 if (started) {
                     // Include any small in-bounds finger drift during the long-press wait.
                     val initialDrift = lastObservedPosition - down.position
-                    if (initialDrift != Offset.Zero) dragDropState.onDrag(initialDrift)
+                    if (initialDrift != Offset.Zero) dragDropState.onDragToPosition(lastObservedPosition)
 
                     var pointerStillDown = true
                     while (pointerStillDown) {
@@ -1676,7 +1688,7 @@ fun Modifier.queueDragHandleInput(
                             pointerStillDown = false
                         } else {
                             val delta = change.position - change.previousPosition
-                            if (delta != Offset.Zero) dragDropState.onDrag(delta)
+                            if (delta != Offset.Zero) dragDropState.onDragToPosition(change.position)
                             change.consume()
                         }
                     }
