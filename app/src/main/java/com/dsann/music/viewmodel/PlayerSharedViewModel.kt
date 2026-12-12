@@ -364,12 +364,10 @@ class PlayerSharedViewModel @Inject constructor(
             val safeTitle = title.trim()
             require(safeTitle.isNotEmpty()) { "Enter a playlist name." }
             val playlistId = playlistDao.insertPlaylist(PlaylistEntity(title = safeTitle))
-            val uniqueSongs = songs.distinctBy { song ->
-                song.videoId?.takeIf { it.isNotBlank() } ?: "local:${song.id}"
-            }
-            if (uniqueSongs.isNotEmpty()) {
+            // Preserve queue order and repeated queue entries in the new playlist.
+            if (songs.isNotEmpty()) {
                 playlistDao.insertPlaylistSongs(
-                    uniqueSongs.mapIndexed { index, song ->
+                    songs.mapIndexed { index, song ->
                         song.toPlaylistSongEntity(playlistId, index)
                     }
                 )
