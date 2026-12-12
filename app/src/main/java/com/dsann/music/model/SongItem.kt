@@ -31,6 +31,8 @@ data class SongItem(
     @JvmField var isDownloadedOffline: Boolean = false
     /** True for queue entries inserted automatically by radio/autoplay, not by the listener. */
     @JvmField var isAutoplayRecommendation: Boolean = false
+    /** Source-provided public views, retained as a song moves through the queue/player. */
+    @JvmField var viewCount: Long? = null
 
     private var uriString: String? = null
 
@@ -189,6 +191,7 @@ data class SongItem(
             isCachedTrack = cached
             isDownloadedOffline = downloaded
             isAutoplayRecommendation = this@SongItem.isAutoplayRecommendation
+            viewCount = this@SongItem.viewCount
         }
     }
 
@@ -250,7 +253,8 @@ data class SongItem(
             thumbnailUrl: String?,
             artistId: String? = null,
             albumName: String? = null,
-            artistRefs: List<OnlineArtistRef>? = null
+            artistRefs: List<OnlineArtistRef>? = null,
+            viewCount: Long? = null
         ): SongItem {
             val id = videoId?.hashCode()?.toLong() ?: (streamUrl?.hashCode()?.toLong() ?: System.currentTimeMillis())
             val song = SongItem(id, title ?: "Unknown Title", artist ?: "Unknown Artist", -1, streamUrl, durationMs, System.currentTimeMillis())
@@ -266,6 +270,7 @@ data class SongItem(
                 }
             )
             song.albumName = albumName?.takeIf { it.isNotBlank() }
+            song.viewCount = viewCount?.takeIf { it > 0L }
             return song
         }
 
