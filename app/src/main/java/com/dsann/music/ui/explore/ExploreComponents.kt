@@ -2357,7 +2357,7 @@ fun QueueSongActionsBottomSheet(
     val modalGeometry = rememberDsmusicModalSheetGeometry()
     var showInfo by remember(song.id) { mutableStateOf(false) }
 
-    val actionListener = remember(song.id, playerSharedViewModel) {
+    val actionListener = remember(song.id, queueIndex, playerSharedViewModel) {
         object : SongActionsBottomSheet.ActionListener {
             override fun onPlayNext(songItem: SongItem) {
                 playerSharedViewModel.addToQueueNext(songItem)
