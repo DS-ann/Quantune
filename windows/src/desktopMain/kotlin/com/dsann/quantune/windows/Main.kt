@@ -776,6 +776,25 @@ private fun SettingsPage(player: DesktopPlayer) {
             Switch(checked = player.shuffle, onCheckedChange = { player.shuffle = it; player.persistSettings() })
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+        Text("Local storage and cache", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Online audio cache · " + formatBytes(player.onlineCacheSizeBytes()),
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+        )
+        Text(
+            "Quantune keeps resolved online audio locally for up to seven days, with a 2 GB cache limit.",
+            modifier = Modifier.padding(top = 4.dp),
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f)
+        )
+        TextButton(
+            onClick = { player.clearOnlineCache() },
+            enabled = player.onlineCacheSizeBytes() > 0L
+        ) { Text("Clear online cache") }
+        HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("About", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Text("Quantune for Windows · Preview 0.2.0", fontSize = 14.sp)
@@ -946,6 +965,12 @@ private fun TrackRow(
                         DropdownMenuItem(
                             text = { Text("Remove from playlist") },
                             onClick = { player.removeFromPlaylist(playlistId, track); menuOpen = false }
+                        )
+                    }
+                    if (track.remoteId != null && !player.isInLibrary(track)) {
+                        DropdownMenuItem(
+                            text = { Text("Add to library") },
+                            onClick = { player.addOnlineToLibrary(track); menuOpen = false }
                         )
                     }
                     if (player.playlists.isNotEmpty()) {
@@ -1227,6 +1252,15 @@ private fun choosePlaylistExport(name: String, onSave: (File) -> Unit) {
         }
         onSave(destination)
     }
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024.0) return String.format(Locale.US, "%.1f MB", mb)
+    return String.format(Locale.US, "%.2f GB", mb / 1024.0)
 }
 
 private fun formatTime(milliseconds: Long): String {

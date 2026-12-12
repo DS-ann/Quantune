@@ -491,6 +491,42 @@ class DesktopPlayer {
         applyVolume()
     }
 
+    fun isInLibrary(track: Track): Boolean = library.any { it.identity == track.identity }
+
+    fun addOnlineToLibrary(track: Track) {
+        if (track.remoteId == null) return
+        if (library.none { it.identity == track.identity }) {
+            library.add(track)
+            persistTracks("library", library)
+        }
+    }
+
+    fun onlineCacheSizeBytes(): Long =
+        onlineCacheDirectory.listFiles()
+            ?.asSequence()
+            ?.filter { it.isFile && !it.name.endsWith(".part", ignoreCase = true) }
+            ?.sumOf { it.length() } ?: 0L
+
+    fun clearOnlineCache() {
+        activeOnlineRequestId++
+        isOnlineLoading = false
+        val active = currentTrack?.takeIf { it.remoteId != null }
+        if (active != null) {
+            stopAndRelease()
+            val placeholder = active.copy(
+                file = File(onlineCacheDirectory, active.remoteId + ".pending")
+            )
+            replaceTrackReferences(active.identity, placeholder)
+            currentTrack = placeholder
+            preferences.put("lastTrack", placeholder.identity)
+        }
+        onlineCacheDirectory.listFiles()?.forEach { file ->
+            if (file.isFile) runCatching { file.delete() }
+        }
+        onlineSearchStatus = "Online stream cache cleared."
+        onlineDownloadProgress = 0f
+    }
+
     fun isLiked(track: Track): Boolean = likedPaths.contains(track.identity)
 
     fun toggleLiked(track: Track) {

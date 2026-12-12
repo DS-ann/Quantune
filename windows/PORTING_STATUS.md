@@ -32,6 +32,7 @@ Last updated: 2026-12-12
 - [ ] Pixel-identical Android UI, exact animation timing and all Android layouts.
 - [x] YouTube Music song search through desktop NewPipe Extractor and the dedicated JDK HTTP downloader.
 - [x] Audio-only stream resolution, local cache-backed online playback and cache trimming (100 MB per track, 2 GB total, seven-day cache age).
+- [x] Add remote search results to the persistent library and inspect / clear the online cache from Settings.
 - [ ] Full online Explore catalogue, recommendations, artist / album / genre pages and complete parity for every YouTube stream.
 - [ ] Port of all Android stream resolvers and fallback / stream refresh behaviour; current Windows online path uses NewPipe only.
 - [ ] Streams requiring current YouTube attestation / PO tokens are not guaranteed to resolve and are not bypassed.
