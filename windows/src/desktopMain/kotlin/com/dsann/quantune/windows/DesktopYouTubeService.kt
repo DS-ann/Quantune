@@ -148,6 +148,9 @@ class DesktopYouTubeService {
         onResolverStatus: (String) -> Unit
     ): ResolvedOnlineAudio {
         require(track.id.matches(Regex("[A-Za-z0-9_-]{11}"))) { "The online track identifier is invalid." }
+        // InnerTube signature and throttling deciphering are backed by NewPipe's JS player manager,
+        // so initialize its desktop downloader even when the user manually selects InnerTube.
+        ensureInitialized()
         val failures = mutableListOf<String>()
         var lastError: Exception? = null
         for (route in resolverOrder(resolverPreference, preferredResolver)) {
