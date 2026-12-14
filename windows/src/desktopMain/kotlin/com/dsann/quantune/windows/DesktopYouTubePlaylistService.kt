@@ -17,7 +17,7 @@ import java.util.Locale
  * Cookies are read only from DPAPI-protected DesktopAccountSession memory and
  * are never persisted or logged by this service.
  */
-internal data class DesktopYouTubePlaylistOption(
+data class DesktopYouTubePlaylistOption(
     val id: String,
     val title: String,
     val thumbnailUrl: String? = null,
