@@ -436,15 +436,25 @@ internal fun WavySliderWithLabels(
     val liveProgressEnabled = isPlayerVisible && isPlaying
     val latestPositionProvider = rememberUpdatedState(currentPositionProvider)
 
+    var labelPositionMs by remember(currentPositionFlow) {
+        mutableIntStateOf(currentPositionFlow.value.coerceAtLeast(0))
+    }
+    var sliderPositionMs by remember(currentPositionFlow) {
+        mutableIntStateOf(currentPositionFlow.value.coerceAtLeast(0))
+    }
+
     // The ViewModel can accept a seek before Media3 has moved its playback clock.
     // Keep the selected position rendered during that short hand-off so no progress
-    // style flashes back to the pre-seek frame.
+    // style flashes back to the pre-seek frame. Synchronize the sampled UI state before
+    // releasing the temporary target, otherwise its next composition can show one stale frame.
     LaunchedEffect(pendingSeekPositionMs, currentSongId) {
         val targetPosition = pendingSeekPositionMs ?: return@LaunchedEffect
         kotlinx.coroutines.withTimeoutOrNull(2_500L) {
             while (true) {
                 val actualPosition = latestPositionProvider.value().coerceAtLeast(0)
                 if (kotlin.math.abs(actualPosition.toLong() - targetPosition.toLong()) <= 1_200L) {
+                    sliderPositionMs = targetPosition
+                    labelPositionMs = targetPosition
                     break
                 }
                 withFrameNanos { }
@@ -453,13 +463,6 @@ internal fun WavySliderWithLabels(
         if (pendingSeekPositionMs == targetPosition) {
             pendingSeekPositionMs = null
         }
-    }
-
-    var labelPositionMs by remember(currentPositionFlow) {
-        mutableIntStateOf(currentPositionFlow.value.coerceAtLeast(0))
-    }
-    var sliderPositionMs by remember(currentPositionFlow) {
-        mutableIntStateOf(currentPositionFlow.value.coerceAtLeast(0))
     }
 
     LaunchedEffect(isPlayerVisible, isPlaying, currentPositionFlow, reduceAnimationLoad) {
