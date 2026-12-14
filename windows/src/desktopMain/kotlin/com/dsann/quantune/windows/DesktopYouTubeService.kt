@@ -13,6 +13,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.FileOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URI
@@ -174,6 +175,11 @@ class DesktopYouTubeService {
         }
 
         val temporary = File(cacheDirectory, id + "." + extension + ".part")
+        cacheDirectory.listFiles()
+            ?.filter { it.isFile && it.name.startsWith(id + ".") && it.name.endsWith(".part", true) && it != temporary }
+            ?.forEach { runCatching { it.delete() } }
+        if (temporary.length() > MAX_TRACK_BYTES) runCatching { temporary.delete() }
+        val resumeOffset = temporary.length().coerceAtLeast(0L)
         val connection = URL(resolved.url).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "GET"
@@ -186,26 +192,62 @@ class DesktopYouTubeService {
             )
             connection.setRequestProperty("Referer", "https://www.youtube.com/")
             connection.setRequestProperty("Accept", "*/*")
+            if (resumeOffset > 0L) connection.setRequestProperty("Range", "bytes=" + resumeOffset + "-")
 
             val code = connection.responseCode
+            if (code == 416) {
+                val total = connection.getHeaderField("Content-Range")?.substringAfterLast("/")?.toLongOrNull()
+                if (total != null && total == resumeOffset && resumeOffset >= MIN_CACHE_FILE_BYTES) {
+                    try {
+                        Files.move(
+                            temporary.toPath(), target.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE
+                        )
+                    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                        Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    }
+                    target.setLastModified(System.currentTimeMillis())
+                    if (!persistent) trimCache(cacheDirectory, target)
+                    return target
+                }
+                runCatching { temporary.delete() }
+                throw IllegalStateException("The saved partial download could not be resumed. Retry to start it again.")
+            }
             if (code !in 200..299) {
                 throw IllegalStateException(
                     when (code) {
                         403, 429 -> "The service refused this audio URL (HTTP " + code + "). Retry to resolve a fresh stream."
-                        404, 410 -> "The online audio URL expired. Retry the track to resolve a fresh URL."
+                        404, 410 -> "The online audio URL expired. Retry to resolve a fresh URL."
                         else -> "Could not retrieve the online audio stream (HTTP " + code + ")."
                     }
                 )
             }
 
-            val expectedBytes = connection.contentLengthLong.takeIf { it > 0L }
+            val append = resumeOffset > 0L && code == 206
+            if (code == 206 && !append) {
+                runCatching { temporary.delete() }
+                throw IllegalStateException("The audio server returned an unexpected partial response. Retry the download.")
+            }
+            if (append) {
+                val contentRange = connection.getHeaderField("Content-Range").orEmpty()
+                if (!contentRange.startsWith("bytes " + resumeOffset + "-", ignoreCase = true)) {
+                    runCatching { temporary.delete() }
+                    throw IllegalStateException("The audio server returned an invalid resume offset. Retry the download.")
+                }
+            }
+
+            // A 200 response means the origin ignored Range; truncate and restart safely.
+            val startBytes = if (append) resumeOffset else 0L
+            val responseBytes = connection.contentLengthLong.takeIf { it > 0L }
+            val expectedBytes = responseBytes?.let { startBytes + it }
             if (expectedBytes != null && expectedBytes > MAX_TRACK_BYTES) {
                 throw IllegalStateException("This online audio stream exceeds the 100 MB cache limit.")
             }
 
-            var downloaded = 0L
+            var downloaded = startBytes
+            onProgress(downloaded, expectedBytes)
             BufferedInputStream(connection.inputStream).use { input ->
-                BufferedOutputStream(temporary.outputStream()).use { output ->
+                BufferedOutputStream(FileOutputStream(temporary, append)).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
                         if (shouldCancel()) throw java.util.concurrent.CancellationException("Download cancelled.")
@@ -213,7 +255,7 @@ class DesktopYouTubeService {
                         if (count < 0) break
                         downloaded += count
                         if (downloaded > MAX_TRACK_BYTES) {
-                            throw IllegalStateException("This online audio stream exceeded the 100 MB cache limit.")
+                            throw IllegalStateException("The online audio stream exceeded the 100 MB cache limit.")
                         }
                         output.write(buffer, 0, count)
                         onProgress(downloaded, expectedBytes)
@@ -222,6 +264,9 @@ class DesktopYouTubeService {
                 }
             }
 
+            if (expectedBytes != null && downloaded < expectedBytes) {
+                throw IllegalStateException("The connection ended early. The partial download has been saved for resume.")
+            }
             if (downloaded < MIN_CACHE_FILE_BYTES) {
                 throw IllegalStateException("The online audio stream returned an empty or incomplete file.")
             }
@@ -240,7 +285,7 @@ class DesktopYouTubeService {
             if (!persistent) trimCache(cacheDirectory, target)
             return target
         } catch (error: Exception) {
-            runCatching { temporary.delete() }
+            // Keep incomplete bytes so a retry can resolve a fresh URL and resume with Range.
             throw error
         } finally {
             connection.disconnect()
