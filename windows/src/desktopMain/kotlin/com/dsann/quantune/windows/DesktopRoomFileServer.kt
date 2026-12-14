@@ -138,7 +138,7 @@ internal class DesktopRoomFileServer : AutoCloseable {
             val length = end - start + 1L
             exchange.responseHeaders.add("Accept-Ranges", "bytes")
             exchange.responseHeaders.add("Content-Type", mimeType(file.extension))
-            exchange.responseHeaders.add("Content-Disposition", "inline; filename="${safeHeader(file.name)}"")
+            exchange.responseHeaders.add("Content-Disposition", "inline; filename=\"" + safeHeader(file.name) + "\"")
             exchange.responseHeaders.add("Cache-Control", "no-store")
             if (status == 206) {
                 exchange.responseHeaders.add("Content-Range", "bytes $start-$end/$total")
