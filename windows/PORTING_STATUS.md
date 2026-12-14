@@ -1,6 +1,6 @@
 # Windows porting status
 
-Last updated: 2026-12-12
+Last updated: 2026-12-14
 
 ## Implemented in the Windows target
 
@@ -46,7 +46,7 @@ Last updated: 2026-12-12
 - [x] HTTP Range resume for each resolver's own partial stream file; route-specific partial files prevent mixing bytes from different signed URLs.
 - [x] Windows-local BotGuard challenge execution in JavaFX WebView; player-request and streaming/GVS PO tokens are generated on-device and attached to their respective requests.
 - [~] Some challenges may still fail under JavaFX WebView or require additional current browser signals; those tracks fall through to the next resolver.
-- [ ] Signed-in account playback is not yet integrated with a Windows account session or secure login flow.
+- [~] Signed-in YouTube Music route: embedded Windows sign-in flow, per-user DPAPI-protected session storage, and signed-in InnerTube client fallbacks are implemented. Actual Google sign-in acceptance, cookie retrieval, session expiry/refresh and playback still require verification on physical Windows 10 / 11 devices.
 - [x] Official YouTube Music lyrics tab lookup on Windows, ahead of community fallbacks, with LRC and TTML parsing when available.
 - [ ] Apple / Better Lyrics, QQ, KuGou, Unison and Genius lyrics, AI lyric translation and remaining karaoke formats.
 - [~] Import of Android Room playlist metadata, YouTube-backed playlist entries and history events; Android-local MediaStore entries cannot be mapped to Windows paths and are reported as skipped.
@@ -54,12 +54,13 @@ Last updated: 2026-12-12
 - [x] Separate persistent Downloads folder, offline library collection, saved download restoration, progress, cancellation and delete controls.
 - [x] Download queue metadata persistence and automatic resume after app restart using retained partial files and HTTP Range requests when supported by the stream origin.
 - [ ] Download scheduling and Android download database migration.
-- [ ] Gapless playback, crossfade, audio effects and visualizers (the ten-band software EQ is already implemented).
+- [~] Gapless playback and configurable equal-power crossfade for local and cached tracks; next-track PCM is preloaded on a bounded background worker. Direct live online streams still use the streaming engine without crossfade/gapless transitions.
+- [~] Local waveform visualization and JavaFX live-spectrum visualization for direct online playback; validate performance and output on real Windows audio devices. Ten-band software EQ remains available.
 - [x] Listen Together internet rooms: create / join, host approval, listener list, synchronized YouTube Music tracks / queue, host playback and seek, guest play / pause requests, chat, server time-sync and reconnect.
 - [ ] Listen Together local-Wi-Fi room discovery and synchronized sharing of local audio files; Windows currently shares YouTube Music remote IDs only.
 - [ ] Song recognition verified against real microphone hardware on Windows 10 / 11.
 - [ ] Listen Together verified end-to-end with Android and Windows devices against the deployed room server.
-- [ ] Windows System Media Transport Controls metadata / artwork session, taskbar media controls and robust native toast notifications. Current media-key and tray controls are the initial desktop equivalents.
+- [ ] Native Windows System Media Transport Controls (SMTC) metadata/artwork session, taskbar transport buttons and routed SMTC button events. Current system-tray transport menu, tray now-playing notice and global multimedia-key handlers remain the available desktop controls.
 - [ ] Opus, ALAC and other remaining codec coverage; verify every included Java Sound decoder with real sample files and Windows playback devices.
 - [ ] Full artwork extraction / display throughout every UI surface and tag editing for every supported container.
 - [ ] Automated playback, metadata, LRC, persistence, M3U, media-key, microphone and UI tests.
@@ -70,8 +71,8 @@ Last updated: 2026-12-12
 | Android capability | Windows implementation |
 |---|---|
 | MediaStore / storage permission | Windows file picker, filesystem scanning and per-user library paths |
-| MediaSessionService / foreground playback | Desktop audio engine; app can remain resident in the notification area |
-| Playback notification and action buttons | System-tray menu and track-change balloon notification |
+| MediaSessionService / foreground playback | Desktop audio engine with close-to-tray lifecycle; native Windows SMTC session is still pending |
+| Playback notification and action buttons | System-tray menu and track-change balloon notification; native SMTC metadata/artwork and taskbar controls are pending |
 | Media buttons | Windows multimedia-key registration |
 | Home-screen widgets | Always-on-top desktop mini-player window |
 | Floating lyrics overlay permission | Always-on-top desktop lyrics window |
