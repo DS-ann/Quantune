@@ -48,7 +48,14 @@ data class Track(
         ?: file.absoluteFile.toPath().normalize().toString()
 }
 
-data class DesktopPlaylist(val id: String, val name: String, val trackPaths: List<String>)
+data class DesktopPlaylist(
+    val id: String,
+    val name: String,
+    val trackPaths: List<String>,
+    val createdAt: Long = System.currentTimeMillis(),
+    val thumbnailUrl: String? = null,
+    val youtubePlaylistId: String? = null
+)
 
 /**
  * Windows desktop library/player. User data is stored per Windows account in
@@ -255,6 +262,7 @@ class DesktopPlayer {
         val node = preferences.node("onlineTracks").node(item.id)
         node.put("title", item.title.take(500))
         node.put("artist", item.artist.take(500))
+        node.put("album", item.album.orEmpty().take(500))
         node.put("url", item.url.take(4000))
         node.put("thumbnail", item.thumbnailUrl.orEmpty().take(4000))
         node.putLong("durationMs", item.durationMs.coerceAtLeast(0L))
@@ -264,6 +272,7 @@ class DesktopPlayer {
             file = cached ?: File(onlineCacheDirectory, item.id + ".pending"),
             title = item.title,
             artist = item.artist,
+            album = item.album,
             durationMs = item.durationMs,
             remoteId = item.id,
             sourceUrl = item.url,
@@ -291,6 +300,7 @@ class DesktopPlayer {
         val node = runCatching { preferences.node("onlineTracks").node(safeId) }.getOrNull() ?: return null
         val title = node.get("title", "").takeIf { it.isNotBlank() } ?: return null
         val artist = node.get("artist", "Unknown artist")
+        val album = node.get("album", "").takeIf { it.isNotBlank() }
         val url = node.get("url", "")
         val thumb = node.get("thumbnail", "").takeIf { it.isNotBlank() }
         val duration = node.getLong("durationMs", 0L).coerceAtLeast(0L)
@@ -298,6 +308,7 @@ class DesktopPlayer {
             file = findDownloadedFile(safeId) ?: findOnlineCache(safeId) ?: File(onlineCacheDirectory, safeId + ".pending"),
             title = title,
             artist = artist,
+            album = album,
             durationMs = duration,
             remoteId = safeId,
             sourceUrl = url,
@@ -960,6 +971,64 @@ class DesktopPlayer {
         }
     }
 
+    fun importAndroidDatabase(source: File) {
+        if (!source.isFile) {
+            errorMessage = "Choose a readable Android Quantune database file."
+            return
+        }
+        Thread({
+            val result = runCatching { DesktopAndroidDatabaseImporter.importDatabase(source) }
+            SwingUtilities.invokeLater {
+                result.onSuccess { report ->
+                    val allTracks = (report.playlists.flatMap { it.tracks } + report.history)
+                        .distinctBy { it.id }
+                    allTracks.forEach(::toDesktopTrack)
+
+                    report.playlists.forEach { imported ->
+                        val stableId = "android-room-" + imported.id
+                        val oldIndex = playlists.indexOfFirst { it.id == stableId }
+                        val nameBase = imported.title.trim().take(64).ifBlank { "Imported playlist" }
+                        val uniqueName = if (oldIndex >= 0) {
+                            playlists[oldIndex].name
+                        } else {
+                            generateSequence(nameBase) { previous -> previous.take(48) + " (Android)" }
+                                .first { candidate ->
+                                    playlists.none { it.name.equals(candidate, ignoreCase = true) }
+                                }
+                        }
+                        val value = DesktopPlaylist(
+                            id = stableId,
+                            name = uniqueName,
+                            trackPaths = imported.tracks.map { "youtube:" + it.id }.distinct(),
+                            createdAt = imported.createdAt,
+                            thumbnailUrl = imported.thumbnailUrl,
+                            youtubePlaylistId = imported.youtubePlaylistId
+                        )
+                        if (oldIndex >= 0) playlists[oldIndex] = value else playlists.add(value)
+                    }
+
+                    val importedHistory = report.history
+                        .map { "youtube:" + it.id }
+                        .filterNot { it in historyPaths }
+                    historyPaths.addAll(0, importedHistory)
+                    if (historyPaths.size > 10_000) historyPaths.subList(10_000, historyPaths.size).clear()
+                    persistAll()
+
+                    val localNote = if (report.skippedLocalTrackCount > 0) {
+                        " " + report.skippedLocalTrackCount +
+                            " Android-local entries were skipped because the database stores Android media IDs, not PC file paths."
+                    } else ""
+                    errorMessage = "Imported " + report.playlists.size + " playlists, " +
+                        allTracks.size + " YouTube tracks and " + importedHistory.size +
+                        " history entries from Android." + localNote
+                }.onFailure { error ->
+                    errorMessage = "Android database import failed: " +
+                        (error.message ?: error.javaClass.simpleName)
+                }
+            }
+        }, "Quantune Android database importer").apply { isDaemon = true; start() }
+    }
+
     fun importPlaylistFile(source: File): Boolean {
         if (!source.isFile ||
             (!source.extension.equals("m3u", ignoreCase = true) &&
@@ -1261,7 +1330,18 @@ class DesktopPlayer {
                 val count = node.getInt("count", 0).coerceIn(0, 20_000)
                 val paths = (0 until count).mapNotNull { node.get("track.$it", null) }
                     .filter { it.startsWith("youtube:") || File(it).isFile }
-                if (name.isNotBlank()) playlists.add(DesktopPlaylist(id, name, paths))
+                if (name.isNotBlank()) {
+                    playlists.add(
+                        DesktopPlaylist(
+                            id = id,
+                            name = name,
+                            trackPaths = paths,
+                            createdAt = node.getLong("createdAt", 0L).takeIf { it > 0L } ?: 0L,
+                            thumbnailUrl = node.get("thumbnailUrl", "").takeIf { it.isNotBlank() },
+                            youtubePlaylistId = node.get("youtubePlaylistId", "").takeIf { it.isNotBlank() }
+                        )
+                    )
+                }
             }
         }
     }
@@ -1274,6 +1354,11 @@ class DesktopPlayer {
             playlists.forEach { playlist ->
                 val node = root.node(playlist.id)
                 node.put("name", playlist.name.take(64))
+                node.putLong("createdAt", playlist.createdAt.coerceAtLeast(0L))
+                if (playlist.thumbnailUrl.isNullOrBlank()) node.remove("thumbnailUrl")
+                else node.put("thumbnailUrl", playlist.thumbnailUrl.take(4000))
+                if (playlist.youtubePlaylistId.isNullOrBlank()) node.remove("youtubePlaylistId")
+                else node.put("youtubePlaylistId", playlist.youtubePlaylistId.take(256))
                 val paths = playlist.trackPaths.distinct().take(20_000)
                 val oldCount = node.getInt("count", 0).coerceIn(0, 20_000)
                 paths.forEachIndexed { index, path -> node.put("track.$index", path.take(7000)) }
