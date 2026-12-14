@@ -119,7 +119,7 @@ class DesktopYouTubeService {
     fun lastResolvedResolver(videoId: String): String? = lastResolvedResolvers[videoId]
 
     private val automaticResolverOrder = listOf(
-        "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "ACCOUNT", "COMPATIBLE"
+        "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "COMPATIBLE"
     )
 
     fun resolverOrder(
