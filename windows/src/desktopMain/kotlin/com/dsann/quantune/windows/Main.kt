@@ -890,7 +890,7 @@ private fun PlaylistDetailPage(player: DesktopPlayer) {
             search.isBlank() || it.title.contains(search, true) || it.artist.contains(search, true)
         }
         val sorted = when (sortOrder) {
-            "DATE_ADDED" -> filtered.sortedBy { it.file.lastModified() }
+            "DATE_ADDED" -> filtered
             "ARTIST" -> filtered.sortedBy { it.artist.lowercase(Locale.ROOT) }
             "DURATION" -> filtered.sortedBy { it.durationMs }
             else -> filtered.sortedBy { it.title.lowercase(Locale.ROOT) }
