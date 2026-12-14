@@ -422,6 +422,8 @@ class DesktopPlayer {
         if (activeOnlineRequestId != requestId || currentTrack?.identity != track.identity) return
         val resumeAt = positionMs
         isRemoteStreaming = false
+        cancelRemoteCrossfadeImmediately()
+        discardPreparedRemoteStream()
         remoteStreamPlayer.stop()
         audioStreamProxy?.closeSession(activeProxySessionId)
         activeProxySessionId = null
@@ -560,6 +562,7 @@ class DesktopPlayer {
                                 ) return@invokeLater
                                 if (mediaDuration > 0L) durationMs = mediaDuration
                                 positionMs = position.coerceIn(0L, durationMs.coerceAtLeast(0L))
+                                advanceRemoteCrossfadeIfNeeded()
                             }
                         },
                         onEnd = {
@@ -1034,9 +1037,11 @@ class DesktopPlayer {
         if (isRemoteStreaming) {
             if (isPlaying) {
                 remoteStreamPlayer.pause()
+                remoteCrossfadePreviousPlayer?.pause()
                 isPlaying = false
             } else {
                 remoteStreamPlayer.resume()
+                remoteCrossfadePreviousPlayer?.resume()
                 isPlaying = true
             }
             if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(isPlaying, positionMs)
@@ -1066,6 +1071,7 @@ class DesktopPlayer {
         if (isRoomGuest) return
         val current = currentTrack ?: return
         if (queue.isEmpty()) return
+        if (isRemoteStreaming && isPreparedRemoteFor(current) && activatePreparedRemote(crossfade = false)) return
         if (isPreparedFor(current) && activatePreparedClip(crossfade = false)) return
         val index = queue.indexOfFirst { it.identity == current.identity }
         val nextIndex = if (shuffle && queue.size > 1) queue.indices.filter { it != index }.random() else index + 1
@@ -1365,6 +1371,8 @@ class DesktopPlayer {
         val bounded = targetMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
         if (isRemoteStreaming) {
             cancelCrossfadeImmediately()
+            cancelRemoteCrossfadeImmediately()
+            discardPreparedRemoteStream()
             remoteStreamPlayer.seek(bounded)
             positionMs = bounded
             if (!applyingRoomPlayback) onRoomSeek?.invoke(bounded)
@@ -2439,6 +2447,7 @@ class DesktopPlayer {
 
     private fun applyVolume() {
         if (isRemoteStreaming) remoteStreamPlayer.setVolume(volumeLevel)
+        remoteCrossfadePreviousPlayer?.setVolume(volumeLevel)
         applyClipVolume(clip, crossfadeIncomingGain)
         applyClipVolume(crossfadeOutgoingClip, crossfadeOutgoingGain)
     }
@@ -2486,6 +2495,8 @@ class DesktopPlayer {
         progressTimer = null
         cancelPlaybackPreparation()
         cancelCrossfadeImmediately()
+        cancelRemoteCrossfadeImmediately()
+        discardPreparedRemoteStream()
         isRemoteStreaming = false
         remoteStreamPlayer.stop()
         audioStreamProxy?.closeSession(activeProxySessionId)
@@ -2512,6 +2523,8 @@ class DesktopPlayer {
         persistSettings()
         stopAndRelease()
         remoteStreamPlayer.close()
+        remoteCrossfadePreviousPlayer?.close()
+        remoteCrossfadePreviousPlayer = null
         audioStreamProxy?.close()
         audioStreamProxy = null
     }
