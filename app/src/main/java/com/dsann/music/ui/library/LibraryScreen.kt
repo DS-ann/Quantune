@@ -204,6 +204,8 @@ import com.dsann.music.ui.explore.AccountScreen
 import com.dsann.music.ui.explore.OnlineSongBottomSheet
 import com.dsann.music.ui.explore.OnlineCollectionActionsBottomSheet
 import com.dsann.music.ui.explore.PlaylistDetailView
+import com.dsann.music.ui.explore.AdaptiveDetailContainer
+import com.dsann.music.ui.explore.SearchResultItem
 import com.dsann.music.ui.explore.SongCreditsScreen
 import com.dsann.music.viewmodel.AccountViewModel
 import com.dsann.music.viewmodel.ExploreViewModel
@@ -1732,7 +1734,8 @@ itemsIndexed(
                                 accountViewModel = accountViewModel,
                                 bottomContentPadding = bottomContentPadding,
                                 modifier = Modifier.fillMaxSize().statusBarsPadding(),
-                                onDismiss = { libraryOverlayDestination = null }
+                                onDismiss = { libraryOverlayDestination = null },
+                                onSongMenuClick = { song -> selectedDownloadedSongForMenu = song }
                             )
                         }
                         is LibraryOverlayDestination.YouTubePlaylist -> {
@@ -3146,12 +3149,16 @@ private fun LocalPlaylistDetailsScreen(
     accountViewModel: AccountViewModel?,
     bottomContentPadding: Dp = 176.dp,
     modifier: Modifier = Modifier,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onSongMenuClick: (SongItem) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val songsEntity by viewModel.getSongsForLocalPlaylist(playlist.id).collectAsStateWithLifecycle(emptyList())
     val songs = remember(songsEntity) { songsEntity.map { it.toSongItem() } }
+    val currentSong by viewModel.currentSong.collectAsStateWithLifecycle()
+    val playbackIsActive by viewModel.isPlaying.collectAsStateWithLifecycle()
+    val playbackIsLoading by viewModel.isLoading.collectAsStateWithLifecycle()
 
     var playlistOptionsExpanded by remember { mutableStateOf(false) }
     var playlistSortMenuExpanded by remember { mutableStateOf(false) }
@@ -3506,318 +3513,177 @@ private fun LocalPlaylistDetailsScreen(
     val isLandscapeLayout =
         LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
 
-    var artworkColor by remember(playlist.id) { mutableStateOf(Color(0xFF26364C)) }
-    LaunchedEffect(playlist.id, artworkUrl) {
-        if (!artworkUrl.isNullOrBlank()) {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    val request = libraryArtworkRequestBuilder(context, artworkUrl)
-                        .allowHardware(false)
-                        .build()
-                    val result = context.imageLoader.execute(request)
-                    if (result is SuccessResult) {
-                        val bitmap = (result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                        if (bitmap != null) {
-                            val palette = Palette.from(bitmap).generate()
-                            val extracted = palette.getDarkVibrantColor(
-                                palette.getDarkMutedColor(
-                                    palette.getDominantColor(0xFF26364C.toInt())
-                                )
-                            )
-                            withContext(Dispatchers.Main) {
-                                artworkColor = Color(extracted)
-                            }
-                        }
-                    }
-                }
-            }
+    // Convert local SongItems only for the shared online-style row renderer. Playback,
+    // ordering and menu actions continue to use the original SongItem instances.
+    val displaySongs = remember(filteredPlaylistSongs) {
+        filteredPlaylistSongs.map { song ->
+            OnlineSong(
+                videoId = song.videoId?.takeIf { it.isNotBlank() } ?: "local-track-${song.id}",
+                title = song.title,
+                artist = song.artist,
+                albumName = song.albumName,
+                albumId = song.albumId.takeIf { it > 0L }?.toString(),
+                artistId = song.artistId,
+                durationMs = song.duration,
+                thumbnailUrl = song.thumbnailUrl ?: song.getAlbumArtUri()?.toString(),
+                artistRefs = song.artistRefs
+            )
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(DsmusicTheme.colorScheme.background)
-    ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (isLandscapeLayout) 520.dp else 440.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                artworkColor.copy(alpha = 0.72f),
-                                artworkColor.copy(alpha = 0.32f),
-                                DsmusicTheme.colorScheme.background
-                            )
-                        )
-                    )
-            )
-            if (isLandscapeLayout) {
+    Box(modifier = modifier.fillMaxSize()) {
+        AdaptiveDetailContainer(
+            isLandscape = isLandscapeLayout,
+            thumbnailUrl = artworkUrl,
+            title = playlist.title,
+            subtitle = "On-device playlist • ${songs.size} songs",
+            sharedElementKey = "local-playlist-${playlist.id}",
+            onBack = onDismiss,
+            bottomContentPadding = bottomContentPadding,
+            landscapeHeaderOnLeft = true,
+            applyStatusBarInset = false,
+            headerActions = {
                 Row(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .weight(0.42f)
-                            .fillMaxHeight()
-                            .verticalScroll(rememberScrollState())
-                            .padding(start = 16.dp, top = 10.dp, end = 14.dp, bottom = bottomContentPadding),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
+                    Box(Modifier.weight(1f)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            DsmusicIconButton(onClick = onDismiss) {
-                                Icon(
-                                    Icons.AutoMirrored.Rounded.ArrowBack,
-                                    contentDescription = "Back to Library"
-                                )
-                            }
-                            Spacer(Modifier.weight(1f))
-                            if (alreadyUploaded) {
-                                Text(
-                                    "Uploaded",
-                                    style = DsmusicTheme.typography.labelSmall,
-                                    color = DsmusicTheme.colorScheme.primary
-                                )
-                            }
-                            playlistOverflowMenu()
-                            DsmusicIconButton(
+                            DsmusicButton(
                                 onClick = {
-                                    viewModel.deleteLocalPlaylist(playlist.id)
-                                    onDismiss()
-                                }
+                                    if (filteredPlaylistSongs.isNotEmpty()) {
+                                        viewModel.setSongList(filteredPlaylistSongs)
+                                        viewModel.playSongAtIndex(0)
+                                        onDismiss()
+                                    }
+                                },
+                                enabled = filteredPlaylistSongs.isNotEmpty(),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                Icon(
-                                    Icons.Rounded.Delete,
-                                    contentDescription = "Delete playlist",
-                                    tint = DsmusicTheme.colorScheme.error
-                                )
+                                Icon(Icons.Rounded.PlayArrow, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Play all")
                             }
-                        }
-                        LibraryGradientPlaylistHero(
-                            title = playlist.title,
-                            subtitle = songs.size.toString() + " songs · On this device",
-                            status = "Saved in Quantune",
-                            artwork = artworkUrl,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            DsmusicOutlinedButton(
+                                onClick = {
+                                    if (filteredPlaylistSongs.isNotEmpty()) {
+                                        val shuffled = filteredPlaylistSongs.shuffled()
+                                        viewModel.setSongList(shuffled)
+                                        viewModel.playSongAtIndex(0)
+                                        onDismiss()
+                                    }
+                                },
+                                enabled = filteredPlaylistSongs.isNotEmpty(),
+                                modifier = Modifier.weight(1f)
                             ) {
-                                DsmusicButton(
-                                    onClick = {
-                                        if (filteredPlaylistSongs.isNotEmpty()) {
-                                            viewModel.setSongList(filteredPlaylistSongs)
-                                            viewModel.playSong(filteredPlaylistSongs.first())
-                                            onDismiss()
-                                        }
-                                    },
-                                    enabled = songs.isNotEmpty(),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.PlayArrow, null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Play All")
-                                }
-                                DsmusicOutlinedButton(
-                                    onClick = {
-                                        if (filteredPlaylistSongs.isNotEmpty()) {
-                                            val shuffled = filteredPlaylistSongs.shuffled()
-                                            viewModel.setSongList(shuffled)
-                                            viewModel.playSong(shuffled.first())
-                                            onDismiss()
-                                        }
-                                    },
-                                    enabled = songs.isNotEmpty(),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(Icons.Rounded.Shuffle, null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Shuffle")
-                                }
+                                Icon(Icons.Rounded.Shuffle, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Shuffle")
                             }
                         }
                     }
-                    Box(
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .width(1.dp)
-                            .background(DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    )
-                    Column(
-                        modifier = Modifier.weight(0.58f).fillMaxHeight()
-                    ) {
-                        playlistSearchBar()
-                        if (isSelectingPlaylistSongs) {
-                            selectionControls(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp))
+                    if (alreadyUploaded) {
+                        Text(
+                            "Uploaded",
+                            style = DsmusicTheme.typography.labelSmall,
+                            color = DsmusicTheme.colorScheme.primary
+                        )
+                    }
+                    playlistOverflowMenu()
+                    DsmusicIconButton(
+                        onClick = {
+                            viewModel.deleteLocalPlaylist(playlist.id)
+                            onDismiss()
                         }
-                        LocalPlaylistSongsList(
+                    ) {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = "Delete playlist",
+                            tint = DsmusicTheme.colorScheme.error
+                        )
+                    }
+                }
+            }
+        ) {
+            item(key = "local-playlist-search") {
+                playlistSearchBar()
+            }
+            if (isSelectingPlaylistSongs) {
+                item(key = "local-playlist-selection-controls") {
+                    selectionControls(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
+                }
+            }
+            item(key = "local-playlist-songs-heading") {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
+                )
+                Text(
+                    "Songs",
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    style = DsmusicTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = DsmusicTheme.colorScheme.onSurface
+                )
+            }
+            if (filteredPlaylistSongs.isEmpty()) {
+                item(key = "local-playlist-empty") {
+                    Box(
+                        modifier = Modifier.fillMaxWidth().height(180.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (songs.isEmpty()) "This playlist is empty" else "No matching songs",
+                            color = DsmusicTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                itemsIndexed(
+                    items = filteredPlaylistSongs,
+                    key = { index, song -> "local-playlist-song:${song.id}:$index" }
+                ) { index, song ->
+                    if (isSelectingPlaylistSongs) {
+                        LocalPlaylistSongRow(
                             playlist = playlist,
                             songs = filteredPlaylistSongs,
+                            song = song,
                             viewModel = viewModel,
                             onDismiss = onDismiss,
-                            isSelecting = isSelectingPlaylistSongs,
-                            selectedSongKeys = selectedPlaylistSongKeys,
-                            onToggleSelection = { song ->
+                            isSelecting = true,
+                            isSelected = playlistSongKey(song) in selectedPlaylistSongKeys,
+                            onToggleSelection = {
                                 val key = playlistSongKey(song)
                                 selectedPlaylistSongKeys = if (key in selectedPlaylistSongKeys) {
                                     selectedPlaylistSongKeys - key
                                 } else {
                                     selectedPlaylistSongKeys + key
                                 }
-                            },
-                            emptyMessage = if (songs.isEmpty()) "This playlist is empty" else "No matching songs",
-                            bottomContentPadding = bottomContentPadding,
-                            modifier = Modifier.weight(1f).fillMaxWidth()
+                            }
                         )
-                    }
-                }
-            } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        DsmusicIconButton(onClick = onDismiss) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = "Back to Library",
-                                tint = DsmusicTheme.colorScheme.onSurface
-                            )
-                        }
-                        Text(
-                            playlist.title,
-                            modifier = Modifier.weight(1f),
-                            style = DsmusicTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = DsmusicTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (alreadyUploaded) {
-                            Text(
-                                "Uploaded",
-                                style = DsmusicTheme.typography.labelSmall,
-                                color = DsmusicTheme.colorScheme.primary
-                            )
-                        }
-                        playlistOverflowMenu()
-                        DsmusicIconButton(
+                    } else {
+                        val displaySong = displaySongs[index]
+                        SearchResultItem(
+                            item = SearchItem.Song(displaySong),
+                            isCurrentlyPlaying = currentSong?.id == song.id,
+                            isLoading = playbackIsLoading && currentSong?.id == song.id,
+                            isPlaybackActive = playbackIsActive,
+                            onSongMenuClick = { onSongMenuClick(song) },
                             onClick = {
-                                viewModel.deleteLocalPlaylist(playlist.id)
+                                viewModel.setSongList(filteredPlaylistSongs)
+                                viewModel.playSongAtIndex(index)
                                 onDismiss()
                             }
-                        ) {
-                            Icon(
-                                Icons.Rounded.Delete,
-                                contentDescription = "Delete playlist",
-                                tint = DsmusicTheme.colorScheme.error
-                            )
-                        }
-                    }
-                    playlistSearchBar()
-                    if (isSelectingPlaylistSongs) {
-                        selectionControls(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp))
-                    }
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(bottom = bottomContentPadding)
-                    ) {
-                        item(key = "playlist-details-header") {
-                            LibraryGradientPlaylistHero(
-                                title = playlist.title,
-                                subtitle = songs.size.toString() + " songs · On this device",
-                                status = "Saved in Quantune",
-                                artwork = artworkUrl,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 24.dp, vertical = 12.dp),
-                                showTitle = false
-                            ) {
-                                if (filteredPlaylistSongs.isNotEmpty()) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        DsmusicButton(
-                                            onClick = {
-                                                viewModel.setSongList(filteredPlaylistSongs)
-                                                viewModel.playSong(filteredPlaylistSongs.first())
-                                                onDismiss()
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Rounded.PlayArrow, null)
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("Play All")
-                                        }
-                                        DsmusicOutlinedButton(
-                                            onClick = {
-                                                val shuffled = filteredPlaylistSongs.shuffled()
-                                                viewModel.setSongList(shuffled)
-                                                viewModel.playSong(shuffled.first())
-                                                onDismiss()
-                                            },
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Rounded.Shuffle, null)
-                                            Spacer(Modifier.width(8.dp))
-                                            Text("Shuffle")
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        item(key = "playlist-songs-heading") {
-                            Text(
-                                "Songs",
-                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                                style = DsmusicTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = DsmusicTheme.colorScheme.onSurface
-                            )
-                        }
-                        if (filteredPlaylistSongs.isEmpty()) {
-                            item(key = "playlist-empty") {
-                                Box(
-                                    modifier = Modifier.fillMaxWidth().height(180.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(if (songs.isEmpty()) "This playlist is empty" else "No matching songs", color = DsmusicTheme.colorScheme.onSurfaceVariant)
-                                }
-                            }
-                        } else {
-                            itemsIndexed(items = filteredPlaylistSongs, key = { index, song -> "playlist-song:" + song.id + ":" + index }) { _, song ->
-                                LocalPlaylistSongRow(
-                                    playlist = playlist,
-                                    songs = filteredPlaylistSongs,
-                                    song = song,
-                                    viewModel = viewModel,
-                                    onDismiss = onDismiss,
-                                    isSelecting = isSelectingPlaylistSongs,
-                                    isSelected = playlistSongKey(song) in selectedPlaylistSongKeys,
-                                    onToggleSelection = {
-                                        val key = playlistSongKey(song)
-                                        selectedPlaylistSongKeys = if (key in selectedPlaylistSongKeys) {
-                                            selectedPlaylistSongKeys - key
-                                        } else {
-                                            selectedPlaylistSongKeys + key
-                                        }
-                                    }
-                                )
-                            }
-                        }
+                        )
                     }
                 }
             }
         }
+    }
 }
 
 @Composable
