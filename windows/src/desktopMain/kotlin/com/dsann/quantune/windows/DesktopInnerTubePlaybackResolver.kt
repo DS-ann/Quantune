@@ -45,16 +45,20 @@ internal class DesktopInnerTubePlaybackResolver {
     @Volatile private var webRemixIdentityUpdatedAt = 0L
 
     fun resolveInnerTube(videoId: String, durationMs: Long): ResolvedOnlineAudio {
-        val android = playerRequest(
-            videoId, "ANDROID", ANDROID_VERSION, ANDROID_UA, YOUTUBE_API, true
-        ) {
-            addProperty("androidSdkVersion", 30)
-            addProperty("osName", "Android")
-            addProperty("osVersion", "11")
-            addProperty("platform", "MOBILE")
+        val android = runCatching {
+            playerRequest(
+                videoId, "ANDROID", ANDROID_VERSION, ANDROID_UA, YOUTUBE_API, true
+            ) {
+                addProperty("androidSdkVersion", 30)
+                addProperty("osName", "Android")
+                addProperty("osVersion", "11")
+                addProperty("platform", "MOBILE")
+            }
+        }.getOrNull()
+        if (android != null) {
+            runCatching { chooseAudio(android, "InnerTube · Android", durationMs) }
+                .getOrNull()?.let { return it }
         }
-        runCatching { chooseAudio(android, "InnerTube · Android", durationMs) }
-            .getOrNull()?.let { return it }
 
         val ios = playerRequest(
             videoId, "IOS", IOS_VERSION, IOS_UA, YOUTUBE_API, true
