@@ -79,17 +79,24 @@ fun main() = application {
         player.onTrackChanged = integration::notifyTrackChanged
         player.onRoomTrackChanged = { track ->
             if (roomClient.role == "HOST") {
-                val shared = player.toSharedRoomTrack(track)
+                val includeLocal = roomClient.isLocalRoom
+                val shared = player.toSharedRoomTrack(track, includeLocalFiles = includeLocal)
                 if (shared != null) {
-                    roomClient.sendTrackChange(shared, player.positionMs, player.upcomingSharedRoomQueue())
+                    roomClient.sendTrackChange(
+                        shared,
+                        player.positionMs,
+                        player.upcomingSharedRoomQueue(includeLocalFiles = includeLocal)
+                    )
                 } else {
-                    player.errorMessage = "Listen Together currently supports online YouTube Music tracks. Local-file sharing is not available yet."
+                    player.errorMessage = "This track could not be shared in the current room."
                 }
             }
         }
         player.onRoomPlaybackChanged = { playing, position ->
             when (roomClient.role) {
-                "HOST" -> player.currentTrack?.let(player::toSharedRoomTrack)?.let { shared ->
+                "HOST" -> player.currentTrack?.let {
+                    player.toSharedRoomTrack(it, includeLocalFiles = roomClient.isLocalRoom)
+                }?.let { shared ->
                     roomClient.sendHostPlayback(playing, shared, position)
                 }
                 "GUEST" -> roomClient.sendGuestPlaybackControl(playing, position)
@@ -97,15 +104,22 @@ fun main() = application {
         }
         player.onRoomSeek = { position ->
             if (roomClient.role == "HOST") {
-                player.currentTrack?.let(player::toSharedRoomTrack)?.let { shared ->
+                player.currentTrack?.let {
+                    player.toSharedRoomTrack(it, includeLocalFiles = roomClient.isLocalRoom)
+                }?.let { shared ->
                     roomClient.sendHostSeek(shared, position)
                 }
             }
         }
         player.onRoomQueueChanged = {
             if (roomClient.role == "HOST") {
-                roomClient.sendHostQueue(player.upcomingSharedRoomQueue())
+                roomClient.sendHostQueue(
+                    player.upcomingSharedRoomQueue(includeLocalFiles = roomClient.isLocalRoom)
+                )
             }
+        }
+        roomClient.onLocalPlaybackControl = { shouldPlay ->
+            if (player.isPlaying != shouldPlay) player.togglePlayPause()
         }
         trayAvailable.value = integration.install()
         onDispose {
@@ -114,6 +128,7 @@ fun main() = application {
             player.onRoomPlaybackChanged = null
             player.onRoomSeek = null
             player.onRoomQueueChanged = null
+            roomClient.onLocalPlaybackControl = null
             integration.close()
             roomClient.close()
             player.close()
@@ -1103,6 +1118,8 @@ private fun ListenTogetherPage(player: DesktopPlayer, room: DesktopListenTogethe
     var username by remember { mutableStateOf("Listener") }
     var code by remember { mutableStateOf("") }
     var serverUrl by remember { mutableStateOf(DesktopListenTogetherClient.DEFAULT_SERVER) }
+    var localEndpoint by remember { mutableStateOf("") }
+    var localPin by remember { mutableStateOf("") }
     var chatText by remember { mutableStateOf("") }
 
     Column(
@@ -1186,20 +1203,105 @@ private fun ListenTogetherPage(player: DesktopPlayer, room: DesktopListenTogethe
                         ) { Text("Join") }
                     }
                     Text(
-                        "Use the same room server on each device. A host must approve every join request.",
+                        "Online rooms use the relay server; every join request needs host approval.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
                     )
+                    HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                    Text("LOCAL WI-FI ROOM", fontSize = 10.sp, letterSpacing = 1.2.sp, color = Accent)
+                    Text(
+                        "Connect directly over the same Wi-Fi or hotspot. Nearby rooms are discovered with mDNS; no internet relay is used.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                runCatching { room.createLocalRoom(username) }
+                                    .onFailure { player.errorMessage = it.message ?: "Could not start a local room." }
+                            },
+                            enabled = !room.joinPending &&
+                                (room.connectionState == "Disconnected" || room.connectionState == "Connection error")
+                        ) { Text("Create local room") }
+                        OutlinedButton(
+                            onClick = room::discoverLocalRooms,
+                            enabled = !room.joinPending
+                        ) { Text("Find nearby rooms") }
+                    }
+                    Text(
+                        room.localDiscoveryStatus,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                    )
+                    room.discoveredLocalRooms.forEach { discovered ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(discovered.serviceName, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                                    Text(discovered.endpoint, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                                }
+                                Button(
+                                    onClick = {
+                                        runCatching { room.joinLocalRoom(discovered, username) }
+                                            .onFailure { player.errorMessage = it.message ?: "Could not join the local room." }
+                                    },
+                                    enabled = !room.joinPending &&
+                                        (room.connectionState == "Disconnected" || room.connectionState == "Connection error")
+                                ) { Text("Join") }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = localEndpoint,
+                        onValueChange = { localEndpoint = it.take(180) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Manual host address (IP:port)") },
+                        singleLine = true
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = localPin,
+                            onValueChange = { localPin = it.filter(Char::isDigit).take(6) },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("Six-digit PIN") },
+                            singleLine = true
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                runCatching { room.joinLocalRoom(localEndpoint, localPin, username) }
+                                    .onFailure { player.errorMessage = it.message ?: "Could not join the local room." }
+                            },
+                            enabled = localEndpoint.isNotBlank() && localPin.length == 6 &&
+                                !room.joinPending &&
+                                (room.connectionState == "Disconnected" || room.connectionState == "Connection error")
+                        ) { Text("Join by address") }
+                    }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("ROOM CODE", fontSize = 10.sp, letterSpacing = 1.3.sp, color = Accent)
+                            Text(if (room.isLocalRoom) "LOCAL ROOM PIN" else "ROOM CODE", fontSize = 10.sp, letterSpacing = 1.3.sp, color = Accent)
                             Text(room.roomCode.orEmpty(), fontSize = 30.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                if (room.role == "HOST") "You are the host" else "You are a guest",
+                                when {
+                                    room.isLocalRoom && room.role == "HOST" -> "You are the local host"
+                                    room.isLocalRoom -> "Connected to a local host"
+                                    room.role == "HOST" -> "You are the host"
+                                    else -> "You are a guest"
+                                },
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                             )
+                            if (room.localAddress != null) {
+                                Text("Host address: " + room.localAddress, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
+                            }
                         }
                         TextButton(onClick = {
                             java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
@@ -1210,7 +1312,7 @@ private fun ListenTogetherPage(player: DesktopPlayer, room: DesktopListenTogethe
                             Button(
                                 onClick = { player.shareCurrentRoomPlayback(room) },
                                 enabled = player.currentTrack != null
-                            ) { Text("Share current track") }
+                            ) { Text(if (room.isLocalRoom) "Share current track / file" else "Share current track") }
                         } else {
                             FilledTonalButton(
                                 onClick = player::togglePlayPause,
