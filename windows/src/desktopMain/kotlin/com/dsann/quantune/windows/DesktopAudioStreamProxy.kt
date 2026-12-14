@@ -40,7 +40,7 @@ internal class DesktopAudioStreamProxy(
     }
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         createContext("/") { exchange -> handle(exchange) }
-        this.executor = this@DesktopAudioStreamProxy.executor
+        setExecutor(this@DesktopAudioStreamProxy.executor)
         start()
     }
     private val baseUrl = "http://127.0.0.1:" + server.address.port
@@ -65,7 +65,7 @@ internal class DesktopAudioStreamProxy(
             onCacheCompleted = onCacheCompleted
         )
         sessions[sessionId] = session
-        return DesktopStreamSource(baseUrl + "/stream/" + sessionId, sessionId)
+        return DesktopStreamSource(baseUrl + "/stream/" + sessionId + "." + extension, sessionId)
     }
 
     fun closeSession(sessionId: String?) {
@@ -74,7 +74,7 @@ internal class DesktopAudioStreamProxy(
     }
 
     private fun handle(exchange: HttpExchange) {
-        val sessionId = exchange.requestURI.path.substringAfterLast('/').takeIf { it.isNotBlank() }
+        val sessionId = exchange.requestURI.path.substringAfterLast('/').substringBefore('.').takeIf { it.isNotBlank() }
         val session = sessionId?.let { sessions[it] }
         if (session == null) {
             sendText(exchange, 404, "Stream session expired.")
@@ -105,8 +105,13 @@ internal class DesktopAudioStreamProxy(
             exchange.requestHeaders.getFirst("If-Range")?.let { connection.setRequestProperty("If-Range", it) }
 
             val status = connection.responseCode
-            val contentType = connection.contentType?.substringBefore(';')?.trim()
+            val upstreamContentType = connection.contentType?.substringBefore(';')?.trim()
                 ?.takeIf { it.isNotBlank() } ?: session.mimeType
+            val contentType = when {
+                upstreamContentType.contains("audio/mp4", true) ||
+                    upstreamContentType.contains("audio/aac", true) -> "audio/x-m4a"
+                else -> upstreamContentType
+            }
             val contentLength = connection.contentLengthLong
             val contentRange = connection.getHeaderField("Content-Range")
             val acceptsRanges = connection.getHeaderField("Accept-Ranges") ?: "bytes"
@@ -144,6 +149,7 @@ internal class DesktopAudioStreamProxy(
             val cacheStart = range?.first ?: 0L
             val totalBytes = range?.third ?: if (status == 200) contentLength.takeIf { it > 0L } else null
             var transferred = 0L
+            var cacheWriteFailed = false
             connection.inputStream.use { input ->
                 exchange.responseBody.use { output ->
                     session.openCacheWriter(cacheStart, totalBytes).use { cacheWriter ->
@@ -153,13 +159,16 @@ internal class DesktopAudioStreamProxy(
                             if (count < 0) break
                             output.write(buffer, 0, count)
                             output.flush()
-                            cacheWriter?.write(buffer, 0, count)
+                            if (cacheWriter != null && !cacheWriteFailed) {
+                                runCatching { cacheWriter.write(buffer, 0, count) }
+                                    .onFailure { cacheWriteFailed = true }
+                            }
                             transferred += count
                         }
                     }
                 }
             }
-            if (totalBytes != null && transferred > 0L) {
+            if (!cacheWriteFailed && totalBytes != null && transferred > 0L) {
                 session.recordRange(cacheStart, transferred, totalBytes)
             }
         } catch (error: Exception) {
