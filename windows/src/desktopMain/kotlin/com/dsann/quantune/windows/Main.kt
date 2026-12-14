@@ -46,11 +46,13 @@ enum class DesktopPage(val title: String, val glyph: String) {
     HISTORY("Listening history", "◷"),
     PLAYLIST_DETAIL("Playlist", "♫"),
     RECOGNITION("Song recognition", "⌕"),
+    LISTEN_TOGETHER("Listen Together", "↔"),
     SETTINGS("Settings", "⚙")
 }
 
 fun main() = application {
     val player = remember { DesktopPlayer() }
+    val roomClient = remember { DesktopListenTogetherClient() }
     val mainVisible = remember { mutableStateOf(true) }
     val trayAvailable = remember { mutableStateOf(false) }
     val windowState = rememberWindowState(size = DpSize(1440.dp, 920.dp))
@@ -65,12 +67,47 @@ fun main() = application {
         )
     }
 
-    DisposableEffect(player, integration) {
+    DisposableEffect(player, integration, roomClient) {
         player.onTrackChanged = integration::notifyTrackChanged
+        player.onRoomTrackChanged = { track ->
+            if (roomClient.role == "HOST") {
+                val shared = player.toSharedRoomTrack(track)
+                if (shared != null) {
+                    roomClient.sendTrackChange(shared, player.positionMs, player.upcomingSharedRoomQueue())
+                } else {
+                    player.errorMessage = "Listen Together currently supports online YouTube Music tracks. Local-file sharing is not available yet."
+                }
+            }
+        }
+        player.onRoomPlaybackChanged = { playing, position ->
+            when (roomClient.role) {
+                "HOST" -> player.currentTrack?.let(player::toSharedRoomTrack)?.let { shared ->
+                    roomClient.sendHostPlayback(playing, shared, position)
+                }
+                "GUEST" -> roomClient.sendGuestPlaybackControl(playing, position)
+            }
+        }
+        player.onRoomSeek = { position ->
+            if (roomClient.role == "HOST") {
+                player.currentTrack?.let(player::toSharedRoomTrack)?.let { shared ->
+                    roomClient.sendHostSeek(shared, position)
+                }
+            }
+        }
+        player.onRoomQueueChanged = {
+            if (roomClient.role == "HOST") {
+                roomClient.sendHostQueue(player.upcomingSharedRoomQueue())
+            }
+        }
         trayAvailable.value = integration.install()
         onDispose {
             player.onTrackChanged = null
+            player.onRoomTrackChanged = null
+            player.onRoomPlaybackChanged = null
+            player.onRoomSeek = null
+            player.onRoomQueueChanged = null
             integration.close()
+            roomClient.close()
             player.close()
         }
     }
@@ -90,7 +127,7 @@ fun main() = application {
         resizable = true
     ) {
         MaterialTheme(colorScheme = desktopColorScheme(player.isDark)) {
-            QuantuneApp(player)
+            QuantuneApp(player, roomClient)
         }
     }
 
@@ -149,7 +186,16 @@ private fun desktopColorScheme(isDark: Boolean): ColorScheme =
     }
 
 @Composable
-private fun QuantuneApp(player: DesktopPlayer) {
+private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogetherClient) {
+    LaunchedEffect(roomClient.role, roomClient.isInRoom) {
+        player.isRoomGuest = roomClient.isInRoom && roomClient.role == "GUEST"
+    }
+    LaunchedEffect(roomClient.remotePlayback?.sequence, roomClient.role) {
+        val remote = roomClient.remotePlayback
+        if (roomClient.role == "GUEST" && remote != null) {
+            player.applyRemoteRoomPlayback(remote)
+        }
+    }
     Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Sidebar(player)
         Column(Modifier.weight(1f).fillMaxHeight()) {
@@ -165,6 +211,7 @@ private fun QuantuneApp(player: DesktopPlayer) {
                     DesktopPage.HISTORY -> TrackCollectionPage(player, "Listening history", player.tracksForPaths(player.historyPaths))
                     DesktopPage.PLAYLIST_DETAIL -> PlaylistDetailPage(player)
                     DesktopPage.RECOGNITION -> SongRecognitionPage(player)
+                    DesktopPage.LISTEN_TOGETHER -> ListenTogetherPage(player, roomClient)
                     DesktopPage.SETTINGS -> SettingsPage(player)
                 }
             }
@@ -283,6 +330,7 @@ private fun TopBar(player: DesktopPlayer) {
                     DesktopPage.HISTORY -> "Recently played on this PC"
                     DesktopPage.PLAYLIST_DETAIL -> "A saved listening collection"
                     DesktopPage.RECOGNITION -> "Identify music playing around you"
+                    DesktopPage.LISTEN_TOGETHER -> "Listen in sync with friends"
                     DesktopPage.SETTINGS -> "Make Quantune work your way"
                 },
                 fontSize = 12.sp,
@@ -659,6 +707,235 @@ private fun TrackCollectionPage(player: DesktopPlayer, title: String, tracks: Li
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 items(tracks, key = { it.identity }) { TrackRow(player, it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ListenTogetherPage(player: DesktopPlayer, room: DesktopListenTogetherClient) {
+    var username by remember { mutableStateOf("Listener") }
+    var code by remember { mutableStateOf("") }
+    var serverUrl by remember { mutableStateOf(DesktopListenTogetherClient.DEFAULT_SERVER) }
+    var chatText by remember { mutableStateOf("") }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Listen Together", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "Listen in sync with friends in a shared room.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
+                )
+            }
+            if (room.isInRoom) {
+                TextButton(onClick = { room.leaveRoom() }) { Text("Leave room") }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        room.connectionState.uppercase(),
+                        fontSize = 10.sp,
+                        letterSpacing = 1.1.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = when (room.connectionState) {
+                            "Connected" -> Color(0xFF57B88A)
+                            "Reconnecting", "Connecting" -> Accent
+                            else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                        }
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(room.statusMessage, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+                }
+
+                if (!room.isInRoom) {
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it.take(32) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Your display name") },
+                        singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = serverUrl,
+                        onValueChange = { serverUrl = it.take(300) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Room server") },
+                        singleLine = true
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = {
+                                runCatching { room.createRoom(username, serverUrl) }
+                                    .onFailure { player.errorMessage = it.message ?: "Could not create room." }
+                            },
+                            enabled = room.connectionState == "Disconnected" || room.connectionState == "Connection error"
+                        ) { Text("Create room") }
+                        OutlinedTextField(
+                            value = code,
+                            onValueChange = { code = it.uppercase().filter { c -> c.isLetterOrDigit() }.take(12) },
+                            modifier = Modifier.weight(1f),
+                            label = { Text("Room code") },
+                            singleLine = true
+                        )
+                        Button(
+                            onClick = {
+                                runCatching { room.joinRoom(code, username, serverUrl) }
+                                    .onFailure { player.errorMessage = it.message ?: "Could not join room." }
+                            },
+                            enabled = code.isNotBlank() &&
+                                (room.connectionState == "Disconnected" || room.connectionState == "Connection error")
+                        ) { Text("Join") }
+                    }
+                    Text(
+                        "Use the same room server on each device. A host must approve every join request.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                    )
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("ROOM CODE", fontSize = 10.sp, letterSpacing = 1.3.sp, color = Accent)
+                            Text(room.roomCode.orEmpty(), fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                if (room.role == "HOST") "You are the host" else "You are a guest",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                            )
+                        }
+                        TextButton(onClick = {
+                            java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                                java.awt.datatransfer.StringSelection(room.roomCode.orEmpty()), null
+                            )
+                        }) { Text("Copy code") }
+                        if (room.role == "HOST") {
+                            Button(
+                                onClick = { player.shareCurrentRoomPlayback(room) },
+                                enabled = player.currentTrack != null
+                            ) { Text("Share current track") }
+                        } else {
+                            FilledTonalButton(
+                                onClick = player::togglePlayPause,
+                                enabled = player.currentTrack != null
+                            ) { Text(if (player.isPlaying) "Pause shared track" else "Play shared track") }
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Text("LISTENERS (${room.roomUsers.size})", fontSize = 10.sp, letterSpacing = 1.2.sp, color = Accent)
+                    room.roomUsers.forEach { name ->
+                        Text(name, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
+                    }
+                    if (room.role == "HOST" && room.joinRequests.isNotEmpty()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Text("JOIN REQUESTS", fontSize = 10.sp, letterSpacing = 1.2.sp, color = Accent)
+                        room.joinRequests.forEach { request ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(request.username, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                                TextButton(onClick = { room.rejectJoin(request.userId) }) { Text("Decline") }
+                                Button(onClick = { room.approveJoin(request.userId) }) { Text("Approve") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (room.isInRoom) {
+            val playback = room.remotePlayback
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("SHARED PLAYBACK", fontSize = 10.sp, letterSpacing = 1.2.sp, color = Accent)
+                    Text(playback?.track?.title ?: player.currentTrack?.title ?: "No track shared yet", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        playback?.track?.artist ?: player.currentTrack?.artist ?: "The host can start a YouTube Music track.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+                    )
+                    if (playback != null) {
+                        Text(
+                            if (playback.isPlaying) "Playing · synchronized with host" else "Paused by room state",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+                        )
+                    }
+                    if (room.role == "HOST") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                room.sendHostQueue(player.upcomingSharedRoomQueue())
+                            }) { Text("Share queue") }
+                            OutlinedButton(onClick = { player.togglePlayPause() }, enabled = player.currentTrack != null) {
+                                Text(if (player.isPlaying) "Pause everyone" else "Play everyone")
+                            }
+                        }
+                    }
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("ROOM CHAT", fontSize = 10.sp, letterSpacing = 1.2.sp, color = Accent, modifier = Modifier.weight(1f))
+                        if (room.unreadChatCount > 0) {
+                            Text("${room.unreadChatCount} unread", fontSize = 10.sp, color = Accent)
+                            TextButton(onClick = room::markChatRead) { Text("Mark read") }
+                        }
+                    }
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 80.dp, max = 220.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        items(room.chatMessages, key = { it.id }) { chat ->
+                            Column {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(chat.senderName, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        java.text.SimpleDateFormat("HH:mm", Locale.getDefault()).format(java.util.Date(chat.timestampMs)),
+                                        fontSize = 9.sp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                                    )
+                                }
+                                Text(chat.text, fontSize = 12.sp, lineHeight = 17.sp)
+                            }
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = chatText,
+                            onValueChange = { chatText = it.take(500) },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true,
+                            placeholder = { Text("Message the room") }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                if (room.sendChatMessage(chatText)) chatText = ""
+                            },
+                            enabled = room.isChatAvailable && chatText.isNotBlank()
+                        ) { Text("Send") }
+                    }
+                }
             }
         }
     }

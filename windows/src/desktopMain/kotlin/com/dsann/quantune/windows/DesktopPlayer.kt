@@ -103,6 +103,14 @@ class DesktopPlayer {
     var showMiniPlayerWindow by mutableStateOf(false)
     var showLyricsOverlay by mutableStateOf(false)
     var isHiddenToTray by mutableStateOf(false)
+    var isRoomGuest by mutableStateOf(false)
+    var onRoomTrackChanged: ((Track) -> Unit)? = null
+    var onRoomPlaybackChanged: ((Boolean, Long) -> Unit)? = null
+    var onRoomSeek: ((Long) -> Unit)? = null
+    var onRoomQueueChanged: (() -> Unit)? = null
+    private var applyingRoomPlayback = false
+    private var lastAppliedRoomSequence = 0L
+    private var pendingRoomStart: Pair<Long, Boolean>? = null
     var isRecognizing by mutableStateOf(false)
     var recognitionStatus by mutableStateOf("Use the microphone to identify music playing nearby.")
     var recognizedSong by mutableStateOf<RecognizedSong?>(null)
@@ -292,6 +300,7 @@ class DesktopPlayer {
     }
 
     fun removeFromQueue(track: Track) {
+        if (isRoomGuest) return
         queue.removeAll { it.identity == track.identity }
         if (currentTrack?.identity == track.identity) {
             activeOnlineRequestId++
@@ -302,9 +311,11 @@ class DesktopPlayer {
             preferences.remove("lastTrack")
         }
         persistTracks("queue", queue)
+        if (!applyingRoomPlayback) onRoomQueueChanged?.invoke()
     }
 
     fun clearQueue() {
+        if (isRoomGuest) return
         activeOnlineRequestId++
         isOnlineLoading = false
         stopAndRelease()
@@ -315,14 +326,17 @@ class DesktopPlayer {
         isLyricsLoading = false
         preferences.remove("lastTrack")
         persistTracks("queue", emptyList())
+        if (!applyingRoomPlayback) onRoomQueueChanged?.invoke()
     }
 
     fun moveTrack(index: Int, offset: Int) {
+        if (isRoomGuest) return
         val target = index + offset
         if (index !in queue.indices || target !in queue.indices) return
         val item = queue.removeAt(index)
         queue.add(target, item)
         persistTracks("queue", queue)
+        if (!applyingRoomPlayback) onRoomQueueChanged?.invoke()
     }
 
     fun removeFromLibrary(track: Track) {
@@ -344,6 +358,10 @@ class DesktopPlayer {
     }
 
     fun play(track: Track) {
+        if (isRoomGuest && !applyingRoomPlayback) {
+            errorMessage = "The room host controls track changes and the shared queue."
+            return
+        }
         val sameTrack = currentTrack?.identity == track.identity
         if (!sameTrack) {
             activeOnlineRequestId++
@@ -360,6 +378,7 @@ class DesktopPlayer {
                 if (libraryIndex >= 0) queue.addAll(library.drop(libraryIndex)) else queue.add(track)
             }
             persistTracks("queue", queue)
+            if (!applyingRoomPlayback) onRoomQueueChanged?.invoke()
         }
 
         currentTrack = track
@@ -367,6 +386,7 @@ class DesktopPlayer {
         if (!sameTrack) {
             addToHistory(track)
             onTrackChanged?.invoke(track)
+            if (!applyingRoomPlayback) onRoomTrackChanged?.invoke(track)
             loadLyrics(track, fetchOnline = true)
         }
 
@@ -383,6 +403,7 @@ class DesktopPlayer {
             }
             active.start()
             isPlaying = true
+            if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(true, positionMs)
             return
         }
 
@@ -452,6 +473,22 @@ class DesktopPlayer {
             applyVolume()
             openedClip.start()
             isPlaying = true
+            val pendingRoom = pendingRoomStart
+            if (pendingRoom != null && currentTrack?.remoteId == track.remoteId && track.remoteId != null) {
+                pendingRoomStart = null
+                val bounded = pendingRoom.first.coerceIn(0L, durationMs)
+                openedClip.microsecondPosition = bounded * 1000L
+                positionMs = bounded
+                if (pendingRoom.second) {
+                    if (!openedClip.isRunning) openedClip.start()
+                    isPlaying = true
+                } else {
+                    openedClip.stop()
+                    isPlaying = false
+                }
+            } else if (!applyingRoomPlayback) {
+                onRoomPlaybackChanged?.invoke(true, positionMs)
+            }
             startProgressTimer(openedClip)
         } catch (error: Exception) {
             stopAndRelease()
@@ -472,16 +509,19 @@ class DesktopPlayer {
         if (active.isRunning) {
             active.stop()
             isPlaying = false
+            if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(false, positionMs)
         } else {
             if (active.microsecondLength > 0L && active.microsecondPosition >= active.microsecondLength) {
                 active.microsecondPosition = 0L
             }
             active.start()
             isPlaying = true
+            if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(true, positionMs)
         }
     }
 
     fun next() {
+        if (isRoomGuest) return
         val current = currentTrack ?: return
         if (queue.isEmpty()) return
         val index = queue.indexOfFirst { it.identity == current.identity }
@@ -494,6 +534,7 @@ class DesktopPlayer {
     }
 
     fun previous() {
+        if (isRoomGuest) return
         val active = clip
         if (active != null && active.microsecondPosition > 3_000_000L) {
             seek(0L)
@@ -505,15 +546,103 @@ class DesktopPlayer {
     }
 
     fun seek(targetMs: Long) {
+        if (isRoomGuest && !applyingRoomPlayback) return
         val active = clip ?: return
         val bounded = targetMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
         active.microsecondPosition = bounded * 1000L
         positionMs = bounded
+        if (!applyingRoomPlayback) onRoomSeek?.invoke(bounded)
     }
 
     fun updateVolume(value: Float) {
         volumeLevel = value.coerceIn(0f, 1f)
         applyVolume()
+    }
+
+    fun toSharedRoomTrack(track: Track): DesktopSharedTrack? {
+        val id = track.remoteId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: return null
+        return DesktopSharedTrack(
+            id = id,
+            title = track.title,
+            artist = track.artist,
+            album = track.album.orEmpty(),
+            durationMs = track.durationMs,
+            thumbnail = track.thumbnailUrl.orEmpty()
+        )
+    }
+
+    fun upcomingSharedRoomQueue(): List<DesktopSharedTrack> {
+        val current = currentTrack ?: return emptyList()
+        val index = queue.indexOfFirst { it.identity == current.identity }
+        if (index < 0) return emptyList()
+        return queue.drop(index + 1).mapNotNull(::toSharedRoomTrack)
+    }
+
+    fun shareCurrentRoomPlayback(room: DesktopListenTogetherClient) {
+        if (room.role != "HOST") return
+        val current = currentTrack?.let(::toSharedRoomTrack)
+        if (current == null) {
+            errorMessage = "Listen Together currently supports online YouTube Music tracks. Local-file sharing is not available yet."
+            return
+        }
+        room.sendTrackChange(current, positionMs, upcomingSharedRoomQueue())
+        room.sendHostPlayback(isPlaying, current, positionMs)
+    }
+
+    fun applyRemoteRoomPlayback(state: DesktopRemotePlaybackState) {
+        if (state.sequence <= lastAppliedRoomSequence || state.track == null) return
+        lastAppliedRoomSequence = state.sequence
+        val shared = state.track
+        if (!shared.id.matches(Regex("[A-Za-z0-9_-]{11}"))) {
+            errorMessage = "The shared track is not a supported YouTube Music track."
+            return
+        }
+
+        val track = toDesktopRemoteTrack(shared)
+        val sharedQueue = state.queue.mapNotNull { item ->
+            if (!item.id.matches(Regex("[A-Za-z0-9_-]{11}"))) null else toDesktopRemoteTrack(item)
+        }
+        applyingRoomPlayback = true
+        try {
+            queue.clear()
+            queue.add(track)
+            sharedQueue.filterNot { it.identity == track.identity }.forEach { queue.add(it) }
+            persistTracks("queue", queue)
+
+            val current = currentTrack
+            if (current?.identity != track.identity || clip == null) {
+                pendingRoomStart = state.positionMs to state.isPlaying
+                play(track)
+            } else {
+                seek(state.positionMs)
+                val active = clip
+                if (active != null) {
+                    if (state.isPlaying) {
+                        if (!active.isRunning) active.start()
+                        isPlaying = true
+                    } else {
+                        if (active.isRunning) active.stop()
+                        isPlaying = false
+                    }
+                }
+            }
+        } finally {
+            applyingRoomPlayback = false
+        }
+    }
+
+    private fun toDesktopRemoteTrack(shared: DesktopSharedTrack): Track {
+        val online = OnlineTrack(
+            id = shared.id,
+            title = shared.title,
+            artist = shared.artist,
+            url = "https://www.youtube.com/watch?v=" + shared.id,
+            durationMs = shared.durationMs,
+            thumbnailUrl = shared.thumbnail.takeIf { it.isNotBlank() }
+        )
+        return toDesktopTrack(online).copy(
+            album = shared.album.takeIf { it.isNotBlank() }
+        )
     }
 
     fun isInLibrary(track: Track): Boolean = library.any { it.identity == track.identity }
