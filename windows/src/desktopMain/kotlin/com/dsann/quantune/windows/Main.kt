@@ -1221,7 +1221,7 @@ private fun SettingsPage(player: DesktopPlayer) {
                         DropdownMenuItem(
                             text = { Text(label) },
                             onClick = {
-                                player.setPlaybackResolverPreference(id)
+                                player.updatePlaybackResolverPreference(id)
                                 resolverMenuExpanded = false
                             }
                         )
