@@ -31,7 +31,7 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds and up
 - Read embedded title, artist, album, duration and cover-art tags; display embedded artwork in track rows and player windows; edit tags and embed JPG / PNG cover art.
 - Listen Together internet rooms: create / join by room code, host approval, room member list, synchronized YouTube Music playback and queue, chat, server time-sync and automatic reconnect.
 - YouTube Music song search through InnerTube WEB_REMIX with NewPipe fallback.
-- Adaptive Windows playback resolver ladder: NewPipe, InnerTube Android/iOS, VisionOS, WEB_REMIX when it returns a directly playable URL, then compatible AAC fallback. Signed-in account playback is not yet integrated. The last route that actually completes playback is remembered and tried first on subsequent plays; users can also choose a preferred route in Settings.
+- Adaptive Windows playback resolver ladder: NewPipe, InnerTube Android/iOS, VisionOS, WEB_REMIX with locally generated BotGuard player and GVS PO tokens, then compatible AAC fallback. Signed-in account playback is not yet integrated. The last route that actually completes playback is remembered and tried first on subsequent plays; users can also choose a preferred route in Settings.
 - Online audio is downloaded into the bounded local cache before Java Sound playback. Resolver failures automatically fall through to the next route, and each resolver has its own resumable partial file so different signed URLs are never concatenated.
 - Save online search results into the persistent library and manage the online cache from Settings.
 - Bounded online audio cache (100 MB per track, 2 GB total, seven-day cache age) with cache-backed playback through the Windows decoder.
@@ -53,6 +53,6 @@ These are Windows-native behaviour equivalents, not Android APIs running on Wind
 
 ## Remaining work
 
-This is an incremental port, not yet full Android feature parity. Remaining gaps include WEB_REMIX streams requiring BotGuard / PO attestation, signed-in account resolver integration, Android-equivalent player URL refresh / telemetry metadata, crossfade / gapless playback, visualizers, full system media transport metadata integration, Opus / ALAC and less-common codec support, and real-device verification.
+This is an incremental port, not yet full Android feature parity. Remaining gaps include videos for which YouTube's current BotGuard challenge cannot be completed by JavaFX WebView, signed-in account resolver integration, Android-equivalent player URL refresh / telemetry metadata, crossfade / gapless playback, visualizers, full system media transport metadata integration, Opus / ALAC and less-common codec support, and real-device verification.
 
 See PORTING_STATUS.md for the tracked list. Android-only services and resources are deliberately not copied into the Windows source set.
