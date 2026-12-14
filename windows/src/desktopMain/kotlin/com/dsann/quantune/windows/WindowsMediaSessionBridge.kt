@@ -190,15 +190,17 @@ internal class WindowsMediaSessionBridge(
     private fun handleEvent(line: String) {
         val parts = line.split('|', limit = 2)
         if (parts.isEmpty()) return
-        when (parts[0]) {
-            "button" -> when (parts.getOrNull(1)) {
-                "play" -> onPlay()
-                "pause", "stop" -> onPause()
-                "toggle" -> player.togglePlayPause()
-                "next" -> onNext()
-                "previous" -> onPrevious()
+        SwingUtilities.invokeLater {
+            when (parts[0]) {
+                "button" -> when (parts.getOrNull(1)) {
+                    "play" -> onPlay()
+                    "pause", "stop" -> onPause()
+                    "toggle" -> player.togglePlayPause()
+                    "next" -> onNext()
+                    "previous" -> onPrevious()
+                }
+                "seek" -> parts.getOrNull(1)?.toLongOrNull()?.let(onSeek)
             }
-            "seek" -> parts.getOrNull(1)?.toLongOrNull()?.let(onSeek)
         }
     }
 
