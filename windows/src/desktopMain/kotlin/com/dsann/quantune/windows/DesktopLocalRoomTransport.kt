@@ -56,6 +56,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
     private val peers = ConcurrentHashMap<String, Peer>()
     private val pendingPeers = ConcurrentHashMap<String, Peer>()
     private val discovered = ConcurrentHashMap<String, DesktopDiscoveredLocalRoom>()
+    private val peerAttempts = ConcurrentHashMap<String, java.util.ArrayDeque<Long>>()
 
     @Volatile private var server: ServerSocket? = null
     @Volatile private var client: Socket? = null
@@ -120,9 +121,31 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
         return info
     }
 
+    private fun allowPeerAttempt(socket: Socket): Boolean {
+        val address = socket.inetAddress?.hostAddress ?: "unknown"
+        val attempts = peerAttempts.computeIfAbsent(address) { java.util.ArrayDeque() }
+        val now = System.currentTimeMillis()
+        synchronized(attempts) {
+            while (attempts.peekFirst()?.let { now - it > 60_000L } == true) {
+                attempts.removeFirst()
+            }
+            if (attempts.size >= 10) return false
+            attempts.addLast(now)
+            return true
+        }
+    }
+
     private fun acceptPeer(socket: Socket, hostName: String) {
         try {
             socket.tcpNoDelay = true
+            if (!allowPeerAttempt(socket)) {
+                val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8))
+                write(writer, JsonObject().apply {
+                    addProperty("type", "rejected")
+                    addProperty("message", "Too many join attempts from this device. Try again later.")
+                })
+                return
+            }
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
             val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8))
             val line = reader.readLine()?.take(MAX_LINE_CHARS) ?: return
@@ -350,6 +373,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
         pendingPeers.values.forEach { runCatching { it.socket.close() } }
         peers.clear()
         pendingPeers.clear()
+        peerAttempts.clear()
         stopDiscoveryOnly()
         val dns = jmdns
         val info = registration
