@@ -28,6 +28,7 @@ kotlin {
                 implementation("org.openjfx:javafx-graphics:21.0.13.1:win")
                 implementation("org.openjfx:javafx-media:21.0.13.1:win")
                 implementation("org.openjfx:javafx-swing:21.0.13.1:win")
+                implementation("org.openjfx:javafx-web:21.0.13.1:win")
                 implementation("net.java.dev.jna:jna:5.19.1")
                 implementation("net.java.dev.jna:jna-platform:5.19.1")
                 implementation("com.github.Adonai:jaudiotagger:2.3.14")
