@@ -971,7 +971,7 @@ class DesktopPlayer {
                     lyrics.clear()
                     lyrics.addAll(result.lines)
                     lyricsAreSynced = result.synced
-                    lyricsStatus = if (result.synced) "Synced lyrics · LRCLIB" else "Plain lyrics · LRCLIB"
+                    lyricsStatus = (if (result.synced) "Synced lyrics · " else "Plain lyrics · ") + result.providerName
                 } else {
                     lyricsStatus = "No matching online lyrics were found."
                 }

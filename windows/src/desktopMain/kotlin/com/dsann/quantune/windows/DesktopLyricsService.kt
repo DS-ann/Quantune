@@ -1,6 +1,10 @@
 package com.dsann.quantune.windows
 
 import com.dsann.music.data.lyrics.LyricLine
+import com.dsann.music.data.lyrics.LyricWord
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import java.net.URI
 import java.net.URLEncoder
@@ -8,85 +12,522 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
+import java.text.Normalizer
 import java.time.Duration
 import java.util.Locale
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
+import kotlin.math.abs
 
-data class DesktopLyricsResult(val lines: List<LyricLine>, val synced: Boolean)
+data class DesktopLyricsResult(
+    val lines: List<LyricLine>,
+    val synced: Boolean,
+    val providerName: String,
+    val wordByWord: Boolean = false
+)
 
-/**
- * LRCLIB desktop adapter. Requests identify Quantune through User-Agent and
- * fetch lyrics metadata only; the user's audio files are never uploaded.
- */
+/** Windows-only provider router. Uses the Android project's verified provider endpoints and order. */
 class DesktopLyricsService {
+    companion object {
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/140.0.0.0 Safari/537.36"
+        private const val MAX_RESPONSE_CHARS = 2_000_000
+    }
+
     private val client = HttpClient.newBuilder()
-        .connectTimeout(Duration.ofSeconds(7))
+        .connectTimeout(Duration.ofSeconds(8))
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()
 
+    @Volatile private var workingLyricsPlusMirror: String? = null
+
+    /** Search order: LyricsPlus, Bini, SyncLRC, NetEase, LiriQo, then LRCLIB. */
     fun fetch(track: Track): DesktopLyricsResult? {
-        if (track.artist.equals("Unknown artist", ignoreCase = true) || track.title.isBlank()) return null
-        val query = "track_name=" + encode(track.title) + "&artist_name=" + encode(track.artist)
-        val request = HttpRequest.newBuilder()
-            .uri(URI.create("https://lrclib.net/api/search?$query"))
-            .timeout(Duration.ofSeconds(12))
-            .header("Accept", "application/json")
-            .header("User-Agent", "Quantune Windows/0.2 (https://github.com/DS-ann/Quantune)")
-            .GET()
-            .build()
-
-        val response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
-        if (response.statusCode() == 429) return null
-        if (response.statusCode() !in 200..299) return null
-
-        val records = runCatching { JsonParser.parseString(response.body()).asJsonArray }.getOrNull() ?: return null
-        val wantedTitle = normalize(track.title)
-        val wantedArtist = normalize(track.artist)
-        val match = records.asSequence()
-            .filter { it.isJsonObject }
-            .map { it.asJsonObject }
-            .firstOrNull {
-                normalize(it.get("trackName")?.asString.orEmpty()) == wantedTitle &&
-                    normalize(it.get("artistName")?.asString.orEmpty()) == wantedArtist
-            } ?: return null
-
-        val syncedText = match.get("syncedLyrics")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
-        if (syncedText.isNotBlank()) {
-            val syncedLines = parseLrc(syncedText)
-            if (syncedLines.isNotEmpty()) return DesktopLyricsResult(syncedLines, true)
-        }
-
-        val plainText = match.get("plainLyrics")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
-        if (plainText.isNotBlank()) {
-            val plainLines = plainText.lines().map(String::trim).filter(String::isNotBlank)
-                .mapIndexed { index, text -> LyricLine(index * 4000L, text) }
-            if (plainLines.isNotEmpty()) return DesktopLyricsResult(plainLines, false)
+        if (track.title.isBlank() || track.artist.isBlank()) return null
+        val providers: List<() -> DesktopLyricsResult?> = listOf(
+            { fetchLyricsPlus(track) },
+            { fetchBini(track) },
+            { fetchSyncLrc(track) },
+            { fetchNetEase(track) },
+            { fetchLiriQo(track) },
+            { fetchLrcLib(track) }
+        )
+        providers.forEach { provider ->
+            val result = runCatching { provider() }.getOrNull()
+            if (result != null && result.lines.isNotEmpty()) return result
         }
         return null
     }
 
-    fun parseLrc(raw: String): List<LyricLine> {
-        val pattern = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{1,3}))?]""")
-        return raw.lineSequence().flatMap { line ->
-            val tags = pattern.findAll(line).toList()
-            val content = line.replace(pattern, "").trim()
-            if (tags.isEmpty() || content.isBlank()) emptySequence()
-            else tags.asSequence().mapNotNull { match ->
-                val minutes = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
-                val seconds = match.groupValues[2].toLongOrNull() ?: return@mapNotNull null
-                val fraction = match.groupValues.getOrNull(3).orEmpty()
-                val fractionMs = when (fraction.length) {
-                    1 -> (fraction.toLongOrNull() ?: 0L) * 100L
-                    2 -> (fraction.toLongOrNull() ?: 0L) * 10L
-                    3 -> fraction.toLongOrNull() ?: 0L
-                    else -> 0L
+    private fun fetchLyricsPlus(track: Track): DesktopLyricsResult? {
+        val mirrors = listOf(
+            "https://lyricsplus.binimum.org",
+            "https://lyricsplus.prjktla.workers.dev",
+            "https://lyricsplus.prjktla.my.id",
+            "https://lyricsplus.atomix.one",
+            "https://lyricsplus-seven.vercel.app",
+            "https://lyrics-plus-backend.vercel.app"
+        )
+        val preferred = workingLyricsPlusMirror
+        val ordered = if (preferred == null) mirrors else listOf(preferred) + mirrors.filterNot { it == preferred }
+        for (mirror in ordered) {
+            val params = linkedMapOf("title" to cleanTitle(track.title), "artist" to track.artist)
+            if (track.durationMs > 0L) params["duration"] = (track.durationMs / 1000L).toString()
+            if (!track.album.isNullOrBlank()) params["album"] = track.album.orEmpty()
+            val root = get(mirror + "/v2/lyrics/get", params)?.asObject() ?: continue
+            if (root.string("type").equals("None", true)) continue
+            val lines = parseLyricsPlus(root)
+            if (lines.isNotEmpty()) {
+                workingLyricsPlusMirror = mirror
+                return DesktopLyricsResult(lines, true, "LyricsPlus", lines.any { it.isWordByWord })
+            }
+        }
+        return null
+    }
+
+    private fun parseLyricsPlus(root: JsonObject): List<LyricLine> {
+        val rawLines = root.array("lyrics") ?: return emptyList()
+        return rawLines.mapNotNull { element ->
+            val line = element.asObject() ?: return@mapNotNull null
+            val start = line.long("time") ?: return@mapNotNull null
+            val duration = line.long("duration")?.coerceAtLeast(0L) ?: 0L
+            val syllables = line.array("syllabus") ?: line.array("syllables") ?: emptyList()
+            val main = mutableListOf<TimedWord>()
+            val background = mutableListOf<TimedWord>()
+            syllables.forEach { element ->
+                val word = element.asObject() ?: return@forEach
+                val text = word.string("text").orEmpty()
+                val time = word.long("time") ?: return@forEach
+                val length = word.long("duration") ?: 0L
+                if (text.isBlank()) return@forEach
+                val token = TimedWord(text, time, length)
+                if (word.string("isBackground").equals("true", true)) background += token else main += token
+            }
+            val words = buildWords(main, start + duration)
+            val text = words.joinToString("") { it.text }.trim().ifBlank { line.string("text").orEmpty().trim() }
+            if (text.isBlank()) return@mapNotNull null
+            val backWords = buildWords(background, start + duration, true)
+            LyricLine(
+                startTimeMs = start.coerceAtLeast(0L),
+                content = text,
+                isWordByWord = words.isNotEmpty(),
+                words = alignWordRanges(words, text),
+                backgroundContent = backWords.joinToString("") { it.text }.trim().ifBlank { null },
+                backgroundWords = backWords
+            )
+        }.sortedBy { it.startTimeMs }
+    }
+
+    private fun fetchBini(track: Track): DesktopLyricsResult? {
+        fun makeQuery(includeDuration: Boolean): String {
+            val params = linkedMapOf("track" to cleanTitle(track.title), "artist" to track.artist)
+            if (includeDuration && track.durationMs > 0L) {
+                params["duration"] = (track.durationMs / 1000L).toString()
+            }
+            return buildUrl("https://lyrics-api.binimum.org/", params)
+        }
+        val first = getRaw(makeQuery(true))?.let(::parseObject)?.array("results")
+        val results = if (first.isNullOrEmpty()) getRaw(makeQuery(false))?.let(::parseObject)?.array("results") else first
+        if (results.isNullOrEmpty()) return null
+        val wantedTitle = key(cleanTitle(track.title))
+        val candidates = results.filter { element ->
+            val obj = element.asObject() ?: return@filter false
+            val title = obj.string("track_name")
+            val seconds = obj.double("duration")
+            durationFits(track.durationMs, seconds) &&
+                (title.isNullOrBlank() || key(title) == wantedTitle || key(title).startsWith(wantedTitle))
+        }.sortedBy {
+            when (it.asObject()?.string("timing_type")) { "word" -> 0; "line" -> 1; else -> 2 }
+        }
+        for (item in candidates) {
+            val url = item.asObject()?.string("lyricsUrl")?.takeIf { it.startsWith("https://") } ?: continue
+            val raw = getRaw(url) ?: continue
+            val lines = parseTtml(raw)
+            if (lines.isNotEmpty()) return DesktopLyricsResult(lines, true, "Bini", lines.any { it.isWordByWord })
+        }
+        return null
+    }
+
+    private fun fetchSyncLrc(track: Track): DesktopLyricsResult? {
+        val params = linkedMapOf(
+            "track" to cleanTitle(track.title), "artist" to track.artist,
+            "type" to "karaoke", "format" to "lrc"
+        )
+        if (!track.album.isNullOrBlank()) params["album"] = track.album.orEmpty()
+        if (track.durationMs > 0L) params["duration"] = (track.durationMs / 1000L).toString()
+        val exact = get("https://api.synclrc.dev/lyrics", params)
+        exact?.let { parseSyncPayload(it) }?.let { return it }
+
+        val search = get(
+            "https://api.synclrc.dev/search",
+            linkedMapOf("q" to (cleanTitle(track.title) + " " + track.artist), "limit" to "8")
+        ) ?: return null
+        val candidates = findArray(search, "results", "tracks", "items", "data") ?: return null
+        for (candidate in candidates) {
+            parseSyncPayload(candidate)?.let { return it }
+            val id = candidate.asObject()?.string("id") ?: continue
+            val address = "https://api.synclrc.dev/lyrics/" + encode(id)
+            val byId = get(address, linkedMapOf("type" to "karaoke", "format" to "lrc")) ?: continue
+            parseSyncPayload(byId)?.let { return it }
+        }
+        return null
+    }
+
+    private fun parseSyncPayload(payload: JsonElement): DesktopLyricsResult? {
+        val root = payload.asObject() ?: return null
+        val data = root.obj("data") ?: root
+        val nested = data.obj("lyrics")
+        fun value(name: String): String? = data.string(name) ?: nested?.string(name)
+        if (data.bool("instrumental") == true || nested?.bool("instrumental") == true) return null
+        val raw = value("karaoke")?.takeIf { it.isNotBlank() }
+            ?: value("synced")?.takeIf { it.isNotBlank() }
+            ?: value("lyrics")?.takeIf { it.isNotBlank() }
+        if (!raw.isNullOrBlank()) {
+            val wordLines = parseInlineWordLrc(raw)
+            if (wordLines.isNotEmpty()) return DesktopLyricsResult(wordLines, true, "SyncLRC", true)
+            val lines = parseLrc(raw)
+            if (lines.isNotEmpty()) return DesktopLyricsResult(lines, true, "SyncLRC")
+        }
+        val plain = value("plain")
+        if (!plain.isNullOrBlank()) {
+            val lines = plain.lines().map(String::trim).filter(String::isNotBlank)
+                .mapIndexed { index, line -> LyricLine(index * 4000L, line) }
+            if (lines.isNotEmpty()) return DesktopLyricsResult(lines, false, "SyncLRC")
+        }
+        return null
+    }
+
+    private fun fetchNetEase(track: Track): DesktopLyricsResult? {
+        val searchUrl = buildUrl(
+            "https://music.163.com/api/search/get",
+            linkedMapOf("s" to (cleanTitle(track.title) + " " + track.artist), "type" to "1", "limit" to "10")
+        )
+        val root = getRaw(searchUrl, mapOf("Referer" to "https://music.163.com/"))?.let(::parseObject) ?: return null
+        val songs = root.obj("result")?.array("songs") ?: return null
+        val wantedTitle = key(cleanTitle(track.title))
+        val wantedArtist = key(track.artist)
+        val candidates = songs.mapNotNull { element ->
+            val item = element.asObject() ?: return@mapNotNull null
+            val title = item.string("name") ?: return@mapNotNull null
+            val artistArray = item.array("artists") ?: item.array("ar")
+            val artist = artistArray?.mapNotNull { it.asObject()?.string("name") }.orEmpty().joinToString(" ")
+            val titleKey = key(title)
+            val artistKey = key(artist)
+            val titleMatch = titleKey == wantedTitle || titleKey.contains(wantedTitle) || wantedTitle.contains(titleKey)
+            val artistMatch = wantedArtist.isBlank() || artistKey.isBlank() ||
+                artistKey.contains(wantedArtist) || wantedArtist.contains(artistKey)
+            val rawDuration = item.double("duration") ?: item.double("dt") ?: 0.0
+            val seconds = if (rawDuration > 10000.0) rawDuration / 1000.0 else rawDuration
+            if (titleMatch && artistMatch && durationFits(track.durationMs, seconds)) {
+                val id = item.string("id") ?: return@mapNotNull null
+                Triple(id, title, artist)
+            } else null
+        }
+        for ((id, _, _) in candidates.take(5)) {
+            val lyricUrl = buildUrl(
+                "https://music.163.com/api/song/lyric",
+                linkedMapOf("id" to id, "lv" to "1", "kv" to "1", "yv" to "1", "tv" to "-1")
+            )
+            val lyric = getRaw(lyricUrl, mapOf("Referer" to "https://music.163.com/"))
+                ?.let(::parseObject) ?: continue
+            val yrc = lyric.obj("yrc")?.string("lyric")
+            if (!yrc.isNullOrBlank()) {
+                val lines = parseYrc(yrc)
+                if (lines.isNotEmpty()) return DesktopLyricsResult(lines, true, "NetEase Music", true)
+            }
+            val lrc = lyric.obj("lrc")?.string("lyric")
+            val lines = lrc?.let(::parseLrc).orEmpty()
+            if (lines.isNotEmpty()) return DesktopLyricsResult(lines, true, "NetEase Music")
+        }
+        return null
+    }
+
+    private fun fetchLiriQo(track: Track): DesktopLyricsResult? {
+        val params = linkedMapOf("title" to cleanTitle(track.title), "artist" to track.artist)
+        if (!track.album.isNullOrBlank()) params["album"] = track.album.orEmpty()
+        if (track.durationMs > 0L) params["duration"] = (track.durationMs / 1000.0).toString()
+        track.remoteId?.takeIf { it.isNotBlank() }?.let { params["v"] = it }
+        val root = get("https://api.liriqo-alfarrizi.my.id/v1/lyrics", params)?.asObject() ?: return null
+        val candidates = mutableListOf<JsonObject>()
+        root.obj("primary")?.let(candidates::add)
+        root.array("tracks")?.forEach { it.asObject()?.let(candidates::add) }
+        val chosen = candidates.sortedBy { syncRank(it.string("syncLevel")) }
+            .firstOrNull { hasLiriQoContent(it, root) } ?: return null
+        val lines = chosen.array("timed").orEmpty().mapNotNull { element ->
+            val line = element.asObject() ?: return@mapNotNull null
+            val text = line.string("text").orEmpty()
+            val start = line.long("start") ?: return@mapNotNull null
+            val end = line.long("end") ?: (start + 3000L)
+            if (text.isBlank()) return@mapNotNull null
+            val rawWords = line.array("words")?.mapNotNull { it.asObject() }
+                ?: line.string("id")?.let { chosen.obj("words")?.array(it)?.mapNotNull { w -> w.asObject() } }
+                ?: emptyList()
+            val tokens = rawWords.mapNotNull { word ->
+                val wordText = word.string("text").orEmpty()
+                val wordStart = word.long("start") ?: return@mapNotNull null
+                val wordEnd = word.long("end") ?: return@mapNotNull null
+                if (wordText.isBlank() || wordEnd <= wordStart) null else TimedWord(wordText, wordStart, wordEnd - wordStart)
+            }
+            val words = buildWords(tokens, end)
+            LyricLine(start, words.joinToString("") { it.text }.ifBlank { text }, isWordByWord = words.isNotEmpty(), words = alignWordRanges(words, text))
+        }
+        if (lines.isNotEmpty()) return DesktopLyricsResult(lines, true, "LiriQo", lines.any { it.isWordByWord })
+        val plain = chosen.string("plain") ?: chosen.string("lyrics")
+        if (!plain.isNullOrBlank()) {
+            val plainLines = plain.lines().map(String::trim).filter(String::isNotBlank)
+                .mapIndexed { index, line -> LyricLine(index * 4000L, line) }
+            if (plainLines.isNotEmpty()) return DesktopLyricsResult(plainLines, false, "LiriQo")
+        }
+        return null
+    }
+
+    private fun fetchLrcLib(track: Track): DesktopLyricsResult? {
+        if (track.artist.equals("Unknown artist", true)) return null
+        val root = get(
+            "https://lrclib.net/api/search",
+            linkedMapOf("track_name" to track.title, "artist_name" to track.artist)
+        )?.asArray() ?: return null
+        val wantedTitle = normalize(track.title)
+        val wantedArtist = normalize(track.artist)
+        val item = root.asSequence().mapNotNull { it.asObject() }.firstOrNull {
+            normalize(it.string("trackName").orEmpty()) == wantedTitle &&
+                normalize(it.string("artistName").orEmpty()) == wantedArtist
+        } ?: return null
+        val synced = item.string("syncedLyrics").orEmpty().trim()
+        if (synced.isNotBlank()) {
+            val lines = parseLrc(synced)
+            if (lines.isNotEmpty()) return DesktopLyricsResult(lines, true, "LRCLIB")
+        }
+        val plain = item.string("plainLyrics").orEmpty().trim()
+        if (plain.isNotBlank()) {
+            val lines = plain.lines().map(String::trim).filter(String::isNotBlank)
+                .mapIndexed { index, line -> LyricLine(index * 4000L, line) }
+            if (lines.isNotEmpty()) return DesktopLyricsResult(lines, false, "LRCLIB")
+        }
+        return null
+    }
+
+    private fun parseTtml(raw: String): List<LyricLine> {
+        if (!raw.contains("<tt", true) && !raw.contains("<p", true)) return emptyList()
+        return runCatching {
+            val factory = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = true
+                setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+                setFeature("http://xml.org/sax/features/external-general-entities", false)
+                setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+                setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+                isXIncludeAware = false
+                setExpandEntityReferences(false)
+            }
+            val doc = factory.newDocumentBuilder().parse(raw.byteInputStream(Charsets.UTF_8))
+            val ns = doc.getElementsByTagNameNS("*", "p")
+            val nodes = if (ns.length > 0) ns else doc.getElementsByTagName("p")
+            (0 until nodes.length).mapNotNull { index ->
+                val paragraph = nodes.item(index) as? Element ?: return@mapNotNull null
+                val start = parseTime(paragraph.getAttribute("begin")) ?: return@mapNotNull null
+                val end = parseTime(paragraph.getAttribute("end")) ?: (start + 4000L)
+                val text = paragraph.textContent.orEmpty().replace(Regex("\\s+"), " ").trim()
+                if (text.isBlank()) return@mapNotNull null
+                val spans = paragraph.getElementsByTagNameNS("*", "span")
+                val tokens = mutableListOf<TimedWord>()
+                for (i in 0 until spans.length) {
+                    val span = spans.item(i) as? Element ?: continue
+                    val wordText = span.textContent.orEmpty()
+                    val wordStart = parseTime(span.getAttribute("begin")) ?: continue
+                    val wordEnd = parseTime(span.getAttribute("end")) ?: continue
+                    if (wordText.isNotBlank() && wordEnd > wordStart) tokens += TimedWord(wordText, wordStart, wordEnd - wordStart)
                 }
-                LyricLine(minutes * 60_000L + seconds * 1000L + fractionMs, content)
+                val words = buildWords(tokens, end)
+                LyricLine(start, text, isWordByWord = words.isNotEmpty(), words = alignWordRanges(words, text))
+            }.sortedBy { it.startTimeMs }
+        }.getOrDefault(emptyList())
+    }
+
+    fun parseLrc(raw: String): List<LyricLine> {
+        val timestamp = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?]""")
+        return raw.lineSequence().flatMap { rawLine ->
+            val tags = timestamp.findAll(rawLine).toList()
+            val content = rawLine.replace(timestamp, "").trim()
+            if (tags.isEmpty() || content.isBlank()) emptySequence()
+            else tags.asSequence().mapNotNull { tag ->
+                val minute = tag.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                val second = tag.groupValues[2].toLongOrNull() ?: return@mapNotNull null
+                LyricLine(minute * 60_000L + second * 1000L + fractionMs(tag.groupValues[3]), content)
             }
         }.sortedBy { it.startTimeMs }.toList()
     }
 
-    private fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)
+    private fun parseInlineWordLrc(raw: String): List<LyricLine> {
+        val lines = Regex("""\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?](.*)""")
+        val marker = Regex("""<(\d{1,3}):(\d{2})[.:](\d{1,3})>""")
+        return raw.lineSequence().mapNotNull { line ->
+            val header = lines.find(line) ?: return@mapNotNull null
+            val lineStart = header.groupValues[1].toLong() * 60_000L +
+                header.groupValues[2].toLong() * 1000L + fractionMs(header.groupValues[3])
+            val content = header.groupValues[4]
+            val markers = marker.findAll(content).toList()
+            if (markers.isEmpty()) return@mapNotNull null
+            val tokens = markers.mapIndexedNotNull { index, tag ->
+                val start = tag.groupValues[1].toLong() * 60_000L +
+                    tag.groupValues[2].toLong() * 1000L + fractionMs(tag.groupValues[3])
+                val endIndex = markers.getOrNull(index + 1)?.range?.first ?: content.length
+                val text = content.substring(tag.range.last + 1, endIndex)
+                if (text.isBlank()) null else TimedWord(text, start, 300L)
+            }
+            val words = buildWords(tokens, lineStart + 5000L)
+            val text = words.joinToString("") { it.text }.trim()
+            if (words.isEmpty() || text.isBlank()) null
+            else LyricLine(lineStart, text, isWordByWord = true, words = alignWordRanges(words, text))
+        }.sortedBy { it.startTimeMs }.toList()
+    }
+
+    private fun parseYrc(raw: String): List<LyricLine> {
+        val header = Regex("""^\[(\d+),(\d+)](.*)$""")
+        val marker = Regex("""\((\d+),(\d+),-?\d+\)([^()]*)""")
+        return raw.lineSequence().mapNotNull { line ->
+            val head = header.find(line) ?: return@mapNotNull null
+            val start = head.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+            val duration = head.groupValues[2].toLongOrNull() ?: 0L
+            val tokens = marker.findAll(head.groupValues[3]).mapNotNull { match ->
+                val wordStart = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                val wordDuration = match.groupValues[2].toLongOrNull() ?: 0L
+                val wordText = match.groupValues[3]
+                if (wordText.isBlank()) null else TimedWord(wordText, wordStart, wordDuration)
+            }.toList()
+            val words = buildWords(tokens, start + duration)
+            val text = words.joinToString("") { it.text }.trim()
+            if (words.isEmpty() || text.isBlank()) null
+            else LyricLine(start, text, isWordByWord = true, words = alignWordRanges(words, text))
+        }.sortedBy { it.startTimeMs }.toList()
+    }
+
+    private data class TimedWord(val text: String, val start: Long, val duration: Long)
+
+    private fun buildWords(tokens: List<TimedWord>, fallbackEnd: Long, isBackground: Boolean = false): List<LyricWord> {
+        var cursor = 0
+        return tokens.mapNotNull { token ->
+            val text = decodeEntities(token.text)
+            if (text.isEmpty()) return@mapNotNull null
+            val from = cursor
+            cursor += text.length
+            val inferred = (fallbackEnd - token.start).coerceAtLeast(80L)
+            LyricWord(
+                text, token.start.coerceAtLeast(0L),
+                (token.duration.takeIf { it > 0L } ?: inferred).coerceAtLeast(50L),
+                from..(cursor - 1), isBackground
+            )
+        }
+    }
+
+    private fun alignWordRanges(words: List<LyricWord>, fullText: String): List<LyricWord> {
+        var cursor = 0
+        return words.map { word ->
+            val at = fullText.indexOf(word.text, cursor).takeIf { it >= 0 } ?: cursor.coerceAtMost(fullText.length)
+            val end = (at + word.text.length - 1).coerceAtLeast(at)
+            cursor = (end + 1).coerceAtMost(fullText.length)
+            word.copy(charRange = at..end)
+        }
+    }
+
+    private fun decodeEntities(value: String): String =
+        value.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&apos;", "'").replace("&#39;", "'")
+
+    private fun get(base: String, params: Map<String, String>): JsonElement? =
+        getRaw(buildUrl(base, params))?.let(::parseElement)
+
+    private fun getRaw(address: String, headers: Map<String, String> = emptyMap()): String? = runCatching {
+        val builder = HttpRequest.newBuilder(URI.create(address))
+            .timeout(Duration.ofSeconds(9))
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json, text/plain, application/xml, */*")
+            .GET()
+        headers.forEach { (name, value) -> builder.header(name, value) }
+        val response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        if (response.statusCode() !in 200..299 || response.body().length > MAX_RESPONSE_CHARS) null
+        else response.body()
+    }.getOrNull()
+
+    private fun buildUrl(base: String, params: Map<String, String>): String =
+        base + "?" + params.entries.joinToString("&") { encode(it.key) + "=" + encode(it.value) }
+
+    private fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20")
+
+    private fun parseElement(raw: String): JsonElement? = runCatching { JsonParser.parseString(raw) }.getOrNull()
+    private fun parseObject(raw: String): JsonObject? = parseElement(raw)?.asObject()
+
+    private fun findArray(element: JsonElement, vararg keys: String): List<JsonElement>? {
+        val root = element.asObject() ?: return element.asArray()
+        for (name in keys) root.array(name)?.let { return it }
+        root.obj("data")?.let { nested -> for (name in keys) nested.array(name)?.let { return it } }
+        return null
+    }
+
+    private fun hasLiriQoContent(candidate: JsonObject, root: JsonObject): Boolean =
+        candidate.array("timed")?.any { it.asObject()?.string("text").orEmpty().isNotBlank() } == true ||
+            candidate.string("plain").orEmpty().isNotBlank() ||
+            root.obj("primary")?.string("plain").orEmpty().isNotBlank()
+
+    private fun syncRank(value: String?): Int = when (value?.lowercase(Locale.ROOT)) {
+        "syllable", "character", "word" -> 0
+        "line" -> 1
+        "plain" -> 2
+        else -> 3
+    }
+
+    private fun parseTime(value: String?): Long? {
+        val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (raw.endsWith("ms")) return raw.removeSuffix("ms").toLongOrNull()
+        if (raw.endsWith("s")) return raw.removeSuffix("s").toDoubleOrNull()?.let { (it * 1000.0).toLong() }
+        val parts = raw.split(":")
+        return runCatching {
+            when (parts.size) {
+                2 -> parts[0].toLong() * 60_000L + (parts[1].toDouble() * 1000.0).toLong()
+                3 -> parts[0].toLong() * 3_600_000L + parts[1].toLong() * 60_000L +
+                    (parts[2].toDouble() * 1000.0).toLong()
+                else -> null
+            }
+        }.getOrNull()
+    }
+
+    private fun fractionMs(value: String): Long = when (value.length) {
+        1 -> (value.toLongOrNull() ?: 0L) * 100L
+        2 -> (value.toLongOrNull() ?: 0L) * 10L
+        3 -> value.toLongOrNull() ?: 0L
+        else -> 0L
+    }
+
+    private fun cleanTitle(value: String): String =
+        value.replace(
+            Regex("""\s*[\[(](?:official|lyrics?|audio|video|visualizer|music video|mv|hd|4k|explicit)[^\])]*[\])]""", RegexOption.IGNORE_CASE),
+            ""
+        ).replace(Regex("""\s*-\s*(?:official|lyrics?).*$""", RegexOption.IGNORE_CASE), "").trim()
+
+    private fun key(value: String): String =
+        Normalizer.normalize(cleanTitle(value).lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "")
+            .replace(Regex("[^\\p{L}\\p{N}]"), "")
 
     private fun normalize(value: String): String =
-        value.lowercase(Locale.ROOT).replace(Regex("[^\\p{L}\\p{N}]+"), " ").trim()
+        key(value).replace(Regex("\\s+"), " ").trim()
+
+    private fun durationFits(durationMs: Long, seconds: Double?): Boolean =
+        durationMs <= 0L || seconds == null || seconds <= 0.0 ||
+            abs(durationMs / 1000.0 - seconds) <= 8.0
+
+    private fun JsonElement?.asObject(): JsonObject? =
+        runCatching { this?.takeIf { it.isJsonObject }?.asJsonObject }.getOrNull()
+    private fun JsonElement?.asArray(): JsonArray? =
+        runCatching { this?.takeIf { it.isJsonArray }?.asJsonArray }.getOrNull()
+    private fun JsonObject.obj(name: String): JsonObject? = get(name).asObject()
+    private fun JsonObject.array(name: String): List<JsonElement>? = get(name).asArray()?.toList()
+    private fun JsonObject.string(name: String): String? =
+        runCatching { get(name)?.takeIf { !it.isJsonNull }?.asString?.trim()?.takeIf { it.isNotEmpty() } }.getOrNull()
+    private fun JsonObject.long(name: String): Long? =
+        runCatching { get(name)?.takeIf { !it.isJsonNull }?.asLong }.getOrNull()
+    private fun JsonObject.double(name: String): Double? =
+        runCatching { get(name)?.takeIf { !it.isJsonNull }?.asDouble }.getOrNull()
+    private fun JsonObject.bool(name: String): Boolean? =
+        runCatching { get(name)?.takeIf { !it.isJsonNull }?.asBoolean }.getOrNull()
 }

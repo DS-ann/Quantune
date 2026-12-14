@@ -19,7 +19,10 @@ Last updated: 2026-12-12
 - [x] Display embedded artwork in library rows, the mini-player and floating mini-player.
 - [x] Edit title, artist and album tags directly in local files; embed validated JPG / PNG cover artwork.
 - [x] Local LRC sidecar parsing and synchronized-line timeline.
-- [x] Online lyric lookup through LRCLIB with exact normalized title / artist matching and a client-identifying User-Agent.
+- [x] Multi-provider lyrics lookup in the preferred synced-first order: LyricsPlus, Bini, SyncLRC, NetEase, LiriQo, then LRCLIB.
+- [x] LyricsPlus syllable timing, Bini TTML word spans, NetEase YRC word timing and LiriQo timed-word parsing where returned by the source.
+- [x] Word-level active highlighting in the main and floating Windows lyrics windows.
+- [x] Provider attribution in the Windows lyrics status line.
 - [x] Windows microphone capture through the default recording device, local audio fingerprint generation and Shazam match lookup.
 - [x] Windows system-tray icon with play / pause, previous / next, show app, floating windows and exit actions.
 - [x] Windows multimedia-key registration for play / pause, previous and next.
@@ -37,13 +40,15 @@ Last updated: 2026-12-12
 - [ ] Full online Explore catalogue, recommendations, artist / album / genre pages and complete parity for every YouTube stream.
 - [ ] Port of all Android stream resolvers and fallback / stream refresh behaviour; current Windows online path uses NewPipe only.
 - [ ] Streams requiring current YouTube attestation / PO tokens are not guaranteed to resolve and are not bypassed.
-- [ ] Full Android lyrics provider order, karaoke word-sync formats, lyric translations and AI lyric translation.
+- [ ] Remaining Android lyrics sources (YouTube Music lyrics, Apple / Better Lyrics, QQ, KuGou, Unison and Genius), AI lyric translation and further karaoke formats.
 - [ ] Full playlist metadata parity and import of the Android Room database.
 - [x] Bounded cache for automatically downloaded online audio used by the player.
 - [ ] User-managed downloads, download manager UI, offline library management and Android cache migration.
 - [ ] Gapless playback, crossfade, EQ, audio effects and visualizers.
-- [ ] Listen Together network sessions and synchronized playback.
+- [x] Listen Together internet rooms: create / join, host approval, listener list, synchronized YouTube Music tracks / queue, host playback and seek, guest play / pause requests, chat, server time-sync and reconnect.
+- [ ] Listen Together local-Wi-Fi room discovery and synchronized sharing of local audio files; Windows currently shares YouTube Music remote IDs only.
 - [ ] Song recognition verified against real microphone hardware on Windows 10 / 11.
+- [ ] Listen Together verified end-to-end with Android and Windows devices against the deployed room server.
 - [ ] Windows System Media Transport Controls metadata / artwork session, taskbar media controls and robust native toast notifications. Current media-key and tray controls are the initial desktop equivalents.
 - [ ] Opus, ALAC and other remaining codec coverage; verify every included Java Sound decoder with real sample files and Windows playback devices.
 - [ ] Full artwork extraction / display throughout every UI surface and tag editing for every supported container.

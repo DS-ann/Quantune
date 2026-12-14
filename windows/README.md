@@ -27,10 +27,12 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds and up
 - A 10-band software equalizer with saved band levels and Flat / Bass / Rock / Vocal / Treble presets.
 - Add / remove tracks from playlists, remove library entries and import / export M3U / M3U8 playlists with relative paths.
 - Read embedded title, artist, album, duration and cover-art tags; display embedded artwork in track rows and player windows; edit tags and embed JPG / PNG cover art.
+- Listen Together internet rooms: create / join by room code, host approval, room member list, synchronized YouTube Music playback and queue, chat, server time-sync and automatic reconnect.
 - YouTube Music song search through the desktop NewPipe Extractor adapter; audio-only streams are resolved and cached locally before playback.
 - Save online search results into the persistent library and manage the online cache from Settings.
 - Bounded online audio cache (100 MB per track, 2 GB total, seven-day cache age) with cache-backed playback through the Windows decoder.
-- Local LRC sidecar lyrics and exact track / artist lookup through LRCLIB.
+- Local LRC sidecar lyrics; multi-provider lookup through LyricsPlus, Bini, SyncLRC, NetEase, LiriQo and LRCLIB, with source name shown in the player.
+- Word-timed karaoke data is retained where providers supply it and highlighted in the main and floating lyrics windows.
 - Song recognition using the Windows default recording device, local fingerprint generation and Shazam matching. Only the fingerprint is transmitted; captured audio is not sent.
 - Windows notification-area icon with transport commands and now-playing notifications while hidden.
 - Windows global play / pause, previous and next multimedia key registrations.

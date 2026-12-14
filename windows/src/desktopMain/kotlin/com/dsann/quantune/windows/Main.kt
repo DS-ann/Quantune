@@ -18,7 +18,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.*
 import com.dsann.music.data.lyrics.LineSyncedLyricTimeline
@@ -568,7 +571,7 @@ private fun LyricsPage(player: DesktopPlayer) {
         if (player.lyrics.isEmpty()) {
             EmptyPanel(
                 title = if (player.isLyricsLoading) "Looking for lyrics…" else "No lyrics found",
-                subtitle = "Quantune checks for a matching local .lrc file first, then makes one exact-title / artist lookup through LRCLIB.",
+                subtitle = "Quantune checks local .lrc files, then searches LyricsPlus, Bini, SyncLRC, NetEase, LiriQo and LRCLIB in order. Word-timed results are retained where the provider supplies them.",
                 action = "Open library",
                 onAction = { player.page = DesktopPage.LIBRARY }
             )
@@ -579,18 +582,60 @@ private fun LyricsPage(player: DesktopPlayer) {
                 contentPadding = PaddingValues(vertical = 30.dp)
             ) {
                 itemsIndexed(player.lyrics) { index, line ->
+                    val lineIsActive = index == activeIndex && player.lyricsAreSynced
+                    val activeColor = MaterialTheme.colorScheme.onSurface
+                    val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                    val rendered = remember(line, player.positionMs, lineIsActive, activeColor, inactiveColor) {
+                        buildTimedLyricText(line.content, line.words, player.positionMs, lineIsActive, activeColor, inactiveColor)
+                    }
                     Text(
-                        line.content,
+                        rendered,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 13.dp),
-                        fontSize = if (index == activeIndex && player.lyricsAreSynced) 23.sp else 17.sp,
-                        lineHeight = if (index == activeIndex && player.lyricsAreSynced) 31.sp else 25.sp,
-                        fontWeight = if (index == activeIndex && player.lyricsAreSynced) FontWeight.Bold else FontWeight.Medium,
-                        color = if (index == activeIndex && player.lyricsAreSynced) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                        fontSize = if (lineIsActive) 23.sp else 17.sp,
+                        lineHeight = if (lineIsActive) 31.sp else 25.sp,
+                        fontWeight = if (lineIsActive) FontWeight.Bold else FontWeight.Medium,
+                        color = if (lineIsActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
                     )
                 }
             }
         }
     }
+}
+
+private fun buildTimedLyricText(
+    lineText: String,
+    words: List<com.dsann.music.data.lyrics.LyricWord>,
+    positionMs: Long,
+    lineIsActive: Boolean,
+    activeColor: Color,
+    inactiveColor: Color
+) = buildAnnotatedString {
+    if (words.isEmpty()) {
+        append(lineText)
+        return@buildAnnotatedString
+    }
+    var cursor = 0
+    val sortedWords = words.sortedBy { it.charRange.first }
+    sortedWords.forEach { word ->
+        val start = word.charRange.first.coerceIn(cursor, lineText.length)
+        val endExclusive = (word.charRange.last + 1).coerceIn(start, lineText.length)
+        if (start > cursor) append(lineText.substring(cursor, start))
+        if (endExclusive > start) {
+            val wordIsActive = lineIsActive &&
+                positionMs >= word.absoluteStartTimeMs &&
+                positionMs < word.absoluteStartTimeMs + word.durationMs.coerceAtLeast(1L)
+            withStyle(
+                SpanStyle(
+                    color = if (wordIsActive) Accent else if (lineIsActive) activeColor else inactiveColor,
+                    fontWeight = if (wordIsActive) FontWeight.ExtraBold else if (lineIsActive) FontWeight.Bold else FontWeight.Medium
+                )
+            ) {
+                append(lineText.substring(start, endExclusive))
+            }
+            cursor = endExclusive
+        }
+    }
+    if (cursor < lineText.length) append(lineText.substring(cursor))
 }
 
 @Composable
@@ -1506,12 +1551,18 @@ private fun FloatingLyricsWindow(player: DesktopPlayer) {
                 contentPadding = PaddingValues(vertical = 30.dp)
             ) {
                 itemsIndexed(player.lyrics) { index, line ->
+                    val lineIsActive = index == active && player.lyricsAreSynced
+                    val activeColor = MaterialTheme.colorScheme.onSurface
+                    val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                    val rendered = remember(line, player.positionMs, lineIsActive, activeColor, inactiveColor) {
+                        buildTimedLyricText(line.content, line.words, player.positionMs, lineIsActive, activeColor, inactiveColor)
+                    }
                     Text(
-                        line.content,
+                        rendered,
                         modifier = Modifier.padding(vertical = 10.dp),
-                        fontSize = if (index == active && player.lyricsAreSynced) 22.sp else 16.sp,
-                        fontWeight = if (index == active && player.lyricsAreSynced) FontWeight.Bold else FontWeight.Medium,
-                        color = if (index == active && player.lyricsAreSynced) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                        fontSize = if (lineIsActive) 22.sp else 16.sp,
+                        fontWeight = if (lineIsActive) FontWeight.Bold else FontWeight.Medium,
+                        color = if (lineIsActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
                     )
                 }
             }
