@@ -1453,7 +1453,7 @@ class DesktopPlayer {
         val localFiles = allShared.filter { !it.localFileUrl.isNullOrBlank() }
 
         if (localFiles.isNotEmpty()) {
-            roomFileTransferExecutor.execute {
+            localRoomTransferExecutor.execute {
                 val resolved = mutableMapOf<String, Track>()
                 val failures = mutableListOf<String>()
                 localFiles.forEach { shared ->
