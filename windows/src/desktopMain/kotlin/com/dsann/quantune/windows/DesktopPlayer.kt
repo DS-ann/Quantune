@@ -331,7 +331,7 @@ class DesktopPlayer {
         )
     }
 
-    fun setPlaybackResolverPreference(value: String) {
+    fun updatePlaybackResolverPreference(value: String) {
         val safe = value.uppercase(Locale.ROOT).takeIf {
             it in setOf("AUTO", "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "COMPATIBLE")
         } ?: "AUTO"
