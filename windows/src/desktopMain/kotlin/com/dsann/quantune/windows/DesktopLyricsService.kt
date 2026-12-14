@@ -212,17 +212,22 @@ class DesktopLyricsService {
 
     private fun parseQrc(raw: String): List<LyricLine> {
         val header = Regex("""^\[(\d+),(\d+)](.*)$""")
-        val marker = Regex("""<(\d+),(\d+),-?\d+>([^<]*)""")
+        // QQ QRC timestamps follow the lyric segment they time, unlike KRC.
+        val marker = Regex("""\((\d+),(\d+)\)""")
         return raw.lineSequence().mapNotNull { line ->
             val h = header.find(line) ?: return@mapNotNull null
             val start = h.groupValues[1].toLongOrNull() ?: return@mapNotNull null
             val duration = h.groupValues[2].toLongOrNull() ?: 0L
-            val tokens = marker.findAll(h.groupValues[3]).mapNotNull { match ->
-                val relative = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
-                val length = match.groupValues[2].toLongOrNull() ?: 0L
-                val value = decodeEntities(match.groupValues[3])
-                if (value.isBlank()) null else TimedWord(value, start + relative, length)
-            }.toList()
+            val tail = h.groupValues[3]
+            val tokens = mutableListOf<TimedWord>()
+            var lastEnd = 0
+            marker.findAll(tail).forEach { match ->
+                val value = decodeEntities(tail.substring(lastEnd, match.range.first))
+                val wordStart = match.groupValues[1].toLongOrNull() ?: start
+                val wordDuration = match.groupValues[2].toLongOrNull() ?: 0L
+                if (value.isNotBlank()) tokens += TimedWord(value, wordStart, wordDuration)
+                lastEnd = match.range.last + 1
+            }
             val words = buildWords(tokens, start + duration)
             val text = words.joinToString("") { it.text }.trim()
             if (words.isEmpty() || text.isBlank()) null
