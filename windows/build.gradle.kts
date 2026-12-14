@@ -23,6 +23,7 @@ kotlin {
                 implementation("com.github.trilarion:java-vorbis-support:1.2.1")
                 implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.5")
                 implementation("com.google.code.gson:gson:2.13.2")
+                implementation("org.jmdns:jmdns:3.6.5")
                 implementation("org.xerial:sqlite-jdbc:3.47.1.0")
                 implementation("org.openjfx:javafx-base:21.0.13.1:win")
                 implementation("org.openjfx:javafx-graphics:21.0.13.1:win")
