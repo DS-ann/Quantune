@@ -1,6 +1,6 @@
 # Quantune for Windows
 
-This folder contains the independent Windows desktop application target. The Android application module and release configuration remain unchanged.
+This folder contains the independent Windows desktop application target. The Android application module and Android release signing configuration remain unchanged.
 
 ## Build
 
@@ -12,11 +12,26 @@ Use JDK 21 or newer and the repository Gradle wrapper:
 
 Build outputs:
 
-- windows/build/distributions/Quantune-Windows.zip — self-contained app image.
-- windows/build/compose/binaries/main/exe/Quantune-0.2.0.exe — Windows installer.
-- windows/build/compose/binaries/main/msi/Quantune-0.2.0.msi — MSI installer.
+- `windows/build/distributions/Quantune-Windows.zip` — self-contained app image.
+- `windows/build/compose/binaries/main/exe/Quantune-VERSION.exe` — Windows installer.
+- `windows/build/compose/binaries/main/msi/Quantune-VERSION.msi` — MSI installer.
+- `windows/build/distributions/Quantune-Windows-SHA256SUMS.txt` — SHA-256 checksums for the generated packages in CI.
 
-The GitHub Actions workflow at .github/workflows/windows-build.yml builds and uploads all three outputs for this branch.
+The installer version is read from the repository's root `version.properties` (`VERSION_NAME`). Windows MSI/EXE packages require a numeric `MAJOR.MINOR.BUILD` version; the Gradle build validates the Windows version limits before packaging.
+
+## Updating an existing Windows installation
+
+The Windows MSI and EXE installers use a fixed Quantune `upgradeUuid` in `windows/build.gradle.kts`. Keep this UUID unchanged for every future release. When the package version increases, running the newer MSI or EXE installer upgrades the existing Quantune installation instead of registering it as a separate application.
+
+To publish an upgrade, increase the root `VERSION_NAME` in `version.properties`, build the Windows packages, and distribute the newer MSI or EXE. The GitHub Actions workflow also runs when `version.properties` changes and verifies that both versioned installers were generated.
+
+This is installer-based updating: users still need to download and run the newer installer. The Windows app does not currently have an automatic in-app updater. Users of the ZIP build must close Quantune and replace the extracted application folder manually.
+
+## Windows signing
+
+The Android release keystore is used by Android's APK-signing process. That does not, by itself, provide Windows with a trusted Authenticode publisher identity, and it is not required for MSI upgrade detection. The Windows update relationship is established by the stable `upgradeUuid` and increasing installer version.
+
+The current Windows workflow therefore does not claim to Authenticode-sign the EXE/MSI with the Android key. Trusted Windows publisher signing requires a certificate suitable for Windows code signing and its protected private key. Do not upload or expose the Android keystore as a substitute for a Windows code-signing certificate. CI-generated SHA-256 checksums help verify that downloaded packages have not changed, but they are not digital signatures.
 
 ## Implemented Windows features
 
@@ -41,7 +56,7 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds and up
 - Personalized YouTube Music home-feed recommendations with track shelves, alongside NewPipe song search.
 - Official YouTube Music lyrics lookup, followed by the Windows synced-first multi-provider fallback chain.
 - Local LRC sidecar lyrics; multi-provider lookup through LyricsPlus, Bini, SyncLRC, NetEase, LiriQo and LRCLIB, with source name shown in the player.
-- Word-timed karaoke data is retained where providers supply it and highlighted in the main and floating lyrics windows.
+- Word-timed karaoke data is retained where providers supply them and highlighted in the main and floating lyrics windows.
 - Song recognition using the Windows default recording device, local fingerprint generation and Shazam matching. Only the fingerprint is transmitted; captured audio is not sent.
 - Windows notification-area icon with transport commands and now-playing notifications while hidden.
 - Windows global play / pause, previous and next multimedia key registrations.
