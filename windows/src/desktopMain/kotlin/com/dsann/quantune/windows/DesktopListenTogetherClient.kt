@@ -170,9 +170,9 @@ class DesktopListenTogetherClient : AutoCloseable {
         }
         localTransport.onClientMessage = { message ->
             onUi {
-                when (message.string("type")) {
+                when (message.localString("type")) {
                     "rejected" -> {
-                        statusMessage = message.string("message") ?: "The local host rejected the join request."
+                        statusMessage = message.localString("message") ?: "The local host rejected the join request."
                         localMode = false
                         localTransport.stop()
                         connectionState = "Connection error"
@@ -180,7 +180,7 @@ class DesktopListenTogetherClient : AutoCloseable {
                         clearRoomState()
                     }
                     "connection_error" -> {
-                        statusMessage = message.string("message") ?: "Could not connect to the local room."
+                        statusMessage = message.localString("message") ?: "Could not connect to the local room."
                         localMode = false
                         localTransport.stop()
                         connectionState = "Connection error"
