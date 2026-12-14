@@ -371,6 +371,7 @@ class DesktopPlayer {
                     track = online,
                     cacheDirectory = onlineCacheDirectory,
                     resolverPreference = playbackResolverPreference,
+                    preferredResolver = lastSuccessfulPlaybackResolver,
                     onResolverStatus = { message ->
                         SwingUtilities.invokeLater {
                             if (activeOnlineRequestId == requestId) {
@@ -891,6 +892,7 @@ class DesktopPlayer {
                     persistent = true,
                     shouldCancel = { cancelFlag.get() },
                     resolverPreference = playbackResolverPreference,
+                    preferredResolver = lastSuccessfulPlaybackResolver,
                     onResolverStatus = { message ->
                         SwingUtilities.invokeLater {
                             if (!cancelFlag.get()) downloadStatusMessage = message
