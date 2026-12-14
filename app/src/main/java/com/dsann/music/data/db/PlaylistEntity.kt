@@ -10,5 +10,7 @@ data class PlaylistEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val thumbnailUrl: String? = null,
     /** YouTube Music playlist ID after this local playlist has been uploaded. */
-    val youtubePlaylistId: String? = null
+    val youtubePlaylistId: String? = null,
+    /** Permanent local history: stays true even if the remote playlist is deleted. */
+    val hasBeenUploadedToYouTube: Boolean = false
 )
