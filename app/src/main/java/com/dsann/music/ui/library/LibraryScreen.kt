@@ -2480,10 +2480,10 @@ private fun DownloadsSelectionControls(
                     expanded = menuExpanded,
                     onDismissRequest = onDismissMenu
                 ) {
-                    DropdownMenuItem(text = { Text("Play next") }, onClick = onPlayNext)
-                    DropdownMenuItem(text = { Text("Add to queue") }, onClick = onAddToQueue)
-                    DropdownMenuItem(text = { Text("Delete selected") }, onClick = onDeleteSelected)
-                    DropdownMenuItem(text = { Text("Clear selection") }, onClick = onClearSelection)
+                    DropdownMenuItem(text = { Text("Play next") }, leadingIcon = { Icon(Icons.Rounded.SkipNext, null) }, onClick = onPlayNext)
+                    DropdownMenuItem(text = { Text("Add to queue") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) }, onClick = onAddToQueue)
+                    DropdownMenuItem(text = { Text("Delete selected") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = onDeleteSelected)
+                    DropdownMenuItem(text = { Text("Clear selection") }, leadingIcon = { Icon(Icons.Rounded.Close, null) }, onClick = onClearSelection)
                 }
             }
             DsmusicTextButton(onClick = onDone) { Text("Done") }
@@ -5608,10 +5608,10 @@ private fun CacheSelectionControls(
                         expanded = menuExpanded,
                         onDismissRequest = onDismissMenu
                     ) {
-                        DropdownMenuItem(text = { Text("Play next") }, onClick = onPlayNext)
-                        DropdownMenuItem(text = { Text("Add to queue") }, onClick = onAddToQueue)
-                        DropdownMenuItem(text = { Text("Remove selected") }, onClick = onRemoveSelected)
-                        DropdownMenuItem(text = { Text("Clear selection") }, onClick = onClearSelection)
+                        DropdownMenuItem(text = { Text("Play next") }, leadingIcon = { Icon(Icons.Rounded.SkipNext, null) }, onClick = onPlayNext)
+                        DropdownMenuItem(text = { Text("Add to queue") }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, null) }, onClick = onAddToQueue)
+                        DropdownMenuItem(text = { Text("Remove selected") }, leadingIcon = { Icon(Icons.Rounded.Delete, null) }, onClick = onRemoveSelected)
+                        DropdownMenuItem(text = { Text("Clear selection") }, leadingIcon = { Icon(Icons.Rounded.Close, null) }, onClick = onClearSelection)
                     }
                 }
                 DsmusicTextButton(onClick = onDone) { Text("Done") }
