@@ -637,6 +637,12 @@ class DesktopPlayer {
         }
 
         if (track.remoteId != null && !track.file.isFile) {
+            if (isRemoteStreaming && sameTrack) {
+                remoteStreamPlayer.resume()
+                isPlaying = true
+                if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(true, positionMs)
+                return
+            }
             if (isOnlineLoading && sameTrack) return
             downloadAndPlayOnline(track)
             return
