@@ -60,7 +60,7 @@ internal class DesktopAudioStreamProxy(
             resolverId = route,
             streamUrl = resolved.url,
             mimeType = resolved.mimeType,
-            temporary = File(cacheDirectory, safeId + "." + route + "." + extension + ".part"),
+            temporary = File(cacheDirectory, safeId + "." + route + "." + extension + ".stream.part"),
             target = File(cacheDirectory, safeId + "." + extension),
             onCacheCompleted = onCacheCompleted
         )
@@ -148,6 +148,9 @@ internal class DesktopAudioStreamProxy(
             val range = parseContentRange(contentRange)
             val cacheStart = range?.first ?: 0L
             val totalBytes = range?.third ?: if (status == 200) contentLength.takeIf { it > 0L } else null
+            if (status == 200 && totalBytes != null) {
+                session.resetCacheForFullResponse(totalBytes)
+            }
             var transferred = 0L
             var cacheWriteFailed = false
             connection.inputStream.use { input ->
@@ -232,15 +235,43 @@ internal class DesktopAudioStreamProxy(
         private var expectedTotal: Long? = null
         private val promoted = AtomicBoolean(false)
 
-        fun openCacheWriter(start: Long, total: Long?): RandomAccessFile? = runCatching {
+        fun resetCacheForFullResponse(total: Long) {
+            if (total <= 0L || total > MAX_TRACK_BYTES || promoted.get()) return
+            synchronized(lock) {
+                expectedTotal = total
+                intervals.clear()
+                temporary.parentFile?.mkdirs()
+                RandomAccessFile(temporary, "rw").use { it.setLength(0L) }
+            }
+        }
+
+        inner class RangeCacheWriter(
+            private val file: RandomAccessFile,
+            start: Long
+        ) : Closeable {
+            private var nextOffset = start
+
+            fun write(bytes: ByteArray, offset: Int, length: Int) {
+                synchronized(lock) {
+                    file.seek(nextOffset)
+                    file.write(bytes, offset, length)
+                    nextOffset += length
+                }
+            }
+
+            override fun close() {
+                synchronized(lock) { file.close() }
+            }
+        }
+
+        fun openCacheWriter(start: Long, total: Long?): RangeCacheWriter? = runCatching {
             if (total == null || total <= 0L || total > MAX_TRACK_BYTES || promoted.get()) return null
             synchronized(lock) {
                 expectedTotal = total
                 temporary.parentFile?.mkdirs()
-                RandomAccessFile(temporary, "rw").apply {
-                    if (length() > MAX_TRACK_BYTES) setLength(0L)
-                    seek(start)
-                }
+                val file = RandomAccessFile(temporary, "rw")
+                if (file.length() > MAX_TRACK_BYTES) file.setLength(0L)
+                RangeCacheWriter(file, start)
             }
         }.getOrNull()
 
