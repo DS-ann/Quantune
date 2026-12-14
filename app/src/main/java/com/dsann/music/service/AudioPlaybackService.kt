@@ -1279,10 +1279,13 @@ class AudioPlaybackService : MediaSessionService() {
                         
                         songs.getOrNull(nextIdx)?.let { song ->
                             currentSongName = song.title
-                            if (song.thumbnailUrl != null) {
-                                setSongMetadataByUrl(song.title, song.thumbnailUrl)
-                            } else {
-                                setSongMetadataById(song.title, song.albumId)
+                            if (interceptForSleepTimer) {
+                                // Playback is paused before the common artwork/cache pass runs.
+                                if (song.thumbnailUrl != null) {
+                                    setSongMetadataByUrl(song.title, song.thumbnailUrl)
+                                } else {
+                                    setSongMetadataById(song.title, song.albumId)
+                                }
                             }
                             if (!song.videoId.isNullOrEmpty()) {
                                 telemetryManager.onSongChanged(song.videoId!!, song.duration)
@@ -3483,6 +3486,13 @@ class AudioPlaybackService : MediaSessionService() {
 
         val resolvedSongName = songName?.takeIf { it.isNotBlank() } ?: activeSong.title
         currentSongName = resolvedSongName
+        if (albumArt != null) {
+            // Publish the loaded bitmap to the notification immediately. Cropping, scaling,
+            // and JPEG encoding continue off-thread for Media3 metadata and persistent cache.
+            currentAlbumArt = albumArt
+            currentAlbumArtSongId = expectedSongId
+            refreshMediaNotification()
+        }
         if (albumArt == null) {
             applySongMetadata(
                 resolvedSongName,
@@ -3700,15 +3710,50 @@ class AudioPlaybackService : MediaSessionService() {
         val resolvedUrl = url?.takeIf { it.isNotBlank() }
             ?: activeSong.videoId?.takeIf { it.isNotBlank() }
                 ?.let { "https://img.youtube.com/vi/$it/hqdefault.jpg" }
-        if (resolvedUrl.isNullOrBlank()) return
 
-        loadSongArtworkByUrl(
-            songName = songName,
-            resolvedUrl = resolvedUrl,
-            expectedSongId = expectedSongId,
-            requestGeneration = requestGeneration,
-            retryAttempt = 0
-        )
+        // Reuse the already-persisted cover before starting another image request. This
+        // keeps notification artwork changes local and immediate on repeat plays.
+        val cachedArtworkFile = getCachedMediaArtworkFile(applicationContext, expectedSongId)
+        if (cachedArtworkFile.isFile && cachedArtworkFile.length() > 0L) {
+            artworkDecodeJob = serviceScope.launch(Dispatchers.IO) {
+                val cachedArtwork = BitmapFactory.decodeFile(cachedArtworkFile.absolutePath)
+                if (cachedArtwork == null) cachedArtworkFile.delete()
+                withContext(Dispatchers.Main) {
+                    if (requestGeneration != artworkRequestGeneration ||
+                        viewModel?.currentSong?.value?.id?.toString() != expectedSongId
+                    ) return@withContext
+                    artworkDecodeJob = null
+                    if (cachedArtwork != null) {
+                        setSongMetadata(
+                            songName,
+                            cachedArtwork,
+                            expectedSongId,
+                            requestGeneration,
+                            persistArtwork = false
+                        )
+                    } else if (!resolvedUrl.isNullOrBlank()) {
+                        loadSongArtworkByUrl(
+                            songName,
+                            resolvedUrl,
+                            expectedSongId,
+                            requestGeneration,
+                            retryAttempt = 0
+                        )
+                    }
+                }
+            }
+            return
+        }
+
+        if (!resolvedUrl.isNullOrBlank()) {
+            loadSongArtworkByUrl(
+                songName = songName,
+                resolvedUrl = resolvedUrl,
+                expectedSongId = expectedSongId,
+                requestGeneration = requestGeneration,
+                retryAttempt = 0
+            )
+        }
     }
 
     private fun loadSongArtworkByUrl(
