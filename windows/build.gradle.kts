@@ -11,13 +11,13 @@ plugins {
 val versionProperties = Properties().apply {
     val versionFile = rootDir.resolve("version.properties")
     check(versionFile.isFile) {
-        "The shared Quantune version.properties file is missing: $versionFile"
+        "The Windows version.properties file is missing: $versionFile"
     }
     versionFile.inputStream().use { load(it) }
 }
 
 val windowsPackageVersion = versionProperties.getProperty("VERSION_NAME")?.trim()
-    ?: error("VERSION_NAME is missing from ../version.properties")
+    ?: error("VERSION_NAME is missing from windows/version.properties")
 
 val windowsVersionParts = windowsPackageVersion.split(".").map {
     it.toIntOrNull() ?: error("Windows package version must be MAJOR.MINOR.BUILD: $windowsPackageVersion")
