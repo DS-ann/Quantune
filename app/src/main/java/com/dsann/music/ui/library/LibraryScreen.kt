@@ -1795,7 +1795,8 @@ itemsIndexed(
                                         )
                                         accountViewModel?.loadLibrary()
                                     },
-                                    onPlaylistDeleted = {
+                                    onPlaylistDeleted = { deletedPlaylistId ->
+                                        viewModel.clearUploadedPlaylistReference(deletedPlaylistId)
                                         accountViewModel?.loadLibrary()
                                         showOnlinePlaylistActions = false
                                         libraryOverlayDestination = null
@@ -2941,7 +2942,7 @@ private fun PlaylistsTabContent(
                     if (showAsList) {
                         DsmusicLibraryListTile(
                             title = playlist.title,
-                            subtitle = if (playlist.hasBeenUploadedToYouTube || !playlist.youtubePlaylistId.isNullOrBlank()) {
+                            subtitle = if (!playlist.youtubePlaylistId.isNullOrBlank()) {
                                 "Uploaded to YouTube Music"
                             } else {
                                 "On this device"
@@ -2958,7 +2959,7 @@ private fun PlaylistsTabContent(
                             backgroundColor = DsmusicTheme.colorScheme.surfaceContainerHigh,
                             iconColor = DsmusicTheme.colorScheme.onPrimaryContainer,
                             onClick = { onOpenLocalPlaylist(playlist) },
-                            statusLabel = if (playlist.hasBeenUploadedToYouTube || !playlist.youtubePlaylistId.isNullOrBlank()) "UPLOADED" else null
+                            statusLabel = if (!playlist.youtubePlaylistId.isNullOrBlank()) "UPLOADED" else null
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Rounded.PlaylistPlay,
@@ -3274,7 +3275,7 @@ private fun LocalPlaylistDetailsScreen(
             }
         }.distinct()
     }
-    val alreadyUploaded = playlist.hasBeenUploadedToYouTube || !playlist.youtubePlaylistId.isNullOrBlank()
+    val alreadyUploaded = !playlist.youtubePlaylistId.isNullOrBlank()
     var isUploading by remember(playlist.id) { mutableStateOf(false) }
 
     val uploadLocalPlaylist: () -> Unit = {
