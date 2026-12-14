@@ -329,6 +329,12 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
         discovered.clear()
     }
 
+    fun stopDiscovery() {
+        stopDiscoveryOnly()
+        onDiscoveryChanged?.invoke(emptyList())
+        onDiscoveryStatus?.invoke("Nearby room discovery stopped.")
+    }
+
     fun stop() {
         running.set(false)
         localRole = "NONE"
