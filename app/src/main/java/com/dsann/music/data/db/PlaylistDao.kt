@@ -18,6 +18,10 @@ interface PlaylistDao {
     @Update
     suspend fun updatePlaylist(playlist: PlaylistEntity)
 
+    /** Remove the upload relationship when its remote YouTube Music playlist is deleted. */
+    @Query("UPDATE playlists SET youtubePlaylistId = NULL, hasBeenUploadedToYouTube = 0 WHERE youtubePlaylistId = :youtubePlaylistId")
+    suspend fun clearUploadedStateForYouTubePlaylist(youtubePlaylistId: String)
+
     @Delete
     suspend fun deletePlaylist(playlist: PlaylistEntity)
 
