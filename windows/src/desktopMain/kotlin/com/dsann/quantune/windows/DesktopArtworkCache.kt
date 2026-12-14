@@ -208,9 +208,12 @@ object DesktopArtworkCache {
         ImageIO.createImageInputStream(bytes.inputStream()).use { stream ->
             val readers = ImageIO.getImageReaders(stream)
             if (!readers.hasNext()) return false
-            readers.next().use { reader ->
+            val reader = readers.next()
+            try {
                 reader.input = stream
                 reader.getWidth(0) > 0 && reader.getHeight(0) > 0
+            } finally {
+                reader.dispose()
             }
         }
     }.getOrDefault(false)
