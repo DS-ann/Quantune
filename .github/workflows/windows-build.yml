@@ -6,7 +6,6 @@ on:
       - windows-Quantune
     paths:
       - "windows/**"
-      - "version.properties"
       - ".github/workflows/windows-build.yml"
   workflow_dispatch:
 
@@ -42,7 +41,7 @@ jobs:
       - name: Verify upgrade-compatible installer versions and create checksums
         shell: pwsh
         run: |
-          $versionLine = Get-Content version.properties | Where-Object { $_ -match '^VERSION_NAME=' } | Select-Object -First 1
+          $versionLine = Get-Content windows/version.properties | Where-Object { $_ -match '^VERSION_NAME=' } | Select-Object -First 1
           if (-not $versionLine) {
             throw "VERSION_NAME is missing from version.properties."
           }
