@@ -1440,9 +1440,16 @@ class DesktopPlayer {
     }
 
     fun upcomingArtworkTracks(): List<Track> {
-        val current = currentTrack ?: return queue.take(3)
+        val current = currentTrack ?: return queue.take(4)
         val index = queue.indexOfFirst { it.identity == current.identity }
-        return if (index >= 0) queue.drop(index + 1).take(3) else queue.take(3)
+        if (index < 0) return queue.take(4)
+        val priority = buildList {
+            queue.getOrNull(index + 1)?.let(::add)
+            queue.getOrNull(index + 2)?.let(::add)
+            if (index > 0) queue[index - 1].let(::add)
+            add(current)
+        }
+        return priority.distinctBy { it.identity }
     }
 
     fun upcomingSharedRoomQueue(includeLocalFiles: Boolean = false): List<DesktopSharedTrack> {
@@ -1593,6 +1600,47 @@ class DesktopPlayer {
             ?.asSequence()
             ?.filter { it.isFile && !it.name.endsWith(".part", ignoreCase = true) }
             ?.sumOf { it.length() } ?: 0L
+
+    fun onlineCachedTracks(): List<Track> {
+        val ids = onlineCacheDirectory.listFiles()
+            ?.asSequence()
+            ?.filter { file ->
+                file.isFile &&
+                    !file.name.endsWith(".part", ignoreCase = true) &&
+                    file.length() > 16_384L &&
+                    file.extension.lowercase(Locale.ROOT) in supportedExtensions
+            }
+            ?.map { it.name.substringBefore('.') }
+            ?.filter { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+            ?.distinct()
+            ?.toList()
+            .orEmpty()
+        return ids.mapNotNull { id ->
+            val cached = findOnlineCache(id) ?: return@mapNotNull null
+            restoreOnlineTrack(id)?.copy(file = cached)
+        }.sortedByDescending { it.file.lastModified() }
+    }
+
+    fun removeOnlineCacheTrack(track: Track) {
+        val id = track.remoteId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: return
+        val cache = findOnlineCache(id) ?: return
+        val active = currentTrack
+        if (active?.remoteId == id && active.file.parentFile?.canonicalFile == onlineCacheDirectory.canonicalFile) {
+            stopAndRelease()
+            val placeholder = active.copy(file = File(onlineCacheDirectory, id + ".pending"))
+            replaceTrackReferences(active.identity, placeholder)
+            currentTrack = placeholder
+            preferences.put("lastTrack", placeholder.identity)
+        }
+        onlineCacheDirectory.listFiles()
+            ?.filter { it.isFile && it.name.startsWith(id + ".") }
+            ?.forEach { runCatching { it.delete() } }
+        onlineSearchStatus = "Removed cached audio for " + track.title + "."
+    }
+
+    fun onlineCacheFileFor(track: Track): File? =
+        track.remoteId?.let(::findOnlineCache)
+
 
     private fun findDownloadedFile(id: String): File? {
         val safeId = id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
