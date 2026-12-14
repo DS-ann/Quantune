@@ -118,7 +118,7 @@ class DesktopPlayer {
     var onlineSearchStatus by mutableStateOf("Search YouTube Music to discover tracks.")
     var playbackResolverPreference by mutableStateOf(
         preferences.get("playbackResolverPreference", "AUTO").uppercase(Locale.ROOT)
-            .takeIf { it in setOf("AUTO", "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "ACCOUNT", "COMPATIBLE") }
+            .takeIf { it in setOf("AUTO", "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "COMPATIBLE") }
             ?: "AUTO"
     )
     var lastSuccessfulPlaybackResolver by mutableStateOf(
@@ -329,7 +329,7 @@ class DesktopPlayer {
 
     fun setPlaybackResolverPreference(value: String) {
         val safe = value.uppercase(Locale.ROOT).takeIf {
-            it in setOf("AUTO", "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "ACCOUNT", "COMPATIBLE")
+            it in setOf("AUTO", "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "COMPATIBLE")
         } ?: "AUTO"
         playbackResolverPreference = safe
         preferences.put("playbackResolverPreference", safe)
