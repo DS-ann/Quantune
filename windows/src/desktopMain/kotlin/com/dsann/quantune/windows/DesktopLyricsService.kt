@@ -66,16 +66,21 @@ class DesktopLyricsService {
         }
     }
 
-    /** Search order: LyricsPlus, Bini, SyncLRC, NetEase, LiriQo, then LRCLIB. */
+    /** Search order follows the Android provider quality ladder, then Unison/Genius text fallbacks. */
     fun fetch(track: Track): DesktopLyricsResult? {
         if (track.title.isBlank() || track.artist.isBlank()) return null
         val providers: List<() -> DesktopLyricsResult?> = listOf(
             { fetchYouTubeMusicLyrics(track) },
+            { fetchBetterLyricsApple(track) },
             { fetchLyricsPlus(track) },
+            { fetchQqMusic(track) },
+            { fetchKugou(track) },
             { fetchBini(track) },
             { fetchSyncLrc(track) },
             { fetchNetEase(track) },
             { fetchLiriQo(track) },
+            { fetchUnison(track) },
+            { fetchGenius(track) },
             { fetchLrcLib(track) }
         )
         providers.forEach { provider ->
@@ -83,6 +88,266 @@ class DesktopLyricsService {
             if (result != null && result.lines.isNotEmpty()) return result
         }
         return null
+    }
+
+
+    /** Apple Music timed lyrics through the public Better Lyrics catalogue endpoint. */
+    private fun fetchBetterLyricsApple(track: Track): DesktopLyricsResult? {
+        val params = linkedMapOf("s" to cleanTitle(track.title), "a" to track.artist)
+        if (track.durationMs > 0L) params["d"] = (track.durationMs / 1000L).toString()
+        if (!track.album.isNullOrBlank()) params["al"] = track.album.orEmpty()
+        val endpoints = listOf(
+            "https://api.betterlyrics.org/getLyrics",
+            "https://lyrics-api.boidu.dev/getLyrics"
+        )
+        for (endpoint in endpoints) {
+            val root = get(endpoint, params)?.asObject() ?: continue
+            val ttml = root.string("ttml")
+                ?: root.string("lyrics")?.takeIf { it.contains("<tt", true) }
+                ?: root.string("data")?.takeIf { it.contains("<tt", true) }
+            val lines = ttml?.let(::parseTtml).orEmpty()
+            if (lines.isNotEmpty()) return DesktopLyricsResult(lines, true, "Apple Music (Better Lyrics)", lines.any { it.isWordByWord })
+        }
+        return null
+    }
+
+    /** QQ Music QRC lyrics, preserving word/syllable timing where the API returns it. */
+    private fun fetchQqMusic(track: Track): DesktopLyricsResult? {
+        val params = linkedMapOf("s" to cleanTitle(track.title), "a" to track.artist)
+        if (track.durationMs > 0L) params["d"] = (track.durationMs / 1000L).toString()
+        if (!track.album.isNullOrBlank()) params["al"] = track.album.orEmpty()
+        val root = get("https://api.betterlyrics.org/qq/getLyrics", params)?.asObject() ?: return null
+        val xml = root.string("lyrics") ?: root.string("data") ?: return null
+        val content = Regex("""LyricContent\s*=\s*["'](.*?)["']""", RegexOption.DOT_MATCHES_ALL)
+            .find(xml)?.groupValues?.get(1) ?: return null
+        val decoded = decodeEntities(content)
+        val wordLines = parseQrc(decoded)
+        if (wordLines.isNotEmpty()) return DesktopLyricsResult(wordLines, true, "QQ Music", true)
+        val lrc = parseLrc(decoded)
+        return lrc.takeIf { it.isNotEmpty() }?.let { DesktopLyricsResult(it, true, "QQ Music") }
+    }
+
+    /** KuGou KRC encrypted lyric payload, with LRC fallback if word timing is unavailable. */
+    private fun fetchKugou(track: Track): DesktopLyricsResult? {
+        val keywords = listOf(
+            track.artist + " - " + cleanTitle(track.title),
+            cleanTitle(track.title) + " - " + track.artist
+        )
+        val candidates = keywords.asSequence().mapNotNull { keyword ->
+            get(
+                "https://lyrics.kugou.com/search",
+                linkedMapOf(
+                    "ver" to "1", "man" to "yes", "client" to "pc",
+                    "keyword" to keyword,
+                    "duration" to track.durationMs.coerceAtLeast(0L).toString(),
+                    "hash" to ""
+                )
+            )?.asObject()?.array("candidates")
+        }.firstOrNull { it.isNotEmpty() } ?: return null
+
+        val matching = candidates.filter { candidate ->
+            val duration = candidate.asObject()?.double("duration") ?: 0.0
+            durationFits(track.durationMs, if (duration > 10000.0) duration / 1000.0 else duration)
+        }.sortedBy { candidate ->
+            kotlin.math.abs((candidate.asObject()?.double("duration") ?: 0.0) - track.durationMs.toDouble())
+        }
+
+        for (candidate in matching.take(5)) {
+            val item = candidate.asObject() ?: continue
+            val id = item.string("id") ?: continue
+            val accessKey = item.string("accesskey") ?: continue
+            val common = linkedMapOf(
+                "charset" to "utf8", "client" to "pc", "ver" to "1",
+                "id" to id, "accesskey" to accessKey
+            )
+            val krc = get("https://lyrics.kugou.com/download", common + ("fmt" to "krc"))
+                ?.asObject()?.string("content")
+            val decodedKrc = krc?.let(::decodeKrc)
+            val timed = decodedKrc?.let(::parseKrc).orEmpty()
+            if (timed.isNotEmpty()) return DesktopLyricsResult(timed, true, "KuGou", true)
+
+            val lrcContent = get("https://lyrics.kugou.com/download", common + ("fmt" to "lrc"))
+                ?.asObject()?.string("content") ?: continue
+            val rawLrc = runCatching {
+                String(java.util.Base64.getDecoder().decode(rawBase64(lrcContent)), StandardCharsets.UTF_8)
+            }.getOrNull() ?: continue
+            val lines = parseLrc(rawLrc)
+            if (lines.isNotEmpty()) return DesktopLyricsResult(lines, true, "KuGou")
+        }
+        return null
+    }
+
+    private fun decodeKrc(encoded: String): String? = runCatching {
+        val bytes = java.util.Base64.getDecoder().decode(rawBase64(encoded))
+        if (bytes.size < 5 || String(bytes, 0, 4, StandardCharsets.US_ASCII) != "krc1") return null
+        val key = intArrayOf(64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105)
+        val decoded = ByteArray(bytes.size - 4) { index ->
+            (bytes[index + 4].toInt() xor key[index % key.size]).toByte()
+        }
+        java.util.zip.InflaterInputStream(decoded.inputStream()).bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
+    }.getOrNull()
+
+    private fun rawBase64(value: String): String =
+        value.replace('-', '+').replace('_', '/').replace(Regex("""\s+"""), "")
+
+    private fun parseKrc(raw: String): List<LyricLine> {
+        val header = Regex("""^\[(\d+),(\d+)](.*)$""")
+        val marker = Regex("""<(\d+),(\d+),-?\d+>([^<]*)""")
+        return raw.lineSequence().mapNotNull { line ->
+            val h = header.find(line) ?: return@mapNotNull null
+            val start = h.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+            val duration = h.groupValues[2].toLongOrNull() ?: 0L
+            val tokens = marker.findAll(h.groupValues[3]).mapNotNull { match ->
+                val relative = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                val length = match.groupValues[2].toLongOrNull() ?: 0L
+                val value = decodeEntities(match.groupValues[3])
+                if (value.isBlank()) null else TimedWord(value, start + relative, length)
+            }.toList()
+            val words = buildWords(tokens, start + duration)
+            val text = words.joinToString("") { it.text }.trim()
+            if (words.isEmpty() || text.isBlank()) null
+            else LyricLine(start, text, isWordByWord = true, words = alignWordRanges(words, text))
+        }.sortedBy { it.startTimeMs }.toList()
+    }
+
+    private fun parseQrc(raw: String): List<LyricLine> {
+        val header = Regex("""^\[(\d+),(\d+)](.*)$""")
+        val marker = Regex("""<(\d+),(\d+),-?\d+>([^<]*)""")
+        return raw.lineSequence().mapNotNull { line ->
+            val h = header.find(line) ?: return@mapNotNull null
+            val start = h.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+            val duration = h.groupValues[2].toLongOrNull() ?: 0L
+            val tokens = marker.findAll(h.groupValues[3]).mapNotNull { match ->
+                val relative = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                val length = match.groupValues[2].toLongOrNull() ?: 0L
+                val value = decodeEntities(match.groupValues[3])
+                if (value.isBlank()) null else TimedWord(value, start + relative, length)
+            }.toList()
+            val words = buildWords(tokens, start + duration)
+            val text = words.joinToString("") { it.text }.trim()
+            if (words.isEmpty() || text.isBlank()) null
+            else LyricLine(start, text, isWordByWord = true, words = alignWordRanges(words, text))
+        }.sortedBy { it.startTimeMs }.toList()
+    }
+
+    /** Unison metadata search is a fallback when the current YouTube video ID is stale. */
+    private fun fetchUnison(track: Track): DesktopLyricsResult? {
+        val videoId = track.remoteId?.takeIf { it.isNotBlank() }
+        if (videoId != null) {
+            val byVideo = get("https://unison.betterlyrics.org/lyrics", mapOf("v" to videoId))
+            parseUnisonResponse(byVideo, track)?.let { return it }
+        }
+        val metadata = linkedMapOf("song" to cleanTitle(track.title), "artist" to track.artist)
+        if (!track.album.isNullOrBlank()) metadata["album"] = track.album.orEmpty()
+        if (track.durationMs > 0L) metadata["duration"] = (track.durationMs / 1000L).toString()
+        parseUnisonResponse(get("https://unison.betterlyrics.org/lyrics", metadata), track)?.let { return it }
+
+        val search = get("https://unison.betterlyrics.org/lyrics/search", metadata + ("limit" to "5"))?.asObject()
+            ?: return null
+        if (!search.string("success").equals("true", true)) return null
+        val candidates = search.array("data") ?: search.array("results") ?: return null
+        for (candidate in candidates) {
+            val item = candidate.asObject() ?: continue
+            parseUnisonItem(item, track)?.let { return it }
+            val id = item.string("id")
+            if (!id.isNullOrBlank()) {
+                val byId = get("https://unison.betterlyrics.org/lyrics/" + encode(id), emptyMap())
+                parseUnisonResponse(byId, track)?.let { return it }
+            }
+            val candidateVideoId = item.string("videoId")
+            if (!candidateVideoId.isNullOrBlank()) {
+                parseUnisonResponse(
+                    get("https://unison.betterlyrics.org/lyrics", mapOf("v" to candidateVideoId)),
+                    track
+                )?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun parseUnisonResponse(root: JsonElement?, track: Track): DesktopLyricsResult? {
+        val obj = root?.asObject() ?: return null
+        val success = obj.string("success")
+        if (success != null && !success.equals("true", true)) return null
+        val data = obj.obj("data") ?: obj.takeIf { it.has("lyrics") } ?: return null
+        return parseUnisonItem(data, track)
+    }
+
+    private fun parseUnisonItem(data: JsonObject, track: Track): DesktopLyricsResult? {
+        val raw = data.string("lyrics") ?: data.string("content") ?: return null
+        val timedTtml = if (raw.contains("<tt", true) || raw.contains("<p begin=", true)) parseTtml(raw) else emptyList()
+        if (timedTtml.isNotEmpty()) return DesktopLyricsResult(timedTtml, true, "Unison", timedTtml.any { it.isWordByWord })
+        val synced = parseLrc(raw)
+        if (synced.isNotEmpty()) return DesktopLyricsResult(synced, true, "Unison")
+        val plain = raw.lines().map(String::trim).filter(String::isNotBlank)
+            .mapIndexed { index, line -> LyricLine(index * 4000L, line) }
+        return plain.takeIf { it.isNotEmpty() }?.let { DesktopLyricsResult(it, false, "Unison") }
+    }
+
+    /** Genius is the final plain-text fallback when no synced source is available. */
+    private fun fetchGenius(track: Track): DesktopLyricsResult? {
+        val bareTitle = cleanTitle(track.title)
+            .replace(Regex("""\s*[\[(](?:feat|ft|with)\.?\s[^)\]]*[)\]]""", RegexOption.IGNORE_CASE), "")
+            .trim()
+        val search = get(
+            "https://genius.com/api/search/multi",
+            mapOf("q" to "$bareTitle ${track.artist}")
+        )?.asObject()?.obj("response")?.array("sections") ?: return null
+        val songSection = search.firstOrNull { it.asObject()?.string("type") == "song" }?.asObject()
+        val hits = songSection?.array("hits") ?: return null
+        for (hit in hits) {
+            val result = hit.asObject()?.obj("result") ?: continue
+            val title = result.string("title") ?: continue
+            val artist = result.string("primary_artist_names")
+                ?: result.obj("primary_artist")?.string("name").orEmpty()
+            val wantedTitle = key(title)
+            val actualTitle = key(track.title)
+            val wantedArtist = key(artist)
+            val actualArtist = key(track.artist)
+            if (actualTitle.isBlank() || wantedTitle.isBlank()) continue
+            if (!(wantedTitle == actualTitle || wantedTitle.contains(actualTitle) || actualTitle.contains(wantedTitle))) continue
+            if (actualArtist.isNotBlank() && wantedArtist.isNotBlank() &&
+                !(wantedArtist.contains(actualArtist) || actualArtist.contains(wantedArtist))
+            ) continue
+            val url = result.string("url")?.takeIf { it.startsWith("https://genius.com/") } ?: continue
+            val html = getRaw(url) ?: continue
+            val lyrics = extractGeniusLyrics(html) ?: continue
+            val lines = lyrics.lines().map(String::trim).filter(String::isNotBlank)
+                .mapIndexed { index, line -> LyricLine(index * 4000L, line) }
+            if (lines.isNotEmpty()) return DesktopLyricsResult(lines, false, "Genius")
+        }
+        return null
+    }
+
+    private fun extractGeniusLyrics(html: String): String? {
+        val startRegex = Regex("""(?is)<div\b(?=[^>]*data-lyrics-container\s*=\s*["']true["'])[^>]*>""")
+        val divTags = Regex("""(?is)</?div\b[^>]*>""")
+        val regions = mutableListOf<String>()
+        for (opening in startRegex.findAll(html)) {
+            var depth = 1
+            val after = opening.range.last + 1
+            var closingStart = -1
+            for (tag in divTags.findAll(html, after)) {
+                if (tag.value.startsWith("</", true)) {
+                    depth--
+                    if (depth == 0) { closingStart = tag.range.first; break }
+                } else if (!tag.value.endsWith("/>")) depth++
+            }
+            if (closingStart >= after) regions += html.substring(after, closingStart)
+        }
+        if (regions.isEmpty()) return null
+        return regions.joinToString("\n")
+            .replace(Regex("""(?is)<script\b.*?</script>"""), "")
+            .replace(Regex("""(?is)<style\b.*?</style>"""), "")
+            .replace(Regex("""(?i)<br\s*/?>"""), "\n")
+            .replace(Regex("""(?i)</(?:p|li|div|h[1-6])\s*>"""), "\n")
+            .replace(Regex("""<[^>]+>"""), "")
+            .let(::decodeEntities)
+            .replace('\u00a0', ' ')
+            .lines().joinToString("\n") { it.trim() }
+            .replace(Regex("""\n{3,}"""), "\n\n")
+            .trim()
+            .takeIf { it.isNotBlank() }
     }
 
     private fun fetchLyricsPlus(track: Track): DesktopLyricsResult? {
