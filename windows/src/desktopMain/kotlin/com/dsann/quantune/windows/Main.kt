@@ -615,7 +615,7 @@ private fun LyricsPage(player: DesktopPlayer) {
         if (player.lyrics.isEmpty()) {
             EmptyPanel(
                 title = if (player.isLyricsLoading) "Looking for lyrics…" else "No lyrics found",
-                subtitle = "Quantune checks local .lrc files, then searches LyricsPlus, Bini, SyncLRC, NetEase, LiriQo and LRCLIB in order. Word-timed results are retained where the provider supplies them.",
+                subtitle = "Quantune checks local .lrc files, then the official YouTube Music lyrics tab when available, followed by LyricsPlus, Bini, SyncLRC, NetEase, LiriQo and LRCLIB. Word-timed results are retained where supplied.",
                 action = "Open library",
                 onAction = { player.page = DesktopPage.LIBRARY }
             )
