@@ -135,6 +135,7 @@ class DesktopPlayer {
     val playlists = mutableStateListOf<DesktopPlaylist>()
     val onlineResults = mutableStateListOf<Track>()
     val exploreSections = mutableStateListOf<DesktopExploreSection>()
+    val exploreCategories = mutableStateListOf<DesktopExploreCategory>()
     val downloadedTracks = mutableStateListOf<Track>()
     val downloadingTrackIds = mutableStateListOf<String>()
     val pendingDownloadTracks = mutableStateListOf<Track>()
@@ -179,6 +180,16 @@ class DesktopPlayer {
     )
     var exploreStatus by mutableStateOf("Loading recommendations from YouTube Music…")
     var isExploreLoading by mutableStateOf(false)
+    var exploreContinuationToken by mutableStateOf<String?>(null)
+    var isExploreLoadingMore by mutableStateOf(false)
+    var selectedExploreBrowseId by mutableStateOf<String?>(null)
+    var selectedExploreTitleFallback by mutableStateOf("")
+    var exploreDetailPage by mutableStateOf(DesktopExplorePage())
+    var exploreDetailStatus by mutableStateOf("")
+    var isExploreDetailLoading by mutableStateOf(false)
+    var isExploreDetailLoadingMore by mutableStateOf(false)
+    private var exploreRequestGeneration = 0L
+    private var exploreDetailRequestGeneration = 0L
     var isOnlineSearching by mutableStateOf(false)
     var isOnlineLoading by mutableStateOf(false)
     var onlineDownloadProgress by mutableStateOf(0f)
@@ -294,27 +305,197 @@ class DesktopPlayer {
         }
     }
 
+    private fun mergeExploreSections(
+        target: MutableList<DesktopExploreSection>,
+        additions: List<DesktopExploreSection>
+    ) {
+        additions.forEach { incoming ->
+            val index = target.indexOfFirst { it.title.equals(incoming.title, ignoreCase = true) }
+            if (index < 0) {
+                target.add(incoming)
+            } else {
+                val existing = target[index]
+                target[index] = existing.copy(
+                    tracks = (existing.tracks + incoming.tracks).distinctBy { it.id },
+                    browseId = incoming.browseId ?: existing.browseId,
+                    params = incoming.params ?: existing.params,
+                    continuationToken = incoming.continuationToken,
+                    links = (existing.links + incoming.links).distinctBy { it.browseId }
+                )
+            }
+        }
+    }
+
+    fun trackForExplore(item: OnlineTrack): Track = toDesktopTrack(item)
+
     fun refreshExplore() {
         if (isExploreLoading) return
+        val generation = ++exploreRequestGeneration
         isExploreLoading = true
         exploreStatus = "Loading recommendations from YouTube Music…"
         Thread({
-            val result = runCatching { innerTubeService.homeSections() }
+            val result = runCatching { innerTubeService.homePage() }
             SwingUtilities.invokeLater {
+                if (generation != exploreRequestGeneration) return@invokeLater
                 isExploreLoading = false
-                result.onSuccess { sections ->
+                result.onSuccess { page ->
                     exploreSections.clear()
-                    exploreSections.addAll(sections)
-                    exploreStatus = if (sections.isEmpty()) {
-                        "YouTube Music did not return any recommendation sections."
-                    } else {
-                        "Updated from YouTube Music."
+                    mergeExploreSections(exploreSections, page.sections)
+                    exploreCategories.clear()
+                    exploreCategories.addAll(page.categories)
+                    exploreContinuationToken = page.continuationToken
+                    exploreStatus = when {
+                        page.sections.isEmpty() && page.categories.isEmpty() ->
+                            "YouTube Music did not return any recommendation sections."
+                        else -> "Updated from YouTube Music."
                     }
                 }.onFailure { error ->
                     exploreStatus = error.message ?: "Could not load the YouTube Music home feed."
                 }
             }
         }, "Quantune Windows Explore feed").apply { isDaemon = true; start() }
+    }
+
+    fun loadMoreExplore() {
+        val token = exploreContinuationToken?.takeIf { it.isNotBlank() } ?: return
+        if (isExploreLoading || isExploreLoadingMore) return
+        isExploreLoadingMore = true
+        exploreStatus = "Loading more recommendations…"
+        Thread({
+            val result = runCatching { innerTubeService.homeContinuation(token) }
+            SwingUtilities.invokeLater {
+                isExploreLoadingMore = false
+                result.onSuccess { page ->
+                    mergeExploreSections(exploreSections, page.sections)
+                    exploreCategories.addAll(
+                        page.categories.filterNot { category ->
+                            exploreCategories.any { it.browseId == category.browseId && it.params == category.params }
+                        }
+                    )
+                    exploreContinuationToken = page.continuationToken?.takeIf { it != token }
+                    exploreStatus = if (page.sections.isEmpty()) {
+                        "No additional recommendation sections were returned."
+                    } else {
+                        "More recommendations loaded."
+                    }
+                }.onFailure { error ->
+                    exploreStatus = error.message ?: "Could not load more recommendations."
+                }
+            }
+        }, "Quantune Windows Explore continuation").apply { isDaemon = true; start() }
+    }
+
+    fun loadMoreExploreSection(sectionTitle: String) {
+        val index = exploreSections.indexOfFirst { it.title == sectionTitle }
+        if (index < 0 || isExploreLoadingMore) return
+        val section = exploreSections[index]
+        val token = section.continuationToken?.takeIf { it.isNotBlank() } ?: return
+        isExploreLoadingMore = true
+        Thread({
+            val result = runCatching { innerTubeService.homeContinuation(token) }
+            SwingUtilities.invokeLater {
+                isExploreLoadingMore = false
+                result.onSuccess { page ->
+                    val additional = page.sections.firstOrNull { it.title.equals(sectionTitle, true) }
+                        ?.tracks ?: page.sections.flatMap { it.tracks }
+                    val currentIndex = exploreSections.indexOfFirst { it.title == sectionTitle }
+                    if (currentIndex >= 0) {
+                        val current = exploreSections[currentIndex]
+                        val nextToken = page.sections.firstOrNull { it.title.equals(sectionTitle, true) }
+                            ?.continuationToken ?: page.continuationToken
+                        exploreSections[currentIndex] = current.copy(
+                            tracks = (current.tracks + additional).distinctBy { it.id },
+                            continuationToken = nextToken?.takeIf { it != token }
+                        )
+                    }
+                    exploreStatus = if (additional.isEmpty()) {
+                        "No more tracks were returned for $sectionTitle."
+                    } else {
+                        "More tracks loaded for $sectionTitle."
+                    }
+                }.onFailure { error ->
+                    exploreStatus = error.message ?: "Could not load more tracks for $sectionTitle."
+                }
+            }
+        }, "Quantune Windows Explore shelf continuation").apply { isDaemon = true; start() }
+    }
+
+    fun openExploreDestination(browseId: String, title: String, params: String? = null) {
+        val cleanId = browseId.trim()
+        if (cleanId.isBlank() || cleanId.length > 500) return
+        val generation = ++exploreDetailRequestGeneration
+        selectedExploreBrowseId = cleanId
+        selectedExploreTitleFallback = title
+        exploreDetailPage = DesktopExplorePage(title = title)
+        exploreDetailStatus = "Loading $title…"
+        isExploreDetailLoading = true
+        isExploreDetailLoadingMore = false
+        Thread({
+            val result = runCatching { innerTubeService.browsePage(cleanId, params) }
+            SwingUtilities.invokeLater {
+                if (generation != exploreDetailRequestGeneration) return@invokeLater
+                isExploreDetailLoading = false
+                result.onSuccess { page ->
+                    exploreDetailPage = page.copy(title = page.title?.takeIf { it.isNotBlank() } ?: title)
+                    exploreDetailStatus = if (page.sections.isEmpty()) {
+                        "YouTube Music returned no playable tracks for this page."
+                    } else {
+                        "Loaded from YouTube Music."
+                    }
+                }.onFailure { error ->
+                    exploreDetailStatus = error.message ?: "Could not load this YouTube Music page."
+                }
+            }
+        }, "Quantune Windows browse detail").apply { isDaemon = true; start() }
+    }
+
+    fun closeExploreDestination() {
+        exploreDetailRequestGeneration++
+        selectedExploreBrowseId = null
+        selectedExploreTitleFallback = ""
+        exploreDetailPage = DesktopExplorePage()
+        exploreDetailStatus = ""
+        isExploreDetailLoading = false
+        isExploreDetailLoadingMore = false
+    }
+
+    fun loadMoreExploreDetail() {
+        val token = exploreDetailPage.continuationToken?.takeIf { it.isNotBlank() } ?: return
+        if (isExploreDetailLoading || isExploreDetailLoadingMore) return
+        val generation = exploreDetailRequestGeneration
+        isExploreDetailLoadingMore = true
+        exploreDetailStatus = "Loading more…"
+        Thread({
+            val result = runCatching { innerTubeService.homeContinuation(token) }
+            SwingUtilities.invokeLater {
+                if (generation != exploreDetailRequestGeneration) return@invokeLater
+                isExploreDetailLoadingMore = false
+                result.onSuccess { next ->
+                    exploreDetailPage = exploreDetailPage.copy(
+                        sections = mergeExploreSectionSnapshots(exploreDetailPage.sections, next.sections),
+                        continuationToken = next.continuationToken?.takeIf { it != token },
+                        categories = (exploreDetailPage.categories + next.categories)
+                            .distinctBy { it.browseId + "|" + it.params.orEmpty() }
+                    )
+                    exploreDetailStatus = if (next.sections.isEmpty()) {
+                        "No additional tracks were returned."
+                    } else {
+                        "More tracks loaded."
+                    }
+                }.onFailure { error ->
+                    exploreDetailStatus = error.message ?: "Could not load more tracks."
+                }
+            }
+        }, "Quantune Windows browse continuation").apply { isDaemon = true; start() }
+    }
+
+    private fun mergeExploreSectionSnapshots(
+        existing: List<DesktopExploreSection>,
+        additions: List<DesktopExploreSection>
+    ): List<DesktopExploreSection> {
+        val merged = existing.toMutableList()
+        mergeExploreSections(merged, additions)
+        return merged
     }
 
     fun searchOnlineSongs(query: String = onlineSearchQuery) {
@@ -2046,8 +2227,8 @@ class DesktopPlayer {
             SwingUtilities.invokeLater {
                 playlistUploadInProgress = false
                 result.onSuccess {
-                    clearUploadedPlaylistReference(remoteId)
-                    playlistActionMessage = "Online playlist deleted. The device playlist was kept."
+                    removeLinkedLocalPlaylist(remoteId)
+                    playlistActionMessage = "Online playlist deleted. Its linked offline playlist was removed too."
                 }.onFailure { error ->
                     playlistActionMessage = error.message ?: "YouTube Music could not delete the linked playlist."
                 }
@@ -2055,17 +2236,30 @@ class DesktopPlayer {
         }, "Quantune YouTube playlist delete").apply { isDaemon = true; start() }
     }
 
-    private fun clearUploadedPlaylistReference(remotePlaylistId: String) {
+    private fun removeLinkedLocalPlaylist(remotePlaylistId: String): Int {
         val normalized = remotePlaylistId.trim()
-        if (normalized.isEmpty()) return
-        playlists.indices.forEach { index ->
-            val playlist = playlists[index]
-            if (playlist.youtubePlaylistId == normalized) {
-                // Keep the permanent upload history. Only the active remote link is cleared.
-                playlists[index] = playlist.copy(youtubePlaylistId = null)
+        if (normalized.isEmpty()) return 0
+        val removed = playlists.filter { it.youtubePlaylistId == normalized }
+        if (removed.isEmpty()) return 0
+        val removedIds = removed.map { it.id }.toSet()
+        playlists.removeAll { it.id in removedIds }
+        if (selectedPlaylistId?.let { it in removedIds } == true) selectedPlaylistId = null
+        runCatching {
+            val root = preferences.node("playlists")
+            removedIds.forEach { id ->
+                if (root.nodeExists(id)) root.node(id).removeNode()
             }
+            persistPlaylists()
         }
-        persistPlaylists()
+        return removed.size
+    }
+
+    private fun reconcileDeletedYouTubePlaylists(remote: List<DesktopYouTubePlaylistOption>): Int {
+        val remoteIds = remote.map { it.id }.toHashSet()
+        val missing = playlists.mapNotNull { playlist ->
+            playlist.youtubePlaylistId?.takeIf { it.isNotBlank() && it !in remoteIds }
+        }.distinct()
+        return missing.sumOf(::removeLinkedLocalPlaylist)
     }
 
     fun loadYouTubeMusicPlaylists() {
@@ -2082,10 +2276,14 @@ class DesktopPlayer {
                 result.onSuccess { remote ->
                     youtubePlaylistChoices.clear()
                     youtubePlaylistChoices.addAll(remote)
-                    playlistActionMessage = if (remote.isEmpty()) {
-                        "No YouTube Music playlists were found in this account."
-                    } else {
-                        "Choose a YouTube Music playlist."
+                    val removedOfflineMirrors = reconcileDeletedYouTubePlaylists(remote)
+                    playlistActionMessage = when {
+                        removedOfflineMirrors > 0 ->
+                            "Synced your YouTube Music playlist library. Removed $removedOfflineMirrors offline playlist mirror(s) whose online playlist was deleted."
+                        remote.isEmpty() ->
+                            "No YouTube Music playlists were found in this account."
+                        else ->
+                            "Choose a YouTube Music playlist."
                     }
                 }.onFailure { error ->
                     playlistActionMessage = error.message ?: "Could not load your YouTube Music playlists."

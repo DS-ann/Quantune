@@ -61,6 +61,7 @@ The current Windows workflow therefore does not claim to Authenticode-sign the E
 - Bounded online audio cache (100 MB per track, 2 GB total, seven-day cache age) with cache-backed playback through the Windows decoder.
 - Personalized YouTube Music home-feed recommendations with track shelves, alongside NewPipe song search.
 - Official YouTube Music lyrics lookup, followed by the Windows synced-first multi-provider fallback chain.
+- Optional AI lyric translation / pronunciation transcription through OpenRouter, OpenAI-compatible APIs, Claude, DeepL and custom HTTPS endpoints; API keys are protected per Windows user with DPAPI and lyric line timestamps remain aligned.
 - Local LRC sidecar lyrics; multi-provider lookup through Better Lyrics / Apple Music, LyricsPlus, QQ Music, KuGou, Bini, SyncLRC, NetEase, LiriQo, Unison, Genius and LRCLIB, with provider attribution. TTML, QRC and KRC timing is retained where the provider returns usable word/syllable data.
 - Word-timed karaoke data is retained where providers supply them and highlighted in the main and floating lyrics windows.
 - Song recognition using the Windows default recording device, local fingerprint generation and Shazam matching. Only the fingerprint is transmitted; captured audio is not sent.

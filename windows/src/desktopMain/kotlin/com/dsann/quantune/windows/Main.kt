@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -384,6 +385,10 @@ private fun TopBar(player: DesktopPlayer) {
 
 @Composable
 private fun ExplorePage(player: DesktopPlayer) {
+    if (player.selectedExploreBrowseId != null) {
+        ExploreDetailPage(player)
+        return
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 28.dp, vertical = 12.dp)
@@ -436,6 +441,23 @@ private fun ExplorePage(player: DesktopPlayer) {
                     fontWeight = FontWeight.Black,
                     color = Color.White.copy(alpha = 0.055f)
                 )
+            }
+        }
+
+        if (player.exploreCategories.isNotEmpty()) {
+            Spacer(Modifier.height(18.dp))
+            Text("Moods and genres", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                player.exploreCategories.forEach { category ->
+                    OutlinedButton(
+                        onClick = {
+                            player.openExploreDestination(category.browseId, category.title, category.params)
+                        }
+                    ) { Text(category.title, maxLines = 1) }
+                }
             }
         }
 
@@ -496,22 +518,61 @@ private fun ExplorePage(player: DesktopPlayer) {
         }
         player.exploreSections.forEach { section ->
             Spacer(Modifier.height(14.dp))
-            Text(section.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(5.dp))
-            section.tracks.take(5).forEach { online ->
-                TrackRow(
-                    player,
-                    Track(
-                        file = File(System.getProperty("java.io.tmpdir"), online.id + ".pending"),
-                        title = online.title,
-                        artist = online.artist,
-                        durationMs = online.durationMs,
-                        remoteId = online.id,
-                        sourceUrl = online.url,
-                        thumbnailUrl = online.thumbnailUrl
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    section.title,
+                    modifier = Modifier.weight(1f),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
+                section.browseId?.let { browseId ->
+                    TextButton(
+                        onClick = { player.openExploreDestination(browseId, section.title, section.params) }
+                    ) { Text("See all") }
+                }
             }
+            if (section.links.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    section.links.forEach { link ->
+                        OutlinedButton(
+                            onClick = { player.openExploreDestination(link.browseId, link.title, link.params) },
+                            shape = RoundedCornerShape(13.dp)
+                        ) {
+                            Column(Modifier.widthIn(max = 155.dp)) {
+                                Text(link.title, maxLines = 1, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                if (link.subtitle.isNotBlank()) {
+                                    Text(
+                                        link.subtitle,
+                                        maxLines = 1,
+                                        fontSize = 9.sp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(5.dp))
+            section.tracks.take(8).forEach { online ->
+                TrackRow(player, player.trackForExplore(online))
+            }
+            if (!section.continuationToken.isNullOrBlank()) {
+                TextButton(
+                    onClick = { player.loadMoreExploreSection(section.title) },
+                    enabled = !player.isExploreLoadingMore
+                ) { Text(if (player.isExploreLoadingMore) "Loading…" else "Load more tracks") }
+            }
+        }
+        if (!player.exploreContinuationToken.isNullOrBlank()) {
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = player::loadMoreExplore,
+                enabled = !player.isExploreLoadingMore && !player.isExploreLoading
+            ) { Text(if (player.isExploreLoadingMore) "Loading more recommendations…" else "Load more recommendations") }
         }
 
         Spacer(Modifier.height(26.dp))
@@ -536,6 +597,120 @@ private fun ExplorePage(player: DesktopPlayer) {
             )
         } else {
             player.library.take(5).forEach { TrackRow(player, it) }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun ExploreDetailPage(player: DesktopPlayer) {
+    val page = player.exploreDetailPage
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 28.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = player::closeExploreDestination) { Text("← Back to Explore") }
+            Spacer(Modifier.weight(1f))
+            if (player.isExploreDetailLoading) {
+                CircularProgressIndicator(Modifier.size(17.dp), strokeWidth = 2.dp)
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            page.title ?: player.selectedExploreTitleFallback.ifBlank { "YouTube Music" },
+            fontSize = 27.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 2
+        )
+        page.description?.takeIf { it.isNotBlank() }?.let {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                it,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+            )
+        }
+        if (page.categories.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                page.categories.forEach { category ->
+                    OutlinedButton(
+                        onClick = {
+                            player.openExploreDestination(category.browseId, category.title, category.params)
+                        }
+                    ) { Text(category.title, maxLines = 1) }
+                }
+            }
+        }
+        if (page.sections.isEmpty() && player.isExploreDetailLoading) {
+            Spacer(Modifier.height(28.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CircularProgressIndicator()
+            }
+        }
+        page.sections.forEach { section ->
+            Spacer(Modifier.height(18.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(section.title, modifier = Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                section.browseId?.let { browseId ->
+                    TextButton(
+                        onClick = { player.openExploreDestination(browseId, section.title, section.params) }
+                    ) { Text("Open") }
+                }
+            }
+            if (section.links.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    section.links.forEach { link ->
+                        OutlinedButton(
+                            onClick = { player.openExploreDestination(link.browseId, link.title, link.params) }
+                        ) {
+                            Column(Modifier.widthIn(max = 155.dp)) {
+                                Text(link.title, maxLines = 1, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                if (link.subtitle.isNotBlank()) {
+                                    Text(
+                                        link.subtitle,
+                                        maxLines = 1,
+                                        fontSize = 9.sp,
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            section.tracks.forEach { online ->
+                TrackRow(player, player.trackForExplore(online))
+            }
+        }
+        if (!page.continuationToken.isNullOrBlank()) {
+            Spacer(Modifier.height(14.dp))
+            OutlinedButton(
+                onClick = player::loadMoreExploreDetail,
+                enabled = !player.isExploreDetailLoadingMore && !player.isExploreDetailLoading
+            ) {
+                Text(if (player.isExploreDetailLoadingMore) "Loading more…" else "Load more")
+            }
+        }
+        if (player.exploreDetailStatus.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                player.exploreDetailStatus,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            )
         }
         Spacer(Modifier.height(24.dp))
     }

@@ -17,8 +17,8 @@ Last updated: 2026-12-14
 - [x] Ten-band software EQ with persistent gain values and common presets, applied to decoded PCM before playback.
 - [x] Persistent liked tracks, listening history and named playlists.
 - [x] Queue-to-playlist creation with device / YouTube Music destination; device playlists retain queue order and duplicate entries.
-- [x] Upload eligible device playlists to a connected YouTube Music account, persist the remote link and delete the online copy without deleting the device playlist.
-- [~] Remote playlist links are cleared when deleted through Quantune; reconciliation of a playlist deleted externally in YouTube Music still needs verification/implementation.
+- [x] Upload eligible device playlists to a connected YouTube Music account, persist the remote link, and remove the linked local offline mirror when the online playlist is deleted.
+- [x] Reconcile the complete YouTube Music playlist library and remove linked local offline mirrors for playlists deleted externally; incomplete/failed pagination never triggers deletion reconciliation.
 - [x] Add / remove playlist entries and remove tracks from the local library.
 - [x] Import / export M3U and M3U8 playlists, including relative file paths.
 - [x] Read embedded audio title, artist, album, duration and cover-art tags through jaudiotagger.
@@ -42,7 +42,7 @@ Last updated: 2026-12-14
 
 ## Not yet implemented / not yet verified
 
-- [ ] Pixel-identical Android UI, exact animation timing and all Android layouts.
+- [~] Windows desktop layout and responsive interaction parity is still incomplete; Android-only touch layouts/animations need Windows-native equivalents rather than direct pixel copying.
 - [x] YouTube Music WEB_REMIX search with NewPipe Extractor fallback, plus the dedicated JDK HTTP downloader.
 - [x] Windows direct online playback through JavaFX MediaPlayer, fed by the loopback HTTP bridge with upstream User-Agent / Referer forwarding and HTTP Range support for seeking.
 - [x] Range-response cache fill from the same bytes used for playback, with complete-coverage checks, Windows decoder validation, and atomic promotion to the ordinary online cache.
@@ -50,7 +50,7 @@ Last updated: 2026-12-14
 - [x] Online stream gapless handoff and equal-power crossfade using a second paused JavaFX MediaPlayer and bounded next-track resolver/proxy preload; actual audio transition quality still needs Windows device testing.
 - [x] Audio-only stream resolution and cache trimming (100 MB per track, 2 GB total, seven-day cache age).
 - [x] Add remote search results to the persistent library and inspect / clear the online cache from Settings.
-- [~] Personalized YouTube Music home-feed retrieval on Windows with parsed track recommendation shelves; artist / album / genre detail navigation and continuation pagination remain pending.
+- [x] Windows Explore shelves, category chips, browseable album/artist/playlist cards, browse-detail pages, section-level See all routes, and home/detail continuation pagination with parser tests.
 - [x] Windows-native adaptive playback resolver ladder: NewPipe, InnerTube Android/iOS, VisionOS, WEB_REMIX with locally generated BotGuard player and GVS PO tokens, and compatible AAC fallback.
 - [x] Resolver preference selector, remembered last-successful route, per-resolver error reporting, and automatic failover when resolution, direct streaming, or cache download fails.
 - [x] HTTP Range resume for each resolver's own partial stream file; route-specific partial files prevent mixing bytes from different signed URLs.
@@ -58,12 +58,14 @@ Last updated: 2026-12-14
 - [~] Some challenges may still fail under JavaFX WebView or require additional current browser signals; those tracks fall through to the next resolver.
 - [~] Signed-in YouTube Music route: embedded Windows sign-in flow, per-user DPAPI-protected session storage, and signed-in InnerTube client fallbacks are implemented. Actual Google sign-in acceptance, cookie retrieval, session expiry/refresh and playback still require verification on physical Windows 10 / 11 devices.
 - [x] Official YouTube Music lyrics tab lookup on Windows, ahead of community fallbacks, with LRC and TTML parsing when available.
-- [~] Better Lyrics / Apple Music, QQ, KuGou, Unison and Genius provider adapters are implemented; live endpoint availability and sample-song timing need testing. AI lyric translation and additional karaoke formats remain pending.
+- [x] AI lyrics translation / pronunciation transcription with OpenRouter, OpenAI-compatible providers, Claude, DeepL and custom HTTPS endpoints; provider keys use Windows DPAPI and translated lines retain source timestamps.
+- [~] Better Lyrics / Apple Music, QQ, KuGou, Unison and Genius provider adapters are implemented; live endpoint availability and sample-song timing need testing.
 - [~] Import of Android Room playlist metadata, YouTube-backed playlist entries and history events; Android-local MediaStore entries cannot be mapped to Windows paths and are reported as skipped.
 - [x] Bounded cache for automatically downloaded online audio used by the player.
 - [x] Separate persistent Downloads folder, offline library collection, saved download restoration, progress, cancellation and delete controls.
 - [x] Download queue metadata persistence and automatic resume after app restart using retained partial files and HTTP Range requests when supported by the stream origin.
-- [ ] Download scheduling and Android download database migration.
+- [x] Persisted scheduled offline downloads with due-job polling while Quantune is running and overdue-job recovery on next launch.
+- [x] Android downloaded-track URI-manifest migration by matching saved filenames to audio files copied into a selected Windows folder; unmatched and unsafe paths are skipped.
 - [x] Gapless playback and configurable equal-power crossfade for local/cached tracks with bounded PCM preloading.
 - [x] Direct online stream gapless handoff and equal-power crossfade with next-stream resolution/proxy preloading.
 - [~] Local waveform visualization and JavaFX live-spectrum visualization for direct online playback, with Bars/Mirror/Line styles; performance/output still needs Windows audio-device verification. Ten-band software EQ remains available.
@@ -75,7 +77,7 @@ Last updated: 2026-12-14
 - [~] Native Windows SMTC metadata/artwork session, playback timeline, taskbar/lock-screen transport and seek-event routing implemented through a packaged WinRT bridge; behaviour needs verification on Windows 10/11 devices.
 - [ ] Opus, ALAC and other remaining codec coverage; verify every included Java Sound decoder with real sample files and Windows playback devices.
 - [ ] Full artwork extraction / display throughout every UI surface and tag editing for every supported container.
-- [ ] Automated playback, metadata, LRC, persistence, M3U, media-key, microphone and UI tests.
+- [~] Added automated Windows tests for Android offline-download manifest migration, AI lyric translation parsing/sync alignment, and Explore browse/continuation parsing. Playback, metadata, LRC, M3U, media-key, microphone and full UI automation remain to be added.
 - [ ] Verify native installers and playback on real Windows 10 / 11 devices.
 
 ## Platform mapping

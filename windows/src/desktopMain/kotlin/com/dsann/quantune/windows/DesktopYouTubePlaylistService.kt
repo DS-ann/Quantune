@@ -106,7 +106,7 @@ internal class DesktopYouTubePlaylistService {
         val first = post("browse", JsonObject().apply {
             add("context", webRemixContext())
             addProperty("browseId", "FEmusic_liked_playlists")
-        })
+        }) ?: throw IllegalStateException("YouTube Music did not return the playlist library.")
         val result = LinkedHashMap<String, DesktopYouTubePlaylistOption>()
         collectPlaylistItems(first, result)
         var continuation = extractPlaylistContinuation(first)
@@ -117,9 +117,14 @@ internal class DesktopYouTubePlaylistService {
             val next = post("browse", JsonObject().apply {
                 add("context", webRemixContext())
                 addProperty("continuation", continuation)
-            })
+            }) ?: throw IllegalStateException(
+                "YouTube Music returned an incomplete playlist library; deletion reconciliation was skipped."
+            )
             collectContinuationPlaylistItems(next, result)
             continuation = extractContinuation(next)
+        }
+        check(continuation.isNullOrBlank()) {
+            "The YouTube Music playlist library exceeded the safe pagination limit; deletion reconciliation was skipped."
         }
         return result.values.toList()
     }

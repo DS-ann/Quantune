@@ -833,9 +833,36 @@ class DesktopLyricsService {
  * It only calls the public YouTube Music WEB_REMIX next/browse endpoints and
  * does not depend on Android Context, OkHttp, coroutines, or Media3.
  */
+data class DesktopExploreLink(
+    val title: String,
+    val subtitle: String,
+    val browseId: String,
+    val params: String? = null,
+    val thumbnailUrl: String? = null
+)
+
+data class DesktopExploreCategory(
+    val title: String,
+    val browseId: String,
+    val params: String? = null
+)
+
 data class DesktopExploreSection(
     val title: String,
-    val tracks: List<OnlineTrack>
+    val tracks: List<OnlineTrack>,
+    val browseId: String? = null,
+    val params: String? = null,
+    val continuationToken: String? = null,
+    val links: List<DesktopExploreLink> = emptyList()
+)
+
+data class DesktopExplorePage(
+    val title: String? = null,
+    val description: String? = null,
+    val thumbnailUrl: String? = null,
+    val sections: List<DesktopExploreSection> = emptyList(),
+    val continuationToken: String? = null,
+    val categories: List<DesktopExploreCategory> = emptyList()
 )
 
 internal class DesktopInnerTubeService {
@@ -899,47 +926,254 @@ internal class DesktopInnerTubeService {
         text.takeIf { it.isNotBlank() }
     }.getOrNull()
 
-    fun homeSections(): List<DesktopExploreSection> {
-        refreshIdentity()
-        val root = post("browse", JsonObject().apply {
-            add("context", webRemixContext())
-            addProperty("browseId", "FEmusic_home")
-        }) ?: return emptyList()
+    fun homeSections(): List<DesktopExploreSection> = homePage().sections
 
-        val collected = mutableListOf<DesktopExploreSection>()
+    fun homePage(): DesktopExplorePage = requestBrowsePage(browseId = "FEmusic_home")
+
+    fun homeContinuation(continuationToken: String): DesktopExplorePage {
+        require(continuationToken.isNotBlank()) { "The Explore continuation token is empty." }
+        return requestBrowsePage(continuationToken = continuationToken)
+    }
+
+    fun browsePage(browseId: String, params: String? = null): DesktopExplorePage {
+        require(browseId.isNotBlank() && browseId.length <= 500) {
+            "The YouTube Music browse destination is invalid."
+        }
+        return requestBrowsePage(browseId = browseId, params = params)
+    }
+
+    private fun requestBrowsePage(
+        browseId: String? = null,
+        params: String? = null,
+        continuationToken: String? = null
+    ): DesktopExplorePage {
+        refreshIdentity()
+        val body = JsonObject().apply {
+            add("context", webRemixContext())
+            if (!continuationToken.isNullOrBlank()) {
+                addProperty("continuation", continuationToken)
+            } else {
+                addProperty("browseId", browseId ?: "FEmusic_home")
+                params?.takeIf { it.isNotBlank() }?.let { addProperty("params", it) }
+            }
+        }
+        val root = post("browse", body) ?: return DesktopExplorePage()
+        return parseExplorePage(root, browseId?.let { if (it == "FEmusic_home") "Recommended for you" else null })
+    }
+
+    internal fun parseExplorePage(root: JsonObject, fallbackTitle: String? = null): DesktopExplorePage {
+        val sections = mutableListOf<DesktopExploreSection>()
         val seenTitles = HashSet<String>()
-        fun visit(node: JsonElement) {
+
+        fun visit(node: JsonElement, depth: Int) {
+            if (depth > 22) return
             if (node.isJsonArray) {
-                node.asJsonArray.forEach(::visit)
+                node.asJsonArray.forEach { visit(it, depth + 1) }
                 return
             }
             if (!node.isJsonObject) return
-            val obj = node.asJsonObject
-            listOf(
+
+            val wrapper = node.asJsonObject
+            val shelfKeys = listOf(
                 "musicShelfRenderer",
                 "musicCarouselShelfRenderer",
                 "musicImmersiveCarouselShelfRenderer",
-                "musicPlaylistShelfRenderer"
-            ).forEach { rendererKey ->
-                val shelf = obj.get(rendererKey)?.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                "musicPlaylistShelfRenderer",
+                "musicCardShelfRenderer",
+                "gridRenderer"
+            )
+            shelfKeys.forEach { rendererKey ->
+                val shelf = wrapper.get(rendererKey)?.takeIf { it.isJsonObject }?.asJsonObject
+                    ?: return@forEach
                 val title = firstText(
                     shelf.get("title"),
                     shelf.path("header", "musicCarouselShelfBasicHeaderRenderer", "title"),
                     shelf.path("header", "musicImmersiveCarouselShelfBasicHeaderRenderer", "title"),
-                    shelf.path("header", "musicShelfHeaderRenderer", "title")
+                    shelf.path("header", "musicShelfHeaderRenderer", "title"),
+                    shelf.path("header", "musicPlaylistShelfHeaderRenderer", "title"),
+                    shelf.path("header", "musicCardShelfHeaderBasicRenderer", "title"),
+                    shelf.path("header", "gridHeaderRenderer", "title")
                 ).orEmpty().trim()
-                val contents = shelf.get("contents") ?: shelf.get("items") ?: shelf.path("contents", "contents")
-                val tracks = collectTracks(contents).distinctBy { it.id }.take(12)
-                val normalizedTitle = title.lowercase(Locale.ROOT)
-                if (title.isNotBlank() && tracks.isNotEmpty() && seenTitles.add(normalizedTitle)) {
-                    collected += DesktopExploreSection(title, tracks)
+                val contents = shelf.get("contents") ?: shelf.get("items")
+                val tracks = collectTracks(contents).distinctBy { it.id }.take(50)
+                val links = collectBrowseLinks(contents)
+                val browseEndpoint =
+                    shelf.path("header", "musicCarouselShelfBasicHeaderRenderer", "moreContentButton", "buttonRenderer", "navigationEndpoint", "browseEndpoint")
+                        ?: shelf.path("header", "musicShelfHeaderRenderer", "moreContentButton", "buttonRenderer", "navigationEndpoint", "browseEndpoint")
+                        ?: shelf.path("header", "musicPlaylistShelfHeaderRenderer", "moreContentButton", "buttonRenderer", "navigationEndpoint", "browseEndpoint")
+                val endpoint = browseEndpoint?.takeIf { it.isJsonObject }?.asJsonObject
+                val browseId = endpoint?.get("browseId")?.takeIf { it.isJsonPrimitive }?.asString
+                val browseParams = endpoint?.get("params")?.takeIf { it.isJsonPrimitive }?.asString
+                val token = shelfContinuation(shelf)
+                val key = title.lowercase(Locale.ROOT)
+                if (key.isNotBlank() && (tracks.isNotEmpty() || links.isNotEmpty()) && seenTitles.add(key)) {
+                    sections += DesktopExploreSection(
+                        title = title,
+                        tracks = tracks,
+                        browseId = browseId,
+                        params = browseParams,
+                        continuationToken = token,
+                        links = links
+                    )
                 }
             }
-            obj.entrySet().forEach { (_, child) -> visit(child) }
+            wrapper.entrySet().forEach { (_, child) -> visit(child, depth + 1) }
         }
-        visit(root)
-        return collected.take(12)
+        visit(root, 0)
+
+        val categories = mutableListOf<DesktopExploreCategory>()
+        findObjects(root, "chipCloudRenderer").forEach { renderer ->
+            renderer.get("chips")?.takeIf { it.isJsonArray }?.asJsonArray?.forEach { chip ->
+                val item = chip.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                val chipRenderer = item.get("chipCloudChipRenderer")?.takeIf { it.isJsonObject }?.asJsonObject
+                    ?: item
+                val title = firstText(chipRenderer.get("text")).orEmpty().trim()
+                val endpoint =
+                    chipRenderer.path("navigationEndpoint", "browseEndpoint")
+                        ?: chipRenderer.path("onSelectCommand", "browseEndpoint")
+                val endpointObject = endpoint?.takeIf { it.isJsonObject }?.asJsonObject
+                val id = endpointObject?.get("browseId")?.takeIf { it.isJsonPrimitive }?.asString
+                if (title.isNotBlank() && !id.isNullOrBlank()) {
+                    categories += DesktopExploreCategory(
+                        title = title,
+                        browseId = id,
+                        params = endpointObject?.get("params")?.takeIf { it.isJsonPrimitive }?.asString
+                    )
+                }
+            }
+        }
+        findObjects(root, "musicNavigationButtonRenderer").forEach { renderer ->
+            val title = firstText(renderer.get("buttonText"), renderer.get("title")).orEmpty().trim()
+            val endpoint = renderer.path("clickCommand", "browseEndpoint")
+                ?: renderer.path("navigationEndpoint", "browseEndpoint")
+            val endpointObject = endpoint?.takeIf { it.isJsonObject }?.asJsonObject
+            val id = endpointObject?.get("browseId")?.takeIf { it.isJsonPrimitive }?.asString
+            if (title.isNotBlank() && !id.isNullOrBlank()) {
+                categories += DesktopExploreCategory(
+                    title = title,
+                    browseId = id,
+                    params = endpointObject?.get("params")?.takeIf { it.isJsonPrimitive }?.asString
+                )
+            }
+        }
+
+        val header = findFirstObject(root, "musicResponsiveHeaderRenderer")
+            ?: findFirstObject(root, "musicImmersiveHeaderRenderer")
+            ?: findFirstObject(root, "musicVisualHeaderRenderer")
+            ?: findFirstObject(root, "musicHeaderRenderer")
+        val title = firstText(header?.get("title"))?.takeIf { it.isNotBlank() } ?: fallbackTitle
+        val description = firstText(
+            header?.get("description"),
+            header?.get("descriptionText"),
+            header?.get("subtitle")
+        )
+        val thumbnail = header?.let { findThumbnail(it) }
+        val nextToken = firstContinuation(root)
+        if (sections.isEmpty()) {
+            val tracks = collectTracks(root).distinctBy { it.id }.take(50)
+            if (tracks.isNotEmpty()) {
+                sections += DesktopExploreSection(title ?: "Songs", tracks)
+            }
+        }
+        return DesktopExplorePage(
+            title = title,
+            description = description,
+            thumbnailUrl = thumbnail,
+            sections = sections.take(30),
+            continuationToken = nextToken,
+            categories = categories.distinctBy { it.browseId + "|" + it.params.orEmpty() }
+        )
     }
+
+    private fun collectBrowseLinks(element: JsonElement?): List<DesktopExploreLink> {
+        if (element == null || element.isJsonNull) return emptyList()
+        val output = LinkedHashMap<String, DesktopExploreLink>()
+        fun visit(node: JsonElement, depth: Int) {
+            if (depth > 18) return
+            if (node.isJsonArray) {
+                node.asJsonArray.forEach { visit(it, depth + 1) }
+                return
+            }
+            if (!node.isJsonObject) return
+            val wrapper = node.asJsonObject
+            val renderer = wrapper.get("musicTwoRowItemRenderer")?.takeIf { it.isJsonObject }?.asJsonObject
+            if (renderer != null) {
+                val endpoint =
+                    renderer.path("navigationEndpoint", "browseEndpoint")
+                        ?: renderer.path("navigationEndpoint", "commandExecutorCommand", "commands", "0", "browseEndpoint")
+                val endpointObject = endpoint?.takeIf { it.isJsonObject }?.asJsonObject
+                val id = endpointObject?.get("browseId")?.takeIf { it.isJsonPrimitive }?.asString
+                val title = firstText(renderer.get("title")).orEmpty().trim()
+                if (!id.isNullOrBlank() && title.isNotBlank()) {
+                    output.putIfAbsent(
+                        id,
+                        DesktopExploreLink(
+                            title = title.take(300),
+                            subtitle = firstText(renderer.get("subtitle")).orEmpty().take(500),
+                            browseId = id,
+                            params = endpointObject?.get("params")?.takeIf { it.isJsonPrimitive }?.asString,
+                            thumbnailUrl = findThumbnail(renderer)
+                        )
+                    )
+                }
+            }
+            wrapper.entrySet().forEach { (_, child) -> visit(child, depth + 1) }
+        }
+        visit(element, 0)
+        return output.values.toList()
+    }
+
+    private fun shelfContinuation(shelf: JsonObject): String? {
+        val continuations = shelf.getAsJsonArray("continuations")
+        val direct = continuations?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+            ?.getAsJsonObject("nextContinuationData")?.get("continuation")
+            ?.takeIf { it.isJsonPrimitive }?.asString
+        if (!direct.isNullOrBlank()) return direct
+        return findObjects(shelf, "continuationItemRenderer").firstNotNullOfOrNull { renderer ->
+            renderer.path("continuationEndpoint", "continuationCommand", "token")
+                ?.takeIf { it.isJsonPrimitive }?.asString
+        }
+    }
+
+    private fun firstContinuation(root: JsonObject): String? {
+        val rendererTypes = listOf(
+            "sectionListRenderer", "sectionListContinuation",
+            "musicCarouselShelfRenderer", "musicShelfRenderer",
+            "musicPlaylistShelfRenderer", "gridRenderer"
+        )
+        rendererTypes.forEach { type ->
+            findObjects(root, type).forEach { renderer ->
+                val token = renderer.getAsJsonArray("continuations")
+                    ?.firstOrNull()?.takeIf { it.isJsonObject }?.asJsonObject
+                    ?.getAsJsonObject("nextContinuationData")?.get("continuation")
+                    ?.takeIf { it.isJsonPrimitive }?.asString
+                if (!token.isNullOrBlank()) return token
+            }
+        }
+        return findObjects(root, "continuationItemRenderer").firstNotNullOfOrNull { renderer ->
+            renderer.path("continuationEndpoint", "continuationCommand", "token")
+                ?.takeIf { it.isJsonPrimitive }?.asString
+        }
+    }
+
+    private fun findObjects(root: JsonElement, wanted: String): List<JsonObject> {
+        val result = mutableListOf<JsonObject>()
+        fun visit(node: JsonElement, depth: Int) {
+            if (depth > 24) return
+            if (node.isJsonArray) {
+                node.asJsonArray.forEach { visit(it, depth + 1) }
+            } else if (node.isJsonObject) {
+                val wrapper = node.asJsonObject
+                wrapper.get(wanted)?.takeIf { it.isJsonObject }?.asJsonObject?.let(result::add)
+                wrapper.entrySet().forEach { (_, child) -> visit(child, depth + 1) }
+            }
+        }
+        visit(root, 0)
+        return result
+    }
+
+    private fun findFirstObject(root: JsonObject, wanted: String): JsonObject? =
+        findObjects(root, wanted).firstOrNull()
 
     fun searchSongs(query: String, limit: Int = 30): List<OnlineTrack> {
         val clean = query.trim()
