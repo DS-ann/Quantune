@@ -6,6 +6,12 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.ui.graphics.TransformOrigin
 import com.dsann.music.util.NetworkFailureClassifier
 
 import androidx.compose.foundation.Canvas
@@ -1308,14 +1314,58 @@ fun DropdownMenu(
     border: androidx.compose.foundation.BorderStroke? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    if (expanded) {
-        Popup(alignment = Alignment.TopEnd, onDismissRequest = onDismissRequest, properties = properties) {
-            Column(
-                modifier = modifier.widthIn(min = 160.dp, max = 280.dp).clip(shape).background(containerColor)
-                    .border(border ?: androidx.compose.foundation.BorderStroke(1.dp, DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)), shape)
-                    .padding(vertical = 6.dp),
-                content = content
-            )
+    val menuVisibility = remember { androidx.compose.animation.core.MutableTransitionState(false) }
+    LaunchedEffect(expanded) {
+        menuVisibility.targetState = expanded
+    }
+
+    // Keep the Popup composed through the exit transition so every three-dot menu
+    // closes with the same short fade/scale motion instead of disappearing abruptly.
+    if (menuVisibility.currentState || menuVisibility.targetState) {
+        Popup(
+            alignment = Alignment.TopEnd,
+            onDismissRequest = onDismissRequest,
+            properties = properties
+        ) {
+            AnimatedVisibility(
+                visibleState = menuVisibility,
+                enter = fadeIn(
+                    animationSpec = tween(
+                        durationMillis = 110,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    )
+                ) + scaleIn(
+                    initialScale = 0.92f,
+                    transformOrigin = TransformOrigin(1f, 0f),
+                    animationSpec = tween(
+                        durationMillis = 160,
+                        easing = androidx.compose.animation.core.FastOutSlowInEasing
+                    )
+                ),
+                exit = fadeOut(
+                    animationSpec = tween(durationMillis = 90, easing = LinearEasing)
+                ) + scaleOut(
+                    targetScale = 0.96f,
+                    transformOrigin = TransformOrigin(1f, 0f),
+                    animationSpec = tween(durationMillis = 100, easing = LinearEasing)
+                )
+            ) {
+                Column(
+                    modifier = modifier
+                        .widthIn(min = 176.dp, max = 288.dp)
+                        .clip(shape)
+                        .background(containerColor)
+                        .border(
+                            border ?: androidx.compose.foundation.BorderStroke(
+                                1.dp,
+                                DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.52f)
+                            ),
+                            shape
+                        )
+                        .padding(vertical = 6.dp),
+                    content = content
+                )
+            }
         }
     }
 }
