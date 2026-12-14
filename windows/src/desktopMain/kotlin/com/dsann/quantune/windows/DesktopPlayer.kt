@@ -844,12 +844,13 @@ class DesktopPlayer {
     }
 
     private fun attachCompletionListener(activeClip: Clip, track: Track) {
+        val handled = AtomicBoolean(false)
         activeClip.addLineListener { event ->
             if (
                 event.type == LineEvent.Type.STOP &&
                 activeClip.microsecondLength > 0L &&
                 activeClip.microsecondPosition >= activeClip.microsecondLength - 90_000L &&
-                completionHandled.compareAndSet(false, true)
+                handled.compareAndSet(false, true)
             ) {
                 SwingUtilities.invokeLater {
                     if (clip === activeClip) {
@@ -877,7 +878,7 @@ class DesktopPlayer {
         preparedClip != null &&
             preparedTrack != null &&
             preparedForIdentity == track.identity &&
-            preparedTrack?.identity in queue.map { it.identity }
+            preparedTrack?.identity?.let { preparedId -> queue.any { it.identity == preparedId } } == true
 
     private fun discardPreparedClip() {
         val old = preparedClip
@@ -922,7 +923,7 @@ class DesktopPlayer {
         val sourceTrack = currentTrack ?: return false
         val next = preparedClip ?: return false
         val nextTrack = preparedTrack ?: return false
-        if (preparedForIdentity != sourceTrack.identity || nextTrack.identity !in queue.map { it.identity }) {
+        if (preparedForIdentity != sourceTrack.identity || queue.none { it.identity == nextTrack.identity }) {
             discardPreparedClip()
             return false
         }
@@ -953,6 +954,7 @@ class DesktopPlayer {
             runCatching { previousClip?.close() }
         }
 
+        applyVolume()
         next.start()
         isPlaying = true
         currentTrack = nextTrack
