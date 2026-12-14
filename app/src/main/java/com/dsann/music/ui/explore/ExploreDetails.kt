@@ -188,7 +188,7 @@ fun PlaylistDetailView(
     onSongMenuClick: (OnlineSong) -> Unit,
     onStartRadioClick: (String) -> Unit,
     onPlaylistSaved: (String, String, String) -> Unit = { _, _, _ -> },
-    onPlaylistDeleted: () -> Unit = {},
+    onPlaylistDeleted: (String) -> Unit = {},
     onCollectionMenuClick: () -> Unit = {},
     bottomContentPadding: Dp = 176.dp,
     applyStatusBarInset: Boolean = true
@@ -388,7 +388,7 @@ fun PlaylistDetailView(
                                                 "Playlist deleted from YouTube Music."
                                             )
                                             confirmDelete = false
-                                            onPlaylistDeleted()
+                                            onPlaylistDeleted(playlistPage.playlist.playlistId)
                                         } else {
                                             com.dsann.music.ui.SnackbarController.showMessage(
                                                 "YouTube Music did not confirm playlist deletion."
