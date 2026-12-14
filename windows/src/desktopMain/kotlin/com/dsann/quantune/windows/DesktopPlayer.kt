@@ -549,11 +549,15 @@ class DesktopPlayer {
                                     }
                                 }
                                 if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(isPlaying, positionMs)
+                                prepareNextRemoteTrack(track)
                             }
                         },
                         onPosition = { position, mediaDuration ->
                             SwingUtilities.invokeLater {
-                                if (activeOnlineRequestId != requestId || !isRemoteStreaming) return@invokeLater
+                                if (activeOnlineRequestId != requestId ||
+                                    currentTrack?.identity != track.identity ||
+                                    !isRemoteStreaming
+                                ) return@invokeLater
                                 if (mediaDuration > 0L) durationMs = mediaDuration
                                 positionMs = position.coerceIn(0L, durationMs.coerceAtLeast(0L))
                             }
@@ -561,6 +565,7 @@ class DesktopPlayer {
                         onEnd = {
                             SwingUtilities.invokeLater {
                                 if (activeOnlineRequestId != requestId || currentTrack?.identity != track.identity) return@invokeLater
+                                if (isPreparedRemoteFor(track) && activatePreparedRemote(crossfade = false)) return@invokeLater
                                 isRemoteStreaming = false
                                 isPlaying = false
                                 audioStreamProxy?.closeSession(activeProxySessionId)
@@ -588,6 +593,278 @@ class DesktopPlayer {
                 }
             }
         }, "Quantune Windows direct online stream").apply { isDaemon = true; start() }
+    }
+
+    private fun nextOnlineCandidate(track: Track): Track? {
+        if (repeatOne || queue.isEmpty()) return null
+        val index = queue.indexOfFirst { it.identity == track.identity }
+        if (index < 0) return null
+        val nextIndex = if (shuffle && queue.size > 1) {
+            queue.indices.filter { it != index }.random()
+        } else index + 1
+        return queue.getOrNull(nextIndex)?.takeIf {
+            it.remoteId?.matches(Regex("[A-Za-z0-9_-]{11}")) == true && !it.file.isFile
+        }
+    }
+
+    private fun isPreparedRemoteFor(track: Track): Boolean {
+        val prepared = preparedRemoteTrack ?: return false
+        if (preparedRemoteStreamPlayer?.isActive() != true || preparedRemoteForIdentity != track.identity) return false
+        if (queue.none { it.identity == prepared.identity }) return false
+        if (!shuffle) {
+            val index = queue.indexOfFirst { it.identity == track.identity }
+            return index >= 0 && queue.getOrNull(index + 1)?.identity == prepared.identity
+        }
+        return true
+    }
+
+    private fun discardPreparedRemoteStream() {
+        remotePreloadGeneration++
+        val prepared = preparedRemoteStreamPlayer
+        val session = preparedRemoteSessionId
+        preparedRemoteStreamPlayer = null
+        preparedRemoteSessionId = null
+        preparedRemoteTrack = null
+        preparedRemoteForIdentity = null
+        preparedRemoteDurationMs = 0L
+        preparedRemoteResolver = null
+        runCatching { prepared?.stop() }
+        runCatching { prepared?.close() }
+        audioStreamProxy?.closeSession(session)
+    }
+
+    private fun prepareNextRemoteTrack(track: Track) {
+        discardPreparedRemoteStream()
+        if ((!gaplessPlaybackEnabled && !crossfadeEnabled) || currentTrack?.identity != track.identity) return
+        val next = nextOnlineCandidate(track) ?: return
+        val generation = remotePreloadGeneration
+        val remoteId = next.remoteId ?: return
+
+        playbackPreparationExecutor.execute {
+            var sessionId: String? = null
+            var engine: DesktopRemoteStreamPlayer? = null
+            val result = runCatching {
+                val online = OnlineTrack(
+                    id = remoteId,
+                    title = next.title,
+                    artist = next.artist,
+                    url = next.sourceUrl.orEmpty(),
+                    durationMs = next.durationMs,
+                    thumbnailUrl = next.thumbnailUrl,
+                    album = next.album
+                )
+                val resolved = youtubeService.resolveAudio(
+                    track = online,
+                    resolverPreference = playbackResolverPreference,
+                    preferredResolver = lastSuccessfulPlaybackResolver
+                ) { message ->
+                    SwingUtilities.invokeLater {
+                        if (remotePreloadGeneration == generation && currentTrack?.identity == track.identity) {
+                            playbackResolverStatus = "Next track · " + message
+                        }
+                    }
+                }
+                val route = youtubeService.lastResolvedResolver(remoteId)
+                    ?: throw IllegalStateException("The next-track resolver did not identify its route.")
+                val proxy = getAudioStreamProxy()
+                    ?: throw IllegalStateException("The Windows audio proxy is unavailable for next-track preloading.")
+                val source = proxy.open(online, resolved, route)
+                sessionId = source.sessionId
+                engine = DesktopRemoteStreamPlayer()
+                engine!!.play(
+                    streamUrl = source.url,
+                    volume = 0f,
+                    onReady = { mediaDuration ->
+                        SwingUtilities.invokeLater {
+                            if (
+                                remotePreloadGeneration != generation ||
+                                currentTrack?.identity != track.identity ||
+                                (!gaplessPlaybackEnabled && !crossfadeEnabled) ||
+                                isRemoteStreaming.not()
+                            ) {
+                                runCatching { engine?.close() }
+                                audioStreamProxy?.closeSession(sessionId)
+                            } else {
+                                preparedRemoteStreamPlayer = engine
+                                preparedRemoteSessionId = sessionId
+                                preparedRemoteTrack = next
+                                preparedRemoteForIdentity = track.identity
+                                preparedRemoteDurationMs = mediaDuration.takeIf { it > 0L } ?: next.durationMs
+                                preparedRemoteResolver = route
+                                playbackResolverStatus = "Next track is preloaded for a gapless transition."
+                            }
+                        }
+                    },
+                    onPosition = { position, _ ->
+                        SwingUtilities.invokeLater {
+                            if (currentTrack?.identity == next.identity && remoteStreamPlayer === engine) {
+                                positionMs = position.coerceIn(0L, durationMs.coerceAtLeast(0L))
+                            }
+                        }
+                    },
+                    onEnd = {
+                        SwingUtilities.invokeLater {
+                            if (currentTrack?.identity == next.identity && remoteStreamPlayer === engine) {
+                                onTrackCompleted(next)
+                            }
+                        }
+                    },
+                    onError = { error ->
+                        SwingUtilities.invokeLater {
+                            if (preparedRemoteStreamPlayer === engine) {
+                                discardPreparedRemoteStream()
+                            } else if (currentTrack?.identity == next.identity && remoteStreamPlayer === engine) {
+                                fallbackToCachedOnlineAudio(next, activeOnlineRequestId, error)
+                            } else {
+                                runCatching { engine?.close() }
+                                audioStreamProxy?.closeSession(sessionId)
+                            }
+                        }
+                    },
+                    onSpectrum = { samples ->
+                        if (visualizerEnabled && currentTrack?.identity == next.identity) {
+                            SwingUtilities.invokeLater {
+                                if (currentTrack?.identity == next.identity && remoteStreamPlayer === engine) {
+                                    visualizerBars = samples
+                                }
+                            }
+                        }
+                    },
+                    autoPlay = false
+                )
+            }
+            result.onFailure { error ->
+                runCatching { engine?.close() }
+                audioStreamProxy?.closeSession(sessionId)
+                SwingUtilities.invokeLater {
+                    if (remotePreloadGeneration == generation && currentTrack?.identity == track.identity) {
+                        playbackResolverStatus = "Next-track preload unavailable; playback will continue normally."
+                    }
+                }
+            }
+        }
+    }
+
+    private fun activatePreparedRemote(crossfade: Boolean): Boolean {
+        val sourceTrack = currentTrack ?: return false
+        val nextTrack = preparedRemoteTrack ?: return false
+        val nextPlayer = preparedRemoteStreamPlayer ?: return false
+        val nextSession = preparedRemoteSessionId ?: return false
+        if (preparedRemoteForIdentity != sourceTrack.identity || !isPreparedRemoteFor(sourceTrack)) {
+            discardPreparedRemoteStream()
+            return false
+        }
+
+        val previousPlayer = remoteStreamPlayer
+        val previousSession = activeProxySessionId
+        val nextDuration = preparedRemoteDurationMs.takeIf { it > 0L } ?: nextTrack.durationMs
+        val nextRoute = preparedRemoteResolver
+        remotePreloadGeneration++
+        preparedRemoteStreamPlayer = null
+        preparedRemoteSessionId = null
+        preparedRemoteTrack = null
+        preparedRemoteForIdentity = null
+        preparedRemoteDurationMs = 0L
+        preparedRemoteResolver = null
+
+        remoteStreamPlayer = nextPlayer
+        activeProxySessionId = nextSession
+        currentTrack = nextTrack
+        durationMs = nextDuration
+        positionMs = 0L
+        isRemoteStreaming = true
+        isPlaying = true
+        preferences.put("lastTrack", nextTrack.identity)
+        addToHistory(nextTrack)
+        onTrackChanged?.invoke(nextTrack)
+        if (!applyingRoomPlayback) onRoomTrackChanged?.invoke(nextTrack)
+        loadLyrics(nextTrack, fetchOnline = true)
+        requestWaveform(nextTrack)
+
+        if (crossfade) {
+            remoteCrossfadePreviousPlayer = previousPlayer
+            remoteCrossfadePreviousSessionId = previousSession
+            remoteCrossfadeStartedAtMs = System.currentTimeMillis()
+            nextPlayer.setVolume(0f)
+            previousPlayer.setVolume(volumeLevel)
+            nextPlayer.resume()
+            startRemoteCrossfadeTimer()
+        } else {
+            remoteCrossfadePreviousPlayer = null
+            remoteCrossfadePreviousSessionId = null
+            nextPlayer.setVolume(volumeLevel)
+            nextPlayer.resume()
+            runCatching { previousPlayer.stop() }
+            runCatching { previousPlayer.close() }
+            audioStreamProxy?.closeSession(previousSession)
+            prepareNextRemoteTrack(nextTrack)
+        }
+
+        nextTrack.remoteId?.let(::rememberSuccessfulPlaybackResolver)
+        playbackResolverStatus = if (crossfade) {
+            "Crossfading into " + nextTrack.title + "."
+        } else {
+            "Gapless transition · " + nextTrack.title
+        }
+        if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(true, 0L)
+        return true
+    }
+
+    private fun startRemoteCrossfadeTimer() {
+        remoteCrossfadeTimer?.cancel()
+        val duration = crossfadeDurationMs.coerceIn(1000L, 12000L)
+        val nextPlayer = remoteStreamPlayer
+        val previousPlayer = remoteCrossfadePreviousPlayer ?: return
+        remoteCrossfadeTimer = Timer("Quantune online crossfade", true).apply {
+            scheduleAtFixedRate(object : TimerTask() {
+                override fun run() {
+                    val elapsed = (System.currentTimeMillis() - remoteCrossfadeStartedAtMs).coerceAtLeast(0L)
+                    val fraction = (elapsed.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                    SwingUtilities.invokeLater {
+                        if (remoteStreamPlayer !== nextPlayer || remoteCrossfadePreviousPlayer !== previousPlayer) return@invokeLater
+                        val incomingGain = kotlin.math.sin(fraction * (Math.PI.toFloat() / 2f))
+                        val outgoingGain = kotlin.math.cos(fraction * (Math.PI.toFloat() / 2f))
+                        nextPlayer.setVolume(volumeLevel * incomingGain)
+                        previousPlayer.setVolume(volumeLevel * outgoingGain)
+                        if (fraction >= 1f) {
+                            remoteCrossfadeTimer?.cancel()
+                            remoteCrossfadeTimer = null
+                            val oldSession = remoteCrossfadePreviousSessionId
+                            remoteCrossfadePreviousPlayer = null
+                            remoteCrossfadePreviousSessionId = null
+                            runCatching { previousPlayer.stop() }
+                            runCatching { previousPlayer.close() }
+                            audioStreamProxy?.closeSession(oldSession)
+                            nextPlayer.setVolume(volumeLevel)
+                            currentTrack?.let(::prepareNextRemoteTrack)
+                        }
+                    }
+                }
+            }, 0L, 80L)
+        }
+    }
+
+    private fun cancelRemoteCrossfadeImmediately() {
+        remoteCrossfadeTimer?.cancel()
+        remoteCrossfadeTimer = null
+        val previous = remoteCrossfadePreviousPlayer
+        val session = remoteCrossfadePreviousSessionId
+        remoteCrossfadePreviousPlayer = null
+        remoteCrossfadePreviousSessionId = null
+        runCatching { previous?.stop() }
+        runCatching { previous?.close() }
+        audioStreamProxy?.closeSession(session)
+        if (isRemoteStreaming) remoteStreamPlayer.setVolume(volumeLevel)
+    }
+
+    private fun advanceRemoteCrossfadeIfNeeded() {
+        if (!crossfadeEnabled || remoteCrossfadePreviousPlayer != null) return
+        val activeTrack = currentTrack ?: return
+        if (!isPreparedRemoteFor(activeTrack)) return
+        val remaining = (durationMs - positionMs).coerceAtLeast(0L)
+        if (remaining <= crossfadeDurationMs.coerceIn(1000L, 12000L)) {
+            activatePreparedRemote(crossfade = true)
+        }
     }
 
     private fun replaceTrackReferences(identity: String, updated: Track) {
