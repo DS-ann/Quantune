@@ -807,7 +807,10 @@ class DesktopPlayer {
                     val rate = pcmStream.format.sampleRate.takeIf { it.isFinite() && it > 0f } ?: 44100f
                     (rate * (track.durationMs.coerceAtLeast(0L) / 1000.0)).toLong()
                 }
-                val estimatedBytes = estimatedFrames.coerceAtLeast(0L) * frameSize.toLong()
+                if (estimatedFrames <= 0L) {
+                    throw IllegalStateException("Track duration is unavailable for safe preloading.")
+                }
+                val estimatedBytes = estimatedFrames * frameSize.toLong()
                 if (estimatedBytes > MAX_PRELOAD_PCM_BYTES) {
                     throw IllegalStateException("Track is too large for safe preloading.")
                 }
@@ -874,11 +877,16 @@ class DesktopPlayer {
         return queue.getOrNull(nextIndex)?.takeIf { it.file.isFile }
     }
 
-    private fun isPreparedFor(track: Track): Boolean =
-        preparedClip != null &&
-            preparedTrack != null &&
-            preparedForIdentity == track.identity &&
-            preparedTrack?.identity?.let { preparedId -> queue.any { it.identity == preparedId } } == true
+    private fun isPreparedFor(track: Track): Boolean {
+        val prepared = preparedTrack ?: return false
+        if (preparedClip == null || preparedForIdentity != track.identity) return false
+        if (queue.none { it.identity == prepared.identity }) return false
+        if (!shuffle) {
+            val index = queue.indexOfFirst { it.identity == track.identity }
+            return index >= 0 && queue.getOrNull(index + 1)?.identity == prepared.identity
+        }
+        return true
+    }
 
     private fun discardPreparedClip() {
         val old = preparedClip
@@ -923,7 +931,7 @@ class DesktopPlayer {
         val sourceTrack = currentTrack ?: return false
         val next = preparedClip ?: return false
         val nextTrack = preparedTrack ?: return false
-        if (preparedForIdentity != sourceTrack.identity || queue.none { it.identity == nextTrack.identity }) {
+        if (preparedForIdentity != sourceTrack.identity || !isPreparedFor(sourceTrack)) {
             discardPreparedClip()
             return false
         }
@@ -1703,6 +1711,12 @@ class DesktopPlayer {
         if (index !in equalizerBands.indices) return
         equalizerBands[index] = gainDb.coerceIn(-12f, 12f)
         persistSettings()
+        // The slider can emit dozens of values per second. Invalidate the stale
+        // preloaded PCM now; the UI rebuilds it once the drag operation finishes.
+        cancelPlaybackPreparation()
+    }
+
+    fun refreshPlaybackPreload() {
         currentTrack?.let(::prepareNextLocalTrack)
     }
 
