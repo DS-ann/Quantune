@@ -187,6 +187,20 @@ class DesktopPlayer {
     var lyricsStatus by mutableStateOf("Local .lrc files are checked first, then YouTube Music and the synced-first online provider chain.")
     var isLyricsLoading by mutableStateOf(false)
     var lyricsAreSynced by mutableStateOf(true)
+    var lyricsTranslationSettings by mutableStateOf(DesktopAiLyricsTranslationSettingsStore.load())
+    var lyricsTranslationStatus by mutableStateOf("AI lyrics translation is optional. Configure a provider and API key in Settings.")
+    var isLyricsTranslating by mutableStateOf(false)
+    var showTranslatedLyrics by mutableStateOf(false)
+    val translatedLyrics = mutableStateListOf<LyricLine>()
+    private var translatedLyricsTrackIdentity: String? = null
+    private var translatedLyricsSourceHash: String? = null
+    private var lyricsTranslationGeneration = 0L
+
+    val hasTranslatedLyricsForCurrentTrack: Boolean
+        get() = translatedLyricsTrackIdentity == currentTrack?.identity && translatedLyrics.isNotEmpty()
+
+    val displayedLyrics: List<LyricLine>
+        get() = if (showTranslatedLyrics && hasTranslatedLyricsForCurrentTrack) translatedLyrics else lyrics
     var selectedPlaylistId by mutableStateOf<String?>(null)
     var playlistUploadInProgress by mutableStateOf(false)
     var playlistActionMessage by mutableStateOf<String?>(null)
@@ -1005,6 +1019,13 @@ class DesktopPlayer {
         currentTrack = track
         preferences.put("lastTrack", track.identity)
         if (!sameTrack) {
+            lyricsTranslationGeneration++
+            translatedLyrics.clear()
+            translatedLyricsTrackIdentity = null
+            translatedLyricsSourceHash = null
+            showTranslatedLyrics = false
+            isLyricsTranslating = false
+            lyricsTranslationStatus = "AI translation is ready when lyrics are loaded."
             addToHistory(track)
             onTrackChanged?.invoke(track)
             if (!applyingRoomPlayback) onRoomTrackChanged?.invoke(track)
@@ -2536,8 +2557,126 @@ class DesktopPlayer {
         persistSettings()
     }
 
+    fun saveLyricsTranslationSettings(settings: DesktopAiLyricsTranslationSettings) {
+        runCatching {
+            DesktopAiLyricsTranslationSettingsStore.save(settings)
+            lyricsTranslationSettings = settings
+            lyricsTranslationStatus = if (settings.enabled) {
+                "Translation provider: ${settings.provider} · ${settings.targetLanguage}"
+            } else {
+                "AI lyrics translation is disabled."
+            }
+        }.onFailure { error ->
+            lyricsTranslationStatus = error.message ?: "Could not save translation settings."
+        }
+    }
+
+    fun showOriginalLyrics() {
+        showTranslatedLyrics = false
+        lyricsTranslationStatus = "Showing the original lyrics."
+    }
+
+    fun translateLyrics() {
+        val track = currentTrack
+        if (track == null) {
+            lyricsTranslationStatus = "Start a track before translating lyrics."
+            return
+        }
+        if (!lyricsTranslationSettings.enabled) {
+            lyricsTranslationStatus = "Enable AI lyrics translation in Settings first."
+            return
+        }
+        if (lyrics.isEmpty()) {
+            lyricsTranslationStatus = "Load lyrics before requesting a translation."
+            return
+        }
+        if (isLyricsTranslating) return
+
+        val settings = lyricsTranslationSettings
+        val originalLines = lyrics.toList()
+        val source = originalLines.joinToString("\n") { line ->
+            line.content.ifBlank { line.words.joinToString("") { it.text } }
+        }
+        val trackIdentity = track.identity
+        val sourceHash = translationSourceHash(trackIdentity, source, settings)
+        if (
+            translatedLyricsTrackIdentity == trackIdentity &&
+            translatedLyricsSourceHash == sourceHash &&
+            translatedLyrics.isNotEmpty()
+        ) {
+            showTranslatedLyrics = true
+            lyricsTranslationStatus = "Showing cached translation · ${settings.targetLanguage}"
+            return
+        }
+
+        val generation = ++lyricsTranslationGeneration
+        isLyricsTranslating = true
+        showTranslatedLyrics = false
+        lyricsTranslationStatus = "Translating lyrics into ${settings.targetLanguage} with ${settings.provider}…"
+        Thread({
+            val result = runCatching {
+                val key = DesktopAiLyricsTranslationSecretStore.read(settings.provider)
+                require(key.isNotBlank()) {
+                    "Save an API key for ${settings.provider} in Settings → AI lyrics translation first."
+                }
+                val translatedText = DesktopAiLyricsTranslationService.translate(source, settings, key)
+                DesktopAiLyricsTranslationService.mapToSyncedLines(originalLines, translatedText)
+            }
+            SwingUtilities.invokeLater {
+                if (generation != lyricsTranslationGeneration) return@invokeLater
+                isLyricsTranslating = false
+                if (currentTrack?.identity != trackIdentity) {
+                    lyricsTranslationStatus = "Translation discarded because the current track changed."
+                    return@invokeLater
+                }
+                result.onSuccess { mapped ->
+                    translatedLyrics.clear()
+                    translatedLyrics.addAll(mapped)
+                    translatedLyricsTrackIdentity = trackIdentity
+                    translatedLyricsSourceHash = sourceHash
+                    showTranslatedLyrics = true
+                    lyricsTranslationStatus = "Translated into ${settings.targetLanguage} · ${settings.provider}"
+                }.onFailure { error ->
+                    lyricsTranslationStatus = error.message ?: "Lyrics translation failed."
+                }
+            }
+        }, "Quantune AI lyrics translation").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun translationSourceHash(
+        trackIdentity: String,
+        source: String,
+        settings: DesktopAiLyricsTranslationSettings
+    ): String {
+        val input = listOf(
+            trackIdentity,
+            source,
+            settings.provider,
+            settings.model,
+            settings.customEndpoint,
+            settings.targetLanguage,
+            settings.mode,
+            settings.deeplFormality,
+            settings.systemPrompt
+        ).joinToString("\u001f")
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(input.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
     private fun loadLyrics(track: Track, fetchOnline: Boolean, force: Boolean = false) {
-        if (force) lyricsRequested.remove(track.identity)
+        if (force) {
+            lyricsRequested.remove(track.identity)
+            lyricsTranslationGeneration++
+            translatedLyrics.clear()
+            translatedLyricsTrackIdentity = null
+            translatedLyricsSourceHash = null
+            showTranslatedLyrics = false
+            isLyricsTranslating = false
+        }
         val sidecar = File(track.file.parentFile, track.file.nameWithoutExtension + ".lrc")
         if (sidecar.isFile) {
             val local = lyricsService.parseLrc(runCatching { sidecar.readText(Charsets.UTF_8) }.getOrDefault(""))

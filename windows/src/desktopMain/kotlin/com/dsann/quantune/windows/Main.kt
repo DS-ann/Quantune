@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
@@ -769,8 +770,9 @@ private fun QueuePage(player: DesktopPlayer) {
 
 @Composable
 private fun LyricsPage(player: DesktopPlayer) {
-    val timeline = remember(player.currentTrack, player.lyrics.size) {
-        LineSyncedLyricTimeline.build(player.lyrics.toList())
+    val displayedLyrics = player.displayedLyrics
+    val timeline = remember(player.currentTrack, displayedLyrics.size, player.showTranslatedLyrics) {
+        LineSyncedLyricTimeline.build(displayedLyrics)
     }
     val activeIndex = LineSyncedLyricTimeline.activeLineIndexAtStart(timeline, player.positionMs, player.durationMs)
     Column(
@@ -793,10 +795,28 @@ private fun LyricsPage(player: DesktopPlayer) {
                 onClick = player::reloadLyrics,
                 enabled = !player.isLyricsLoading && player.currentTrack != null
             ) { Text(if (player.isLyricsLoading) "Searching…" else "Refresh") }
+            TextButton(
+                onClick = player::translateLyrics,
+                enabled = !player.isLyricsTranslating && player.lyrics.isNotEmpty() &&
+                    player.lyricsTranslationSettings.enabled
+            ) { Text(if (player.isLyricsTranslating) "Translating…" else "Translate") }
+            if (player.hasTranslatedLyricsForCurrentTrack) {
+                TextButton(
+                    onClick = {
+                        player.showTranslatedLyrics = !player.showTranslatedLyrics
+                    }
+                ) { Text(if (player.showTranslatedLyrics) "Original" else "Translation") }
+            }
             TextButton(onClick = { player.showLyricsOverlay = true }) { Text("Floating lyrics") }
         }
+        Text(
+            player.lyricsTranslationStatus,
+            modifier = Modifier.fillMaxWidth(),
+            fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f)
+        )
         Spacer(Modifier.height(12.dp))
-        if (player.lyrics.isEmpty()) {
+        if (displayedLyrics.isEmpty()) {
             EmptyPanel(
                 title = if (player.isLyricsLoading) "Looking for lyrics…" else "No lyrics found",
                 subtitle = "Quantune checks local .lrc files, then the official YouTube Music lyrics tab when available, followed by LyricsPlus, Bini, SyncLRC, NetEase, LiriQo and LRCLIB. Word-timed results are retained where supplied.",
@@ -809,7 +829,7 @@ private fun LyricsPage(player: DesktopPlayer) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 contentPadding = PaddingValues(vertical = 30.dp)
             ) {
-                itemsIndexed(player.lyrics) { index, line ->
+                itemsIndexed(displayedLyrics) { index, line ->
                     val lineIsActive = index == activeIndex && player.lyricsAreSynced
                     val activeColor = MaterialTheme.colorScheme.onSurface
                     val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
@@ -1606,6 +1626,15 @@ private fun openExternalUrl(value: String) {
 @Composable
 private fun SettingsPage(player: DesktopPlayer) {
     var accountConnected by remember { mutableStateOf(DesktopAccountSession.isConnected) }
+    var translationSettings by remember { mutableStateOf(player.lyricsTranslationSettings) }
+    var showTranslationConfiguration by remember { mutableStateOf(false) }
+    var translationProviderMenuOpen by remember { mutableStateOf(false) }
+    var translationModeMenuOpen by remember { mutableStateOf(false) }
+    var translationFormalityMenuOpen by remember { mutableStateOf(false) }
+    var translationApiKey by remember { mutableStateOf("") }
+    var translationKeySaved by remember(translationSettings.provider) {
+        mutableStateOf(DesktopAiLyricsTranslationSecretStore.hasKey(translationSettings.provider))
+    }
     val cachePreferences = remember { java.util.prefs.Preferences.userRoot().node("com/dsann/quantune/windows") }
     var showCachedTracks by remember { mutableStateOf(false) }
     var cacheSearch by remember { mutableStateOf("") }
@@ -1785,6 +1814,222 @@ private fun SettingsPage(player: DesktopPlayer) {
                 )
             }
         }
+        HorizontalDivider(Modifier.padding(vertical = 18.dp))
+        Text("AI lyrics translation", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        SettingRow(
+            "Enable AI lyrics translation",
+            "Translate loaded lyrics using your chosen provider. Lyrics are sent only when you press Translate."
+        ) {
+            Switch(
+                checked = translationSettings.enabled,
+                onCheckedChange = { translationSettings = translationSettings.copy(enabled = it) }
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    translationSettings.provider + " · " + translationSettings.targetLanguage,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    if (translationKeySaved) "API key protected for this Windows user"
+                    else "No API key saved for this provider",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+            }
+            OutlinedButton(onClick = { showTranslationConfiguration = !showTranslationConfiguration }) {
+                Text(if (showTranslationConfiguration) "Close" else "Configure")
+            }
+        }
+        Button(
+            onClick = { player.saveLyricsTranslationSettings(translationSettings) },
+            enabled = translationSettings.targetLanguage.isNotBlank() &&
+                (translationSettings.provider == "DeepL" ||
+                    translationSettings.model.isNotBlank())
+        ) { Text("Save translation settings") }
+        if (showTranslationConfiguration) {
+            Text("Translation provider", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Box {
+                OutlinedButton(
+                    onClick = { translationProviderMenuOpen = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Provider · " + translationSettings.provider) }
+                DropdownMenu(
+                    expanded = translationProviderMenuOpen,
+                    onDismissRequest = { translationProviderMenuOpen = false }
+                ) {
+                    DesktopAiLyricsTranslationCatalog.providers.forEach { provider ->
+                        DropdownMenuItem(
+                            text = { Text(provider) },
+                            onClick = {
+                                translationSettings = translationSettings.copy(
+                                    provider = provider,
+                                    model = DesktopAiLyricsTranslationCatalog.defaultModelFor(provider)
+                                )
+                                translationApiKey = ""
+                                translationKeySaved = DesktopAiLyricsTranslationSecretStore.hasKey(provider)
+                                translationProviderMenuOpen = false
+                            }
+                        )
+                    }
+                }
+            }
+            if (translationSettings.provider == "Custom") {
+                OutlinedTextField(
+                    value = translationSettings.customEndpoint,
+                    onValueChange = { translationSettings = translationSettings.copy(customEndpoint = it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Custom HTTPS endpoint") },
+                    placeholder = { Text("https://host.example/v1/chat/completions") }
+                )
+            }
+            if (translationSettings.provider != "DeepL") {
+                OutlinedTextField(
+                    value = translationSettings.model,
+                    onValueChange = { translationSettings = translationSettings.copy(model = it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("Model ID") }
+                )
+                DesktopAiLyricsTranslationCatalog.modelsFor(translationSettings.provider).takeIf { it.isNotEmpty() }?.let { models ->
+                    Text("Suggested models: " + models.take(4).joinToString(" · "), fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                }
+            } else {
+                Text(
+                    "DeepL uses its own model and does not require a model ID.",
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+            }
+            OutlinedTextField(
+                value = translationSettings.targetLanguage,
+                onValueChange = { translationSettings = translationSettings.copy(targetLanguage = it) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Translate into") },
+                placeholder = { Text("Bengali, Hindi, English…") }
+            )
+            if (translationSettings.provider == "DeepL") {
+                Box {
+                    OutlinedButton(
+                        onClick = { translationFormalityMenuOpen = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("DeepL formality · " + translationSettings.deeplFormality) }
+                    DropdownMenu(
+                        expanded = translationFormalityMenuOpen,
+                        onDismissRequest = { translationFormalityMenuOpen = false }
+                    ) {
+                        listOf("default", "more", "less").forEach { value ->
+                            DropdownMenuItem(
+                                text = { Text(value) },
+                                onClick = {
+                                    translationSettings = translationSettings.copy(deeplFormality = value)
+                                    translationFormalityMenuOpen = false
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                Box {
+                    OutlinedButton(
+                        onClick = { translationModeMenuOpen = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Mode · " + translationSettings.mode) }
+                    DropdownMenu(
+                        expanded = translationModeMenuOpen,
+                        onDismissRequest = { translationModeMenuOpen = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Literal · translate meaning") },
+                            onClick = {
+                                translationSettings = translationSettings.copy(mode = "Literal")
+                                translationModeMenuOpen = false
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Transcribed · reproduce pronunciation") },
+                            onClick = {
+                                translationSettings = translationSettings.copy(mode = "Transcribed")
+                                translationModeMenuOpen = false
+                            }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = translationSettings.systemPrompt,
+                    onValueChange = { translationSettings = translationSettings.copy(systemPrompt = it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Custom system prompt (optional)") },
+                    placeholder = { Text("Use {lineCount} for the number of lyric lines.") },
+                    minLines = 3,
+                    maxLines = 6
+                )
+                TextButton(onClick = {
+                    translationSettings = translationSettings.copy(systemPrompt = "")
+                }) { Text("Reset prompt") }
+            }
+            Text("API credentials", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            OutlinedTextField(
+                value = translationApiKey,
+                onValueChange = { translationApiKey = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                label = { Text(translationSettings.provider + " API key") },
+                placeholder = { Text("Credentials are encrypted with Windows DPAPI.") }
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        runCatching {
+                            DesktopAiLyricsTranslationSecretStore.save(translationSettings.provider, translationApiKey)
+                        }.onSuccess {
+                            translationApiKey = ""
+                            translationKeySaved = true
+                        }.onFailure { error ->
+                            player.lyricsTranslationStatus = error.message ?: "Could not protect the API key."
+                        }
+                    },
+                    enabled = translationApiKey.isNotBlank(),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Save API key") }
+                OutlinedButton(
+                    onClick = {
+                        DesktopAiLyricsTranslationSecretStore.clear(translationSettings.provider)
+                        translationApiKey = ""
+                        translationKeySaved = false
+                    },
+                    enabled = translationKeySaved,
+                    modifier = Modifier.weight(1f)
+                ) { Text("Remove key") }
+            }
+            val keyHelp = DesktopAiLyricsTranslationCatalog.keyHelpUrl(translationSettings.provider)
+            if (keyHelp.isNotBlank()) {
+                TextButton(onClick = {
+                    runCatching {
+                        if (java.awt.Desktop.isDesktopSupported()) {
+                            java.awt.Desktop.getDesktop().browse(java.net.URI(keyHelp))
+                        }
+                    }
+                }) { Text("Get " + translationSettings.provider + " API key") }
+            }
+            Text(
+                "Model IDs and provider quotas change independently. Verify the exact model name with your provider. Lyrics are transmitted only after you choose Translate.",
+                fontSize = 10.sp,
+                lineHeight = 14.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            )
+        }
+        Text(
+            player.lyricsTranslationStatus,
+            fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+        )
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Equalizer", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SettingRow("Enable 10-band equalizer", "Applies software EQ to the next track opened.") {
@@ -2550,8 +2795,9 @@ private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
 
 @Composable
 private fun FloatingLyricsWindow(player: DesktopPlayer) {
-    val timeline = remember(player.currentTrack, player.lyrics.size) {
-        LineSyncedLyricTimeline.build(player.lyrics.toList())
+    val displayedLyrics = player.displayedLyrics
+    val timeline = remember(player.currentTrack, displayedLyrics.size, player.showTranslatedLyrics) {
+        LineSyncedLyricTimeline.build(displayedLyrics)
     }
     val active = LineSyncedLyricTimeline.activeLineIndexAtStart(timeline, player.positionMs, player.durationMs)
     Column(
@@ -2560,8 +2806,25 @@ private fun FloatingLyricsWindow(player: DesktopPlayer) {
     ) {
         Text(player.currentTrack?.title ?: "Quantune lyrics", fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1)
         Text(player.currentTrack?.artist ?: "", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = player::translateLyrics,
+                enabled = !player.isLyricsTranslating && player.lyrics.isNotEmpty() &&
+                    player.lyricsTranslationSettings.enabled
+            ) { Text(if (player.isLyricsTranslating) "Translating…" else "Translate") }
+            if (player.hasTranslatedLyricsForCurrentTrack) {
+                TextButton(onClick = {
+                    player.showTranslatedLyrics = !player.showTranslatedLyrics
+                }) { Text(if (player.showTranslatedLyrics) "Original" else "Translation") }
+            }
+        }
+        Text(
+            player.lyricsTranslationStatus,
+            fontSize = 10.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f)
+        )
         Spacer(Modifier.height(12.dp))
-        if (player.lyrics.isEmpty()) {
+        if (displayedLyrics.isEmpty()) {
             Text(if (player.isLyricsLoading) "Searching for lyrics…" else player.lyricsStatus, fontSize = 13.sp)
         } else {
             LazyColumn(
@@ -2569,7 +2832,7 @@ private fun FloatingLyricsWindow(player: DesktopPlayer) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 contentPadding = PaddingValues(vertical = 30.dp)
             ) {
-                itemsIndexed(player.lyrics) { index, line ->
+                itemsIndexed(displayedLyrics) { index, line ->
                     val lineIsActive = index == active && player.lyricsAreSynced
                     val activeColor = MaterialTheme.colorScheme.onSurface
                     val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
