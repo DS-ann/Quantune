@@ -492,6 +492,12 @@ class DesktopYouTubeService {
         }
     }.getOrDefault(false)
 
+    fun onStreamCacheCompleted(file: File) {
+        if (!file.isFile) return
+        file.setLastModified(System.currentTimeMillis())
+        file.parentFile?.let { trimCache(it, file) }
+    }
+
     private fun trimCache(directory: File, protected: File) {
         val files = directory.listFiles()
             ?.filter { it.isFile && it != protected && !it.name.endsWith(".part", true) }
