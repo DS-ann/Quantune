@@ -23,6 +23,7 @@ kotlin {
                 implementation("com.github.trilarion:java-vorbis-support:1.2.1")
                 implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.5")
                 implementation("com.google.code.gson:gson:2.13.2")
+                implementation("org.xerial:sqlite-jdbc:3.47.1.0")
                 implementation("net.java.dev.jna:jna:5.19.1")
                 implementation("net.java.dev.jna:jna-platform:5.19.1")
                 implementation("com.github.Adonai:jaudiotagger:2.3.14")
