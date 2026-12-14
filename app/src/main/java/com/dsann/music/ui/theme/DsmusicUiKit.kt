@@ -8,6 +8,7 @@ import android.net.NetworkRequest
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
@@ -18,6 +19,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -42,6 +44,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -1307,7 +1310,7 @@ fun DropdownMenu(
     modifier: Modifier = Modifier,
     offset: androidx.compose.ui.unit.DpOffset = androidx.compose.ui.unit.DpOffset.Zero,
     properties: PopupProperties = PopupProperties(),
-    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(14.dp),
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(18.dp),
     containerColor: Color = DsmusicTheme.colorScheme.surfaceContainerHigh,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
@@ -1352,7 +1355,8 @@ fun DropdownMenu(
             ) {
                 Column(
                     modifier = modifier
-                        .widthIn(min = 176.dp, max = 288.dp)
+                        .widthIn(min = 184.dp, max = 296.dp)
+                        .shadow(16.dp, shape, clip = false)
                         .clip(shape)
                         .background(containerColor)
                         .border(
@@ -1381,24 +1385,68 @@ fun DropdownMenuItem(
     colors: DsmusicListItemColors = ListItemDefaults.colors(),
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
 ) {
-    val itemShape = RoundedCornerShape(10.dp)
+    val itemShape = RoundedCornerShape(12.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val itemBackground by animateColorAsState(
+        targetValue = when {
+            !enabled -> DsmusicTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.28f)
+            isPressed -> DsmusicTheme.colorScheme.primaryContainer.copy(alpha = 0.58f)
+            else -> DsmusicTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.42f)
+        },
+        animationSpec = tween(durationMillis = 115, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "dropdown-item-background"
+    )
     val itemBorder = DsmusicTheme.colorScheme.outlineVariant.copy(
-        alpha = if (enabled) 0.72f else 0.38f
+        alpha = if (isPressed && enabled) 0.78f else if (enabled) 0.42f else 0.24f
     )
     Row(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .clip(itemShape)
-            .background(colors.containerColor)
+            .background(itemBackground)
             .border(1.dp, itemBorder, itemShape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick
+            )
             .padding(contentPadding),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(11.dp)
     ) {
-        leadingIcon?.invoke()
-        Box(Modifier.weight(1f)) { CompositionLocalProvider(LocalDsmusicContentColor provides colors.headlineColor) { text() } }
+        if (leadingIcon != null) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(
+                        DsmusicTheme.colorScheme.primaryContainer.copy(
+                            alpha = if (enabled) 0.48f else 0.18f
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                CompositionLocalProvider(
+                    LocalDsmusicContentColor provides if (enabled) {
+                        DsmusicTheme.colorScheme.primary
+                    } else {
+                        DsmusicTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                    }
+                ) {
+                    leadingIcon()
+                }
+            }
+        }
+        Box(Modifier.weight(1f)) {
+            CompositionLocalProvider(
+                LocalDsmusicContentColor provides if (enabled) colors.headlineColor else colors.disabledContentColor
+            ) {
+                text()
+            }
+        }
         trailingIcon?.invoke()
     }
 }
