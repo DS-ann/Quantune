@@ -58,6 +58,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import com.dsann.music.ui.theme.HorizontalDivider
@@ -250,6 +254,7 @@ internal fun QueueManagementMenu(
             if (!selectionMode) {
                 DropdownMenuItem(
                     text = { Text("Select") },
+                    leadingIcon = { Icon(Icons.Rounded.Check, null) },
                     enabled = queueSize > 0 && !isBusy,
                     onClick = {
                         expanded = false
@@ -258,6 +263,7 @@ internal fun QueueManagementMenu(
                 )
                 DropdownMenuItem(
                     text = { Text("Download full queue") },
+                    leadingIcon = { Icon(Icons.Rounded.Download, null) },
                     enabled = queueSize > 0 && !isBusy,
                     onClick = {
                         expanded = false
@@ -266,6 +272,7 @@ internal fun QueueManagementMenu(
                 )
                 DropdownMenuItem(
                     text = { Text("Convert to playlist") },
+                    leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
                     enabled = queueSize > 0 && !isBusy,
                     onClick = {
                         expanded = false
@@ -275,6 +282,7 @@ internal fun QueueManagementMenu(
             } else {
                 DropdownMenuItem(
                     text = { Text("Select all") },
+                    leadingIcon = { Icon(Icons.Rounded.Check, null) },
                     enabled = queueSize > 0 && !isBusy,
                     onClick = {
                         expanded = false
@@ -283,6 +291,7 @@ internal fun QueueManagementMenu(
                 )
                 DropdownMenuItem(
                     text = { Text("Download selected ($selectedCount)") },
+                    leadingIcon = { Icon(Icons.Rounded.Download, null) },
                     enabled = selectedCount > 0 && !isBusy,
                     onClick = {
                         expanded = false
@@ -291,6 +300,7 @@ internal fun QueueManagementMenu(
                 )
                 DropdownMenuItem(
                     text = { Text("Add to playlist / Create") },
+                    leadingIcon = { Icon(Icons.Rounded.PlaylistAdd, null) },
                     enabled = selectedCount > 0 && !isBusy,
                     onClick = {
                         expanded = false
@@ -299,6 +309,7 @@ internal fun QueueManagementMenu(
                 )
                 DropdownMenuItem(
                     text = { Text("Cancel selection") },
+                    leadingIcon = { Icon(Icons.Rounded.Close, null) },
                     enabled = true,
                     onClick = {
                         expanded = false
