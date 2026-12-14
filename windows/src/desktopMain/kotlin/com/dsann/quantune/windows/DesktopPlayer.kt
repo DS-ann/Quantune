@@ -119,6 +119,8 @@ class DesktopPlayer {
     @Volatile private var crossfadeOutgoingClip: Clip? = null
     private var crossfadeIncomingGain = 1f
     private var crossfadeOutgoingGain = 0f
+    @Volatile private var remoteCrossfadeIncomingGain = 1f
+    @Volatile private var remoteCrossfadeOutgoingGain = 0f
     private var activeOnlineRequestId = 0L
 
     val library = mutableStateListOf<Track>()
@@ -584,7 +586,7 @@ class DesktopPlayer {
                         onSpectrum = { samples ->
                             if (visualizerEnabled) {
                                 SwingUtilities.invokeLater {
-                                    if (activeOnlineRequestId == requestId && visualizerEnabled) {
+                                    if (activeOnlineRequestId == requestId && currentTrack?.identity == track.identity && visualizerEnabled) {
                                         visualizerBars = samples
                                     }
                                 }
@@ -788,6 +790,8 @@ class DesktopPlayer {
             remoteCrossfadePreviousPlayer = previousPlayer
             remoteCrossfadePreviousSessionId = previousSession
             remoteCrossfadeStartedAtMs = System.currentTimeMillis()
+            remoteCrossfadeIncomingGain = 0f
+            remoteCrossfadeOutgoingGain = 1f
             nextPlayer.setVolume(0f)
             previousPlayer.setVolume(volumeLevel)
             nextPlayer.resume()
@@ -795,6 +799,8 @@ class DesktopPlayer {
         } else {
             remoteCrossfadePreviousPlayer = null
             remoteCrossfadePreviousSessionId = null
+            remoteCrossfadeIncomingGain = 1f
+            remoteCrossfadeOutgoingGain = 0f
             nextPlayer.setVolume(volumeLevel)
             nextPlayer.resume()
             runCatching { previousPlayer.stop() }
@@ -827,14 +833,18 @@ class DesktopPlayer {
                         if (remoteStreamPlayer !== nextPlayer || remoteCrossfadePreviousPlayer !== previousPlayer) return@invokeLater
                         val incomingGain = kotlin.math.sin(fraction * (Math.PI.toFloat() / 2f))
                         val outgoingGain = kotlin.math.cos(fraction * (Math.PI.toFloat() / 2f))
-                        nextPlayer.setVolume(volumeLevel * incomingGain)
-                        previousPlayer.setVolume(volumeLevel * outgoingGain)
+                        remoteCrossfadeIncomingGain = incomingGain
+                        remoteCrossfadeOutgoingGain = outgoingGain
+                        nextPlayer.setVolume(volumeLevel * remoteCrossfadeIncomingGain)
+                        previousPlayer.setVolume(volumeLevel * remoteCrossfadeOutgoingGain)
                         if (fraction >= 1f) {
                             remoteCrossfadeTimer?.cancel()
                             remoteCrossfadeTimer = null
                             val oldSession = remoteCrossfadePreviousSessionId
                             remoteCrossfadePreviousPlayer = null
                             remoteCrossfadePreviousSessionId = null
+                            remoteCrossfadeIncomingGain = 1f
+                            remoteCrossfadeOutgoingGain = 0f
                             runCatching { previousPlayer.stop() }
                             runCatching { previousPlayer.close() }
                             audioStreamProxy?.closeSession(oldSession)
@@ -854,6 +864,8 @@ class DesktopPlayer {
         val session = remoteCrossfadePreviousSessionId
         remoteCrossfadePreviousPlayer = null
         remoteCrossfadePreviousSessionId = null
+        remoteCrossfadeIncomingGain = 1f
+        remoteCrossfadeOutgoingGain = 0f
         runCatching { previous?.stop() }
         runCatching { previous?.close() }
         audioStreamProxy?.closeSession(session)
@@ -2446,8 +2458,10 @@ class DesktopPlayer {
     }
 
     private fun applyVolume() {
-        if (isRemoteStreaming) remoteStreamPlayer.setVolume(volumeLevel)
-        remoteCrossfadePreviousPlayer?.setVolume(volumeLevel)
+        if (isRemoteStreaming) {
+            remoteStreamPlayer.setVolume(volumeLevel * remoteCrossfadeIncomingGain)
+        }
+        remoteCrossfadePreviousPlayer?.setVolume(volumeLevel * remoteCrossfadeOutgoingGain)
         applyClipVolume(clip, crossfadeIncomingGain)
         applyClipVolume(crossfadeOutgoingClip, crossfadeOutgoingGain)
     }
