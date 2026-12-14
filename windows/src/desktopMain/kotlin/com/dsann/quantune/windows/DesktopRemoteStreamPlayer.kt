@@ -90,7 +90,7 @@ internal class DesktopRemoteStreamPlayer : Closeable {
                 }
                 val created = MediaPlayer(media)
                 mediaPlayer = created
-                created.volume = volume.coerceIn(0f, 1f)
+                created.volume = volume.coerceIn(0f, 1f).toDouble()
 
                 created.setOnReady {
                     if (generation.get() != request || errorReported.get()) {
@@ -152,7 +152,7 @@ internal class DesktopRemoteStreamPlayer : Closeable {
 
     fun setVolume(value: Float) {
         val safe = value.coerceIn(0f, 1f)
-        onFx { mediaPlayer?.volume = safe }
+        onFx { mediaPlayer?.volume = safe.toDouble() }
     }
 
     private fun onFx(action: () -> Unit) {
