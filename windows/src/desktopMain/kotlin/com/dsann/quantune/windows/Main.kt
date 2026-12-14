@@ -747,6 +747,7 @@ private fun PlaylistDetailPage(player: DesktopPlayer) {
 @Composable
 private fun DownloadsPage(player: DesktopPlayer) {
     val tracks = player.downloadedTracks.toList()
+    val pending = player.pendingDownloadTracks.toList()
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -764,7 +765,7 @@ private fun DownloadsPage(player: DesktopPlayer) {
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
         )
-        if (tracks.isEmpty()) {
+        if (tracks.isEmpty() && pending.isEmpty()) {
             EmptyPanel(
                 "No offline downloads",
                 "Use a YouTube Music search result's menu and choose Download for offline playback.",
@@ -773,8 +774,23 @@ private fun DownloadsPage(player: DesktopPlayer) {
             )
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                items(tracks, key = { it.identity }) {
-                    TrackRow(player, it, showDownloadActions = true)
+                if (pending.isNotEmpty()) {
+                    item(key = "pending-download-heading") {
+                        Text("In progress / waiting to resume", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+                    }
+                    items(pending, key = { "pending:" + it.identity }) {
+                        TrackRow(player, it, showDownloadActions = true)
+                    }
+                }
+                if (tracks.isNotEmpty()) {
+                    item(key = "saved-download-heading") {
+                        Text("Available offline", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                    }
+                    items(tracks, key = { "saved:" + it.identity }) {
+                        TrackRow(player, it, showDownloadActions = true)
+                    }
                 }
             }
         }
