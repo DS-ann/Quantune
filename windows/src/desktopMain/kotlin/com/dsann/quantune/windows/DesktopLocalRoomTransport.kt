@@ -25,7 +25,7 @@ data class DesktopDiscoveredLocalRoom(
     val serviceName: String,
     val hostAddress: String,
     val port: Int,
-    val pin: String
+    val pin: String = ""
 ) {
     val endpoint: String get() = "$hostAddress:$port"
 }
@@ -92,7 +92,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
         executor.execute {
             try {
                 val service = ensureJmDns().also { dns ->
-                    val properties = mapOf("pin" to pin, "protocol" to "1")
+                    val properties = mapOf("protocol" to "1")
                     val serviceInfo = ServiceInfo.create(
                         SERVICE_TYPE,
                         "Quantune-${pin.takeLast(4)}",
@@ -290,9 +290,8 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
                     }
                     override fun serviceResolved(event: ServiceEvent) {
                         val info = event.info
-                        val pin = info.getPropertyString("pin")?.takeIf { it.matches(Regex("\\d{6}")) } ?: return
                         val address = info.inet4Addresses.firstOrNull()?.hostAddress ?: return
-                        val room = DesktopDiscoveredLocalRoom(info.name, address, info.port, pin)
+                        val room = DesktopDiscoveredLocalRoom(info.name, address, info.port)
                         discovered[info.name] = room
                         publishDiscovered()
                     }
