@@ -60,6 +60,7 @@ class DesktopPlayer {
     private val lyricsRequested = ConcurrentHashMap.newKeySet<String>()
     private val metadataScans = ConcurrentHashMap.newKeySet<String>()
     private val youtubeService = DesktopYouTubeService()
+    private val innerTubeService = DesktopInnerTubeService()
     private val onlineCacheDirectory = File(
         System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Cache/YouTube").path }
             ?: File(System.getProperty("user.home"), ".cache/Quantune/YouTube").path
@@ -80,6 +81,7 @@ class DesktopPlayer {
     val historyPaths = mutableStateListOf<String>()
     val playlists = mutableStateListOf<DesktopPlaylist>()
     val onlineResults = mutableStateListOf<Track>()
+    val exploreSections = mutableStateListOf<DesktopExploreSection>()
     val downloadedTracks = mutableStateListOf<Track>()
     val downloadingTrackIds = mutableStateListOf<String>()
     val pendingDownloadTracks = mutableStateListOf<Track>()
@@ -103,6 +105,8 @@ class DesktopPlayer {
     var searchQuery by mutableStateOf("")
     var onlineSearchQuery by mutableStateOf("")
     var onlineSearchStatus by mutableStateOf("Search YouTube Music to discover tracks.")
+    var exploreStatus by mutableStateOf("Loading recommendations from YouTube Music…")
+    var isExploreLoading by mutableStateOf(false)
     var isOnlineSearching by mutableStateOf(false)
     var isOnlineLoading by mutableStateOf(false)
     var onlineDownloadProgress by mutableStateOf(0f)
@@ -149,6 +153,7 @@ class DesktopPlayer {
         currentTrack = preferences.get("lastTrack", null)?.let(::trackFromPath) ?: queue.firstOrNull()
         currentTrack?.let { loadLyrics(it, fetchOnline = true) }
         refreshMetadataAsync(library + queue)
+        refreshExplore()
         if (pendingDownloadTracks.isNotEmpty()) {
             SwingUtilities.invokeLater {
                 pendingDownloadTracks.toList().forEach(::downloadTrack)
@@ -180,6 +185,29 @@ class DesktopPlayer {
             currentTrack = queue.firstOrNull()
             currentTrack?.let { loadLyrics(it, fetchOnline = true) }
         }
+    }
+
+    fun refreshExplore() {
+        if (isExploreLoading) return
+        isExploreLoading = true
+        exploreStatus = "Loading recommendations from YouTube Music…"
+        Thread({
+            val result = runCatching { innerTubeService.homeSections() }
+            SwingUtilities.invokeLater {
+                isExploreLoading = false
+                result.onSuccess { sections ->
+                    exploreSections.clear()
+                    exploreSections.addAll(sections)
+                    exploreStatus = if (sections.isEmpty()) {
+                        "YouTube Music did not return any recommendation sections."
+                    } else {
+                        "Updated from YouTube Music."
+                    }
+                }.onFailure { error ->
+                    exploreStatus = error.message ?: "Could not load the YouTube Music home feed."
+                }
+            }
+        }, "Quantune Windows Explore feed").apply { isDaemon = true; start() }
     }
 
     fun searchOnlineSongs(query: String = onlineSearchQuery) {
