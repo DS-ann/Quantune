@@ -271,6 +271,8 @@ class DesktopWebRemixPoTokenProvider {
             .timeout(Duration.ofSeconds(22))
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/json")
+            .header("Origin", "https://www.youtube.com")
+            .header("Referer", "https://www.youtube.com/")
             .header("Content-Type", "application/json+protobuf")
             .header("x-goog-api-key", BOTGUARD_API_KEY)
             .header("x-user-agent", "grpc-web-javascript/0.1")
