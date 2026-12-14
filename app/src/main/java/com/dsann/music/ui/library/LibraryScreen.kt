@@ -89,6 +89,8 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material.icons.rounded.SortByAlpha
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.ArrowUpward
@@ -953,7 +955,7 @@ fun LibraryScreen(
                                         ) {
                                             DropdownMenuItem(
                                                 text = { Text("Sort by") },
-                                                leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null) },
+                                                leadingIcon = { Icon(Icons.Rounded.Sort, contentDescription = null) },
                                                 onClick = {
                                                     downloadOptionsExpanded = false
                                                     downloadSortMenuExpanded = true
@@ -1003,17 +1005,17 @@ fun LibraryScreen(
                                                         )
                                                     },
                                                     onClick = { sortOrder = order },
-                        leadingIcon = {
-                            Icon(
-                                when (order) {
-                                    SortOrder.A_Z -> Icons.Rounded.BarChart
-                                    SortOrder.DATE_ADDED -> Icons.Rounded.DateRange
-                                    SortOrder.ARTIST -> Icons.Rounded.Person
-                                    SortOrder.DURATION -> Icons.Rounded.Timer
-                                },
-                                contentDescription = null
-                            )
-                        },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            when (order) {
+                                                                SortOrder.A_Z -> Icons.Rounded.SortByAlpha
+                                                                SortOrder.DATE_ADDED -> Icons.Rounded.DateRange
+                                                                SortOrder.ARTIST -> Icons.Rounded.Person
+                                                                SortOrder.DURATION -> Icons.Rounded.Timer
+                                                            },
+                                                            contentDescription = null
+                                                        )
+                                                    },
                                                     trailingIcon = {
                                                         if (sortOrder == order) Icon(
                                                             Icons.Rounded.Check,
@@ -2633,10 +2635,11 @@ private fun DsmusicLibraryGridTile(
                     modifier = Modifier.align(Alignment.TopEnd)
                         .padding(8.dp)
                         .clip(CircleShape)
-                        .background(DsmusicTheme.colorScheme.primaryContainer.copy(alpha = 0.96f))
+                        .background(DsmusicTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f))
+                        .border(1.dp, DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.46f), CircleShape)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     style = DsmusicTheme.typography.labelSmall,
-                    color = DsmusicTheme.colorScheme.onPrimaryContainer,
+                    color = DsmusicTheme.colorScheme.primary,
                     maxLines = 1
                 )
             }
@@ -2939,7 +2942,7 @@ private fun PlaylistsTabContent(
                         DsmusicLibraryListTile(
                             title = playlist.title,
                             subtitle = if (playlist.hasBeenUploadedToYouTube || !playlist.youtubePlaylistId.isNullOrBlank()) {
-                                "Uploaded to YouTube Music • On this device"
+                                "Uploaded to YouTube Music"
                             } else {
                                 "On this device"
                             },
