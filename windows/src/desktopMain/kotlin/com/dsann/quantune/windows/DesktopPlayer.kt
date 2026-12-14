@@ -14,6 +14,7 @@ import java.util.Timer
 import java.util.TimerTask
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.prefs.Preferences
 import javax.sound.sampled.AudioFormat
@@ -103,6 +104,9 @@ class DesktopPlayer {
     private val userCancelledDownloads = ConcurrentHashMap.newKeySet<String>()
     private val downloadExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "Quantune Windows download queue").apply { isDaemon = true }
+    }
+    private val downloadScheduleExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "Quantune scheduled download coordinator").apply { isDaemon = true }
     }
     private val onlineSearchGeneration = AtomicBoolean(false)
     private val playbackPreparationExecutor = Executors.newSingleThreadExecutor { runnable ->
@@ -227,10 +231,27 @@ class DesktopPlayer {
         refreshMetadataAsync(library + queue)
         refreshExplore()
         if (pendingDownloadTracks.isNotEmpty()) {
+            val restoredQueue = pendingDownloadTracks.toList().sortedBy(::pendingDownloadQueuedAt)
             SwingUtilities.invokeLater {
-                pendingDownloadTracks.toList().forEach(::downloadTrack)
+                val now = System.currentTimeMillis()
+                restoredQueue
+                    .filter { pendingDownloadScheduledAt(it) <= 0L || pendingDownloadScheduledAt(it) <= now }
+                    .forEach(::downloadTrack)
             }
         }
+        // Scheduled entries remain persisted while Quantune is closed and start when due.
+        downloadScheduleExecutor.scheduleAtFixedRate({
+            SwingUtilities.invokeLater {
+                val now = System.currentTimeMillis()
+                pendingDownloadTracks.toList()
+                    .filter { track ->
+                        val dueAt = pendingDownloadScheduledAt(track)
+                        dueAt > 0L && dueAt <= now && !isDownloading(track)
+                    }
+                    .sortedBy(::pendingDownloadQueuedAt)
+                    .forEach(::downloadTrack)
+            }
+        }, 10L, 10L, TimeUnit.SECONDS)
     }
 
     fun addFiles(files: List<File>) {
@@ -1665,6 +1686,47 @@ class DesktopPlayer {
     fun downloadProgressFor(track: Track): Float =
         track.remoteId?.let { downloadProgress[it] ?: 0f } ?: 0f
 
+    private fun pendingDownloadNode(id: String) = preferences.node("pendingDownloads").node(id)
+
+    private fun pendingDownloadQueuedAt(track: Track): Long =
+        track.remoteId?.let { id ->
+            runCatching { pendingDownloadNode(id).getLong("queuedAt", 0L) }.getOrDefault(0L)
+        } ?: 0L
+
+    private fun pendingDownloadScheduledAt(track: Track): Long =
+        track.remoteId?.let { id ->
+            runCatching { pendingDownloadNode(id).getLong("scheduledAt", 0L) }.getOrDefault(0L)
+        } ?: 0L
+
+    fun isDownloadScheduled(track: Track): Boolean =
+        pendingDownloadScheduledAt(track) > System.currentTimeMillis()
+
+    fun scheduleDownload(track: Track, delayMinutes: Long) {
+        val id = track.remoteId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: run {
+            errorMessage = "Only YouTube Music tracks can be scheduled for offline download."
+            return
+        }
+        if (isDownloaded(track)) {
+            downloadStatusMessage = "This track is already available offline."
+            return
+        }
+        if (delayMinutes !in 1L..(7L * 24L * 60L)) {
+            errorMessage = "Choose a schedule within the next seven days."
+            return
+        }
+        persistPendingDownload(track)
+        runCatching {
+            val node = pendingDownloadNode(id)
+            node.putLong("scheduledAt", System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(delayMinutes))
+            node.flush()
+            preferences.flush()
+        }.onFailure { error ->
+            errorMessage = "Could not save the download schedule: " + (error.message ?: error.javaClass.simpleName)
+            return
+        }
+        downloadStatusMessage = "Scheduled offline download for " + track.title + "."
+    }
+
     private fun restorePendingDownloads() {
         runCatching {
             val root = preferences.node("pendingDownloads")
@@ -1733,6 +1795,11 @@ class DesktopPlayer {
         }
         if (isDownloaded(track) || isDownloading(track)) return
         persistPendingDownload(track)
+        runCatching {
+            val node = pendingDownloadNode(id)
+            node.putLong("scheduledAt", 0L)
+            node.flush()
+        }
         val cancelFlag = AtomicBoolean(false)
         downloadCancelFlags[id] = cancelFlag
         downloadingTrackIds.add(id)
@@ -1803,8 +1870,15 @@ class DesktopPlayer {
 
     fun cancelDownload(track: Track) {
         val id = track.remoteId ?: return
+        val activeCancellation = downloadCancelFlags[id]
+        if (activeCancellation == null) {
+            clearPendingDownload(id)
+            userCancelledDownloads.remove(id)
+            downloadStatusMessage = "Cancelled scheduled download: " + track.title
+            return
+        }
         userCancelledDownloads.add(id)
-        downloadCancelFlags[id]?.set(true)
+        activeCancellation.set(true)
         downloadStatusMessage = "Cancelling download…"
     }
 
@@ -2163,6 +2237,39 @@ class DesktopPlayer {
                 }
             }
         }, "Quantune Android database importer").apply { isDaemon = true; start() }
+    }
+
+    fun importAndroidDownloads(manifestXml: File, copiedAudioDirectory: File) {
+        if (!manifestXml.isFile || !copiedAudioDirectory.isDirectory) {
+            errorMessage = "Choose the Android downloaded-track preferences XML and the folder containing the copied audio files."
+            return
+        }
+        Thread({
+            val result = runCatching {
+                DesktopAndroidDatabaseImporter.importDownloadManifest(manifestXml, copiedAudioDirectory)
+            }
+            SwingUtilities.invokeLater {
+                result.onSuccess { report ->
+                    report.tracks.forEach { imported ->
+                        downloadedTracks.removeAll { it.remoteId == imported.remoteId }
+                        downloadedTracks.add(imported)
+                        library.removeAll { it.remoteId == imported.remoteId }
+                        library.add(imported)
+                    }
+                    persistTracks("downloads", downloadedTracks)
+                    persistTracks("library", library)
+                    refreshMetadataAsync(report.tracks)
+                    val skippedNote = if (report.skippedEntries > 0) {
+                        " " + report.skippedEntries + " entries had no matching copied audio file."
+                    } else ""
+                    errorMessage = "Imported " + report.tracks.size +
+                        " Android offline downloads." + skippedNote
+                }.onFailure { error ->
+                    errorMessage = "Android download migration failed: " +
+                        (error.message ?: error.javaClass.simpleName)
+                }
+            }
+        }, "Quantune Android download migration").apply { isDaemon = true; start() }
     }
 
     fun importPlaylistFile(source: File): Boolean {
@@ -2642,6 +2749,7 @@ class DesktopPlayer {
         activeOnlineRequestId++
         isOnlineLoading = false
         downloadCancelFlags.values.forEach { it.set(true) }
+        downloadScheduleExecutor.shutdownNow()
         downloadExecutor.shutdownNow()
         playbackPreparationExecutor.shutdownNow()
         waveformExecutor.shutdownNow()

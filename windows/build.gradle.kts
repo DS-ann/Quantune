@@ -63,6 +63,11 @@ kotlin {
                 implementation("com.github.Adonai:jaudiotagger:2.3.14")
             }
         }
+        val desktopTest by getting {
+            dependencies {
+                implementation(kotlin("test"))
+            }
+        }
     }
 }
 

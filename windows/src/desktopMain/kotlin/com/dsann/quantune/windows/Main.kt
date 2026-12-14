@@ -1866,9 +1866,20 @@ private fun SettingsPage(player: DesktopPlayer) {
             lineHeight = 16.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
         )
-        OutlinedButton(onClick = { chooseAndroidDatabaseImport(player) }) {
-            Text("Import Android database")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { chooseAndroidDatabaseImport(player) }) {
+                Text("Import Android database")
+            }
+            OutlinedButton(onClick = { chooseAndroidDownloadsImport(player) }) {
+                Text("Import Android downloads")
+            }
         }
+        Text(
+            "For downloads, select the exported dsmusic_downloaded_track_uris.xml file and the folder containing the audio files copied from your Android device.",
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f)
+        )
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Local storage and cache", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
@@ -2140,6 +2151,7 @@ private fun TrackRow(
                 val subtitle = when {
                     player.isDownloading(track) -> "Downloading offline · " +
                         String.format(Locale.US, "%.0f%%", player.downloadProgressFor(track) * 100f)
+                    player.isDownloadScheduled(track) -> "Scheduled offline download"
                     player.isDownloaded(track) -> "Downloaded for offline playback"
                     else -> listOfNotNull(
                         track.artist.takeIf { it.isNotBlank() },
@@ -2206,6 +2218,11 @@ private fun TrackRow(
                                 leadingIcon = { Text("×") },
                                 onClick = { player.cancelDownload(track); menuOpen = false }
                             )
+                            player.isDownloadScheduled(track) -> DropdownMenuItem(
+                                text = { Text("Cancel scheduled download") },
+                                leadingIcon = { Text("×") },
+                                onClick = { player.cancelDownload(track); menuOpen = false }
+                            )
                             player.isDownloaded(track) -> DropdownMenuItem(
                                 text = { Text("Remove offline download") },
                                 leadingIcon = { Text("⌫") },
@@ -2215,6 +2232,37 @@ private fun TrackRow(
                                 text = { Text("Download for offline") },
                                 leadingIcon = { Text("↓") },
                                 onClick = { player.downloadTrack(track); menuOpen = false }
+                            )
+                        }
+                        if (!player.isDownloading(track) && !player.isDownloaded(track) &&
+                            !player.isDownloadScheduled(track)
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Schedule offline download") },
+                                leadingIcon = { Text("◷") },
+                                onClick = {
+                                    val delayChoices = linkedMapOf(
+                                        "In 15 minutes" to 15L,
+                                        "In 1 hour" to 60L,
+                                        "In 3 hours" to 180L,
+                                        "In 6 hours" to 360L,
+                                        "In 12 hours" to 720L,
+                                        "In 24 hours" to 1440L
+                                    )
+                                    val selectedDelay = javax.swing.JOptionPane.showInputDialog(
+                                        null,
+                                        "When should Quantune download this track?",
+                                        "Schedule offline download",
+                                        javax.swing.JOptionPane.QUESTION_MESSAGE,
+                                        null,
+                                        delayChoices.keys.toTypedArray(),
+                                        "In 1 hour"
+                                    ) as? String
+                                    selectedDelay?.let { label ->
+                                        delayChoices[label]?.let { player.scheduleDownload(track, it) }
+                                    }
+                                    menuOpen = false
+                                }
                             )
                         }
                     }
@@ -2550,6 +2598,25 @@ private fun chooseAndroidDatabaseImport(player: DesktopPlayer) {
     }
     if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
         player.importAndroidDatabase(chooser.selectedFile)
+    }
+}
+
+private fun chooseAndroidDownloadsImport(player: DesktopPlayer) {
+    val manifestChooser = JFileChooser().apply {
+        dialogTitle = "Select Android downloaded-track preferences XML"
+        isMultiSelectionEnabled = false
+        fileSelectionMode = JFileChooser.FILES_ONLY
+        fileFilter = FileNameExtensionFilter("SharedPreferences XML", "xml")
+    }
+    if (manifestChooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return
+
+    val folderChooser = JFileChooser().apply {
+        dialogTitle = "Select the folder containing copied Android audio downloads"
+        isMultiSelectionEnabled = false
+        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+    }
+    if (folderChooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+        player.importAndroidDownloads(manifestChooser.selectedFile, folderChooser.selectedFile)
     }
 }
 

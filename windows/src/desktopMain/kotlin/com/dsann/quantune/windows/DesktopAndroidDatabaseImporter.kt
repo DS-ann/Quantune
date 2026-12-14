@@ -5,6 +5,11 @@ import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.ResultSet
 import java.util.Locale
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
 
 data class ImportedAndroidPlaylist(
     val id: String,
@@ -28,6 +33,109 @@ data class AndroidDatabaseImportReport(
  */
 object DesktopAndroidDatabaseImporter {
     private val youtubeId = Regex("[A-Za-z0-9_-]{11}")
+
+
+data class AndroidDownloadManifestImportReport(
+    val tracks: List<Track>,
+    val skippedEntries: Int
+)
+
+/**
+ * Imports the Android app's dsmusic_downloaded_track_uris SharedPreferences XML.
+ * Android content:// URIs cannot be opened on Windows, so display-name mappings
+ * reconnect files that the user has copied to a local folder. Paths in XML are
+ * never trusted or opened.
+ */
+fun importDownloadManifest(manifestXml: File, copiedAudioDirectory: File): AndroidDownloadManifestImportReport {
+    require(manifestXml.isFile && manifestXml.length() in 1L..(10L * 1024L * 1024L)) {
+        "Choose the exported Android downloaded-track URI preferences XML file."
+    }
+    require(copiedAudioDirectory.isDirectory) {
+        "Choose the folder containing the audio files copied from Android."
+    }
+
+    val factory = DocumentBuilderFactory.newInstance().apply {
+        setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true)
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+        setFeature("http://xml.org/sax/features/external-general-entities", false)
+        setFeature("http://xml.org/sax/features/external-parameter-entities", false)
+        isXIncludeAware = false
+        isExpandEntityReferences = false
+    }
+    val document = manifestXml.inputStream().use { factory.newDocumentBuilder().parse(it) }
+    val namesByVideoId = LinkedHashMap<String, LinkedHashSet<String>>()
+    val genericName = Regex("^name_([A-Za-z0-9_-]{11})$")
+    val exportName = Regex("^export_name_[a-zA-Z0-9]+_([A-Za-z0-9_-]{11})$")
+
+    val strings = document.getElementsByTagName("string")
+    for (index in 0 until strings.length) {
+        val element = strings.item(index) as? Element ?: continue
+        val key = element.getAttribute("name").trim()
+        val videoId = genericName.matchEntire(key)?.groupValues?.get(1)
+            ?: exportName.matchEntire(key)?.groupValues?.get(1)
+            ?: continue
+        val filename = element.textContent?.trim().orEmpty()
+        if (filename.isBlank() || filename.length > 512) continue
+        namesByVideoId.getOrPut(videoId) { LinkedHashSet() }.add(filename)
+    }
+
+    val supported = setOf("mp3", "wav", "aiff", "aif", "au", "flac", "m4a", "aac", "ogg", "ape")
+    val filesByName = HashMap<String, File>()
+    Files.walk(copiedAudioDirectory.toPath()).use { paths ->
+        val iterator = paths.iterator()
+        var visited = 0
+        while (iterator.hasNext() && visited < 50_000) {
+            val path = iterator.next()
+            visited++
+            if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) continue
+            val file = path.toFile()
+            if (file.extension.lowercase(Locale.ROOT) in supported && file.length() > 16_384L) {
+                filesByName.putIfAbsent(file.name, file)
+            }
+        }
+    }
+
+    val usedFiles = HashSet<String>()
+    val imported = mutableListOf<Track>()
+    var skipped = 0
+    namesByVideoId.forEach { (videoId, filenames) ->
+        val file = filenames.firstNotNullOfOrNull { filename ->
+            if (filename != File(filename).name || filename.contains('/') || filename.contains('\\')) {
+                null
+            } else {
+                filesByName[filename]
+            }
+        }
+        if (file == null) {
+            skipped++
+            return@forEach
+        }
+        val canonical = runCatching { file.canonicalPath }.getOrNull()
+        if (canonical == null || !usedFiles.add(canonical)) {
+            skipped++
+            return@forEach
+        }
+
+        val fallbackParts = file.nameWithoutExtension.split(" - ", limit = 2)
+        val fallbackTitle = fallbackParts.firstOrNull().orEmpty().ifBlank { file.nameWithoutExtension }
+        val fallbackArtist = fallbackParts.getOrNull(1)?.ifBlank { "Unknown artist" } ?: "Unknown artist"
+        val metadata = DesktopMediaMetadataService.read(file)
+        imported += Track(
+            file = file,
+            title = metadata?.title?.takeIf { it.isNotBlank() } ?: fallbackTitle.take(500),
+            artist = metadata?.artist?.takeIf { it.isNotBlank() } ?: fallbackArtist.take(500),
+            album = metadata?.album?.takeIf { it.isNotBlank() },
+            durationMs = metadata?.durationMs?.coerceAtLeast(0L) ?: 0L,
+            remoteId = videoId,
+            sourceUrl = "https://www.youtube.com/watch?v=" + videoId
+        )
+    }
+
+    return AndroidDownloadManifestImportReport(
+        tracks = imported.distinctBy { it.remoteId },
+        skippedEntries = skipped
+    )
+}
 
     fun importDatabase(file: File): AndroidDatabaseImportReport {
         require(file.isFile && file.length() in 4096L..(1024L * 1024L * 1024L)) {

@@ -36,7 +36,7 @@ jobs:
 
       - name: Build the self-contained Windows app and installers
         shell: pwsh
-        run: .\gradlew.bat -p windows --no-daemon clean packageWindowsZip packageDistributionForCurrentOS
+        run: .\gradlew.bat -p windows --no-daemon clean desktopTest packageWindowsZip packageDistributionForCurrentOS
 
       - name: Verify upgrade-compatible installer versions and create checksums
         shell: pwsh
