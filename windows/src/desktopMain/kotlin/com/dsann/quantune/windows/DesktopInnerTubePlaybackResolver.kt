@@ -158,6 +158,7 @@ internal class DesktopInnerTubePlaybackResolver {
             mapOf(
                 "Origin" to if (baseUrl.contains("music.youtube.com")) "https://music.youtube.com" else "https://www.youtube.com",
                 "Referer" to if (baseUrl.contains("music.youtube.com")) "https://music.youtube.com/" else "https://www.youtube.com/",
+                "X-Origin" to if (baseUrl.contains("music.youtube.com")) "https://music.youtube.com" else "https://www.youtube.com",
                 "X-Goog-Api-Format-Version" to "1",
                 "X-YouTube-Client-Name" to when (clientName) {
                     "ANDROID" -> "3"
