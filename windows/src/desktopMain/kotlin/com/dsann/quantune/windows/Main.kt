@@ -1416,26 +1416,23 @@ private fun TrackArtwork(
     size: Dp,
     selected: Boolean = false
 ) {
-    var artwork by remember(track?.identity, track?.file?.lastModified(), track?.thumbnailUrl) {
-        mutableStateOf<ImageBitmap?>(null)
-    }
+    // Keep the previous artwork visible while the next track is loaded. The shared
+    // cache serves the already-prefetched thumbnail immediately and performs any new
+    // disk/network work away from Compose's UI thread.
+    var artwork by remember { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(track?.identity, track?.file?.lastModified(), track?.thumbnailUrl) {
         val activeTrack = track
-        artwork = if (activeTrack == null) {
-            null
+        if (activeTrack == null) {
+            artwork = null
         } else {
-            withContext(Dispatchers.IO) {
-                val embedded = if (activeTrack.file.isFile) {
-                    DesktopMediaMetadataService.readArtwork(activeTrack.file)
-                } else null
-                val bytes = embedded ?: activeTrack.thumbnailUrl?.let(::readRemoteArtwork)
-                bytes?.let { imageBytes ->
-                    runCatching {
-                        ImageIO.read(ByteArrayInputStream(imageBytes))?.toComposeImageBitmap()
-                    }.getOrNull()
+            val image = withContext(Dispatchers.IO) {
+                DesktopArtworkCache.readBytes(activeTrack)?.let { bytes ->
+                    runCatching { ImageIO.read(ByteArrayInputStream(bytes))?.toComposeImageBitmap() }
+                        .getOrNull()
                 }
             }
+            artwork = image
         }
     }
 
