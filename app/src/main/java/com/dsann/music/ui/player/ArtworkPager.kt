@@ -2,6 +2,7 @@ package com.dsann.music.ui.player
 
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.CircleShape
@@ -32,13 +33,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import coil.compose.AsyncImage
+import coil.compose.rememberAsyncImagePainter
 import coil.imageLoader
 import coil.size.Precision
 import coil.compose.AsyncImagePainter
@@ -193,6 +195,10 @@ fun ArtworkPager(
         lastHandledResumeRevision = resumeRevision
     }
 
+    // Retain the last successfully decoded cover while the next track's image
+    // request is loading. This prevents a one-frame placeholder flash during skips.
+    var lastReadyArtworkPainter by remember { mutableStateOf<Painter?>(null) }
+
     // A page may change the playing song only after a real drag interaction settles.
     // Programmatic pager synchronization (including track changes while backgrounded) can
     // therefore never be mistaken for a user swipe and fed back into the ViewModel.
@@ -255,13 +261,10 @@ fun ArtworkPager(
             beyondViewportPageCount = 0,
             modifier = Modifier.fillMaxSize().clip(artworkShape)
         ) { page ->
-            // Queue entries are authoritative for pager positions. currentSong and
-            // currentSongIndex may arrive in separate StateFlow emissions; substituting
-            // currentSong for a stale matching index can paint the new cover on the
-            // outgoing page and cause a visible flicker.
-            val song = songList.getOrNull(page)
-                ?.takeIf { page != currentSongIndex || it.id == currentSong.id }
-                ?: currentSong
+            // Queue entries are authoritative for pager pages. currentSong and
+            // currentSongIndex can be published in separate StateFlow emissions, so
+            // never replace a page's queue item with the temporarily stale currentSong.
+            val song = songList.getOrNull(page) ?: currentSong
             val videoId = song.videoId
             val artworkUrl = remember(song.id, song.thumbnailUrl, song.albumId, song.path, videoId) {
                 resolveArtworkUrl(song)
@@ -295,7 +298,27 @@ fun ArtworkPager(
                 }
             }
 
-            var isError by remember(artworkUrl, savedArtworkForPage) { mutableStateOf(false) }
+            val imagePainter = rememberAsyncImagePainter(model = imageRequest)
+            val loadedPainter = (imagePainter.state as? AsyncImagePainter.State.Success)?.painter
+            val imageFailed = imagePainter.state is AsyncImagePainter.State.Error
+
+            // Only the selected song may replace the shared fallback painter. An
+            // outgoing page completing late must never overwrite the incoming cover.
+            LaunchedEffect(song.id, loadedPainter, currentSong.id, selectionIsConsistent) {
+                if (
+                    loadedPainter != null &&
+                    song.id == currentSong.id &&
+                    selectionIsConsistent
+                ) {
+                    lastReadyArtworkPainter = loadedPainter
+                }
+            }
+
+            val visiblePainter = when {
+                loadedPainter != null -> loadedPainter
+                imageRequest != null && !imageFailed -> lastReadyArtworkPainter
+                else -> null
+            }
 
             Box(
                 modifier = Modifier
@@ -391,25 +414,19 @@ fun ArtworkPager(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                // Keep a stable cover placeholder behind the incoming image. Coil's
-                // short crossfade replaces it without exposing a transparent/blank frame.
-                Icon(
-                    painter = painterResource(id = R.drawable.ic_music_note),
-                    contentDescription = null,
-                    tint = DsmusicTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.size(96.dp)
-                )
-                if (imageRequest != null && !isError) {
-                    AsyncImage(
-                        model = imageRequest,
+                if (visiblePainter != null) {
+                    Image(
+                        painter = visiblePainter,
                         contentDescription = null,
-                        onState = { state ->
-                            if (state is AsyncImagePainter.State.Error) {
-                                isError = true
-                            }
-                        },
                         modifier = Modifier.fillMaxSize().clip(artworkShape),
                         contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_music_note),
+                        contentDescription = null,
+                        tint = DsmusicTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.size(96.dp)
                     )
                 }
             }
