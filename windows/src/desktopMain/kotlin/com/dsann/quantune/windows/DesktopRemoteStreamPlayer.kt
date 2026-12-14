@@ -191,5 +191,13 @@ internal class DesktopRemoteStreamPlayer : Closeable {
 
     override fun close() {
         stop()
+        if (runtimeReady) {
+            runCatching {
+                Platform.runLater {
+                    releasePlayer()
+                    Platform.exit()
+                }
+            }
+        }
     }
 }
