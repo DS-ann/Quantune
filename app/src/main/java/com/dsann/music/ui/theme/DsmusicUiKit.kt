@@ -1490,8 +1490,8 @@ fun Slider(
     // pointerInput handlers are retained while their keys remain unchanged. Keep the
     // callbacks current across recompositions so a track change never seeks with the
     // previous song's duration or a stale playback callback.
-    val latestOnValueChange by rememberUpdatedState(onValueChange)
-    val latestOnValueChangeFinished by rememberUpdatedState(onValueChangeFinished)
+    val latestOnValueChange = rememberUpdatedState(onValueChange)
+    val latestOnValueChangeFinished = rememberUpdatedState(onValueChangeFinished)
 
     Box(
         modifier = modifier.height(34.dp).pointerInput(enabled, valueRange, touchTrackInset) {
@@ -1500,8 +1500,8 @@ fun Slider(
                     val inset = touchTrackInset.toPx().coerceAtMost(size.width / 2f)
                     val trackWidth = (size.width - inset * 2f).coerceAtLeast(1f)
                     val f = ((point.x - inset) / trackWidth).coerceIn(0f, 1f)
-                    latestOnValueChange(valueRange.start + f * (valueRange.endInclusive - valueRange.start))
-                    latestOnValueChangeFinished?.invoke()
+                    latestOnValueChange.value(valueRange.start + f * (valueRange.endInclusive - valueRange.start))
+                    latestOnValueChangeFinished.value?.invoke()
                 }
             }
         }.pointerInput(enabled, valueRange, touchTrackInset) {
@@ -1511,10 +1511,10 @@ fun Slider(
                     val inset = touchTrackInset.toPx().coerceAtMost(size.width / 2f)
                     val trackWidth = (size.width - inset * 2f).coerceAtLeast(1f)
                     val f = ((change.position.x - inset) / trackWidth).coerceIn(0f, 1f)
-                    latestOnValueChange(valueRange.start + f * (valueRange.endInclusive - valueRange.start))
+                    latestOnValueChange.value(valueRange.start + f * (valueRange.endInclusive - valueRange.start))
                 },
-                onDragEnd = { latestOnValueChangeFinished?.invoke() },
-                onDragCancel = { latestOnValueChangeFinished?.invoke() }
+                onDragEnd = { latestOnValueChangeFinished.value?.invoke() },
+                onDragCancel = { latestOnValueChangeFinished.value?.invoke() }
             )
         }
     ) {
