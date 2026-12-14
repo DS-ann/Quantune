@@ -576,6 +576,7 @@ private fun LibraryPage(player: DesktopPlayer) {
 @Composable
 private fun QueuePage(player: DesktopPlayer) {
     var showSaveDialog by remember { mutableStateOf(false) }
+    var showYouTubePlaylistPicker by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("Queue playlist") }
     var destination by remember { mutableStateOf("DEVICE") }
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp)) {
@@ -614,6 +615,89 @@ private fun QueuePage(player: DesktopPlayer) {
                 }
             }
         }
+    }
+
+    if (showYouTubePlaylistPicker) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!player.playlistUploadInProgress) showYouTubePlaylistPicker = false
+            },
+            title = { Text("Add queue to YouTube Music") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Choose a playlist in your connected YouTube Music account, or create a new one.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+                    )
+                    if (player.isLoadingYouTubePlaylists) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Loading playlists…", fontSize = 12.sp)
+                        }
+                    } else if (player.youtubePlaylistChoices.isEmpty()) {
+                        Text(
+                            player.playlistActionMessage ?: "No playlists were found.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+                        )
+                    } else {
+                        LazyColumn(Modifier.heightIn(max = 320.dp)) {
+                            items(player.youtubePlaylistChoices, key = { it.id }) { option ->
+                                Surface(
+                                    onClick = {
+                                        player.addQueueToYouTubePlaylist(option.id, option.title)
+                                        showYouTubePlaylistPicker = false
+                                    },
+                                    color = Color.Transparent,
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(vertical = 7.dp, horizontal = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        AsyncImage(
+                                            model = option.thumbnailUrl,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(7.dp)),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                        Spacer(Modifier.width(10.dp))
+                                        Column(Modifier.weight(1f)) {
+                                            Text(option.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                            Text(option.songCount ?: "YouTube Music playlist", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                                        }
+                                        Icon(Icons.Default.Add, contentDescription = "Add queue")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            player.createPlaylistFromQueue(playlistName, "YOUTUBE")
+                            showYouTubePlaylistPicker = false
+                        },
+                        enabled = !player.playlistUploadInProgress && player.queue.all { !it.remoteId.isNullOrBlank() }
+                    ) { Text("Create new YouTube Music playlist") }
+                    TextButton(
+                        onClick = { player.loadYouTubeMusicPlaylists() },
+                        enabled = !player.isLoadingYouTubePlaylists
+                    ) { Text("Refresh playlists") }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showYouTubePlaylistPicker = false },
+                    enabled = !player.playlistUploadInProgress
+                ) { Text("Done") }
+            }
+        )
     }
 
     if (showSaveDialog) {
@@ -659,9 +743,14 @@ private fun QueuePage(player: DesktopPlayer) {
                     enabled = playlistName.isNotBlank() && !player.playlistUploadInProgress &&
                         (destination != "YOUTUBE" || DesktopAccountSession.isConnected),
                     onClick = {
-                        player.createPlaylistFromQueue(playlistName, destination)
-                        if (!player.playlistUploadInProgress) showSaveDialog = false
-                        else showSaveDialog = false
+                        if (destination == "DEVICE") {
+                            player.createPlaylistFromQueue(playlistName, "DEVICE")
+                            showSaveDialog = false
+                        } else {
+                            showSaveDialog = false
+                            showYouTubePlaylistPicker = true
+                            player.loadYouTubeMusicPlaylists()
+                        }
                     }
                 ) { Text("Save") }
             },
