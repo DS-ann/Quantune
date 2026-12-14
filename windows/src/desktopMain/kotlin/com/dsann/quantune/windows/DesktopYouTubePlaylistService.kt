@@ -88,7 +88,7 @@ internal class DesktopYouTubePlaylistService {
         }
         val body = JsonObject().apply {
             add("context", webRemixContext())
-            addProperty("playlistId", playlistId.removePrefix("VL"))
+            addProperty("playlistId", playlistId)
             add("actions", actions)
         }
         val response = post("browse/edit_playlist", body)
@@ -99,7 +99,7 @@ internal class DesktopYouTubePlaylistService {
         require(playlistId.isNotBlank()) { "YouTube playlist ID is missing." }
         val body = JsonObject().apply {
             add("context", webRemixContext())
-            addProperty("playlistId", playlistId.removePrefix("VL"))
+            addProperty("playlistId", playlistId)
         }
         val response = post("playlist/delete", body)
         ensureMutationSucceeded(response, "YouTube Music could not delete the playlist.")
