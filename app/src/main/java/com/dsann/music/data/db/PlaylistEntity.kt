@@ -1,5 +1,6 @@
 package com.dsann.music.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -12,5 +13,6 @@ data class PlaylistEntity(
     /** YouTube Music playlist ID after this local playlist has been uploaded. */
     val youtubePlaylistId: String? = null,
     /** Permanent local history: stays true even if the remote playlist is deleted. */
+    @ColumnInfo(defaultValue = "0")
     val hasBeenUploadedToYouTube: Boolean = false
 )
