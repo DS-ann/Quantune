@@ -54,7 +54,9 @@ data class DesktopPlaylist(
     val trackPaths: List<String>,
     val createdAt: Long = System.currentTimeMillis(),
     val thumbnailUrl: String? = null,
-    val youtubePlaylistId: String? = null
+    val youtubePlaylistId: String? = null,
+    /** True while this device playlist retains an active YouTube Music link. */
+    val hasBeenUploadedToYouTube: Boolean = false
 )
 
 /**
@@ -68,6 +70,7 @@ class DesktopPlayer {
     private val lyricsRequested = ConcurrentHashMap.newKeySet<String>()
     private val metadataScans = ConcurrentHashMap.newKeySet<String>()
     private val youtubeService = DesktopYouTubeService()
+    private val youtubePlaylistService = DesktopYouTubePlaylistService()
     private val innerTubeService = DesktopInnerTubeService()
     private val onlineCacheDirectory = File(
         System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Cache/YouTube").path }
@@ -163,6 +166,8 @@ class DesktopPlayer {
     var isLyricsLoading by mutableStateOf(false)
     var lyricsAreSynced by mutableStateOf(true)
     var selectedPlaylistId by mutableStateOf<String?>(null)
+    var playlistUploadInProgress by mutableStateOf(false)
+    var playlistActionMessage by mutableStateOf<String?>(null)
     var showMiniPlayerWindow by mutableStateOf(false)
     var showLyricsOverlay by mutableStateOf(false)
     var isHiddenToTray by mutableStateOf(false)
@@ -1438,9 +1443,141 @@ class DesktopPlayer {
 
     fun removePlaylist(playlistId: String) {
         playlists.removeAll { it.id == playlistId }
+        if (selectedPlaylistId == playlistId) selectedPlaylistId = null
         runCatching {
             preferences.node("playlists").node(playlistId).removeNode()
             preferences.flush()
+        }
+    }
+
+    fun uploadPlaylistToYouTube(playlistId: String) {
+        if (playlistUploadInProgress) return
+        if (!DesktopAccountSession.isConnected) {
+            errorMessage = "Connect your YouTube Music account in Settings before uploading a playlist."
+            return
+        }
+        val playlist = playlists.firstOrNull { it.id == playlistId } ?: return
+        if (!playlist.youtubePlaylistId.isNullOrBlank()) {
+            playlistActionMessage = "This device playlist is already linked to YouTube Music."
+            return
+        }
+        val tracks = tracksFor(playlist)
+        val videoIds = tracks.mapNotNull { it.remoteId?.takeIf { id -> id.matches(Regex("[A-Za-z0-9_-]{11}")) } }
+        if (tracks.isEmpty() || videoIds.size != tracks.size) {
+            errorMessage = "This playlist contains local-only files. Only YouTube Music tracks can be uploaded."
+            return
+        }
+        playlistUploadInProgress = true
+        playlistActionMessage = "Uploading device playlist to YouTube Music…"
+        Thread({
+            val result = runCatching { youtubePlaylistService.uploadNewPlaylist(playlist.name, videoIds) }
+            SwingUtilities.invokeLater {
+                playlistUploadInProgress = false
+                result.onSuccess { remoteId ->
+                    val index = playlists.indexOfFirst { it.id == playlistId }
+                    if (index >= 0) {
+                        playlists[index] = playlists[index].copy(
+                            youtubePlaylistId = remoteId,
+                            hasBeenUploadedToYouTube = true
+                        )
+                        persistPlaylists()
+                    }
+                    playlistActionMessage = "Uploaded to YouTube Music. Your device playlist remains available."
+                }.onFailure { error ->
+                    playlistActionMessage = error.message ?: "YouTube Music playlist upload failed."
+                }
+            }
+        }, "Quantune YouTube playlist upload").apply { isDaemon = true; start() }
+    }
+
+    fun deleteUploadedYouTubePlaylist(playlistId: String) {
+        if (playlistUploadInProgress) return
+        val playlist = playlists.firstOrNull { it.id == playlistId } ?: return
+        val remoteId = playlist.youtubePlaylistId?.takeIf { it.isNotBlank() } ?: return
+        if (!DesktopAccountSession.isConnected) {
+            errorMessage = "Reconnect your YouTube Music account before deleting the linked playlist."
+            return
+        }
+        playlistUploadInProgress = true
+        playlistActionMessage = "Deleting the linked YouTube Music playlist…"
+        Thread({
+            val result = runCatching { youtubePlaylistService.deletePlaylist(remoteId) }
+            SwingUtilities.invokeLater {
+                playlistUploadInProgress = false
+                result.onSuccess {
+                    clearUploadedPlaylistReference(remoteId)
+                    playlistActionMessage = "Online playlist deleted. The device playlist was kept."
+                }.onFailure { error ->
+                    playlistActionMessage = error.message ?: "YouTube Music could not delete the linked playlist."
+                }
+            }
+        }, "Quantune YouTube playlist delete").apply { isDaemon = true; start() }
+    }
+
+    private fun clearUploadedPlaylistReference(remotePlaylistId: String) {
+        val normalized = remotePlaylistId.trim()
+        if (normalized.isEmpty()) return
+        playlists.indices.forEach { index ->
+            val playlist = playlists[index]
+            if (playlist.youtubePlaylistId == normalized) {
+                playlists[index] = playlist.copy(
+                    youtubePlaylistId = null,
+                    hasBeenUploadedToYouTube = false
+                )
+            }
+        }
+        persistPlaylists()
+    }
+
+    fun createPlaylistFromQueue(name: String, destination: String) {
+        val clean = name.trim().take(64)
+        if (clean.isBlank()) {
+            errorMessage = "Enter a playlist name."
+            return
+        }
+        val snapshot = queue.toList()
+        if (snapshot.isEmpty()) {
+            errorMessage = "The queue is empty."
+            return
+        }
+        when (destination.uppercase(Locale.ROOT)) {
+            "DEVICE" -> {
+                if (playlists.any { it.name.equals(clean, ignoreCase = true) }) {
+                    errorMessage = "A device playlist with that name already exists."
+                    return
+                }
+                val newId = java.util.UUID.randomUUID().toString()
+                playlists.add(DesktopPlaylist(newId, clean, snapshot.map { it.identity }))
+                persistPlaylists()
+                selectedPlaylistId = newId
+                page = DesktopPage.PLAYLIST_DETAIL
+                playlistActionMessage = "Saved " + snapshot.size + " queue entries to a device playlist."
+            }
+            "YOUTUBE" -> {
+                if (!DesktopAccountSession.isConnected) {
+                    errorMessage = "Connect your YouTube Music account in Settings first."
+                    return
+                }
+                val ids = snapshot.mapNotNull { it.remoteId?.takeIf { id -> id.matches(Regex("[A-Za-z0-9_-]{11}")) } }
+                if (ids.size != snapshot.size) {
+                    errorMessage = "This queue contains local-only files. YouTube Music playlists can only contain YouTube tracks."
+                    return
+                }
+                playlistUploadInProgress = true
+                playlistActionMessage = "Creating a YouTube Music playlist from the queue…"
+                Thread({
+                    val result = runCatching { youtubePlaylistService.uploadNewPlaylist(clean, ids) }
+                    SwingUtilities.invokeLater {
+                        playlistUploadInProgress = false
+                        result.onSuccess { remoteId ->
+                            playlistActionMessage = "Created YouTube Music playlist: " + remoteId
+                        }.onFailure { error ->
+                            playlistActionMessage = error.message ?: "Could not create the YouTube Music playlist."
+                        }
+                    }
+                }, "Quantune queue playlist upload").apply { isDaemon = true; start() }
+            }
+            else -> errorMessage = "Choose a playlist destination."
         }
     }
 
@@ -1861,7 +1998,11 @@ class DesktopPlayer {
                             trackPaths = paths,
                             createdAt = node.getLong("createdAt", 0L).takeIf { it > 0L } ?: 0L,
                             thumbnailUrl = node.get("thumbnailUrl", "").takeIf { it.isNotBlank() },
-                            youtubePlaylistId = node.get("youtubePlaylistId", "").takeIf { it.isNotBlank() }
+                            youtubePlaylistId = node.get("youtubePlaylistId", "").takeIf { it.isNotBlank() },
+                            hasBeenUploadedToYouTube = node.getBoolean(
+                                "hasBeenUploadedToYouTube",
+                                node.get("youtubePlaylistId", "").isNotBlank()
+                            )
                         )
                     )
                 }
@@ -1882,7 +2023,12 @@ class DesktopPlayer {
                 else node.put("thumbnailUrl", playlist.thumbnailUrl.take(4000))
                 if (playlist.youtubePlaylistId.isNullOrBlank()) node.remove("youtubePlaylistId")
                 else node.put("youtubePlaylistId", playlist.youtubePlaylistId.take(256))
-                val paths = playlist.trackPaths.distinct().take(20_000)
+                node.putBoolean(
+                    "hasBeenUploadedToYouTube",
+                    playlist.hasBeenUploadedToYouTube && !playlist.youtubePlaylistId.isNullOrBlank()
+                )
+                // A queue-created playlist preserves repeated entries and their order.
+                val paths = playlist.trackPaths.take(20_000)
                 val oldCount = node.getInt("count", 0).coerceIn(0, 20_000)
                 paths.forEachIndexed { index, path -> node.put("track.$index", path.take(7000)) }
                 for (index in paths.size until oldCount) node.remove("track.$index")
