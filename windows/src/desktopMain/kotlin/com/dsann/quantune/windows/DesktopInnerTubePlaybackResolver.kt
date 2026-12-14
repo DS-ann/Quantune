@@ -38,6 +38,7 @@ internal class DesktopInnerTubePlaybackResolver {
         .connectTimeout(Duration.ofSeconds(12))
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()
+    private val webRemixPoTokenProvider = DesktopWebRemixPoTokenProvider()
 
     @Volatile private var visionVisitorData: String? = null
     @Volatile private var webRemixClientVersion = WEB_REMIX_DEFAULT_VERSION
@@ -88,9 +89,12 @@ internal class DesktopInnerTubePlaybackResolver {
         return chooseAudio(response, "VisionOS", durationMs)
     }
 
-    /** WEB_REMIX is attempted without a PO token; attestation-required streams fail over. */
+    /** WEB_REMIX player and GVS tokens are generated locally in JavaFX WebView. */
     fun resolveWebRemix(videoId: String, durationMs: Long): ResolvedOnlineAudio {
         refreshWebRemixIdentity()
+        val visitor = webRemixVisitorData?.takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("WEB_REMIX did not return visitor data.")
+        val poTokens = webRemixPoTokenProvider.generate(videoId, visitor)
         val context = JsonObject().apply {
             addProperty("clientName", "WEB_REMIX")
             addProperty("clientVersion", webRemixClientVersion)
@@ -98,13 +102,26 @@ internal class DesktopInnerTubePlaybackResolver {
             addProperty("userAgent", DESKTOP_UA)
             addProperty("hl", Locale.getDefault().language)
             addProperty("gl", Locale.getDefault().country.ifBlank { "US" })
-            webRemixVisitorData?.let { addProperty("visitorData", it) }
+            addProperty("visitorData", poTokens.visitorData)
         }
         val body = JsonObject().apply {
             add("context", JsonObject().apply { add("client", context) })
+            add("serviceIntegrityDimensions", JsonObject().apply {
+                addProperty("poToken", poTokens.playerRequestPoToken)
+            })
             addProperty("videoId", videoId)
             addProperty("contentCheckOk", true)
             addProperty("racyCheckOk", true)
+            runCatching {
+                org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
+                    .getSignatureTimestamp(videoId)
+            }.getOrNull()?.let { signatureTimestamp ->
+                add("playbackContext", JsonObject().apply {
+                    add("contentPlaybackContext", JsonObject().apply {
+                        addProperty("signatureTimestamp", signatureTimestamp)
+                    })
+                })
+            }
         }
         val response = postJson(
             MUSIC_API + "/player?key=" + API_KEY + "&prettyPrint=false",
@@ -116,10 +133,18 @@ internal class DesktopInnerTubePlaybackResolver {
                 "X-Origin" to "https://music.youtube.com",
                 "X-Goog-Api-Format-Version" to "1",
                 "X-YouTube-Client-Name" to "67",
-                "X-YouTube-Client-Version" to webRemixClientVersion
+                "X-YouTube-Client-Version" to webRemixClientVersion,
+                "X-Goog-Visitor-Id" to poTokens.visitorData
             )
         )
-        return chooseAudio(response, "Web Remix (no PO token)", durationMs)
+        val resolved = chooseAudio(response, "Web Remix · local BotGuard PO token", durationMs)
+        val streamToken = poTokens.streamingDataPoToken
+            .takeIf { it.isNotBlank() }
+            ?: throw IllegalStateException("WEB_REMIX streaming PO token is missing.")
+        return resolved.copy(
+            url = appendQueryParameter(resolved.url, "pot", streamToken),
+            extractor = "Web Remix · local BotGuard PO token"
+        )
     }
 
     fun resolveSignedIn(videoId: String, durationMs: Long): ResolvedOnlineAudio {
@@ -251,6 +276,7 @@ internal class DesktopInnerTubePlaybackResolver {
                 route + " did not return playable audio (status=" + (status ?: "missing") + ")" + detail
             )
         }
+        val videoId = response.getAsJsonObject("videoDetails")?.string("videoId").orEmpty()
         val streaming = response.getAsJsonObject("streamingData")
             ?: throw IllegalStateException(route + " returned no streaming data.")
         val formats = sequenceOf(
@@ -265,7 +291,7 @@ internal class DesktopInnerTubePlaybackResolver {
                 val fullMime = format.string("mimeType").orEmpty()
                 val codec = Regex("codecs=\"?([^\";]+)")
                     .find(fullMime)?.groupValues?.getOrNull(1)?.trim()
-                val url = playableUrl(format) ?: return@runCatching null
+                val url = playableUrl(format, videoId) ?: return@runCatching null
                 if (!isWindowsDecodable(mime, codec)) return@runCatching null
                 val bitrate = format.get("bitrate")?.takeIf { it.isJsonPrimitive }?.asLong ?: 0L
                 ResolvedOnlineAudio(
@@ -290,18 +316,41 @@ internal class DesktopInnerTubePlaybackResolver {
             .maxByOrNull { it.bitrateBps ?: 0L } ?: candidates.first()
     }
 
-    private fun playableUrl(format: JsonObject): String? {
-        format.string("url")?.takeIf { it.startsWith("https://", ignoreCase = true) }?.let { return it }
+    private fun playableUrl(format: JsonObject, videoId: String): String? {
+        format.string("url")?.takeIf { it.startsWith("https://", ignoreCase = true) }?.let {
+            return deobfuscateThrottling(videoId, it)
+        }
         val cipher = format.string("signatureCipher") ?: format.string("cipher") ?: return null
         val params = parseQuery(cipher)
         val base = params["url"]?.takeIf { it.startsWith("https://", ignoreCase = true) } ?: return null
-        // A pre-deciphered signature can be attached. Encrypted signatures require the live
-        // JavaScript player algorithm and are not guessed or rewritten here.
-        val signature = params["sig"] ?: params["signature"]
-        if (signature.isNullOrBlank()) return null
+        val encryptedSignature = params["s"]?.takeIf { it.isNotBlank() }
+        val clearSignature = params["sig"] ?: params["signature"]
+        val signature = when {
+            !encryptedSignature.isNullOrBlank() -> runCatching {
+                org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
+                    .deobfuscateSignature(videoId, encryptedSignature)
+            }.getOrNull()
+            else -> clearSignature
+        }?.takeIf { it.isNotBlank() } ?: return null
         val parameter = params["sp"]?.takeIf { it.isNotBlank() } ?: "signature"
         val joiner = if (base.contains("?")) "&" else "?"
-        return base + joiner + encode(parameter) + "=" + encode(signature)
+        val url = base + joiner + encode(parameter) + "=" + encode(signature)
+        return deobfuscateThrottling(videoId, url)
+    }
+
+    private fun deobfuscateThrottling(videoId: String, url: String): String =
+        runCatching {
+            org.schabi.newpipe.extractor.services.youtube.YoutubeJavaScriptPlayerManager
+                .getUrlWithThrottlingParameterDeobfuscated(videoId, url)
+        }.getOrDefault(url)
+
+    private fun appendQueryParameter(url: String, name: String, value: String): String {
+        val query = URI(url).rawQuery.orEmpty()
+        val hasParameter = query.split("&").any { part ->
+            java.net.URLDecoder.decode(part.substringBefore("="), StandardCharsets.UTF_8) == name
+        }
+        if (hasParameter) return url
+        return url + (if (url.contains("?")) "&" else "?") + encode(name) + "=" + encode(value)
     }
 
     private fun parseQuery(value: String): Map<String, String> =
