@@ -1201,7 +1201,6 @@ private fun SettingsPage(player: DesktopPlayer) {
                             "INNERTUBE" -> "InnerTube"
                             "VISIONOS" -> "VisionOS"
                             "WEB_REMIX" -> "Web Remix"
-                            "ACCOUNT" -> "Signed-in"
                             "COMPATIBLE" -> "Compatible AAC"
                             else -> "Automatic"
                         }
@@ -1217,7 +1216,6 @@ private fun SettingsPage(player: DesktopPlayer) {
                         "INNERTUBE" to "InnerTube",
                         "VISIONOS" to "VisionOS",
                         "WEB_REMIX" to "Web Remix",
-                        "ACCOUNT" to "Signed-in clients",
                         "COMPATIBLE" to "Compatible AAC fallback"
                     ).forEach { (id, label) ->
                         DropdownMenuItem(
