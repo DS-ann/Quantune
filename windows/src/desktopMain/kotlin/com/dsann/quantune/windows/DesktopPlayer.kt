@@ -72,6 +72,10 @@ class DesktopPlayer {
     private val youtubeService = DesktopYouTubeService()
     private val youtubePlaylistService = DesktopYouTubePlaylistService()
     private val innerTubeService = DesktopInnerTubeService()
+    private val localRoomFileServer = DesktopRoomFileServer()
+    private val localRoomTransferExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "Quantune local room file transfer").apply { isDaemon = true }
+    }
     private val onlineCacheDirectory = File(
         System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Cache/YouTube").path }
             ?: File(System.getProperty("user.home"), ".cache/Quantune/YouTube").path
@@ -1089,15 +1093,32 @@ class DesktopPlayer {
         applyVolume()
     }
 
-    fun toSharedRoomTrack(track: Track): DesktopSharedTrack? {
-        val id = track.remoteId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: return null
+    fun toSharedRoomTrack(track: Track, includeLocalFiles: Boolean = false): DesktopSharedTrack? {
+        val remoteId = track.remoteId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+        if (remoteId != null) {
+            return DesktopSharedTrack(
+                id = remoteId,
+                title = track.title,
+                artist = track.artist,
+                album = track.album.orEmpty(),
+                durationMs = track.durationMs,
+                thumbnail = track.thumbnailUrl.orEmpty()
+            )
+        }
+        if (!includeLocalFiles || !track.file.isFile) return null
+        val sharedFile = runCatching { localRoomFileServer.share(track.file) }.getOrElse {
+            errorMessage = it.message ?: "This local file could not be shared over the network."
+            return null
+        }
         return DesktopSharedTrack(
-            id = id,
+            id = "local-file:" + sharedFile.id,
             title = track.title,
             artist = track.artist,
             album = track.album.orEmpty(),
             durationMs = track.durationMs,
-            thumbnail = track.thumbnailUrl.orEmpty()
+            thumbnail = track.thumbnailUrl.orEmpty(),
+            localFileUrl = sharedFile.url,
+            localFileName = sharedFile.fileName
         )
     }
 
@@ -1107,37 +1128,96 @@ class DesktopPlayer {
         return if (index >= 0) queue.drop(index + 1).take(3) else queue.take(3)
     }
 
-    fun upcomingSharedRoomQueue(): List<DesktopSharedTrack> {
+    fun upcomingSharedRoomQueue(includeLocalFiles: Boolean = false): List<DesktopSharedTrack> {
         val current = currentTrack ?: return emptyList()
         val index = queue.indexOfFirst { it.identity == current.identity }
         if (index < 0) return emptyList()
-        return queue.drop(index + 1).mapNotNull(::toSharedRoomTrack)
+        return queue.drop(index + 1).mapNotNull { toSharedRoomTrack(it, includeLocalFiles) }
     }
 
     fun shareCurrentRoomPlayback(room: DesktopListenTogetherClient) {
         if (room.role != "HOST") return
-        val current = currentTrack?.let(::toSharedRoomTrack)
+        val current = currentTrack?.let { toSharedRoomTrack(it, includeLocalFiles = room.isLocalRoom) }
         if (current == null) {
-            errorMessage = "Listen Together currently supports online YouTube Music tracks. Local-file sharing is not available yet."
+            errorMessage = "The current track could not be shared. Check that the local file is readable."
             return
         }
-        room.sendTrackChange(current, positionMs, upcomingSharedRoomQueue())
+        room.sendTrackChange(
+            current,
+            positionMs,
+            upcomingSharedRoomQueue(includeLocalFiles = room.isLocalRoom)
+        )
         room.sendHostPlayback(isPlaying, current, positionMs)
     }
 
     fun applyRemoteRoomPlayback(state: DesktopRemotePlaybackState) {
         if (state.sequence <= lastAppliedRoomSequence || state.track == null) return
         lastAppliedRoomSequence = state.sequence
-        val shared = state.track
-        if (!shared.id.matches(Regex("[A-Za-z0-9_-]{11}"))) {
-            errorMessage = "The shared track is not a supported YouTube Music track."
+        val allShared = (listOf(state.track) + state.queue).distinctBy { it.id }
+        val localFiles = allShared.filter { !it.localFileUrl.isNullOrBlank() }
+
+        if (localFiles.isNotEmpty()) {
+            roomFileTransferExecutor.execute {
+                val resolved = mutableMapOf<String, Track>()
+                val failures = mutableListOf<String>()
+                localFiles.forEach { shared ->
+                    runCatching {
+                        val downloaded = localRoomFileServer.download(shared)
+                        Track(
+                            file = downloaded,
+                            title = shared.title.ifBlank { downloaded.nameWithoutExtension },
+                            artist = shared.artist.ifBlank { "Unknown artist" },
+                            album = shared.album.takeIf { it.isNotBlank() },
+                            durationMs = shared.durationMs,
+                            thumbnailUrl = shared.thumbnail.takeIf { it.isNotBlank() }
+                        )
+                    }.onSuccess { resolved[shared.id] = it }
+                        .onFailure { failures += shared.title + ": " + (it.message ?: "download failed") }
+                }
+                SwingUtilities.invokeLater {
+                    if (state.sequence != lastAppliedRoomSequence) return@invokeLater
+                    val currentShared = state.track ?: return@invokeLater
+                    val currentTrack = if (!currentShared.localFileUrl.isNullOrBlank()) {
+                        resolved[currentShared.id]
+                    } else if (currentShared.id.matches(Regex("[A-Za-z0-9_-]{11}"))) {
+                        toDesktopRemoteTrack(currentShared)
+                    } else null
+                    if (currentTrack == null) {
+                        errorMessage = failures.firstOrNull()
+                            ?: "The shared local audio file could not be received."
+                        return@invokeLater
+                    }
+                    val sharedQueue = state.queue.mapNotNull { item ->
+                        when {
+                            !item.localFileUrl.isNullOrBlank() -> resolved[item.id]
+                            item.id.matches(Regex("[A-Za-z0-9_-]{11}")) -> toDesktopRemoteTrack(item)
+                            else -> null
+                        }
+                    }
+                    applyRemoteRoomTracks(state, currentTrack, sharedQueue)
+                    if (failures.isNotEmpty()) {
+                        errorMessage = "Some local queue files could not be received: " + failures.take(3).joinToString("; ")
+                    }
+                }
+            }
             return
         }
 
-        val track = toDesktopRemoteTrack(shared)
-        val sharedQueue = state.queue.mapNotNull { item ->
-            if (!item.id.matches(Regex("[A-Za-z0-9_-]{11}"))) null else toDesktopRemoteTrack(item)
+        if (!state.track.id.matches(Regex("[A-Za-z0-9_-]{11}"))) {
+            errorMessage = "The shared track is not a supported YouTube Music track."
+            return
         }
+        val track = toDesktopRemoteTrack(state.track)
+        val sharedQueue = state.queue.filter { it.id.matches(Regex("[A-Za-z0-9_-]{11}")) }
+            .map(::toDesktopRemoteTrack)
+        applyRemoteRoomTracks(state, track, sharedQueue)
+    }
+
+    private fun applyRemoteRoomTracks(
+        state: DesktopRemotePlaybackState,
+        track: Track,
+        sharedQueue: List<Track>
+    ) {
         applyingRoomPlayback = true
         try {
             queue.clear()
@@ -2138,6 +2218,8 @@ class DesktopPlayer {
         downloadExecutor.shutdownNow()
         playbackPreparationExecutor.shutdownNow()
         waveformExecutor.shutdownNow()
+        localRoomTransferExecutor.shutdownNow()
+        localRoomFileServer.close()
         persistAll()
         persistSettings()
         stopAndRelease()
