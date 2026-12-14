@@ -441,10 +441,6 @@ class DesktopYouTubeService {
         }
     }
 
-    companion object {
-        private val SUPPORTED_AUDIO_EXTENSIONS = setOf("m4a", "mp3", "ogg", "flac")
-    }
-
     private fun trimCache(directory: File, protected: File) {
         val files = directory.listFiles()
             ?.filter { it.isFile && it != protected && !it.name.endsWith(".part", true) }
@@ -461,6 +457,7 @@ class DesktopYouTubeService {
     }
 
     companion object {
+        private val SUPPORTED_AUDIO_EXTENSIONS = setOf("m4a", "mp3", "ogg", "flac")
         private const val MIN_CACHE_FILE_BYTES = 16_384L
         private const val MAX_TRACK_BYTES = 100L * 1024L * 1024L
         private const val CACHE_LIMIT_BYTES = 2L * 1024L * 1024L * 1024L
