@@ -764,20 +764,24 @@ class DesktopPlayer {
                     runCatching { node.removeNode() }
                     return@forEach
                 }
-                if (findDownloadedFile(id) != null) {
-                    runCatching { node.removeNode() }
-                    return@forEach
-                }
+                val completedFile = findDownloadedFile(id)
                 val track = Track(
-                    file = findOnlineCache(id) ?: File(onlineCacheDirectory, id + ".pending"),
+                    file = completedFile ?: findOnlineCache(id) ?: File(onlineCacheDirectory, id + ".pending"),
                     title = title,
                     artist = node.get("artist", "Unknown artist").take(500),
+                    album = node.get("album", "").take(500).takeIf { it.isNotBlank() },
                     durationMs = node.getLong("durationMs", 0L).coerceAtLeast(0L),
                     remoteId = id,
                     sourceUrl = node.get("url", "").take(4000),
                     thumbnailUrl = node.get("thumbnail", "").take(4000).takeIf { it.isNotBlank() }
                 )
-                if (pendingDownloadTracks.none { it.remoteId == id }) pendingDownloadTracks.add(track)
+                if (completedFile != null) {
+                    if (downloadedTracks.none { it.remoteId == id }) downloadedTracks.add(track)
+                    if (library.none { it.identity == track.identity }) library.add(track)
+                    runCatching { node.removeNode() }
+                } else if (pendingDownloadTracks.none { it.remoteId == id }) {
+                    pendingDownloadTracks.add(track)
+                }
             }
             root.flush()
         }
@@ -789,6 +793,7 @@ class DesktopPlayer {
             val node = preferences.node("pendingDownloads").node(id)
             node.put("title", track.title.take(500))
             node.put("artist", track.artist.take(500))
+            node.put("album", track.album.orEmpty().take(500))
             node.put("url", track.sourceUrl.orEmpty().take(4000))
             node.put("thumbnail", track.thumbnailUrl.orEmpty().take(4000))
             node.putLong("durationMs", track.durationMs.coerceAtLeast(0L))
