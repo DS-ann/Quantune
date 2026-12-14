@@ -38,10 +38,48 @@ class WindowsPlatformIntegration(
     }
 
     fun notifyTrackChanged(track: Track) {
-        val icon = trayIcon ?: return
+        trayIcon?.toolTip = "Quantune · ${track.title} — ${track.artist}".take(240)
         if (player.isHiddenToTray) {
-            icon.displayMessage("Now playing · Quantune", track.title + " — " + track.artist, TrayIcon.MessageType.INFO)
+            trayIcon?.displayMessage(
+                "Now playing · Quantune",
+                track.title + " — " + track.artist,
+                TrayIcon.MessageType.INFO
+            )
         }
+
+        // Current and next-track covers are requested as soon as the queue changes.
+        // If this cover is already cached, the tray icon updates synchronously from disk;
+        // otherwise the previous image remains until the new artwork has completed.
+        val cached = DesktopArtworkCache.cachedFile(track)
+        if (cached != null) updateTrayImage(cached)
+        DesktopArtworkCache.loadAsync(track) { bytes ->
+            if (bytes != null) {
+                val file = DesktopArtworkCache.cachedFile(track)
+                if (file != null) updateTrayImage(file)
+            }
+        }
+        DesktopArtworkCache.prefetch(player.upcomingArtworkTracks())
+    }
+
+    private fun updateTrayImage(file: java.io.File) {
+        val image = runCatching { ImageIO.read(file) }.getOrNull() ?: return
+        val scaled = runCatching {
+            val width = 64
+            val height = 64
+            val output = BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB)
+            val graphics = output.createGraphics()
+            try {
+                graphics.setRenderingHint(
+                    java.awt.RenderingHints.KEY_INTERPOLATION,
+                    java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC
+                )
+                graphics.drawImage(image, 0, 0, width, height, null)
+            } finally {
+                graphics.dispose()
+            }
+            output
+        }.getOrNull() ?: image
+        runCatching { trayIcon?.image = scaled }
     }
 
     private fun installTray(): Boolean {
