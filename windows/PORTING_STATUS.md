@@ -6,7 +6,7 @@ Last updated: 2026-12-14
 
 - [x] Independent Compose Desktop app, self-contained Windows runtime and EXE / MSI packaging configuration.
 - [x] Dedicated Windows GitHub Actions build workflow.
-- [x] Stable Windows installer upgrade identity shared by MSI / EXE releases; package versions follow the root Quantune `VERSION_NAME`.
+- [x] Stable Windows installer upgrade identity shared by MSI / EXE releases; package versions follow `windows/version.properties`.
 - [x] Windows CI verifies versioned MSI / EXE outputs and publishes SHA-256 package checksums.
 - [x] Quantune desktop navigation and Explore, Library, Queue, Lyrics, Playlists, Liked Songs, Listening History, Song Recognition and Settings pages.
 - [x] Local file and recursive folder import, persistent library and queue.
