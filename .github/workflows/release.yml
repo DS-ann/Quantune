@@ -80,11 +80,15 @@ jobs:
             exit 1
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add version.properties
-          git commit -m "Prepare Quantune $VERSION_NAME release"
-          git push origin HEAD:main
+          if ! git diff --quiet -- version.properties; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add version.properties
+            git commit -m "Prepare Quantune $VERSION_NAME release"
+            git push origin HEAD:main
+          else
+            echo "The unpublished release version is already committed on main; reusing it."
+          fi
           cp version.properties "$RUNNER_TEMP/quantune-release-version.properties"
 
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
