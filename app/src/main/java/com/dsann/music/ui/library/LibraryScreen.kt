@@ -89,6 +89,12 @@ import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.ArrowDownward
+import androidx.compose.material.icons.rounded.CloudUpload
+import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -947,6 +953,7 @@ fun LibraryScreen(
                                         ) {
                                             DropdownMenuItem(
                                                 text = { Text("Sort by") },
+                                                leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null) },
                                                 onClick = {
                                                     downloadOptionsExpanded = false
                                                     downloadSortMenuExpanded = true
@@ -957,6 +964,7 @@ fun LibraryScreen(
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Search") },
+                                                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                                                 onClick = {
                                                     isDownloadSearchVisible = !isDownloadSearchVisible
                                                     if (!isDownloadSearchVisible) downloadSearchQuery = ""
@@ -965,6 +973,7 @@ fun LibraryScreen(
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Select") },
+                                                leadingIcon = { Icon(Icons.Rounded.Check, contentDescription = null) },
                                                 onClick = {
                                                     isSelectingDownloads = true
                                                     downloadOptionsExpanded = false
@@ -994,6 +1003,17 @@ fun LibraryScreen(
                                                         )
                                                     },
                                                     onClick = { sortOrder = order },
+                        leadingIcon = {
+                            Icon(
+                                when (order) {
+                                    SortOrder.A_Z -> Icons.Rounded.BarChart
+                                    SortOrder.DATE_ADDED -> Icons.Rounded.DateRange
+                                    SortOrder.ARTIST -> Icons.Rounded.Person
+                                    SortOrder.DURATION -> Icons.Rounded.Timer
+                                },
+                                contentDescription = null
+                            )
+                        },
                                                     trailingIcon = {
                                                         if (sortOrder == order) Icon(
                                                             Icons.Rounded.Check,
@@ -1012,6 +1032,7 @@ fun LibraryScreen(
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Ascending") },
+                                                leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
                                                 onClick = {
                                                     downloadSortAscending = true
                                                 },
@@ -1025,6 +1046,7 @@ fun LibraryScreen(
                                             )
                                             DropdownMenuItem(
                                                 text = { Text("Descending") },
+                                                leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
                                                 onClick = {
                                                     downloadSortAscending = false
                                                 },
@@ -2589,6 +2611,7 @@ private fun DsmusicLibraryGridTile(
     backgroundColor: Color,
     iconColor: Color,
     onClick: () -> Unit,
+    statusLabel: String? = null,
     iconContent: @Composable () -> Unit
 ) {
     Column(
@@ -2601,9 +2624,23 @@ private fun DsmusicLibraryGridTile(
         Box(
             modifier = Modifier.fillMaxWidth().weight(1f)
                 .background(DsmusicTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-            content = { iconContent() }
-        )
+            contentAlignment = Alignment.Center
+        ) {
+            iconContent()
+            if (!statusLabel.isNullOrBlank()) {
+                Text(
+                    statusLabel,
+                    modifier = Modifier.align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .clip(CircleShape)
+                        .background(DsmusicTheme.colorScheme.primaryContainer.copy(alpha = 0.96f))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    style = DsmusicTheme.typography.labelSmall,
+                    color = DsmusicTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1
+                )
+            }
+        }
         Text(
             title,
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -2901,7 +2938,11 @@ private fun PlaylistsTabContent(
                     if (showAsList) {
                         DsmusicLibraryListTile(
                             title = playlist.title,
-                            subtitle = "On this device",
+                            subtitle = if (playlist.hasBeenUploadedToYouTube || !playlist.youtubePlaylistId.isNullOrBlank()) {
+                                "Uploaded to YouTube Music • On this device"
+                            } else {
+                                "On this device"
+                            },
                             onClick = {
                             onOpenLocalPlaylist(playlist)
                         }
@@ -2913,7 +2954,8 @@ private fun PlaylistsTabContent(
                             title = playlist.title,
                             backgroundColor = DsmusicTheme.colorScheme.surfaceContainerHigh,
                             iconColor = DsmusicTheme.colorScheme.onPrimaryContainer,
-                            onClick = { onOpenLocalPlaylist(playlist) }
+                            onClick = { onOpenLocalPlaylist(playlist) },
+                            statusLabel = if (playlist.hasBeenUploadedToYouTube || !playlist.youtubePlaylistId.isNullOrBlank()) "UPLOADED" else null
                         ) {
                             Icon(
                                 Icons.AutoMirrored.Rounded.PlaylistPlay,
@@ -3229,7 +3271,7 @@ private fun LocalPlaylistDetailsScreen(
             }
         }.distinct()
     }
-    val alreadyUploaded = !playlist.youtubePlaylistId.isNullOrBlank()
+    val alreadyUploaded = playlist.hasBeenUploadedToYouTube || !playlist.youtubePlaylistId.isNullOrBlank()
     var isUploading by remember(playlist.id) { mutableStateOf(false) }
 
     val uploadLocalPlaylist: () -> Unit = {
@@ -3305,6 +3347,7 @@ private fun LocalPlaylistDetailsScreen(
             ) {
                 DropdownMenuItem(
                     text = { Text("Sort by") },
+                    leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null) },
                     onClick = {
                         playlistOptionsExpanded = false
                         playlistSortMenuExpanded = true
@@ -3315,6 +3358,7 @@ private fun LocalPlaylistDetailsScreen(
                 )
                 DropdownMenuItem(
                     text = { Text("Search") },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     onClick = {
                         isPlaylistSearchVisible = !isPlaylistSearchVisible
                         if (!isPlaylistSearchVisible) playlistSearchQuery = ""
@@ -3323,6 +3367,7 @@ private fun LocalPlaylistDetailsScreen(
                 )
                 DropdownMenuItem(
                     text = { Text("Select") },
+                    leadingIcon = { Icon(Icons.Rounded.Check, contentDescription = null) },
                     onClick = {
                         isSelectingPlaylistSongs = true
                         selectedPlaylistSongKeys = emptySet()
@@ -3337,6 +3382,13 @@ private fun LocalPlaylistDetailsScreen(
                                 alreadyUploaded -> "Uploaded"
                                 else -> "Upload"
                             }
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            if (alreadyUploaded) Icons.Rounded.CloudDone else Icons.Rounded.CloudUpload,
+                            contentDescription = null,
+                            tint = if (alreadyUploaded) DsmusicTheme.colorScheme.primary else DsmusicTheme.colorScheme.onSurfaceVariant
                         )
                     },
                     onClick = {
@@ -3369,6 +3421,17 @@ private fun LocalPlaylistDetailsScreen(
                             )
                         },
                         onClick = { playlistSortOrder = order },
+                        leadingIcon = {
+                            Icon(
+                                when (order) {
+                                    SortOrder.A_Z -> Icons.Rounded.BarChart
+                                    SortOrder.DATE_ADDED -> Icons.Rounded.DateRange
+                                    SortOrder.ARTIST -> Icons.Rounded.Person
+                                    SortOrder.DURATION -> Icons.Rounded.Timer
+                                },
+                                contentDescription = null
+                            )
+                        },
                         trailingIcon = {
                             if (playlistSortOrder == order) {
                                 Icon(
@@ -3389,6 +3452,7 @@ private fun LocalPlaylistDetailsScreen(
                 )
                 DropdownMenuItem(
                     text = { Text("Ascending") },
+                    leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
                     onClick = { playlistSortAscending = true },
                     trailingIcon = {
                         if (playlistSortAscending) Icon(
@@ -3400,6 +3464,7 @@ private fun LocalPlaylistDetailsScreen(
                 )
                 DropdownMenuItem(
                     text = { Text("Descending") },
+                    leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
                     onClick = { playlistSortAscending = false },
                     trailingIcon = {
                         if (!playlistSortAscending) Icon(
@@ -5868,6 +5933,7 @@ private fun StreamCacheTabContent(
                 ) {
                     DropdownMenuItem(
                         text = { Text("Sort by") },
+                        leadingIcon = { Icon(Icons.Rounded.BarChart, contentDescription = null) },
                         onClick = {
                             cacheOptionsExpanded = false
                             cacheSortMenuExpanded = true
@@ -5878,6 +5944,7 @@ private fun StreamCacheTabContent(
                     )
                     DropdownMenuItem(
                         text = { Text("Search") },
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                         onClick = {
                             isCacheSearchVisible = !isCacheSearchVisible
                             if (!isCacheSearchVisible) cacheSearchQuery = ""
@@ -5886,6 +5953,7 @@ private fun StreamCacheTabContent(
                     )
                     DropdownMenuItem(
                         text = { Text("Select") },
+                        leadingIcon = { Icon(Icons.Rounded.Check, contentDescription = null) },
                         onClick = {
                             isSelectingCache = true
                             cacheOptionsExpanded = false
@@ -5915,6 +5983,17 @@ private fun StreamCacheTabContent(
                                 )
                             },
                             onClick = { cacheSortOrder = order },
+                        leadingIcon = {
+                            Icon(
+                                when (order) {
+                                    SortOrder.A_Z -> Icons.Rounded.BarChart
+                                    SortOrder.DATE_ADDED -> Icons.Rounded.DateRange
+                                    SortOrder.ARTIST -> Icons.Rounded.Person
+                                    SortOrder.DURATION -> Icons.Rounded.Timer
+                                },
+                                contentDescription = null
+                            )
+                        },
                             trailingIcon = {
                                 if (cacheSortOrder == order) Icon(
                                     Icons.Rounded.Check,
@@ -5933,6 +6012,7 @@ private fun StreamCacheTabContent(
                     )
                     DropdownMenuItem(
                         text = { Text("Ascending") },
+                        leadingIcon = { Icon(Icons.Rounded.ArrowUpward, contentDescription = null) },
                         onClick = {
                             cacheSortAscending = true
                         },
@@ -5946,6 +6026,7 @@ private fun StreamCacheTabContent(
                     )
                     DropdownMenuItem(
                         text = { Text("Descending") },
+                        leadingIcon = { Icon(Icons.Rounded.ArrowDownward, contentDescription = null) },
                         onClick = {
                             cacheSortAscending = false
                         },
