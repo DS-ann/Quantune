@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.net.URI
@@ -32,7 +35,10 @@ data class DesktopSharedTrack(
     val artist: String,
     val album: String = "",
     val durationMs: Long = 0L,
-    val thumbnail: String = ""
+    val thumbnail: String = "",
+    /** Used only by direct local-network rooms; never serialized into the internet-room protocol. */
+    val localFileUrl: String? = null,
+    val localFileName: String? = null
 )
 
 data class DesktopRoomJoinRequest(val userId: String, val username: String)
@@ -57,10 +63,8 @@ data class DesktopRemotePlaybackState(
 )
 
 /**
- * Windows Listen Together internet client.
- *
- * This is a desktop port of Quantune's protobuf/WebSocket protocol. It intentionally
- * excludes Android NSD, Wi-Fi multicast locks, Android Context and local-room sockets.
+ * Windows Listen Together client. It supports both the existing protobuf/WebSocket
+ * internet room and a direct TCP + mDNS local-network room.
  */
 class DesktopListenTogetherClient : AutoCloseable {
     companion object {
@@ -76,6 +80,9 @@ class DesktopListenTogetherClient : AutoCloseable {
         Executors.newScheduledThreadPool(2) { task ->
             Thread(task, "Quantune Listen Together").apply { isDaemon = true }
         }
+    private val localTransport = DesktopLocalRoomTransport()
+    @Volatile private var localMode = false
+    @Volatile private var localUserName = "Listener"
 
     @Volatile private var socket: WebSocket? = null
     @Volatile private var activeServerUrl: String? = null
@@ -118,13 +125,150 @@ class DesktopListenTogetherClient : AutoCloseable {
         private set
     var unreadChatCount by mutableStateOf(0)
         private set
+    var localAddress by mutableStateOf<String?>(null)
+        private set
+    var localDiscoveryStatus by mutableStateOf("Nearby room discovery has not started.")
+        private set
+    var onLocalPlaybackControl: ((Boolean) -> Unit)? = null
 
+    val discoveredLocalRooms = mutableStateListOf<DesktopDiscoveredLocalRoom>()
     val roomUsers = mutableStateListOf<String>()
     val joinRequests = mutableStateListOf<DesktopRoomJoinRequest>()
     val chatMessages = mutableStateListOf<DesktopRoomChatMessage>()
 
     val isInRoom: Boolean get() = roomCode != null
     val isChatAvailable: Boolean get() = isInRoom && connectionState == "Connected"
+    val isLocalRoom: Boolean get() = localMode
+
+    init {
+        localTransport.onJoinRequest = { id, name ->
+            onUi {
+                if (localMode && role == "HOST") {
+                    joinRequests.removeAll { it.userId == id }
+                    joinRequests.add(DesktopRoomJoinRequest(id, name))
+                    statusMessage = "$name wants to join your local room."
+                }
+            }
+        }
+        localTransport.onPeerMessage = { id, name, message ->
+            onUi { if (localMode && role == "HOST") handleLocalPeerMessage(id, name, message) }
+        }
+        localTransport.onClientApproved = { pin, hostName, userId, users, state ->
+            onUi {
+                if (localMode) {
+                    roomCode = pin
+                    currentUserId = userId
+                    role = "GUEST"
+                    joinPending = false
+                    roomUsers.clear()
+                    roomUsers.addAll(users)
+                    connectionState = "Connected"
+                    statusMessage = "Connected directly to $hostName on your local network."
+                    state?.let(::handleLocalMessage)
+                }
+            }
+        }
+        localTransport.onClientMessage = { message ->
+            onUi {
+                when (message.string("type")) {
+                    "rejected" -> {
+                        statusMessage = message.string("message") ?: "The local host rejected the join request."
+                        localMode = false
+                        localTransport.stop()
+                        connectionState = "Connection error"
+                        joinPending = false
+                        clearRoomState()
+                    }
+                    "connection_error" -> {
+                        statusMessage = message.string("message") ?: "Could not connect to the local room."
+                        localMode = false
+                        localTransport.stop()
+                        connectionState = "Connection error"
+                        joinPending = false
+                        clearRoomState()
+                    }
+                    else -> if (localMode) handleLocalMessage(message)
+                }
+            }
+        }
+        localTransport.onClientDisconnected = {
+            onUi {
+                if (localMode && role == "GUEST") {
+                    localMode = false
+                    localAddress = null
+                    clearRoomState()
+                    connectionState = "Disconnected"
+                    statusMessage = "The local host disconnected."
+                }
+            }
+        }
+        localTransport.onDiscoveryChanged = { rooms ->
+            onUi {
+                discoveredLocalRooms.clear()
+                discoveredLocalRooms.addAll(rooms)
+            }
+        }
+        localTransport.onDiscoveryStatus = { status ->
+            onUi { localDiscoveryStatus = status }
+        }
+    }
+
+    fun createLocalRoom(username: String) {
+        val clean = username.trim().take(32)
+        require(clean.isNotBlank()) { "Enter a display name." }
+        leaveRoom(updateMessage = false)
+        val room = localTransport.host(clean)
+        localMode = true
+        localUserName = clean
+        currentUserId = java.util.UUID.randomUUID().toString()
+        roomCode = room.pin
+        role = "HOST"
+        joinPending = false
+        connectionState = "Connected"
+        localAddress = room.endpoint
+        roomUsers.clear()
+        roomUsers.add("$clean (host)")
+        joinRequests.clear()
+        remotePlayback = null
+        statusMessage = "Local room is discoverable on this Wi-Fi or hotspot. Share the six-digit PIN with listeners."
+    }
+
+    fun discoverLocalRooms() {
+        localDiscoveryStatus = "Searching this Wi-Fi network for Quantune rooms…"
+        localTransport.discover()
+    }
+
+    fun stopLocalRoomDiscovery() {
+        localTransport.stopDiscovery()
+        discoveredLocalRooms.clear()
+        localDiscoveryStatus = "Nearby room discovery stopped."
+    }
+
+    fun joinLocalRoom(room: DesktopDiscoveredLocalRoom, username: String) {
+        val clean = username.trim().take(32)
+        require(clean.isNotBlank()) { "Enter a display name." }
+        leaveRoom(updateMessage = false)
+        localMode = true
+        localUserName = clean
+        joinPending = true
+        connectionState = "Connecting"
+        statusMessage = "Connecting directly to " + room.serviceName + "…"
+        localTransport.join(room, clean)
+    }
+
+    fun joinLocalRoom(hostAddress: String, pin: String, username: String) {
+        val clean = username.trim().take(32)
+        require(clean.isNotBlank()) { "Enter a display name." }
+        require(pin.trim().matches(Regex("\\d{6}"))) { "Enter the six-digit room PIN." }
+        val endpoint = hostAddress.trim()
+        val separator = endpoint.lastIndexOf(':')
+        require(separator > 0 && separator < endpoint.lastIndex) { "Enter the host as IP:port." }
+        val host = endpoint.substring(0, separator).removePrefix("[").removeSuffix("]")
+        val port = endpoint.substring(separator + 1).toIntOrNull()
+            ?: throw IllegalArgumentException("The host port is invalid.")
+        require(port in 1..65535) { "The host port is invalid." }
+        joinLocalRoom(DesktopDiscoveredLocalRoom("Manual room", host, port, pin.trim()), clean)
+    }
 
     fun createRoom(username: String, serverUrl: String = DEFAULT_SERVER) {
         val clean = username.trim().take(32)
@@ -303,12 +447,26 @@ class DesktopListenTogetherClient : AutoCloseable {
 
     fun approveJoin(userId: String) {
         if (role != "HOST" || userId.isBlank()) return
+        if (localMode) {
+            val request = joinRequests.firstOrNull { it.userId == userId } ?: return
+            val users = roomUsers.toList() + request.username
+            localTransport.approve(userId, users, localCurrentPlaybackSnapshot())
+            roomUsers.add(request.username)
+            joinRequests.removeAll { it.userId == userId }
+            statusMessage = request.username + " joined your local room."
+            return
+        }
         send("approve_join", ProtoWriter().string(1, userId).toByteArray())
         joinRequests.removeAll { it.userId == userId }
     }
 
     fun rejectJoin(userId: String, reason: String = "Join request rejected by host.") {
         if (role != "HOST" || userId.isBlank()) return
+        if (localMode) {
+            localTransport.reject(userId, reason)
+            joinRequests.removeAll { it.userId == userId }
+            return
+        }
         send(
             "reject_join",
             ProtoWriter().string(1, userId).string(2, reason.take(200)).toByteArray()
@@ -326,6 +484,18 @@ class DesktopListenTogetherClient : AutoCloseable {
     }
 
     fun leaveRoom(updateMessage: Boolean = true) {
+        if (localMode) {
+            val previousRole = role
+            localMode = false
+            localTransport.stop()
+            localAddress = null
+            clearRoomState()
+            connectionState = "Disconnected"
+            if (updateMessage) {
+                statusMessage = if (previousRole == "HOST") "Local room closed." else "You left the local room."
+            }
+            return
+        }
         val hadRoom = roomCode != null
         val previousRole = role
         val wasJoining = joinPending
@@ -377,6 +547,25 @@ class DesktopListenTogetherClient : AutoCloseable {
     fun sendChatMessage(rawText: String): Boolean {
         val clean = rawText.trim().take(MAX_CHAT_LENGTH)
         if (clean.isBlank() || !isChatAvailable) return false
+        if (localMode) {
+            if (role == "HOST") {
+                val chat = DesktopRoomChatMessage(
+                    id = java.util.UUID.randomUUID().toString(),
+                    senderId = currentUserId.orEmpty(),
+                    senderName = localUserName,
+                    text = clean,
+                    timestampMs = System.currentTimeMillis()
+                )
+                appendLocalChat(chat, countAsUnread = false)
+                localTransport.broadcast(localChatJson(chat))
+            } else {
+                localTransport.sendGuest(JsonObject().apply {
+                    addProperty("type", "chat_send")
+                    addProperty("text", clean)
+                })
+            }
+            return true
+        }
         send("chat", ProtoWriter().string(1, clean).toByteArray())
         return true
     }
@@ -428,6 +617,13 @@ class DesktopListenTogetherClient : AutoCloseable {
     fun sendGuestPlaybackControl(isPlaying: Boolean, positionMs: Long) {
         if (role != "GUEST" || !isInRoom) return
         val action = if (isPlaying) "play" else "pause"
+        if (localMode) {
+            localTransport.sendGuest(JsonObject().apply {
+                addProperty("type", "playback_control")
+                addProperty("action", action)
+            })
+            return
+        }
         val writer = ProtoWriter().string(1, action).varint(3, positionMs.coerceAtLeast(0L))
         if (hasServerClockOffset) writer.varint(11, serverNowMs())
         send("playback_action", writer.toByteArray())
@@ -451,6 +647,20 @@ class DesktopListenTogetherClient : AutoCloseable {
         lastHostPlaying = playing
         lastPlaybackUpdatedAt = System.currentTimeMillis()
         if (queue != null) lastQueue = queue
+
+        if (localMode) {
+            val localMessage = localPlaybackJson(
+                action,
+                track ?: lastTrack,
+                effectivePosition,
+                playing,
+                queue ?: lastQueue,
+                queueTitle
+            )
+            publishRemote(action, track ?: lastTrack, effectivePosition, playing, queue ?: lastQueue, queueTitle)
+            localTransport.broadcast(localMessage)
+            return
+        }
 
         val writer = ProtoWriter().string(1, action).varint(3, effectivePosition)
         if (hasServerClockOffset) writer.varint(11, serverNowMs())
@@ -816,6 +1026,7 @@ class DesktopListenTogetherClient : AutoCloseable {
 
     override fun close() {
         leaveRoom(updateMessage = false)
+        localTransport.close()
         scheduler.shutdownNow()
         httpClient.shutdownNow()
     }
