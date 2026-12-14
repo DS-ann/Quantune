@@ -70,7 +70,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
     var onJoinRequest: ((id: String, name: String) -> Unit)? = null
     var onPeerMessage: ((id: String, name: String, message: JsonObject) -> Unit)? = null
     var onClientMessage: ((JsonObject) -> Unit)? = null
-    var onClientApproved: ((pin: String, hostName: String, users: List<String>, initialState: JsonObject?) -> Unit)? = null
+    var onClientApproved: ((pin: String, hostName: String, userId: String, users: List<String>, initialState: JsonObject?) -> Unit)? = null
     var onClientDisconnected: (() -> Unit)? = null
     var onDiscoveryChanged: ((List<DesktopDiscoveredLocalRoom>) -> Unit)? = null
     var onDiscoveryStatus: ((String) -> Unit)? = null
@@ -229,6 +229,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
                             onClientApproved?.invoke(
                                 message.string("pin") ?: room.pin,
                                 message.string("hostName") ?: "Host",
+                                message.string("userId") ?: "",
                                 users,
                                 message.getAsJsonObject("state")
                             )
