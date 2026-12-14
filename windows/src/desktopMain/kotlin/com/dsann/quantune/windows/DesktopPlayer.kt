@@ -1095,6 +1095,12 @@ class DesktopPlayer {
         )
     }
 
+    fun upcomingArtworkTracks(): List<Track> {
+        val current = currentTrack ?: return queue.take(3)
+        val index = queue.indexOfFirst { it.identity == current.identity }
+        return if (index >= 0) queue.drop(index + 1).take(3) else queue.take(3)
+    }
+
     fun upcomingSharedRoomQueue(): List<DesktopSharedTrack> {
         val current = currentTrack ?: return emptyList()
         val index = queue.indexOfFirst { it.identity == current.identity }
