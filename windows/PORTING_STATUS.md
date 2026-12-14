@@ -42,7 +42,7 @@ Last updated: 2026-12-12
 - [ ] Streams requiring current YouTube attestation / PO tokens are not guaranteed to resolve and are not bypassed.
 - [x] Official YouTube Music lyrics tab lookup on Windows, ahead of community fallbacks, with LRC and TTML parsing when available.
 - [ ] Apple / Better Lyrics, QQ, KuGou, Unison and Genius lyrics, AI lyric translation and remaining karaoke formats.
-- [ ] Full playlist metadata parity and import of the Android Room database.
+- [~] Import of Android Room playlist metadata, YouTube-backed playlist entries and history events; Android-local MediaStore entries cannot be mapped to Windows paths and are reported as skipped.
 - [x] Bounded cache for automatically downloaded online audio used by the player.
 - [x] Separate persistent Downloads folder, offline library collection, saved download restoration, progress, cancellation and delete controls.
 - [x] Download queue metadata persistence and automatic resume after app restart using retained partial files and HTTP Range requests when supported by the stream origin.
@@ -68,7 +68,7 @@ Last updated: 2026-12-12
 | Media buttons | Windows multimedia-key registration |
 | Home-screen widgets | Always-on-top desktop mini-player window |
 | Floating lyrics overlay permission | Always-on-top desktop lyrics window |
-| SharedPreferences / Room | Per-user Preferences store and M3U / M3U8 import-export; Room migration is pending |
+| SharedPreferences / Room | Per-user Preferences store, M3U / M3U8 import-export and an Android Room database importer; platform-local media paths still need manual re-linking |
 | Microphone permission / AudioRecord | Explicit capture request from the default Windows recording device; Windows privacy settings govern access |
 | Android tag editor / MediaStore tag write | Direct jaudiotagger reads/writes to local audio files and embedded cover-art display |
 | Android lifecycle / splash | Desktop window lifecycle and close-to-tray behaviour |
