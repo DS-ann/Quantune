@@ -390,6 +390,7 @@ internal fun PillChip(
 internal fun WavySliderWithLabels(
     currentPositionProvider: () -> Int,
     currentPositionFlow: StateFlow<Int>,
+    currentSongId: Long?,
     frameTimeNanos: State<Long>,
     isPlayerVisible: Boolean,
     duration: Int,
@@ -411,8 +412,11 @@ internal fun WavySliderWithLabels(
     sizeScale: Float = 1f
 ) {
     val responsiveScale = sizeScale.coerceIn(0.65f, 1f)
-    var isScrubbing by remember { mutableStateOf(false) }
-    var sliderScrubPos by remember { mutableFloatStateOf(0f) }
+    // Reset gesture/seek state when the selected track changes. A committed seek
+    // remains visible until ExoPlayer's clock reaches the requested position.
+    var isScrubbing by remember(currentSongId) { mutableStateOf(false) }
+    var sliderScrubPos by remember(currentSongId) { mutableFloatStateOf(0f) }
+    var pendingSeekPositionMs by remember(currentSongId) { mutableStateOf<Int?>(null) }
 
     // API 23 progress is a continuously moving control, not a decorative effect.
     // Give its draw pass a display-vsync clock even when the global animation cap is low.
@@ -431,6 +435,26 @@ internal fun WavySliderWithLabels(
     // the actual slider line samples Media3 in the draw pass below on every selected frame.
     val liveProgressEnabled = isPlayerVisible && isPlaying
     val latestPositionProvider = rememberUpdatedState(currentPositionProvider)
+
+    // The ViewModel can accept a seek before Media3 has moved its playback clock.
+    // Keep the selected position rendered during that short hand-off so no progress
+    // style flashes back to the pre-seek frame.
+    LaunchedEffect(pendingSeekPositionMs, currentSongId) {
+        val targetPosition = pendingSeekPositionMs ?: return@LaunchedEffect
+        kotlinx.coroutines.withTimeoutOrNull(2_500L) {
+            while (true) {
+                val actualPosition = latestPositionProvider.value().coerceAtLeast(0)
+                if (kotlin.math.abs(actualPosition.toLong() - targetPosition.toLong()) <= 1_200L) {
+                    break
+                }
+                withFrameNanos { }
+            }
+        }
+        if (pendingSeekPositionMs == targetPosition) {
+            pendingSeekPositionMs = null
+        }
+    }
+
     var labelPositionMs by remember(currentPositionFlow) {
         mutableIntStateOf(currentPositionFlow.value.coerceAtLeast(0))
     }
@@ -488,16 +512,23 @@ internal fun WavySliderWithLabels(
     // A missing duration is not a one-millisecond track. Treat progress as unknown/zero
     // until Media3 publishes a valid duration, otherwise any restored position renders full.
     val safeDur = duration.takeIf { it > 0 }?.toFloat()
-    val displayPos = if (isScrubbing && safeDur != null) {
-        (sliderScrubPos * safeDur).toInt()
-    } else {
-        currentPosition
+    val selectedPositionMs = when {
+        isScrubbing && safeDur != null ->
+            (sliderScrubPos * safeDur).toInt().coerceIn(0, duration)
+        pendingSeekPositionMs != null ->
+            pendingSeekPositionMs.coerceIn(0, duration.coerceAtLeast(0))
+        else -> null
     }
+    val displayPos = selectedPositionMs ?: currentPosition
+    val progressPosition = selectedPositionMs ?: sliderPosition
     val progressRatio = safeDur?.let {
-        (sliderPosition.toFloat() / it).coerceIn(0f, 1f)
+        (progressPosition.toFloat() / it).coerceIn(0f, 1f)
     } ?: 0f
     val liveProgressProvider: (() -> Float)? = safeDur
-        ?.takeIf { liveProgressEnabled && !isScrubbing && !reduceAnimationLoad }
+        ?.takeIf {
+            liveProgressEnabled && !isScrubbing &&
+                pendingSeekPositionMs == null && !reduceAnimationLoad
+        }
         ?.let { liveDuration ->
             {
                 (currentPositionProvider().coerceAtLeast(0).toFloat() / liveDuration)
@@ -544,11 +575,20 @@ internal fun WavySliderWithLabels(
             value = if (isScrubbing && safeDur != null) sliderScrubPos else progressRatio,
             onValueChange = {
                 isScrubbing = true
+                pendingSeekPositionMs = null
                 sliderScrubPos = it
             },
             onValueChangeFinished = {
+                safeDur?.let { durationMs ->
+                    val targetPosition = (sliderScrubPos * durationMs)
+                        .toInt()
+                        .coerceIn(0, duration)
+                    // Publish the visual target before releasing the drag state and
+                    // before requesting the asynchronous ExoPlayer seek.
+                    pendingSeekPositionMs = targetPosition
+                    onSeekTo(targetPosition)
+                }
                 isScrubbing = false
-                safeDur?.let { onSeekTo((sliderScrubPos * it).toInt()) }
             },
             enabled = safeDur != null,
             activeTrackColor = activeColor,
