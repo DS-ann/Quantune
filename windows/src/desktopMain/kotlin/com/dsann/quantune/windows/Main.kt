@@ -1757,6 +1757,8 @@ private fun FloatingMiniPlayer(player: DesktopPlayer) {
 private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
     if (!player.visualizerEnabled) return
     val values = player.visualizerBars
+    val activeColor = MaterialTheme.colorScheme.primary
+    val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)
     Canvas(Modifier.fillMaxWidth().height(height)) {
         if (values.isEmpty()) return@Canvas
         val gap = 1.dp.toPx()
@@ -1770,11 +1772,7 @@ private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
             val barHeight = (raw.coerceIn(0f, 1f) * size.height).coerceAtLeast(1.5.dp.toPx())
             val left = index * (barWidth + gap)
             drawRoundRect(
-                color = if (index < activeCount) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)
-                },
+                color = if (index < activeCount) activeColor else inactiveColor,
                 topLeft = Offset(left, (size.height - barHeight) / 2f),
                 size = Size(barWidth, barHeight),
                 cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
