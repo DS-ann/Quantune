@@ -249,10 +249,14 @@ object DesktopAiLyricsTranslationService {
             body,
             mapOf("x-api-key" to apiKey.trim(), "anthropic-version" to "2023-06-01")
         )
-        val text = response.array("content").orEmpty().mapNotNull { block ->
-            val item = block.asObject() ?: return@mapNotNull null
-            if (item.string("type") == "text") item.string("text") else null
-        }.joinToString("")
+        val contentBlocks = response.array("content")
+            ?: throw IllegalStateException("Claude returned no message content.")
+        val text = buildString {
+            for (index in 0 until contentBlocks.size()) {
+                val item = contentBlocks.get(index).asObject() ?: continue
+                if (item.string("type") == "text") append(item.string("text").orEmpty())
+            }
+        }
         require(text.isNotBlank()) { "Claude returned an empty translation." }
         return parseTranslatedLines(text, count).joinToString("\n")
     }
@@ -278,7 +282,7 @@ object DesktopAiLyricsTranslationService {
             val translations = post(
                 endpoint, body, mapOf("Authorization" to "DeepL-Auth-Key " + apiKey.trim())
             ).array("translations") ?: throw IllegalStateException("DeepL returned no translations.")
-            require(translations.size >= chunk.size) { "DeepL returned fewer translations than requested." }
+            require(translations.size() >= chunk.size) { "DeepL returned fewer translations than requested." }
             chunk.forEachIndexed { index, sourceIndex ->
                 output[sourceIndex] = translations[index].asObject()?.string("text").orEmpty()
             }
@@ -381,7 +385,7 @@ object DesktopAiLyricsTranslationService {
 
     internal fun parseTranslatedLines(content: String, expectedCount: Int): List<String> {
         require(expectedCount in 1..10000)
-        val fence = String(charArrayOf(96, 96, 96))
+        val fence = String(charArrayOf(96.toChar(), 96.toChar(), 96.toChar()))
         val cleaned = content.replace(fence + "json", "", true).replace(fence, "").trim()
         val candidates = buildList {
             add(cleaned)
