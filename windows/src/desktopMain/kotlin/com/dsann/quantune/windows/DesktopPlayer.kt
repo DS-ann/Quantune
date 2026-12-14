@@ -55,7 +55,7 @@ data class DesktopPlaylist(
     val createdAt: Long = System.currentTimeMillis(),
     val thumbnailUrl: String? = null,
     val youtubePlaylistId: String? = null,
-    /** True while this device playlist retains an active YouTube Music link. */
+    /** Permanent local history; remains true even after the linked online copy is deleted. */
     val hasBeenUploadedToYouTube: Boolean = false
 )
 
@@ -186,6 +186,8 @@ class DesktopPlayer {
     var selectedPlaylistId by mutableStateOf<String?>(null)
     var playlistUploadInProgress by mutableStateOf(false)
     var playlistActionMessage by mutableStateOf<String?>(null)
+    var isLoadingYouTubePlaylists by mutableStateOf(false)
+    val youtubePlaylistChoices = mutableStateListOf<DesktopYouTubePlaylistOption>()
     var showMiniPlayerWindow by mutableStateOf(false)
     var showLyricsOverlay by mutableStateOf(false)
     var isHiddenToTray by mutableStateOf(false)
@@ -1916,13 +1918,70 @@ class DesktopPlayer {
         playlists.indices.forEach { index ->
             val playlist = playlists[index]
             if (playlist.youtubePlaylistId == normalized) {
-                playlists[index] = playlist.copy(
-                    youtubePlaylistId = null,
-                    hasBeenUploadedToYouTube = false
-                )
+                // Keep the permanent upload history. Only the active remote link is cleared.
+                playlists[index] = playlist.copy(youtubePlaylistId = null)
             }
         }
         persistPlaylists()
+    }
+
+    fun loadYouTubeMusicPlaylists() {
+        if (!DesktopAccountSession.isConnected) {
+            errorMessage = "Connect your YouTube Music account in Settings first."
+            return
+        }
+        if (isLoadingYouTubePlaylists) return
+        isLoadingYouTubePlaylists = true
+        Thread({
+            val result = runCatching { youtubePlaylistService.listLibraryPlaylists() }
+            SwingUtilities.invokeLater {
+                isLoadingYouTubePlaylists = false
+                result.onSuccess { remote ->
+                    youtubePlaylistChoices.clear()
+                    youtubePlaylistChoices.addAll(remote)
+                    playlistActionMessage = if (remote.isEmpty()) {
+                        "No YouTube Music playlists were found in this account."
+                    } else {
+                        "Choose a YouTube Music playlist."
+                    }
+                }.onFailure { error ->
+                    playlistActionMessage = error.message ?: "Could not load your YouTube Music playlists."
+                }
+            }
+        }, "Quantune YouTube playlist library").apply { isDaemon = true; start() }
+    }
+
+    fun addQueueToYouTubePlaylist(remotePlaylistId: String, remotePlaylistTitle: String) {
+        if (playlistUploadInProgress) return
+        if (!DesktopAccountSession.isConnected) {
+            errorMessage = "Connect your YouTube Music account in Settings first."
+            return
+        }
+        val snapshot = queue.toList()
+        if (snapshot.isEmpty()) {
+            errorMessage = "The queue is empty."
+            return
+        }
+        val videoIds = snapshot.mapNotNull { track ->
+            track.remoteId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+        }
+        if (videoIds.size != snapshot.size) {
+            errorMessage = "This queue contains local-only files. YouTube Music playlists can only accept YouTube tracks."
+            return
+        }
+        playlistUploadInProgress = true
+        playlistActionMessage = "Adding queue tracks to " + remotePlaylistTitle + "…"
+        Thread({
+            val result = runCatching { youtubePlaylistService.addToPlaylist(remotePlaylistId, videoIds) }
+            SwingUtilities.invokeLater {
+                playlistUploadInProgress = false
+                result.onSuccess {
+                    playlistActionMessage = "Added " + videoIds.size + " tracks to " + remotePlaylistTitle + "."
+                }.onFailure { error ->
+                    playlistActionMessage = error.message ?: "Could not add tracks to the YouTube Music playlist."
+                }
+            }
+        }, "Quantune add queue to YouTube playlist").apply { isDaemon = true; start() }
     }
 
     fun createPlaylistFromQueue(name: String, destination: String) {
@@ -2442,7 +2501,7 @@ class DesktopPlayer {
                 else node.put("youtubePlaylistId", playlist.youtubePlaylistId.take(256))
                 node.putBoolean(
                     "hasBeenUploadedToYouTube",
-                    playlist.hasBeenUploadedToYouTube && !playlist.youtubePlaylistId.isNullOrBlank()
+                    playlist.hasBeenUploadedToYouTube
                 )
                 // A queue-created playlist preserves repeated entries and their order.
                 val paths = playlist.trackPaths.take(20_000)
