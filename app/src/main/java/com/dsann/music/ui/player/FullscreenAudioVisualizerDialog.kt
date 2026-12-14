@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.DonutLarge
 import androidx.compose.material.icons.rounded.Equalizer
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -415,6 +416,7 @@ fun FullscreenAudioVisualizerDialog(
                         ).forEach { option ->
                             DropdownMenuItem(
                                 text = { Text(option, color = DsmusicTheme.colorScheme.onSurface) },
+                                leadingIcon = { Icon(Icons.Rounded.Palette, contentDescription = null) },
                                 trailingIcon = {
                                     if (visualizerColorStyle == option) {
                                         Text("✓", color = DsmusicTheme.colorScheme.primary)
@@ -433,6 +435,7 @@ fun FullscreenAudioVisualizerDialog(
                                     color = DsmusicTheme.colorScheme.onSurface
                                 )
                             },
+                            leadingIcon = { Icon(Icons.Rounded.GraphicEq, contentDescription = null) },
                             trailingIcon = {
                                 if (showLyrics) Text("✓", color = DsmusicTheme.colorScheme.primary)
                             },
