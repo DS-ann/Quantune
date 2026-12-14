@@ -40,12 +40,37 @@ class DesktopLyricsService {
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()
 
+    private val innerTubeLyrics = DesktopInnerTubeLyricsService()
+
     @Volatile private var workingLyricsPlusMirror: String? = null
+
+    /** Fetch the official track-matched lyrics tab before community fallbacks. */
+    private fun fetchYouTubeMusicLyrics(track: Track): DesktopLyricsResult? {
+        val videoId = track.remoteId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: return null
+        val raw = innerTubeLyrics.fetch(videoId)?.trim().orEmpty()
+        if (raw.isBlank()) return null
+
+        val ttml = parseTtml(raw)
+        if (ttml.isNotEmpty()) {
+            return DesktopLyricsResult(ttml, true, "YouTube Music", ttml.any { it.isWordByWord })
+        }
+        val synced = parseLrc(raw)
+        if (synced.isNotEmpty()) {
+            return DesktopLyricsResult(synced, true, "YouTube Music", synced.any { it.isWordByWord })
+        }
+        val plain = raw.lineSequence().map(String::trim).filter(String::isNotBlank)
+            .mapIndexed { index, line -> LyricLine(index * 4000L, line) }
+            .toList()
+        return plain.takeIf { it.isNotEmpty() }?.let {
+            DesktopLyricsResult(it, false, "YouTube Music")
+        }
+    }
 
     /** Search order: LyricsPlus, Bini, SyncLRC, NetEase, LiriQo, then LRCLIB. */
     fun fetch(track: Track): DesktopLyricsResult? {
         if (track.title.isBlank() || track.artist.isBlank()) return null
         val providers: List<() -> DesktopLyricsResult?> = listOf(
+            { fetchYouTubeMusicLyrics(track) },
             { fetchLyricsPlus(track) },
             { fetchBini(track) },
             { fetchSyncLrc(track) },
@@ -530,4 +555,140 @@ class DesktopLyricsService {
         runCatching { get(name)?.takeIf { !it.isJsonNull }?.asDouble }.getOrNull()
     private fun JsonObject.bool(name: String): Boolean? =
         runCatching { get(name)?.takeIf { !it.isJsonNull }?.asBoolean }.getOrNull()
+}
+
+
+/**
+ * Small Windows/JVM implementation of the Android InnerTube lyrics route.
+ * It only calls the public YouTube Music WEB_REMIX next/browse endpoints and
+ * does not depend on Android Context, OkHttp, coroutines, or Media3.
+ */
+private class DesktopInnerTubeLyricsService {
+    companion object {
+        private const val BASE_URL = "https://music.youtube.com/youtubei/v1"
+        private const val API_KEY = "AIzaSyAO_JVGg4tq4r2T5Co2t8G3oG1d1dQ"
+        private const val DEFAULT_CLIENT_VERSION = "1.20260707.12.00"
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        private const val MAX_RESPONSE_CHARS = 2_000_000
+    }
+
+    private val http = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(10))
+        .followRedirects(HttpClient.Redirect.NORMAL)
+        .build()
+
+    @Volatile private var clientVersion = DEFAULT_CLIENT_VERSION
+    @Volatile private var visitorData: String? = null
+    @Volatile private var identityUpdatedAtMs = 0L
+
+    fun fetch(videoId: String): String? = runCatching {
+        require(videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) { "Invalid YouTube video ID." }
+        refreshIdentity()
+        val next = post("next", JsonObject().apply {
+            add("context", webRemixContext())
+            addProperty("videoId", videoId)
+        }) ?: return null
+        val tabs = next.path(
+            "contents", "singleColumnMusicWatchNextResultsRenderer",
+            "tabbedRenderer", "watchNextTabbedResultsRenderer", "tabs"
+        )?.asJsonArray ?: return null
+
+        val browseId = tabs.asSequence().mapNotNull { tab ->
+            runCatching {
+                tab.asJsonObject.getAsJsonObject("tabRenderer")
+                    .getAsJsonObject("endpoint")
+                    .getAsJsonObject("browseEndpoint")
+                    .get("browseId")?.asString
+            }.getOrNull()
+        }.firstOrNull { it.startsWith("MPLYt") } ?: return null
+
+        val lyrics = post("browse", JsonObject().apply {
+            add("context", webRemixContext())
+            addProperty("browseId", browseId)
+        }) ?: return null
+
+        val section = lyrics.path("contents", "sectionListRenderer", "contents")
+            ?.asJsonArray?.firstOrNull()?.asJsonObject
+            ?.getAsJsonObject("musicDescriptionShelfRenderer") ?: return null
+        val description = section.getAsJsonObject("description") ?: return null
+        val runs = description.getAsJsonArray("runs")
+        val text = if (runs != null) {
+            runs.joinToString("") { run ->
+                run.takeIf { it.isJsonObject }?.asJsonObject?.get("text")
+                    ?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+            }
+        } else {
+            description.get("simpleText")?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+        }
+        text.takeIf { it.isNotBlank() }
+    }.getOrNull()
+
+    @Synchronized
+    private fun refreshIdentity() {
+        if (System.currentTimeMillis() - identityUpdatedAtMs < 12L * 60L * 60L * 1000L) return
+        runCatching {
+            val request = HttpRequest.newBuilder(URI.create("https://music.youtube.com/"))
+                .timeout(Duration.ofSeconds(12))
+                .header("User-Agent", USER_AGENT)
+                .header("Accept-Language", Locale.getDefault().language + ",en;q=0.9")
+                .GET()
+                .build()
+            val response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+            if (response.statusCode() !in 200..299) return
+            val html = response.body().take(MAX_RESPONSE_CHARS * 4)
+            Regex("\"INNERTUBE_CLIENT_VERSION\"\\s*:\\s*\"([^\"]+)\"")
+                .find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { clientVersion = it }
+            Regex("\"VISITOR_DATA\"\\s*:\\s*\"([^\"]+)\"")
+                .find(html)?.groupValues?.getOrNull(1)?.takeIf { it.isNotBlank() }?.let { visitorData = it }
+            identityUpdatedAtMs = System.currentTimeMillis()
+        }
+    }
+
+    private fun webRemixContext(): JsonObject {
+        val client = JsonObject().apply {
+            addProperty("clientName", "WEB_REMIX")
+            addProperty("clientVersion", clientVersion)
+            addProperty("platform", "DESKTOP")
+            addProperty("userAgent", USER_AGENT)
+            addProperty("hl", Locale.getDefault().language)
+            addProperty("gl", Locale.getDefault().country.ifBlank { "US" })
+            visitorData?.let { addProperty("visitorData", it) }
+        }
+        return JsonObject().apply { add("client", client) }
+    }
+
+    private fun post(endpoint: String, body: JsonObject): JsonObject? {
+        val request = HttpRequest.newBuilder(
+            URI.create(BASE_URL + "/" + endpoint + "?key=" + API_KEY + "&prettyPrint=false")
+        )
+            .timeout(Duration.ofSeconds(20))
+            .header("Content-Type", "application/json; charset=UTF-8")
+            .header("Accept-Language", Locale.getDefault().language + ",en;q=0.9")
+            .header("User-Agent", USER_AGENT)
+            .header("Origin", "https://music.youtube.com")
+            .header("Referer", "https://music.youtube.com/")
+            .header("X-Origin", "https://music.youtube.com")
+            .header("X-Goog-Api-Format-Version", "1")
+            .header("X-YouTube-Client-Name", "67")
+            .header("X-YouTube-Client-Version", clientVersion)
+            .apply { visitorData?.takeIf { it.isNotBlank() }?.let { header("X-Goog-Visitor-Id", it) } }
+            .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
+            .build()
+        val response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        if (response.statusCode() !in 200..299) return null
+        val raw = response.body()
+        if (raw.length > MAX_RESPONSE_CHARS) return null
+        return runCatching { JsonParser.parseString(raw).asJsonObject }.getOrNull()
+    }
+
+    private fun JsonObject.path(vararg keys: String): JsonElement? {
+        var current: JsonElement = this
+        for (key in keys) {
+            if (!current.isJsonObject) return null
+            current = current.asJsonObject.get(key) ?: return null
+            if (current.isJsonNull) return null
+        }
+        return current
+    }
 }
