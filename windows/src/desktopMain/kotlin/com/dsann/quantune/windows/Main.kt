@@ -1336,6 +1336,7 @@ private fun SettingsPage(player: DesktopPlayer) {
                 Slider(
                     value = player.equalizerBands[index],
                     onValueChange = { player.setEqualizerBand(index, it) },
+                    onValueChangeFinished = player::refreshPlaybackPreload,
                     valueRange = DesktopEqualizer.MIN_GAIN_DB..DesktopEqualizer.MAX_GAIN_DB,
                     enabled = player.equalizerEnabled,
                     modifier = Modifier.weight(1f).height(30.dp)
