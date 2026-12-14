@@ -2262,6 +2262,7 @@ fun FullPlayer(
             WavySliderWithLabels(
                 currentPositionProvider = currentPositionProvider,
                 currentPositionFlow = currentPositionFlow,
+                currentSongId = currentSongId,
                 frameTimeNanos = playerFrameTimeNanos,
                 isPlayerVisible = isPlayerVisible,
                 duration = uiState.duration,
