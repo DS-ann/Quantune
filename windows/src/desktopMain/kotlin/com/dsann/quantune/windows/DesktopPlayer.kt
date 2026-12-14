@@ -123,7 +123,7 @@ class DesktopPlayer {
     var onlineDownloadProgress by mutableStateOf(0f)
     var downloadStatusMessage by mutableStateOf("Downloads are saved separately from the temporary online playback cache.")
     var errorMessage by mutableStateOf<String?>(null)
-    var lyricsStatus by mutableStateOf("Local lyrics are checked first. Online lookup uses LRCLIB.")
+    var lyricsStatus by mutableStateOf("Local .lrc files are checked first, then YouTube Music and the synced-first online provider chain.")
     var isLyricsLoading by mutableStateOf(false)
     var lyricsAreSynced by mutableStateOf(true)
     var selectedPlaylistId by mutableStateOf<String?>(null)
@@ -977,12 +977,17 @@ class DesktopPlayer {
             return
         }
         Thread({
-            val result = runCatching { DesktopAndroidDatabaseImporter.importDatabase(source) }
+            val result = runCatching {
+                val report = DesktopAndroidDatabaseImporter.importDatabase(source)
+                (report.playlists.flatMap { it.tracks } + report.history)
+                    .distinctBy { it.id }
+                    .forEach(::toDesktopTrack)
+                report
+            }
             SwingUtilities.invokeLater {
                 result.onSuccess { report ->
                     val allTracks = (report.playlists.flatMap { it.tracks } + report.history)
                         .distinctBy { it.id }
-                    allTracks.forEach(::toDesktopTrack)
 
                     report.playlists.forEach { imported ->
                         val stableId = "android-room-" + imported.id
@@ -991,10 +996,14 @@ class DesktopPlayer {
                         val uniqueName = if (oldIndex >= 0) {
                             playlists[oldIndex].name
                         } else {
-                            generateSequence(nameBase) { previous -> previous.take(48) + " (Android)" }
-                                .first { candidate ->
-                                    playlists.none { it.name.equals(candidate, ignoreCase = true) }
-                                }
+                            var candidate = nameBase
+                            var suffix = 1
+                            while (playlists.any { it.name.equals(candidate, ignoreCase = true) }) {
+                                suffix++
+                                val ending = " (Android $suffix)"
+                                candidate = nameBase.take((64 - ending.length).coerceAtLeast(1)) + ending
+                            }
+                            candidate
                         }
                         val value = DesktopPlaylist(
                             id = stableId,
@@ -1268,7 +1277,7 @@ class DesktopPlayer {
         }
 
         isLyricsLoading = true
-        lyricsStatus = "Searching LRCLIB…"
+        lyricsStatus = "Searching YouTube Music and online lyrics providers…"
         Thread({
             val result = runCatching { lyricsService.fetch(track) }.getOrNull()
             SwingUtilities.invokeLater {
