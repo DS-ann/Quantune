@@ -57,7 +57,8 @@ internal class DesktopRemoteStreamPlayer : Closeable {
         onReady: (durationMs: Long) -> Unit,
         onPosition: (positionMs: Long, durationMs: Long) -> Unit,
         onEnd: () -> Unit,
-        onError: (Throwable) -> Unit
+        onError: (Throwable) -> Unit,
+        onSpectrum: (List<Float>) -> Unit = { }
     ) {
         val request = generation.incrementAndGet()
         active = false
@@ -91,6 +92,18 @@ internal class DesktopRemoteStreamPlayer : Closeable {
                 val created = MediaPlayer(media)
                 mediaPlayer = created
                 created.volume = volume.coerceIn(0f, 1f).toDouble()
+                created.audioSpectrumNumBands = 48
+                created.audioSpectrumInterval = 0.05
+                created.audioSpectrumThreshold = -60
+                created.setAudioSpectrumListener { _, _, magnitudes, _ ->
+                    if (generation.get() == request && readyReported.get()) {
+                        onSpectrum(
+                            magnitudes.map { magnitude ->
+                                ((magnitude + 60f) / 60f).coerceIn(0f, 1f)
+                            }
+                        )
+                    }
+                }
 
                 created.setOnReady {
                     if (generation.get() != request || errorReported.get()) {
