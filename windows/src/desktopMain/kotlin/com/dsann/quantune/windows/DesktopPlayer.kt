@@ -135,6 +135,7 @@ class DesktopPlayer {
         preferences.getLong("crossfadeDurationMs", 4000L).coerceIn(1000L, 12000L)
     )
     var visualizerEnabled by mutableStateOf(preferences.getBoolean("visualizerEnabled", true))
+    var visualizerStyle by mutableStateOf(preferences.get("visualizerStyle", "BARS"))
     var visualizerBars by mutableStateOf(List(48) { 0f })
     val equalizerBands = mutableStateListOf<Float>().apply {
         repeat(DesktopEqualizer.BAND_FREQUENCIES_HZ.size) { index ->
@@ -146,7 +147,7 @@ class DesktopPlayer {
     var onlineSearchStatus by mutableStateOf("Search YouTube Music to discover tracks.")
     var playbackResolverPreference by mutableStateOf(
         preferences.get("playbackResolverPreference", "AUTO").uppercase(Locale.ROOT)
-            .takeIf { it in setOf("AUTO", "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "COMPATIBLE") }
+            .takeIf { it in setOf("AUTO", "ACCOUNT", "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "COMPATIBLE") }
             ?: "AUTO"
     )
     var lastSuccessfulPlaybackResolver by mutableStateOf(
@@ -359,7 +360,7 @@ class DesktopPlayer {
 
     fun updatePlaybackResolverPreference(value: String) {
         val safe = value.uppercase(Locale.ROOT).takeIf {
-            it in setOf("AUTO", "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "COMPATIBLE")
+            it in setOf("AUTO", "ACCOUNT", "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "COMPATIBLE")
         } ?: "AUTO"
         playbackResolverPreference = safe
         preferences.put("playbackResolverPreference", safe)
@@ -1570,7 +1571,20 @@ class DesktopPlayer {
                     SwingUtilities.invokeLater {
                         playlistUploadInProgress = false
                         result.onSuccess { remoteId ->
-                            playlistActionMessage = "Created YouTube Music playlist: " + remoteId
+                            val localId = java.util.UUID.randomUUID().toString()
+                            playlists.add(
+                                DesktopPlaylist(
+                                    id = localId,
+                                    name = clean,
+                                    trackPaths = snapshot.map { it.identity },
+                                    youtubePlaylistId = remoteId,
+                                    hasBeenUploadedToYouTube = true
+                                )
+                            )
+                            persistPlaylists()
+                            selectedPlaylistId = localId
+                            page = DesktopPage.PLAYLIST_DETAIL
+                            playlistActionMessage = "Created a linked YouTube Music playlist and kept a device copy."
                         }.onFailure { error ->
                             playlistActionMessage = error.message ?: "Could not create the YouTube Music playlist."
                         }
@@ -1621,7 +1635,8 @@ class DesktopPlayer {
                             trackPaths = imported.tracks.map { "youtube:" + it.id }.distinct(),
                             createdAt = imported.createdAt,
                             thumbnailUrl = imported.thumbnailUrl,
-                            youtubePlaylistId = imported.youtubePlaylistId
+                            youtubePlaylistId = imported.youtubePlaylistId,
+                            hasBeenUploadedToYouTube = !imported.youtubePlaylistId.isNullOrBlank()
                         )
                         if (oldIndex >= 0) playlists[oldIndex] = value else playlists.add(value)
                     }
@@ -1844,6 +1859,7 @@ class DesktopPlayer {
         preferences.putBoolean("crossfadeEnabled", crossfadeEnabled)
         preferences.putLong("crossfadeDurationMs", crossfadeDurationMs.coerceIn(1000L, 12000L))
         preferences.putBoolean("visualizerEnabled", visualizerEnabled)
+        preferences.put("visualizerStyle", visualizerStyle)
         equalizerBands.forEachIndexed { index, gain ->
             preferences.putFloat("equalizerBand.$index", gain.coerceIn(-12f, 12f))
         }
@@ -1891,6 +1907,12 @@ class DesktopPlayer {
         persistSettings()
         if (enabled) currentTrack?.let(::requestWaveform)
         else visualizerBars = List(48) { 0f }
+    }
+
+    fun updateVisualizerStyle(style: String) {
+        visualizerStyle = style.uppercase(Locale.ROOT)
+            .takeIf { it in setOf("BARS", "MIRROR", "LINE") } ?: "BARS"
+        persistSettings()
     }
 
     fun applyEqualizerPreset(name: String) {
