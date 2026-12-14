@@ -258,6 +258,7 @@ class DesktopYouTubeService {
         onResolverStatus: (String) -> Unit = { },
         preferredResolver: String? = null
     ): File {
+        ensureInitialized()
         val id = track.id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
         require(id.length == 11) { "The online track identifier is invalid." }
         if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) {
