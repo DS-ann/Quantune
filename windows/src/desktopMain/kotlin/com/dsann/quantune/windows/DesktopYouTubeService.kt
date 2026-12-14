@@ -27,6 +27,8 @@ import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.util.concurrent.ConcurrentHashMap
 import java.util.Locale
+import javax.sound.sampled.AudioFormat
+import javax.sound.sampled.AudioSystem
 import java.util.concurrent.CancellationException
 
 data class OnlineTrack(
@@ -266,6 +268,7 @@ class DesktopYouTubeService {
                     !file.name.endsWith(".part", ignoreCase = true) &&
                     file.length() > MIN_CACHE_FILE_BYTES &&
                     file.extension.lowercase(Locale.ROOT) in SUPPORTED_AUDIO_EXTENSIONS &&
+                    isPlayableAudioFile(file) &&
                     (persistent || System.currentTimeMillis() - file.lastModified() < CACHE_MAX_AGE_MS)
             }
             ?.maxByOrNull { it.lastModified() }
@@ -333,8 +336,11 @@ class DesktopYouTubeService {
         if (target.isFile && target.length() > MIN_CACHE_FILE_BYTES &&
             (persistent || System.currentTimeMillis() - target.lastModified() < CACHE_MAX_AGE_MS)
         ) {
-            target.setLastModified(System.currentTimeMillis())
-            return target
+            if (isPlayableAudioFile(target)) {
+                target.setLastModified(System.currentTimeMillis())
+                return target
+            }
+            runCatching { target.delete() }
         }
 
         // Each resolver owns its own partial file. Bytes from two different signed URLs
@@ -440,6 +446,12 @@ class DesktopYouTubeService {
             } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
                 Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
+            if (!isPlayableAudioFile(target)) {
+                runCatching { target.delete() }
+                throw IllegalStateException(
+                    "The resolved stream downloaded, but Windows could not decode its audio format."
+                )
+            }
             target.setLastModified(System.currentTimeMillis())
             if (!persistent) trimCache(cacheDirectory, target)
             return target
@@ -449,6 +461,32 @@ class DesktopYouTubeService {
             connection.disconnect()
         }
     }
+
+    private fun isPlayableAudioFile(file: File): Boolean = runCatching {
+        AudioSystem.getAudioInputStream(file).use { source ->
+            val original = source.format
+            if (
+                original.encoding == AudioFormat.Encoding.PCM_SIGNED &&
+                original.sampleSizeInBits == 16 &&
+                !original.isBigEndian
+            ) {
+                true
+            } else {
+                val rate = original.sampleRate.takeIf { it.isFinite() && it > 0f } ?: 44_100f
+                val channels = original.channels.coerceAtLeast(1)
+                val target = AudioFormat(
+                    AudioFormat.Encoding.PCM_SIGNED,
+                    rate,
+                    16,
+                    channels,
+                    channels * 2,
+                    rate,
+                    false
+                )
+                AudioSystem.isConversionSupported(target, original)
+            }
+        }
+    }.getOrDefault(false)
 
     private fun trimCache(directory: File, protected: File) {
         val files = directory.listFiles()
