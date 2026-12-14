@@ -24,6 +24,7 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds and up
 - Local audio file and recursive folder import; title / artist search across the local library. Java Sound decoders cover MP3, WAV, AIFF, AU, FLAC, AAC/M4A, Ogg Vorbis and APE.
 - Local playback controls, queue reorder, shuffle, repeat, seek and volume.
 - Persistent library, queue, liked tracks, listening history, playlists and a dedicated offline Downloads collection.
+- Import Android Room databases: migrate playlist titles / metadata, YouTube-backed playlist songs and listening history; Android-local MediaStore IDs are reported as unavailable because they do not identify Windows files.
 - Manual online-track downloads with progress, cancellation and removal; interrupted downloads retain partial files and automatically resume from their saved byte offset on the next launch when the origin supports HTTP Range requests.
 - A 10-band software equalizer with saved band levels and Flat / Bass / Rock / Vocal / Treble presets.
 - Add / remove tracks from playlists, remove library entries and import / export M3U / M3U8 playlists with relative paths.
