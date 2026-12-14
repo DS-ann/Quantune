@@ -116,6 +116,17 @@ class DesktopPlayer {
     var searchQuery by mutableStateOf("")
     var onlineSearchQuery by mutableStateOf("")
     var onlineSearchStatus by mutableStateOf("Search YouTube Music to discover tracks.")
+    var playbackResolverPreference by mutableStateOf(
+        preferences.get("playbackResolverPreference", "AUTO").uppercase(Locale.ROOT)
+            .takeIf { it in setOf("AUTO", "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "ACCOUNT", "COMPATIBLE") }
+            ?: "AUTO"
+    )
+    var lastSuccessfulPlaybackResolver by mutableStateOf(
+        preferences.get("lastSuccessfulPlaybackResolver", "").take(40)
+    )
+    var playbackResolverStatus by mutableStateOf(
+        "Auto resolver · " + (lastSuccessfulPlaybackResolver.ifBlank { "No successful route recorded yet" })
+    )
     var exploreStatus by mutableStateOf("Loading recommendations from YouTube Music…")
     var isExploreLoading by mutableStateOf(false)
     var isOnlineSearching by mutableStateOf(false)
@@ -316,6 +327,28 @@ class DesktopPlayer {
         )
     }
 
+    fun setPlaybackResolverPreference(value: String) {
+        val safe = value.uppercase(Locale.ROOT).takeIf {
+            it in setOf("AUTO", "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "ACCOUNT", "COMPATIBLE")
+        } ?: "AUTO"
+        playbackResolverPreference = safe
+        preferences.put("playbackResolverPreference", safe)
+        runCatching { preferences.flush() }
+        playbackResolverStatus = if (safe == "AUTO") {
+            "Auto resolver · next playback will use the adaptive Windows fallback order."
+        } else {
+            "Preferred resolver · " + safe + " · other routes remain available as fallback."
+        }
+    }
+
+    private fun rememberSuccessfulPlaybackResolver(videoId: String) {
+        val route = youtubeService.lastResolvedResolver(videoId) ?: return
+        lastSuccessfulPlaybackResolver = route
+        preferences.put("lastSuccessfulPlaybackResolver", route)
+        runCatching { preferences.flush() }
+        playbackResolverStatus = "Last successful route: " + route + ". It will be tried first next time."
+    }
+
     private fun downloadAndPlayOnline(track: Track) {
         val remoteId = track.remoteId ?: return
         stopAndRelease()
@@ -334,14 +367,27 @@ class DesktopPlayer {
                 thumbnailUrl = track.thumbnailUrl
             )
             val result = runCatching {
-                youtubeService.downloadAudio(online, onlineCacheDirectory) { downloaded, total ->
-                    if (total != null && total > 0L) {
-                        val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                youtubeService.downloadAudio(
+                    track = online,
+                    cacheDirectory = onlineCacheDirectory,
+                    resolverPreference = playbackResolverPreference,
+                    onResolverStatus = { message ->
                         SwingUtilities.invokeLater {
-                            if (activeOnlineRequestId == requestId) onlineDownloadProgress = progress
+                            if (activeOnlineRequestId == requestId) {
+                                playbackResolverStatus = message
+                                onlineSearchStatus = message
+                            }
+                        }
+                    },
+                    onProgress = { downloaded, total ->
+                        if (total != null && total > 0L) {
+                            val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            SwingUtilities.invokeLater {
+                                if (activeOnlineRequestId == requestId) onlineDownloadProgress = progress
+                            }
                         }
                     }
-                }
+                )
             }
             SwingUtilities.invokeLater {
                 if (activeOnlineRequestId != requestId || currentTrack?.identity != track.identity) return@invokeLater
@@ -351,6 +397,7 @@ class DesktopPlayer {
                     val updated = track.copy(file = audioFile)
                     replaceTrackReferences(track.identity, updated)
                     play(updated)
+                    if (isPlaying) rememberSuccessfulPlaybackResolver(remoteId)
                 }.onFailure { error ->
                     onlineSearchStatus = error.message ?: "Could not load online audio."
                     errorMessage = onlineSearchStatus
@@ -843,6 +890,12 @@ class DesktopPlayer {
                     cacheDirectory = downloadsDirectory,
                     persistent = true,
                     shouldCancel = { cancelFlag.get() },
+                    resolverPreference = playbackResolverPreference,
+                    onResolverStatus = { message ->
+                        SwingUtilities.invokeLater {
+                            if (!cancelFlag.get()) downloadStatusMessage = message
+                        }
+                    },
                     onProgress = { downloaded, total ->
                         if (total != null && total > 0L) {
                             val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
@@ -874,8 +927,8 @@ class DesktopPlayer {
                         clearPendingDownload(id)
                         "Download cancelled: " + track.title
                     } else {
-                        "Download paused: " + track.title + ". The partial file is retained and will resume on the next launch. " +
-                            (error.message ?: "You can retry it from Downloads.")
+                        "Download paused: " + track.title + ". " +
+                            (error.message ?: "The partial file is retained for a later retry.")
                     }
                 }
             }
