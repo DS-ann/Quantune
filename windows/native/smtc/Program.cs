@@ -26,7 +26,6 @@ internal static class Program
             controls.IsEnabled = true;
             controls.IsPlayEnabled = true;
             controls.IsPauseEnabled = true;
-            controls.IsPlayPauseToggleEnabled = true;
             controls.IsNextEnabled = true;
             controls.IsPreviousEnabled = true;
             controls.IsStopEnabled = true;
@@ -116,7 +115,6 @@ internal static class Program
         {
             SystemMediaTransportControlsButton.Play => "play",
             SystemMediaTransportControlsButton.Pause => "pause",
-            SystemMediaTransportControlsButton.PlayPause => "toggle",
             SystemMediaTransportControlsButton.Next => "next",
             SystemMediaTransportControlsButton.Previous => "previous",
             SystemMediaTransportControlsButton.Stop => "stop",
