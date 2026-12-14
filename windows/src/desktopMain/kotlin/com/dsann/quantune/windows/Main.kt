@@ -560,6 +560,9 @@ private fun LibraryPage(player: DesktopPlayer) {
 
 @Composable
 private fun QueuePage(player: DesktopPlayer) {
+    var showSaveDialog by remember { mutableStateOf(false) }
+    var playlistName by remember { mutableStateOf("Queue playlist") }
+    var destination by remember { mutableStateOf("DEVICE") }
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -570,7 +573,19 @@ private fun QueuePage(player: DesktopPlayer) {
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                 )
             }
+            OutlinedButton(
+                onClick = {
+                    playlistName = "Queue playlist"
+                    destination = "DEVICE"
+                    showSaveDialog = true
+                },
+                enabled = player.queue.isNotEmpty() && !player.playlistUploadInProgress
+            ) { Text("Save as playlist") }
+            Spacer(Modifier.width(8.dp))
             TextButton(onClick = { player.clearQueue() }, enabled = player.queue.isNotEmpty()) { Text("Clear queue") }
+        }
+        player.playlistActionMessage?.let {
+            Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
         }
         Spacer(Modifier.height(12.dp))
         if (player.queue.isEmpty()) {
@@ -579,11 +594,68 @@ private fun QueuePage(player: DesktopPlayer) {
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                itemsIndexed(player.queue, key = { _, track -> track.file.absolutePath }) { index, track ->
+                itemsIndexed(player.queue, key = { index, track -> index.toString() + ":" + track.identity }) { index, track ->
                     TrackRow(player, track, index = index, showReorder = true)
                 }
             }
         }
+    }
+
+    if (showSaveDialog) {
+        AlertDialog(
+            onDismissRequest = { if (!player.playlistUploadInProgress) showSaveDialog = false },
+            title = { Text("Save queue as playlist") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = playlistName,
+                        onValueChange = { playlistName = it.take(64) },
+                        label = { Text("Playlist name") },
+                        singleLine = true
+                    )
+                    Text("Save destination", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = destination == "DEVICE",
+                            onClick = { destination = "DEVICE" }
+                        )
+                        Text("This device")
+                        Spacer(Modifier.width(12.dp))
+                        RadioButton(
+                            selected = destination == "YOUTUBE",
+                            onClick = { destination = "YOUTUBE" },
+                            enabled = player.queue.all { !it.remoteId.isNullOrBlank() }
+                        )
+                        Text("YouTube Music")
+                    }
+                    if (destination == "YOUTUBE" && !DesktopAccountSession.isConnected) {
+                        Text("Connect a YouTube Music account in Settings first.", fontSize = 11.sp, color = MaterialTheme.colorScheme.error)
+                    }
+                    Text(
+                        if (destination == "YOUTUBE") "Creates a private playlist in your connected YouTube Music account."
+                        else "Keeps this playlist on this PC, including local files and repeated queue entries.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = playlistName.isNotBlank() && !player.playlistUploadInProgress &&
+                        (destination != "YOUTUBE" || DesktopAccountSession.isConnected),
+                    onClick = {
+                        player.createPlaylistFromQueue(playlistName, destination)
+                        if (!player.playlistUploadInProgress) showSaveDialog = false
+                        else showSaveDialog = false
+                    }
+                ) { Text("Save") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSaveDialog = false }, enabled = !player.playlistUploadInProgress) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 
@@ -719,6 +791,9 @@ private fun PlaylistsPage(player: DesktopPlayer) {
                             Column(Modifier.weight(1f)) {
                                 Text(playlist.name, fontWeight = FontWeight.SemiBold)
                                 Text(playlist.trackPaths.size.toString() + " tracks", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                                if (!playlist.youtubePlaylistId.isNullOrBlank() && playlist.hasBeenUploadedToYouTube) {
+                                    Text("UPLOADED TO YOUTUBE MUSIC", fontSize = 9.sp, letterSpacing = 0.7.sp, color = MaterialTheme.colorScheme.primary)
+                                }
                             }
                             TextButton(onClick = {
                                 choosePlaylistExport(playlist.name) { destination ->
@@ -760,6 +835,27 @@ private fun PlaylistsPage(player: DesktopPlayer) {
 
 @Composable
 private fun PlaylistDetailPage(player: DesktopPlayer) {
+    var search by remember(player.selectedPlaylistId) { mutableStateOf("") }
+    var sortOrder by remember(player.selectedPlaylistId) {
+        mutableStateOf(
+            runCatching {
+                java.util.prefs.Preferences.userRoot()
+                    .node("com/dsann/quantune/windows")
+                    .get("playlistSort." + player.selectedPlaylistId, "A_Z")
+            }.getOrDefault("A_Z")
+        )
+    }
+    var ascending by remember(player.selectedPlaylistId) {
+        mutableStateOf(
+            runCatching {
+                java.util.prefs.Preferences.userRoot()
+                    .node("com/dsann/quantune/windows")
+                    .getBoolean("playlistAscending." + player.selectedPlaylistId, true)
+            }.getOrDefault(true)
+        )
+    }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    var confirmDeleteRemote by remember { mutableStateOf(false) }
     val playlist = player.playlists.firstOrNull { it.id == player.selectedPlaylistId }
     if (playlist == null) {
         EmptyPanel("Playlist not found", "This playlist may have been removed.", "Back to playlists") {
@@ -767,25 +863,116 @@ private fun PlaylistDetailPage(player: DesktopPlayer) {
         }
         return
     }
+    val preferenceNode = remember { java.util.prefs.Preferences.userRoot().node("com/dsann/quantune/windows") }
+    LaunchedEffect(playlist.id, sortOrder, ascending) {
+        preferenceNode.put("playlistSort." + playlist.id, sortOrder)
+        preferenceNode.putBoolean("playlistAscending." + playlist.id, ascending)
+        runCatching { preferenceNode.flush() }
+    }
     val tracks = player.tracksFor(playlist)
+    val visibleTracks = remember(tracks, search, sortOrder, ascending) {
+        val filtered = tracks.filter {
+            search.isBlank() || it.title.contains(search, true) || it.artist.contains(search, true)
+        }
+        val sorted = when (sortOrder) {
+            "DATE_ADDED" -> filtered.sortedBy { it.file.lastModified() }
+            "ARTIST" -> filtered.sortedBy { it.artist.lowercase(Locale.ROOT) }
+            "DURATION" -> filtered.sortedBy { it.durationMs }
+            else -> filtered.sortedBy { it.title.lowercase(Locale.ROOT) }
+        }
+        if (ascending) sorted else sorted.asReversed()
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(playlist.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                 Text(tracks.size.toString() + " tracks", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                if (!playlist.youtubePlaylistId.isNullOrBlank() && playlist.hasBeenUploadedToYouTube) {
+                    Text("UPLOADED TO YOUTUBE MUSIC", fontSize = 9.sp, letterSpacing = 0.7.sp, color = MaterialTheme.colorScheme.primary)
+                }
             }
             TextButton(onClick = { player.page = DesktopPage.PLAYLISTS }) { Text("All playlists") }
         }
-        Spacer(Modifier.height(12.dp))
-        if (tracks.isEmpty()) {
-            EmptyPanel("This playlist is empty", "Open Library and use the track menu to add music.", "Open library") {
-                player.page = DesktopPage.LIBRARY
+        if (!playlist.youtubePlaylistId.isNullOrBlank()) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { confirmDeleteRemote = true },
+                    enabled = !player.playlistUploadInProgress
+                ) { Text("Delete YouTube copy") }
+                Text("The device copy stays here.", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
             }
         } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                items(tracks, key = { it.identity }) { TrackRow(player, it, playlistId = playlist.id) }
+            OutlinedButton(
+                onClick = { player.uploadPlaylistToYouTube(playlist.id) },
+                enabled = !player.playlistUploadInProgress && tracks.isNotEmpty() && tracks.all { !it.remoteId.isNullOrBlank() }
+            ) { Text(if (player.playlistUploadInProgress) "Uploading…" else "Upload to YouTube Music") }
+        }
+        player.playlistActionMessage?.let {
+            Text(it, fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("Search playlist") }
+            )
+            Box {
+                TextButton(onClick = { sortMenuOpen = true }) { Text("Sort: " + when (sortOrder) {
+                    "DATE_ADDED" -> "Date added"
+                    "ARTIST" -> "Artist"
+                    "DURATION" -> "Duration"
+                    else -> "A–Z"
+                }) }
+                DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                    listOf("A_Z" to "A–Z", "DATE_ADDED" to "Date added", "ARTIST" to "Artist", "DURATION" to "Duration").forEach { (id, label) ->
+                        DropdownMenuItem(
+                            text = { Text((if (sortOrder == id) "✓  " else "   ") + label) },
+                            onClick = { sortOrder = id; sortMenuOpen = false }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(if (ascending) "↑  Ascending" else "   Ascending") },
+                        onClick = { ascending = true }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (!ascending) "↓  Descending" else "   Descending") },
+                        onClick = { ascending = false }
+                    )
+                }
             }
         }
+        Spacer(Modifier.height(8.dp))
+        if (visibleTracks.isEmpty()) {
+            EmptyPanel(
+                if (tracks.isEmpty()) "This playlist is empty" else "No matching tracks",
+                if (tracks.isEmpty()) "Open Library and use a track menu to add music." else "Try another search term.",
+                if (tracks.isEmpty()) "Open library" else null
+            ) { player.page = DesktopPage.LIBRARY }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                itemsIndexed(visibleTracks, key = { index, track -> index.toString() + ":" + track.identity }) { _, track ->
+                    TrackRow(player, track, playlistId = playlist.id)
+                }
+            }
+        }
+    }
+
+    if (confirmDeleteRemote) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteRemote = false },
+            title = { Text("Delete YouTube Music playlist?") },
+            text = { Text("This deletes the linked online playlist only. The device playlist and its tracks remain on this PC.") },
+            confirmButton = {
+                Button(onClick = {
+                    player.deleteUploadedYouTubePlaylist(playlist.id)
+                    confirmDeleteRemote = false
+                }, enabled = !player.playlistUploadInProgress) { Text("Delete online copy") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDeleteRemote = false }) { Text("Cancel") } }
+        )
     }
 }
 
