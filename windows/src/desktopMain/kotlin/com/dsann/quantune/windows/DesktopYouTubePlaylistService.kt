@@ -1,0 +1,178 @@
+package com.dsann.quantune.windows
+
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
+import java.time.Duration
+import java.util.Locale
+
+/**
+ * Authenticated YouTube Music playlist writes for the Windows account session.
+ * Cookies are read only from DPAPI-protected DesktopAccountSession memory and
+ * are never persisted or logged by this service.
+ */
+internal class DesktopYouTubePlaylistService {
+    companion object {
+        private const val BASE_URL = "https://music.youtube.com/youtubei/v1"
+        private const val API_KEY = "AIzaSyAO_JVGg4tq4r2T5Co2t8G3oG1d1dQ"
+        private const val CLIENT_VERSION = "1.20260707.12.00"
+        private const val USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+        private const val MAX_RESPONSE_CHARS = 2_000_000
+    }
+
+    private val client = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(12))
+        .followRedirects(HttpClient.Redirect.NORMAL)
+        .build()
+
+    fun uploadNewPlaylist(title: String, videoIds: List<String>): String {
+        val cleanTitle = title.trim().take(150)
+        require(cleanTitle.isNotBlank()) { "Enter a playlist name." }
+        val validIds = videoIds.map(String::trim)
+            .filter { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+            .distinct()
+        require(validIds.isNotEmpty()) {
+            "This playlist has no YouTube Music tracks that can be uploaded."
+        }
+
+        val created = createPlaylist(cleanTitle)
+        try {
+            validIds.chunked(50).forEach { addToPlaylist(created, it) }
+            return created
+        } catch (error: Exception) {
+            // Avoid leaving an empty or partially uploaded remote playlist behind.
+            runCatching { deletePlaylist(created) }
+            throw error
+        }
+    }
+
+    fun createPlaylist(title: String): String {
+        val body = JsonObject().apply {
+            add("context", webRemixContext())
+            addProperty("title", title.trim().take(150))
+            addProperty("description", "Created with Quantune")
+            addProperty("privacyStatus", "PRIVATE")
+            add("videoIds", JsonArray())
+        }
+        val response = post("playlist/create", body)
+        val playlistId = response.string("playlistId")
+            ?: response.getAsJsonObject("playlist")?.string("playlistId")
+            ?: throw IllegalStateException(
+                response.getAsJsonObject("error")?.string("message")
+                    ?: "YouTube Music did not return the new playlist ID."
+            )
+        require(playlistId.isNotBlank()) { "YouTube Music returned an empty playlist ID." }
+        return playlistId
+    }
+
+    fun addToPlaylist(playlistId: String, videoIds: List<String>) {
+        require(playlistId.isNotBlank()) { "YouTube playlist ID is missing." }
+        val ids = videoIds.map(String::trim)
+            .filter { it.matches(Regex("[A-Za-z0-9_-]{11}")) }
+            .distinct()
+        if (ids.isEmpty()) return
+        val actions = JsonArray()
+        ids.forEach { id ->
+            actions.add(JsonObject().apply {
+                addProperty("action", "ACTION_ADD_VIDEO")
+                addProperty("addedVideoId", id)
+                addProperty("dedupeOption", "DEDUPE_OPTION_SKIP")
+            })
+        }
+        val body = JsonObject().apply {
+            add("context", webRemixContext())
+            addProperty("playlistId", playlistId.removePrefix("VL"))
+            add("actions", actions)
+        }
+        val response = post("browse/edit_playlist", body)
+        ensureMutationSucceeded(response, "YouTube Music could not add these tracks to the playlist.")
+    }
+
+    fun deletePlaylist(playlistId: String) {
+        require(playlistId.isNotBlank()) { "YouTube playlist ID is missing." }
+        val body = JsonObject().apply {
+            add("context", webRemixContext())
+            addProperty("playlistId", playlistId.removePrefix("VL"))
+        }
+        val response = post("playlist/delete", body)
+        ensureMutationSucceeded(response, "YouTube Music could not delete the playlist.")
+    }
+
+    private fun ensureMutationSucceeded(response: JsonObject, fallback: String) {
+        val error = response.getAsJsonObject("error")?.string("message")
+        if (!error.isNullOrBlank()) throw IllegalStateException(error.take(280))
+        if (response.entrySet().isEmpty()) throw IllegalStateException(fallback)
+    }
+
+    private fun webRemixContext(): JsonObject {
+        val clientObject = JsonObject().apply {
+            addProperty("clientName", "WEB_REMIX")
+            addProperty("clientVersion", CLIENT_VERSION)
+            addProperty("platform", "DESKTOP")
+            addProperty("userAgent", USER_AGENT)
+            addProperty("hl", Locale.getDefault().language.ifBlank { "en" })
+            addProperty("gl", Locale.getDefault().country.ifBlank { "US" })
+        }
+        return JsonObject().apply { add("client", clientObject) }
+    }
+
+    private fun post(endpoint: String, body: JsonObject): JsonObject {
+        val cookie = DesktopAccountSession.cookieHeaderOrNull()
+            ?: throw IllegalStateException("Connect your YouTube Music account in Settings first.")
+        val cookies = cookie.split(';').mapNotNull { item ->
+            val parts = item.trim().split('=', limit = 2)
+            if (parts.size != 2) null else parts[0].trim() to parts[1].trim()
+        }.toMap()
+        val sapisid = cookies["SAPISID"] ?: cookies["__Secure-3PAPISID"]
+            ?: throw IllegalStateException("The saved YouTube Music session is missing its authorization cookie.")
+        val timestamp = System.currentTimeMillis() / 1000L
+        val auth = "SAPISIDHASH ${timestamp}_${sha1("$timestamp $sapisid https://music.youtube.com")}"
+
+        val request = HttpRequest.newBuilder(
+            URI.create("$BASE_URL/$endpoint?key=$API_KEY&prettyPrint=false")
+        )
+            .timeout(Duration.ofSeconds(24))
+            .header("Content-Type", "application/json; charset=UTF-8")
+            .header("Accept-Language", Locale.getDefault().language + ",en;q=0.9")
+            .header("User-Agent", USER_AGENT)
+            .header("Origin", "https://music.youtube.com")
+            .header("Referer", "https://music.youtube.com/")
+            .header("X-Origin", "https://music.youtube.com")
+            .header("X-Goog-Api-Format-Version", "1")
+            .header("X-YouTube-Client-Name", "67")
+            .header("X-YouTube-Client-Version", CLIENT_VERSION)
+            .header("X-Goog-AuthUser", "0")
+            .header("Cookie", cookie)
+            .header("Authorization", auth)
+            .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
+            .build()
+
+        val response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        val raw = response.body().take(MAX_RESPONSE_CHARS)
+        val parsed = runCatching { JsonParser.parseString(raw).asJsonObject }.getOrNull()
+            ?: throw IllegalStateException("YouTube Music returned an unreadable playlist response.")
+        if (response.statusCode() !in 200..299) {
+            val detail = parsed.getAsJsonObject("error")?.string("message")
+            throw IllegalStateException(
+                detail?.takeIf { it.isNotBlank() }?.take(220)
+                    ?: "YouTube Music playlist request failed (HTTP ${response.statusCode()})."
+            )
+        }
+        return parsed
+    }
+
+    private fun sha1(value: String): String =
+        MessageDigest.getInstance("SHA-1")
+            .digest(value.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 0xff) }
+
+    private fun JsonObject.string(name: String): String? =
+        runCatching { get(name)?.takeIf { !it.isJsonNull }?.asString }.getOrNull()
+}
