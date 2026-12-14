@@ -47,6 +47,7 @@ enum class DesktopPage(val title: String, val glyph: String) {
     PLAYLISTS("Playlists", "▦"),
     LIKED("Liked songs", "♥"),
     HISTORY("Listening history", "◷"),
+    DOWNLOADS("Downloads", "↓"),
     PLAYLIST_DETAIL("Playlist", "♫"),
     RECOGNITION("Song recognition", "⌕"),
     LISTEN_TOGETHER("Listen Together", "↔"),
@@ -212,6 +213,7 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
                     DesktopPage.PLAYLISTS -> PlaylistsPage(player)
                     DesktopPage.LIKED -> TrackCollectionPage(player, "Liked songs", player.tracksForPaths(player.likedPaths))
                     DesktopPage.HISTORY -> TrackCollectionPage(player, "Listening history", player.tracksForPaths(player.historyPaths))
+                    DesktopPage.DOWNLOADS -> DownloadsPage(player)
                     DesktopPage.PLAYLIST_DETAIL -> PlaylistDetailPage(player)
                     DesktopPage.RECOGNITION -> SongRecognitionPage(player)
                     DesktopPage.LISTEN_TOGETHER -> ListenTogetherPage(player, roomClient)
@@ -331,6 +333,7 @@ private fun TopBar(player: DesktopPlayer) {
                     DesktopPage.PLAYLISTS -> "Your listening collections"
                     DesktopPage.LIKED -> "Your favourite tracks"
                     DesktopPage.HISTORY -> "Recently played on this PC"
+                    DesktopPage.DOWNLOADS -> "Music saved for offline playback"
                     DesktopPage.PLAYLIST_DETAIL -> "A saved listening collection"
                     DesktopPage.RECOGNITION -> "Identify music playing around you"
                     DesktopPage.LISTEN_TOGETHER -> "Listen in sync with friends"
@@ -736,6 +739,43 @@ private fun PlaylistDetailPage(player: DesktopPlayer) {
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 items(tracks, key = { it.identity }) { TrackRow(player, it, playlistId = playlist.id) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadsPage(player: DesktopPlayer) {
+    val tracks = player.downloadedTracks.toList()
+    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Downloads", fontSize = 21.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    tracks.size.toString() + " saved tracks · " + formatBytes(player.downloadsSizeBytes()),
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+            }
+        }
+        Text(
+            player.downloadStatusMessage,
+            modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+        )
+        if (tracks.isEmpty()) {
+            EmptyPanel(
+                "No offline downloads",
+                "Use a YouTube Music search result's menu and choose Download for offline playback.",
+                "Discover music",
+                { player.page = DesktopPage.EXPLORE }
+            )
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                items(tracks, key = { it.identity }) {
+                    TrackRow(player, it, showDownloadActions = true)
+                }
             }
         }
     }
@@ -1267,7 +1307,8 @@ private fun TrackRow(
     track: Track,
     index: Int = -1,
     showReorder: Boolean = false,
-    playlistId: String? = null
+    playlistId: String? = null,
+    showDownloadActions: Boolean = false
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var showTagEditor by remember(track.identity) { mutableStateOf(false) }
@@ -1288,11 +1329,22 @@ private fun TrackRow(
             Spacer(Modifier.width(13.dp))
             Column(Modifier.weight(1f)) {
                 Text(track.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                val subtitle = listOfNotNull(
-                    track.artist.takeIf { it.isNotBlank() },
-                    track.album?.takeIf { it.isNotBlank() }
-                ).joinToString("  ·  ")
+                val subtitle = when {
+                    player.isDownloading(track) -> "Downloading offline · " +
+                        String.format(Locale.US, "%.0f%%", player.downloadProgressFor(track) * 100f)
+                    player.isDownloaded(track) -> "Downloaded for offline playback"
+                    else -> listOfNotNull(
+                        track.artist.takeIf { it.isNotBlank() },
+                        track.album?.takeIf { it.isNotBlank() }
+                    ).joinToString("  ·  ")
+                }
                 Text(subtitle, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), maxLines = 1)
+                if (player.isDownloading(track)) {
+                    LinearProgressIndicator(
+                        progress = { player.downloadProgressFor(track) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp).height(3.dp)
+                    )
+                }
             }
             if (track.durationMs > 0L) {
                 Text(
@@ -1336,6 +1388,23 @@ private fun TrackRow(
                             onClick = { player.addOnlineToLibrary(track); menuOpen = false }
                         )
                     }
+                    if (track.remoteId != null) {
+                        when {
+                            player.isDownloading(track) -> DropdownMenuItem(
+                                text = { Text("Cancel download") },
+                                onClick = { player.cancelDownload(track); menuOpen = false }
+                            )
+                            player.isDownloaded(track) -> DropdownMenuItem(
+                                text = { Text("Remove offline download") },
+                                onClick = { player.removeDownloadedTrack(track); menuOpen = false }
+                            )
+                            else -> DropdownMenuItem(
+                                text = { Text("Download for offline") },
+                                onClick = { player.downloadTrack(track); menuOpen = false }
+                            )
+                        }
+                    }
+
                     if (player.playlists.isNotEmpty()) {
                         player.playlists.forEach { playlist ->
                             DropdownMenuItem(

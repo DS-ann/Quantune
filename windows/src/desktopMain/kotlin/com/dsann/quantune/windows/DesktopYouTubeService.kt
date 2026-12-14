@@ -142,6 +142,8 @@ class DesktopYouTubeService {
     fun downloadAudio(
         track: OnlineTrack,
         cacheDirectory: File,
+        persistent: Boolean = false,
+        shouldCancel: () -> Boolean = { false },
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> }
     ): File {
         val resolved = resolveAudio(track)
@@ -165,7 +167,7 @@ class DesktopYouTubeService {
 
         val target = File(cacheDirectory, id + "." + extension)
         if (target.isFile && target.length() > MIN_CACHE_FILE_BYTES &&
-            System.currentTimeMillis() - target.lastModified() < CACHE_MAX_AGE_MS
+            (persistent || System.currentTimeMillis() - target.lastModified() < CACHE_MAX_AGE_MS)
         ) {
             target.setLastModified(System.currentTimeMillis())
             return target
@@ -206,6 +208,7 @@ class DesktopYouTubeService {
                 BufferedOutputStream(temporary.outputStream()).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
+                        if (shouldCancel()) throw java.util.concurrent.CancellationException("Download cancelled.")
                         val count = input.read(buffer)
                         if (count < 0) break
                         downloaded += count
@@ -234,7 +237,7 @@ class DesktopYouTubeService {
                 Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
             target.setLastModified(System.currentTimeMillis())
-            trimCache(cacheDirectory, target)
+            if (!persistent) trimCache(cacheDirectory, target)
             return target
         } catch (error: Exception) {
             runCatching { temporary.delete() }

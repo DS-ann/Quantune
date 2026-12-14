@@ -3,6 +3,7 @@ package com.dsann.quantune.windows
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.dsann.music.data.lyrics.LyricLine
@@ -63,6 +64,11 @@ class DesktopPlayer {
         System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Cache/YouTube").path }
             ?: File(System.getProperty("user.home"), ".cache/Quantune/YouTube").path
     )
+    private val downloadsDirectory = File(
+        System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Downloads").path }
+            ?: File(System.getProperty("user.home"), "Quantune/Downloads").path
+    )
+    private val downloadCancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
     private val onlineSearchGeneration = AtomicBoolean(false)
     private var activeOnlineRequestId = 0L
 
@@ -73,6 +79,9 @@ class DesktopPlayer {
     val historyPaths = mutableStateListOf<String>()
     val playlists = mutableStateListOf<DesktopPlaylist>()
     val onlineResults = mutableStateListOf<Track>()
+    val downloadedTracks = mutableStateListOf<Track>()
+    val downloadingTrackIds = mutableStateListOf<String>()
+    val downloadProgress = mutableStateMapOf<String, Float>()
 
     var page by mutableStateOf(DesktopPage.EXPLORE)
     var currentTrack by mutableStateOf<Track?>(null)
@@ -95,6 +104,7 @@ class DesktopPlayer {
     var isOnlineSearching by mutableStateOf(false)
     var isOnlineLoading by mutableStateOf(false)
     var onlineDownloadProgress by mutableStateOf(0f)
+    var downloadStatusMessage by mutableStateOf("Downloads are saved separately from the temporary online playback cache.")
     var errorMessage by mutableStateOf<String?>(null)
     var lyricsStatus by mutableStateOf("Local lyrics are checked first. Online lookup uses LRCLIB.")
     var isLyricsLoading by mutableStateOf(false)
@@ -131,6 +141,7 @@ class DesktopPlayer {
         if (queue.isEmpty()) queue.addAll(library)
         likedPaths.addAll(readPaths("liked").filter { it.startsWith("youtube:") || File(it).isFile })
         historyPaths.addAll(readPaths("history").filter { it.startsWith("youtube:") || File(it).isFile })
+        downloadedTracks.addAll(readTrackPaths("downloads"))
         restorePlaylists()
         currentTrack = preferences.get("lastTrack", null)?.let(::trackFromPath) ?: queue.firstOrNull()
         currentTrack?.let { loadLyrics(it, fetchOnline = true) }
@@ -201,7 +212,7 @@ class DesktopPlayer {
         node.put("thumbnail", item.thumbnailUrl.orEmpty().take(4000))
         node.putLong("durationMs", item.durationMs.coerceAtLeast(0L))
         runCatching { node.flush() }
-        val cached = findOnlineCache(item.id)
+        val cached = findDownloadedFile(item.id) ?: findOnlineCache(item.id)
         return Track(
             file = cached ?: File(onlineCacheDirectory, item.id + ".pending"),
             title = item.title,
@@ -237,7 +248,7 @@ class DesktopPlayer {
         val thumb = node.get("thumbnail", "").takeIf { it.isNotBlank() }
         val duration = node.getLong("durationMs", 0L).coerceAtLeast(0L)
         return Track(
-            file = findOnlineCache(safeId) ?: File(onlineCacheDirectory, safeId + ".pending"),
+            file = findDownloadedFile(safeId) ?: findOnlineCache(safeId) ?: File(onlineCacheDirectory, safeId + ".pending"),
             title = title,
             artist = artist,
             durationMs = duration,
@@ -661,11 +672,131 @@ class DesktopPlayer {
             ?.filter { it.isFile && !it.name.endsWith(".part", ignoreCase = true) }
             ?.sumOf { it.length() } ?: 0L
 
+    private fun findDownloadedFile(id: String): File? {
+        val safeId = id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
+        if (safeId.length != 11) return null
+        return downloadsDirectory.listFiles()
+            ?.firstOrNull { file ->
+                file.isFile &&
+                    file.name.startsWith(safeId + ".") &&
+                    !file.name.endsWith(".part", ignoreCase = true) &&
+                    file.length() > 16_384L &&
+                    file.extension.lowercase(Locale.ROOT) in supportedExtensions
+            }
+    }
+
+    fun isDownloaded(track: Track): Boolean =
+        track.remoteId != null && downloadedTracks.any { it.remoteId == track.remoteId } &&
+            findDownloadedFile(track.remoteId) != null
+
+    fun isDownloading(track: Track): Boolean =
+        track.remoteId?.let { it in downloadingTrackIds } == true
+
+    fun downloadProgressFor(track: Track): Float =
+        track.remoteId?.let { downloadProgress[it] ?: 0f } ?: 0f
+
+    fun downloadTrack(track: Track) {
+        val id = track.remoteId ?: run {
+            errorMessage = "Only online tracks can be downloaded from YouTube Music."
+            return
+        }
+        if (isDownloaded(track) || isDownloading(track)) return
+        val cancelFlag = AtomicBoolean(false)
+        downloadCancelFlags[id] = cancelFlag
+        downloadingTrackIds.add(id)
+        downloadProgress[id] = 0f
+        downloadStatusMessage = "Downloading " + track.title + "…"
+
+        Thread({
+            val online = OnlineTrack(
+                id = id,
+                title = track.title,
+                artist = track.artist,
+                url = track.sourceUrl.orEmpty(),
+                durationMs = track.durationMs,
+                thumbnailUrl = track.thumbnailUrl
+            )
+            val result = runCatching {
+                youtubeService.downloadAudio(
+                    track = online,
+                    cacheDirectory = downloadsDirectory,
+                    persistent = true,
+                    shouldCancel = { cancelFlag.get() },
+                    onProgress = { downloaded, total ->
+                        if (total != null && total > 0L) {
+                            val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                            SwingUtilities.invokeLater {
+                                if (!cancelFlag.get()) downloadProgress[id] = progress
+                            }
+                        }
+                    }
+                )
+            }
+
+            SwingUtilities.invokeLater {
+                downloadCancelFlags.remove(id)
+                downloadingTrackIds.remove(id)
+                downloadProgress.remove(id)
+                result.onSuccess { file ->
+                    val saved = track.copy(file = file)
+                    downloadedTracks.removeAll { it.remoteId == id }
+                    downloadedTracks.add(saved)
+                    if (library.none { it.identity == saved.identity }) library.add(saved)
+                    replaceTrackReferences(track.identity, saved)
+                    persistTracks("downloads", downloadedTracks)
+                    persistTracks("library", library)
+                    downloadStatusMessage = "Saved offline: " + track.title
+                }.onFailure { error ->
+                    downloadStatusMessage = if (cancelFlag.get()) {
+                        "Download cancelled: " + track.title
+                    } else {
+                        error.message ?: "Could not download " + track.title
+                    }
+                }
+            }
+        }, "Quantune Windows download").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    fun cancelDownload(track: Track) {
+        val id = track.remoteId ?: return
+        downloadCancelFlags[id]?.set(true)
+        downloadStatusMessage = "Cancelling download…"
+    }
+
+    fun removeDownloadedTrack(track: Track) {
+        val id = track.remoteId ?: return
+        if (currentTrack?.identity == track.identity && isPlaying) {
+            errorMessage = "Stop playback before removing this downloaded file."
+            return
+        }
+        val file = findDownloadedFile(id)
+        downloadedTracks.removeAll { it.remoteId == id }
+        persistTracks("downloads", downloadedTracks)
+        if (file != null && !runCatching { file.delete() }.getOrDefault(false)) {
+            errorMessage = "Quantune could not delete the downloaded file. Check file permissions."
+            return
+        }
+        val replacement = findOnlineCache(id) ?: File(onlineCacheDirectory, id + ".pending")
+        val updated = track.copy(file = replacement)
+        replaceTrackReferences(track.identity, updated)
+        if (currentTrack?.identity == track.identity) currentTrack = updated
+        downloadStatusMessage = "Removed offline download: " + track.title
+    }
+
+    fun downloadsSizeBytes(): Long =
+        downloadsDirectory.listFiles()
+            ?.asSequence()
+            ?.filter { it.isFile && !it.name.endsWith(".part", ignoreCase = true) }
+            ?.sumOf { it.length() } ?: 0L
+
     fun clearOnlineCache() {
         activeOnlineRequestId++
         isOnlineLoading = false
         val active = currentTrack?.takeIf { it.remoteId != null }
-        if (active != null) {
+        if (active != null && findDownloadedFile(active.remoteId!!) == null) {
             stopAndRelease()
             val placeholder = active.copy(
                 file = File(onlineCacheDirectory, active.remoteId + ".pending")
@@ -1051,6 +1182,7 @@ class DesktopPlayer {
         persistTracks("queue", queue)
         persistPaths("liked", likedPaths)
         persistPaths("history", historyPaths)
+        persistTracks("downloads", downloadedTracks)
         persistPlaylists()
     }
 
@@ -1095,6 +1227,7 @@ class DesktopPlayer {
     fun close() {
         activeOnlineRequestId++
         isOnlineLoading = false
+        downloadCancelFlags.values.forEach { it.set(true) }
         persistAll()
         persistSettings()
         stopAndRelease()

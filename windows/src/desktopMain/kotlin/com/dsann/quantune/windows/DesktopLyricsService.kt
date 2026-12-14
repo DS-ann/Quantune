@@ -458,7 +458,7 @@ class DesktopLyricsService {
     private fun parseObject(raw: String): JsonObject? = parseElement(raw)?.asObject()
 
     private fun findArray(element: JsonElement, vararg keys: String): List<JsonElement>? {
-        val root = element.asObject() ?: return element.asArray()
+        val root = element.asObject() ?: return element.asArray()?.toList()
         for (name in keys) root.array(name)?.let { return it }
         root.obj("data")?.let { nested -> for (name in keys) nested.array(name)?.let { return it } }
         return null
