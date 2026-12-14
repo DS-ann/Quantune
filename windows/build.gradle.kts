@@ -9,7 +9,7 @@ plugins {
 }
 
 val versionProperties = Properties().apply {
-    val versionFile = rootDir.resolve("../version.properties")
+    val versionFile = rootDir.resolve("version.properties")
     check(versionFile.isFile) {
         "The shared Quantune version.properties file is missing: $versionFile"
     }
