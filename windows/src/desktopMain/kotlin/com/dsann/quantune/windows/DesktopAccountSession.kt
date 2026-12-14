@@ -20,7 +20,7 @@ import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.util.Base64
 import java.util.Locale
-import java.util.Preferences
+import java.util.prefs.Preferences
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.SwingUtilities
 
@@ -202,12 +202,16 @@ object DesktopAccountSession {
     }
 
     private fun readMusicCookieHeader(): String? = runCatching {
-        val handler = CookieHandler.getDefault() ?: return null
-        val values = handler.get(URI(MUSIC_URL), emptyMap())
-        values.entries.firstOrNull { it.key.equals("Cookie", ignoreCase = true) }
-            ?.value
-            ?.joinToString("; ")
-            ?.takeIf { it.isNotBlank() }
+        val handler = CookieHandler.getDefault()
+        if (handler == null) {
+            null
+        } else {
+            val values = handler.get(URI(MUSIC_URL), emptyMap())
+            values.entries.firstOrNull { it.key.equals("Cookie", ignoreCase = true) }
+                ?.value
+                ?.joinToString("; ")
+                ?.takeIf { it.isNotBlank() }
+        }
     }.getOrNull()
 
     private fun isValidYouTubeCookieHeader(value: String): Boolean {
