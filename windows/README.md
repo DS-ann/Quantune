@@ -53,6 +53,6 @@ These are Windows-native behaviour equivalents, not Android APIs running on Wind
 
 ## Remaining work
 
-This is an incremental port, not yet full Android feature parity. Remaining gaps include attested WEB_REMIX playback (Windows does not fabricate PO tokens), signed-in account resolver integration, Android-equivalent playback URL refresh metadata, crossfade / gapless playback, visualizers, full system media transport metadata integration, Opus / ALAC and less-common codec support, and real-device verification.
+This is an incremental port, not yet full Android feature parity. Remaining gaps include WEB_REMIX streams requiring BotGuard / PO attestation, signed-in account resolver integration, Android-equivalent player URL refresh / telemetry metadata, crossfade / gapless playback, visualizers, full system media transport metadata integration, Opus / ALAC and less-common codec support, and real-device verification.
 
 See PORTING_STATUS.md for the tracked list. Android-only services and resources are deliberately not copied into the Windows source set.
