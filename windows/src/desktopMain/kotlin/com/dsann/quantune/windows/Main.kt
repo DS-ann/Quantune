@@ -1236,6 +1236,17 @@ private fun SettingsPage(player: DesktopPlayer) {
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+        Text("Android data migration", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        Text(
+            "Import playlist metadata, YouTube-backed playlist tracks and listening history from a copied Quantune Android Room database. Android-local media IDs cannot be mapped to files on this PC.",
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
+        )
+        OutlinedButton(onClick = { chooseAndroidDatabaseImport(player) }) {
+            Text("Import Android database")
+        }
+        HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Local storage and cache", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
@@ -1693,6 +1704,18 @@ private fun FloatingLyricsWindow(player: DesktopPlayer) {
                 }
             }
         }
+    }
+}
+
+private fun chooseAndroidDatabaseImport(player: DesktopPlayer) {
+    val chooser = JFileChooser().apply {
+        dialogTitle = "Import Quantune Android database"
+        isMultiSelectionEnabled = false
+        fileSelectionMode = JFileChooser.FILES_ONLY
+        fileFilter = FileNameExtensionFilter("SQLite databases", "db", "sqlite", "sqlite3")
+    }
+    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+        player.importAndroidDatabase(chooser.selectedFile)
     }
 }
 
