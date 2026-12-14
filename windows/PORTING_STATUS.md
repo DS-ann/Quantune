@@ -38,8 +38,11 @@ Last updated: 2026-12-12
 - [x] Audio-only stream resolution, local cache-backed online playback and cache trimming (100 MB per track, 2 GB total, seven-day cache age).
 - [x] Add remote search results to the persistent library and inspect / clear the online cache from Settings.
 - [~] Personalized YouTube Music home-feed retrieval on Windows with parsed track recommendation shelves; artist / album / genre detail navigation and continuation pagination remain pending.
-- [ ] Port of all Android stream resolvers and fallback / stream refresh behaviour; current Windows online path uses NewPipe only.
-- [ ] Streams requiring current YouTube attestation / PO tokens are not guaranteed to resolve and are not bypassed.
+- [x] Windows-native adaptive playback resolver ladder: NewPipe, InnerTube Android/iOS, VisionOS, WEB_REMIX when it returns a directly playable URL, signed-in route detection, and compatible AAC fallback.
+- [x] Resolver preference selector, remembered last-successful route, per-resolver error reporting, and automatic failover when resolution or download fails.
+- [x] HTTP Range resume for each resolver's own partial stream file; route-specific partial files prevent mixing bytes from different signed URLs.
+- [~] WEB_REMIX is attempted without a fabricated BotGuard token. Streams requiring current player/GVS PO attestation can still fail and fall through.
+- [ ] Signed-in account playback is not yet integrated with a Windows account session or secure login flow.
 - [x] Official YouTube Music lyrics tab lookup on Windows, ahead of community fallbacks, with LRC and TTML parsing when available.
 - [ ] Apple / Better Lyrics, QQ, KuGou, Unison and Genius lyrics, AI lyric translation and remaining karaoke formats.
 - [~] Import of Android Room playlist metadata, YouTube-backed playlist entries and history events; Android-local MediaStore entries cannot be mapped to Windows paths and are reported as skipped.
