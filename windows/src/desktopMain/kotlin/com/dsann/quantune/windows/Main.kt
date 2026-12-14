@@ -980,20 +980,69 @@ private fun PlaylistDetailPage(player: DesktopPlayer) {
 private fun DownloadsPage(player: DesktopPlayer) {
     val tracks = player.downloadedTracks.toList()
     val pending = player.pendingDownloadTracks.toList()
+    val prefs = remember { java.util.prefs.Preferences.userRoot().node("com/dsann/quantune/windows") }
+    var search by remember { mutableStateOf("") }
+    var sortOrder by remember { mutableStateOf(prefs.get("downloadsSortOrder", "A_Z")) }
+    var ascending by remember { mutableStateOf(prefs.getBoolean("downloadsSortAscending", true)) }
+    var sortMenuOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(sortOrder, ascending) {
+        prefs.put("downloadsSortOrder", sortOrder)
+        prefs.putBoolean("downloadsSortAscending", ascending)
+        runCatching { prefs.flush() }
+    }
+    val visibleTracks = remember(tracks, search, sortOrder, ascending) {
+        val filtered = tracks.filter {
+            search.isBlank() || it.title.contains(search, true) || it.artist.contains(search, true)
+        }
+        val sorted = when (sortOrder) {
+            "DATE_ADDED" -> filtered.sortedBy { it.file.lastModified() }
+            "ARTIST" -> filtered.sortedBy { it.artist.lowercase(Locale.ROOT) }
+            "DURATION" -> filtered.sortedBy { it.durationMs }
+            else -> filtered.sortedBy { it.title.lowercase(Locale.ROOT) }
+        }
+        if (ascending) sorted else sorted.asReversed()
+    }
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Downloads", fontSize = 21.sp, fontWeight = FontWeight.Bold)
                 Text(
-                    tracks.size.toString() + " saved tracks · " + formatBytes(player.downloadsSizeBytes()),
+                    visibleTracks.size.toString() + " of " + tracks.size + " saved tracks · " + formatBytes(player.downloadsSizeBytes()),
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                 )
             }
+            Box {
+                OutlinedButton(onClick = { sortMenuOpen = true }) { Text("Sort") }
+                DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
+                    listOf("A_Z" to "A–Z", "DATE_ADDED" to "Date added", "ARTIST" to "Artist", "DURATION" to "Duration").forEach { (id, label) ->
+                        DropdownMenuItem(
+                            text = { Text((if (sortOrder == id) "✓  " else "   ") + label) },
+                            leadingIcon = { Text(when (id) { "DATE_ADDED" -> "◷"; "ARTIST" -> "♙"; "DURATION" -> "◴"; else -> "↕" }) },
+                            onClick = { sortOrder = id; sortMenuOpen = false }
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(if (ascending) "↑  Ascending" else "   Ascending") },
+                        onClick = { ascending = true }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(if (!ascending) "↓  Descending" else "   Descending") },
+                        onClick = { ascending = false }
+                    )
+                }
+            }
         }
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp),
+            singleLine = true,
+            label = { Text("Search downloads") }
+        )
         Text(
             player.downloadStatusMessage,
-            modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+            modifier = Modifier.padding(top = 2.dp, bottom = 10.dp),
             fontSize = 11.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
         )
@@ -1015,13 +1064,17 @@ private fun DownloadsPage(player: DesktopPlayer) {
                         TrackRow(player, it, showDownloadActions = true)
                     }
                 }
-                if (tracks.isNotEmpty()) {
+                if (visibleTracks.isNotEmpty()) {
                     item(key = "saved-download-heading") {
                         Text("Available offline", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                     }
-                    items(tracks, key = { "saved:" + it.identity }) {
+                    items(visibleTracks, key = { "saved:" + it.identity }) {
                         TrackRow(player, it, showDownloadActions = true)
+                    }
+                } else if (tracks.isNotEmpty()) {
+                    item(key = "no-download-match") {
+                        Text("No downloads match this search.", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
                     }
                 }
             }
@@ -1536,11 +1589,38 @@ private fun SettingsPage(player: DesktopPlayer) {
                 )
             }
         }
-        SettingRow("Player visualizer", "Show a local track waveform or live spectrum for online playback.") {
-            Switch(
-                checked = player.visualizerEnabled,
-                onCheckedChange = player::updateVisualizerEnabled
-            )
+        var visualizerStyleMenu by remember { mutableStateOf(false) }
+        SettingRow("Player visualizer", "Show a local waveform or live online spectrum. Choose the visual treatment.") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Switch(
+                    checked = player.visualizerEnabled,
+                    onCheckedChange = player::updateVisualizerEnabled
+                )
+                Box {
+                    TextButton(
+                        onClick = { visualizerStyleMenu = true },
+                        enabled = player.visualizerEnabled
+                    ) { Text(when (player.visualizerStyle) {
+                        "MIRROR" -> "Mirror"
+                        "LINE" -> "Line"
+                        else -> "Bars"
+                    }) }
+                    DropdownMenu(
+                        expanded = visualizerStyleMenu,
+                        onDismissRequest = { visualizerStyleMenu = false }
+                    ) {
+                        listOf("BARS" to "▥  Bars", "MIRROR" to "▤  Mirror", "LINE" to "〰  Line").forEach { (style, label) ->
+                            DropdownMenuItem(
+                                text = { Text((if (player.visualizerStyle == style) "✓  " else "") + label) },
+                                onClick = {
+                                    player.updateVisualizerStyle(style)
+                                    visualizerStyleMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Android data migration", fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -1739,6 +1819,7 @@ private fun TrackRow(
                     if (track.remoteId == null || track.file.isFile) {
                         DropdownMenuItem(
                             text = { Text("Edit audio tags") },
+                            leadingIcon = { Text("✎") },
                             onClick = {
                                 editTitle = track.title
                                 editArtist = track.artist
@@ -1751,12 +1832,14 @@ private fun TrackRow(
                     if (playlistId != null) {
                         DropdownMenuItem(
                             text = { Text("Remove from playlist") },
+                            leadingIcon = { Text("−") },
                             onClick = { player.removeFromPlaylist(playlistId, track); menuOpen = false }
                         )
                     }
                     if (track.remoteId != null && !player.isInLibrary(track)) {
                         DropdownMenuItem(
                             text = { Text("Add to library") },
+                            leadingIcon = { Text("＋") },
                             onClick = { player.addOnlineToLibrary(track); menuOpen = false }
                         )
                     }
@@ -1764,14 +1847,17 @@ private fun TrackRow(
                         when {
                             player.isDownloading(track) -> DropdownMenuItem(
                                 text = { Text("Cancel download") },
+                                leadingIcon = { Text("×") },
                                 onClick = { player.cancelDownload(track); menuOpen = false }
                             )
                             player.isDownloaded(track) -> DropdownMenuItem(
                                 text = { Text("Remove offline download") },
+                                leadingIcon = { Text("⌫") },
                                 onClick = { player.removeDownloadedTrack(track); menuOpen = false }
                             )
                             else -> DropdownMenuItem(
                                 text = { Text("Download for offline") },
+                                leadingIcon = { Text("↓") },
                                 onClick = { player.downloadTrack(track); menuOpen = false }
                             )
                         }
@@ -1781,6 +1867,7 @@ private fun TrackRow(
                         player.playlists.forEach { playlist ->
                             DropdownMenuItem(
                                 text = { Text("Add to " + playlist.name) },
+                                leadingIcon = { Text("▦") },
                                 onClick = { player.addToPlaylist(playlist.id, track); menuOpen = false }
                             )
                         }
