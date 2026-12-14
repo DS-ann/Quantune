@@ -84,10 +84,21 @@ class DesktopPlayer {
         System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Downloads").path }
             ?: File(System.getProperty("user.home"), "Quantune/Downloads").path
     )
-    private val remoteStreamPlayer = DesktopRemoteStreamPlayer()
+    @Volatile private var remoteStreamPlayer = DesktopRemoteStreamPlayer()
     @Volatile private var audioStreamProxy: DesktopAudioStreamProxy? = null
     @Volatile private var activeProxySessionId: String? = null
     @Volatile private var isRemoteStreaming = false
+    @Volatile private var preparedRemoteStreamPlayer: DesktopRemoteStreamPlayer? = null
+    @Volatile private var preparedRemoteSessionId: String? = null
+    @Volatile private var preparedRemoteTrack: Track? = null
+    @Volatile private var preparedRemoteForIdentity: String? = null
+    @Volatile private var preparedRemoteDurationMs = 0L
+    @Volatile private var preparedRemoteResolver: String? = null
+    @Volatile private var remoteCrossfadePreviousPlayer: DesktopRemoteStreamPlayer? = null
+    @Volatile private var remoteCrossfadePreviousSessionId: String? = null
+    @Volatile private var remoteCrossfadeStartedAtMs = 0L
+    @Volatile private var remotePreloadGeneration = 0L
+    private var remoteCrossfadeTimer: Timer? = null
     private val downloadCancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
     private val userCancelledDownloads = ConcurrentHashMap.newKeySet<String>()
     private val downloadExecutor = Executors.newSingleThreadExecutor { runnable ->
