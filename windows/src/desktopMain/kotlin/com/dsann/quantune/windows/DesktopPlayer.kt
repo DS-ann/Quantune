@@ -77,6 +77,10 @@ class DesktopPlayer {
         System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Downloads").path }
             ?: File(System.getProperty("user.home"), "Quantune/Downloads").path
     )
+    private val remoteStreamPlayer = DesktopRemoteStreamPlayer()
+    @Volatile private var audioStreamProxy: DesktopAudioStreamProxy? = null
+    @Volatile private var activeProxySessionId: String? = null
+    @Volatile private var isRemoteStreaming = false
     private val downloadCancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
     private val userCancelledDownloads = ConcurrentHashMap.newKeySet<String>()
     private val downloadExecutor = Executors.newSingleThreadExecutor { runnable ->
@@ -349,22 +353,48 @@ class DesktopPlayer {
         playbackResolverStatus = "Last successful route: " + route + ". It will be tried first next time."
     }
 
-    private fun downloadAndPlayOnline(track: Track) {
-        val remoteId = track.remoteId ?: return
-        stopAndRelease()
-        val requestId = ++activeOnlineRequestId
+    private fun getAudioStreamProxy(): DesktopAudioStreamProxy? {
+        audioStreamProxy?.let { return it }
+        return synchronized(this) {
+            audioStreamProxy ?: runCatching {
+                DesktopAudioStreamProxy(onlineCacheDirectory) { trackId, file ->
+                    SwingUtilities.invokeLater {
+                        val existing = currentTrack?.takeIf { it.remoteId == trackId }
+                            ?: queue.firstOrNull { it.remoteId == trackId }
+                            ?: library.firstOrNull { it.remoteId == trackId }
+                        if (existing != null) {
+                            replaceTrackReferences(existing.identity, existing.copy(file = file))
+                        }
+                    }
+                }.also { audioStreamProxy = it }
+            }.getOrNull()
+        }
+    }
+
+    private fun fallbackToCachedOnlineAudio(
+        track: Track,
+        requestId: Long,
+        streamError: Throwable
+    ) {
+        if (activeOnlineRequestId != requestId || currentTrack?.identity != track.identity) return
+        val resumeAt = positionMs
+        isRemoteStreaming = false
+        remoteStreamPlayer.stop()
+        audioStreamProxy?.closeSession(activeProxySessionId)
+        activeProxySessionId = null
         isOnlineLoading = true
-        isPlaying = false
-        onlineDownloadProgress = 0f
-        onlineSearchStatus = "Resolving audio stream…"
+        playbackResolverStatus = "Direct streaming failed; switching to the Windows decoder and cache…"
+        onlineSearchStatus = playbackResolverStatus
+
         Thread({
             val online = OnlineTrack(
-                id = remoteId,
+                id = track.remoteId.orEmpty(),
                 title = track.title,
                 artist = track.artist,
                 url = track.sourceUrl.orEmpty(),
                 durationMs = track.durationMs,
-                thumbnailUrl = track.thumbnailUrl
+                thumbnailUrl = track.thumbnailUrl,
+                album = track.album
             )
             val result = runCatching {
                 youtubeService.downloadAudio(
@@ -379,14 +409,6 @@ class DesktopPlayer {
                                 onlineSearchStatus = message
                             }
                         }
-                    },
-                    onProgress = { downloaded, total ->
-                        if (total != null && total > 0L) {
-                            val progress = (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                            SwingUtilities.invokeLater {
-                                if (activeOnlineRequestId == requestId) onlineDownloadProgress = progress
-                            }
-                        }
                     }
                 )
             }
@@ -394,18 +416,125 @@ class DesktopPlayer {
                 if (activeOnlineRequestId != requestId || currentTrack?.identity != track.identity) return@invokeLater
                 isOnlineLoading = false
                 result.onSuccess { audioFile ->
-                    onlineSearchStatus = "Online audio ready."
                     val updated = track.copy(file = audioFile)
                     replaceTrackReferences(track.identity, updated)
                     play(updated)
-                    if (isPlaying) rememberSuccessfulPlaybackResolver(remoteId)
+                    if (resumeAt > 0L && isPlaying) seek(resumeAt)
+                    if (isPlaying) track.remoteId?.let(::rememberSuccessfulPlaybackResolver)
+                    onlineSearchStatus = "Playing the cached Windows audio copy."
                 }.onFailure { error ->
-                    onlineSearchStatus = error.message ?: "Could not load online audio."
+                    onlineSearchStatus = "Direct stream failed: " +
+                        (streamError.message ?: streamError.javaClass.simpleName) +
+                        ". Cache fallback failed: " + (error.message ?: error.javaClass.simpleName)
                     errorMessage = onlineSearchStatus
                     isPlaying = false
                 }
             }
-        }, "Quantune Windows online audio").apply { isDaemon = true; start() }
+        }, "Quantune Windows cached playback fallback").apply { isDaemon = true; start() }
+    }
+
+    private fun downloadAndPlayOnline(track: Track) {
+        val remoteId = track.remoteId ?: return
+        stopAndRelease()
+        val requestId = ++activeOnlineRequestId
+        isOnlineLoading = true
+        isPlaying = false
+        onlineDownloadProgress = 0f
+        onlineSearchStatus = "Resolving a direct Windows audio stream…"
+        Thread({
+            val online = OnlineTrack(
+                id = remoteId,
+                title = track.title,
+                artist = track.artist,
+                url = track.sourceUrl.orEmpty(),
+                durationMs = track.durationMs,
+                thumbnailUrl = track.thumbnailUrl,
+                album = track.album
+            )
+            val result = runCatching {
+                val resolved = youtubeService.resolveAudio(
+                    track = online,
+                    resolverPreference = playbackResolverPreference,
+                    preferredResolver = lastSuccessfulPlaybackResolver
+                ) { message ->
+                    SwingUtilities.invokeLater {
+                        if (activeOnlineRequestId == requestId) {
+                            playbackResolverStatus = message
+                            onlineSearchStatus = message
+                        }
+                    }
+                }
+                val route = youtubeService.lastResolvedResolver(remoteId)
+                    ?: throw IllegalStateException("The resolver did not report which route succeeded.")
+                val proxy = getAudioStreamProxy()
+                    ?: throw IllegalStateException("The Windows loopback audio proxy could not start.")
+                val source = proxy.open(online, resolved, route)
+                Triple(source, route, resolved)
+            }
+            SwingUtilities.invokeLater {
+                if (activeOnlineRequestId != requestId || currentTrack?.identity != track.identity) {
+                    result.getOrNull()?.first?.let { audioStreamProxy?.closeSession(it.sessionId) }
+                    return@invokeLater
+                }
+                result.onSuccess { (source, route, resolved) ->
+                    activeProxySessionId = source.sessionId
+                    onlineSearchStatus = "Opening direct audio stream…"
+                    playbackResolverStatus = "Resolved with " + resolved.extractor + "."
+                    remoteStreamPlayer.play(
+                        streamUrl = source.url,
+                        volume = volumeLevel,
+                        onReady = { mediaDuration ->
+                            SwingUtilities.invokeLater {
+                                if (activeOnlineRequestId != requestId || currentTrack?.identity != track.identity) return@invokeLater
+                                isOnlineLoading = false
+                                isRemoteStreaming = true
+                                durationMs = mediaDuration.takeIf { it > 0L } ?: track.durationMs
+                                positionMs = 0L
+                                isPlaying = true
+                                rememberSuccessfulPlaybackResolver(remoteId)
+                                onlineSearchStatus = "Streaming directly from YouTube Music · caching in the background."
+                                val pending = pendingRoomStart
+                                if (pending != null && currentTrack?.remoteId == remoteId) {
+                                    pendingRoomStart = null
+                                    val bounded = pending.first.coerceIn(0L, durationMs.coerceAtLeast(0L))
+                                    remoteStreamPlayer.seek(bounded)
+                                    positionMs = bounded
+                                    if (!pending.second) {
+                                        remoteStreamPlayer.pause()
+                                        isPlaying = false
+                                    }
+                                }
+                                if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(isPlaying, positionMs)
+                            }
+                        },
+                        onPosition = { position, mediaDuration ->
+                            SwingUtilities.invokeLater {
+                                if (activeOnlineRequestId != requestId || !isRemoteStreaming) return@invokeLater
+                                if (mediaDuration > 0L) durationMs = mediaDuration
+                                positionMs = position.coerceIn(0L, durationMs.coerceAtLeast(0L))
+                            }
+                        },
+                        onEnd = {
+                            SwingUtilities.invokeLater {
+                                if (activeOnlineRequestId != requestId || currentTrack?.identity != track.identity) return@invokeLater
+                                isRemoteStreaming = false
+                                isPlaying = false
+                                audioStreamProxy?.closeSession(activeProxySessionId)
+                                activeProxySessionId = null
+                                onTrackCompleted(track)
+                            }
+                        },
+                        onError = { error ->
+                            SwingUtilities.invokeLater {
+                                fallbackToCachedOnlineAudio(track, requestId, error)
+                            }
+                        }
+                    )
+                }.onFailure { error ->
+                    fallbackToCachedOnlineAudio(track, requestId, error)
+                }
+            }
+        }, "Quantune Windows direct online stream").apply { isDaemon = true; start() }
     }
 
     private fun replaceTrackReferences(identity: String, updated: Track) {
@@ -618,6 +747,17 @@ class DesktopPlayer {
 
     fun togglePlayPause() {
         if (isOnlineLoading) return
+        if (isRemoteStreaming) {
+            if (isPlaying) {
+                remoteStreamPlayer.pause()
+                isPlaying = false
+            } else {
+                remoteStreamPlayer.resume()
+                isPlaying = true
+            }
+            if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(isPlaying, positionMs)
+            return
+        }
         val active = clip
         if (active == null) {
             currentTrack?.let(::play)
@@ -664,8 +804,14 @@ class DesktopPlayer {
 
     fun seek(targetMs: Long) {
         if (isRoomGuest && !applyingRoomPlayback) return
-        val active = clip ?: return
         val bounded = targetMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+        if (isRemoteStreaming) {
+            remoteStreamPlayer.seek(bounded)
+            positionMs = bounded
+            if (!applyingRoomPlayback) onRoomSeek?.invoke(bounded)
+            return
+        }
+        val active = clip ?: return
         active.microsecondPosition = bounded * 1000L
         positionMs = bounded
         if (!applyingRoomPlayback) onRoomSeek?.invoke(bounded)
@@ -1448,6 +1594,7 @@ class DesktopPlayer {
     }
 
     private fun applyVolume() {
+        if (isRemoteStreaming) remoteStreamPlayer.setVolume(volumeLevel)
         val control = runCatching {
             clip?.getControl(javax.sound.sampled.FloatControl.Type.MASTER_GAIN) as? javax.sound.sampled.FloatControl
         }.getOrNull() ?: return
@@ -1476,6 +1623,10 @@ class DesktopPlayer {
     private fun stopAndRelease() {
         progressTimer?.cancel()
         progressTimer = null
+        isRemoteStreaming = false
+        remoteStreamPlayer.stop()
+        audioStreamProxy?.closeSession(activeProxySessionId)
+        activeProxySessionId = null
         val oldClip = clip
         clip = null
         runCatching { oldClip?.stop() }
@@ -1493,5 +1644,8 @@ class DesktopPlayer {
         persistAll()
         persistSettings()
         stopAndRelease()
+        remoteStreamPlayer.close()
+        audioStreamProxy?.close()
+        audioStreamProxy = null
     }
 }
