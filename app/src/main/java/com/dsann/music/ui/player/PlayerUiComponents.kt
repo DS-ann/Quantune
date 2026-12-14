@@ -512,11 +512,12 @@ internal fun WavySliderWithLabels(
     // A missing duration is not a one-millisecond track. Treat progress as unknown/zero
     // until Media3 publishes a valid duration, otherwise any restored position renders full.
     val safeDur = duration.takeIf { it > 0 }?.toFloat()
+    val pendingSeekTargetMs = pendingSeekPositionMs
     val selectedPositionMs = when {
         isScrubbing && safeDur != null ->
             (sliderScrubPos * safeDur).toInt().coerceIn(0, duration)
-        pendingSeekPositionMs != null ->
-            pendingSeekPositionMs.coerceIn(0, duration.coerceAtLeast(0))
+        pendingSeekTargetMs != null ->
+            pendingSeekTargetMs.coerceIn(0, duration.coerceAtLeast(0))
         else -> null
     }
     val displayPos = selectedPositionMs ?: currentPosition
@@ -527,7 +528,7 @@ internal fun WavySliderWithLabels(
     val liveProgressProvider: (() -> Float)? = safeDur
         ?.takeIf {
             liveProgressEnabled && !isScrubbing &&
-                pendingSeekPositionMs == null && !reduceAnimationLoad
+                pendingSeekTargetMs == null && !reduceAnimationLoad
         }
         ?.let { liveDuration ->
             {
