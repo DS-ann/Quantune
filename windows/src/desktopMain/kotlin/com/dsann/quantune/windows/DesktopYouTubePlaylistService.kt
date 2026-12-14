@@ -17,6 +17,13 @@ import java.util.Locale
  * Cookies are read only from DPAPI-protected DesktopAccountSession memory and
  * are never persisted or logged by this service.
  */
+internal data class DesktopYouTubePlaylistOption(
+    val id: String,
+    val title: String,
+    val thumbnailUrl: String? = null,
+    val songCount: String? = null
+)
+
 internal class DesktopYouTubePlaylistService {
     companion object {
         private const val BASE_URL = "https://music.youtube.com/youtubei/v1"
@@ -94,6 +101,138 @@ internal class DesktopYouTubePlaylistService {
         val response = post("browse/edit_playlist", body)
         ensureMutationSucceeded(response, "YouTube Music could not add these tracks to the playlist.")
     }
+
+    fun listLibraryPlaylists(): List<DesktopYouTubePlaylistOption> {
+        val first = post("browse", JsonObject().apply {
+            add("context", webRemixContext())
+            addProperty("browseId", "FEmusic_liked_playlists")
+        })
+        val result = LinkedHashMap<String, DesktopYouTubePlaylistOption>()
+        collectPlaylistItems(first, result)
+        var continuation = extractPlaylistContinuation(first)
+        val seen = HashSet<String>()
+        var pages = 0
+        while (!continuation.isNullOrBlank() && pages < 25 && seen.add(continuation)) {
+            pages++
+            val next = post("browse", JsonObject().apply {
+                add("context", webRemixContext())
+                addProperty("continuation", continuation)
+            })
+            collectContinuationPlaylistItems(next, result)
+            continuation = extractContinuation(next)
+        }
+        return result.values.toList()
+    }
+
+    private fun collectPlaylistItems(
+        response: JsonObject,
+        output: MutableMap<String, DesktopYouTubePlaylistOption>
+    ) {
+        val items = firstArray(
+            response,
+            "contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.gridRenderer.items",
+            "contents.twoColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.gridRenderer.items",
+            "contents.sectionListRenderer.contents.0.gridRenderer.items",
+            "contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.musicGridRenderer.items",
+            "contents.sectionListRenderer.contents.0.musicGridRenderer.items",
+            "contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.musicShelfRenderer.contents",
+            "contents.sectionListRenderer.contents.0.musicShelfRenderer.contents"
+        ) ?: return
+        parsePlaylistItems(items, output)
+    }
+
+    private fun collectContinuationPlaylistItems(
+        response: JsonObject,
+        output: MutableMap<String, DesktopYouTubePlaylistOption>
+    ) {
+        val items = firstArray(
+            response,
+            "continuationContents.gridContinuation.items",
+            "continuationContents.musicGridContinuation.items",
+            "continuationContents.musicShelfContinuation.contents"
+        ) ?: return
+        parsePlaylistItems(items, output)
+    }
+
+    private fun parsePlaylistItems(
+        items: JsonArray,
+        output: MutableMap<String, DesktopYouTubePlaylistOption>
+    ) {
+        items.forEach { element ->
+            val root = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+            val twoRow = root.obj("musicTwoRowItemRenderer")
+            val responsive = root.obj("musicResponsiveListItemRenderer")
+            val title: String
+            val browseId: String
+            val thumbnail: String?
+            val count: String?
+            if (twoRow != null) {
+                title = twoRow.pathString("title.runs.0.text") ?: return@forEach
+                browseId = twoRow.pathString("navigationEndpoint.browseEndpoint.browseId") ?: return@forEach
+                thumbnail = twoRow.pathArray("thumbnailRenderer.musicThumbnailRenderer.thumbnail.thumbnails")
+                    ?.lastOrNull()?.asJsonObject?.string("url")
+                val subtitleRuns = twoRow.pathArray("subtitle.runs")
+                count = subtitleRuns?.joinToString("") { run ->
+                    run.asJsonObjectOrNull()?.string("text").orEmpty()
+                }?.split(" • ")?.lastOrNull()
+            } else if (responsive != null) {
+                title = responsive.pathString("flexColumns.0.musicResponsiveListItemFlexColumnRenderer.text.runs.0.text")
+                    ?: return@forEach
+                browseId = responsive.pathString("navigationEndpoint.browseEndpoint.browseId")
+                    ?: responsive.pathString("flexColumns.0.musicResponsiveListItemFlexColumnRenderer.text.runs.0.navigationEndpoint.browseEndpoint.browseId")
+                    ?: return@forEach
+                thumbnail = responsive.pathArray("thumbnail.musicThumbnailRenderer.thumbnail.thumbnails")
+                    ?.lastOrNull()?.asJsonObject?.string("url")
+                count = null
+            } else return@forEach
+
+            val id = browseId.removePrefix("VL")
+            if (id.isBlank() || id.equals("LM", true)) return@forEach
+            output[id] = DesktopYouTubePlaylistOption(id, title, thumbnail, count)
+        }
+    }
+
+    private fun extractPlaylistContinuation(response: JsonObject): String? =
+        response.pathString("contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.gridRenderer.continuations.0.nextContinuationData.continuation")
+            ?: response.pathString("contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.musicGridRenderer.continuations.0.nextContinuationData.continuation")
+            ?: response.pathString("contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.musicShelfRenderer.continuations.0.nextContinuationData.continuation")
+            ?: response.pathString("contents.sectionListRenderer.contents.0.gridRenderer.continuations.0.nextContinuationData.continuation")
+            ?: response.pathString("contents.sectionListRenderer.contents.0.musicGridRenderer.continuations.0.nextContinuationData.continuation")
+            ?: response.pathString("contents.sectionListRenderer.contents.0.musicShelfRenderer.continuations.0.nextContinuationData.continuation")
+
+    private fun extractContinuation(response: JsonObject): String? =
+        response.pathString("continuationContents.gridContinuation.continuations.0.nextContinuationData.continuation")
+            ?: response.pathString("continuationContents.musicGridContinuation.continuations.0.nextContinuationData.continuation")
+            ?: response.pathString("continuationContents.musicShelfContinuation.continuations.0.nextContinuationData.continuation")
+
+    private fun firstArray(root: JsonObject, vararg paths: String): JsonArray? =
+        paths.firstNotNullOfOrNull { root.pathArray(it) }
+
+    private fun JsonObject.obj(key: String): JsonObject? =
+        runCatching { getAsJsonObject(key) }.getOrNull()
+
+    private fun JsonObject.pathArray(path: String): JsonArray? =
+        runCatching { pathElement(path)?.asJsonArray }.getOrNull()
+
+    private fun JsonObject.pathString(path: String): String? =
+        runCatching { pathElement(path)?.takeIf { !it.isJsonNull }?.asString }.getOrNull()
+
+    private fun JsonObject.pathElement(path: String): com.google.gson.JsonElement? {
+        var current: com.google.gson.JsonElement = this
+        for (segment in path.split('.')) {
+            current = when {
+                current.isJsonObject -> current.asJsonObject.get(segment) ?: return null
+                current.isJsonArray -> segment.toIntOrNull()?.let { index ->
+                    if (index in 0 until current.asJsonArray.size()) current.asJsonArray[index] else null
+                } ?: return null
+                else -> return null
+            }
+        }
+        return current
+    }
+
+    private fun com.google.gson.JsonElement.asJsonObjectOrNull(): JsonObject? =
+        takeIf { it.isJsonObject }?.asJsonObject
 
     fun deletePlaylist(playlistId: String) {
         require(playlistId.isNotBlank()) { "YouTube playlist ID is missing." }
