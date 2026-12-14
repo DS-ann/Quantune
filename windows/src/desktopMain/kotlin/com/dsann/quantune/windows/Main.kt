@@ -1,5 +1,8 @@
 package com.dsann.quantune.windows
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -989,11 +992,15 @@ private fun PlaylistDetailPage(player: DesktopPlayer) {
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            TrackArtwork(tracks.firstOrNull(), 76.dp)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(playlist.name, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                Text(playlist.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                 Text(tracks.size.toString() + " tracks", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
                 if (!playlist.youtubePlaylistId.isNullOrBlank() && playlist.hasBeenUploadedToYouTube) {
                     Text("UPLOADED TO YOUTUBE MUSIC", fontSize = 9.sp, letterSpacing = 0.7.sp, color = MaterialTheme.colorScheme.primary)
+                } else if (playlist.hasBeenUploadedToYouTube) {
+                    Text("PREVIOUSLY UPLOADED", fontSize = 9.sp, letterSpacing = 0.7.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
                 }
             }
             TextButton(onClick = { player.page = DesktopPage.PLAYLISTS }) { Text("All playlists") }
@@ -1910,20 +1917,26 @@ private fun TrackArtwork(
         color = if (selected) Accent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.size(size)
     ) {
-        if (artwork != null) {
-            Image(
-                bitmap = artwork!!,
-                contentDescription = "Album artwork",
-                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Box(contentAlignment = Alignment.Center) {
-                Text(
-                    "♫",
-                    fontSize = (size.value * 0.52f).sp,
-                    color = if (selected) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+        Crossfade(
+            targetState = artwork,
+            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+            label = "track-artwork-skip-transition"
+        ) { displayedArtwork ->
+            if (displayedArtwork != null) {
+                Image(
+                    bitmap = displayedArtwork,
+                    contentDescription = "Album artwork",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
+            } else {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        "♫",
+                        fontSize = (size.value * 0.52f).sp,
+                        color = if (selected) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+                    )
+                }
             }
         }
     }
