@@ -30,7 +30,9 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds and up
 - Add / remove tracks from playlists, remove library entries and import / export M3U / M3U8 playlists with relative paths.
 - Read embedded title, artist, album, duration and cover-art tags; display embedded artwork in track rows and player windows; edit tags and embed JPG / PNG cover art.
 - Listen Together internet rooms: create / join by room code, host approval, room member list, synchronized YouTube Music playback and queue, chat, server time-sync and automatic reconnect.
-- YouTube Music song search through the desktop NewPipe Extractor adapter; audio-only streams are resolved and cached locally before playback.
+- YouTube Music song search through InnerTube WEB_REMIX with NewPipe fallback.
+- Adaptive Windows playback resolver ladder: NewPipe, InnerTube Android/iOS, VisionOS, WEB_REMIX when it returns a directly playable URL, signed-in route placeholder, then compatible AAC fallback. The last route that actually completes playback is remembered and tried first on subsequent plays; users can also choose a preferred route in Settings.
+- Online audio is downloaded into the bounded local cache before Java Sound playback. Resolver failures automatically fall through to the next route, and each resolver has its own resumable partial file so different signed URLs are never concatenated.
 - Save online search results into the persistent library and manage the online cache from Settings.
 - Bounded online audio cache (100 MB per track, 2 GB total, seven-day cache age) with cache-backed playback through the Windows decoder.
 - Personalized YouTube Music home-feed recommendations with track shelves, alongside NewPipe song search.
@@ -51,6 +53,6 @@ These are Windows-native behaviour equivalents, not Android APIs running on Wind
 
 ## Remaining work
 
-This is an incremental port, not yet full Android feature parity. Online music discovery and streaming, all Android resolver integrations, the full lyrics-provider chain and karaoke / translation, downloads and stream cache, crossfade / gapless playback, EQ and visualizers, Listen Together, full system media transport metadata integration, Opus decoding and further less-common codec support still need desktop implementations.
+This is an incremental port, not yet full Android feature parity. Remaining gaps include attested WEB_REMIX playback (Windows does not fabricate PO tokens), signed-in account resolver integration, Android-equivalent playback URL refresh metadata, crossfade / gapless playback, visualizers, full system media transport metadata integration, Opus / ALAC and less-common codec support, and real-device verification.
 
 See PORTING_STATUS.md for the tracked list. Android-only services and resources are deliberately not copied into the Windows source set.
