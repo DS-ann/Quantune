@@ -44,7 +44,8 @@ Last updated: 2026-12-12
 - [ ] Full playlist metadata parity and import of the Android Room database.
 - [x] Bounded cache for automatically downloaded online audio used by the player.
 - [x] Separate persistent Downloads folder, offline library collection, saved download restoration, progress, cancellation and delete controls.
-- [ ] Download queue persistence / resume after app restart, download scheduling and Android download database migration.
+- [x] Download queue metadata persistence and automatic resume after app restart using retained partial files and HTTP Range requests when supported by the stream origin.
+- [ ] Download scheduling and Android download database migration.
 - [ ] Gapless playback, crossfade, EQ, audio effects and visualizers.
 - [x] Listen Together internet rooms: create / join, host approval, listener list, synchronized YouTube Music tracks / queue, host playback and seek, guest play / pause requests, chat, server time-sync and reconnect.
 - [ ] Listen Together local-Wi-Fi room discovery and synchronized sharing of local audio files; Windows currently shares YouTube Music remote IDs only.
