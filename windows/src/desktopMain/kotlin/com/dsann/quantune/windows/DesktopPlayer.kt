@@ -13,6 +13,7 @@ import java.util.Locale
 import java.util.Timer
 import java.util.TimerTask
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.prefs.Preferences
 import javax.sound.sampled.AudioFormat
@@ -71,6 +72,9 @@ class DesktopPlayer {
     )
     private val downloadCancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
     private val userCancelledDownloads = ConcurrentHashMap.newKeySet<String>()
+    private val downloadExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "Quantune Windows download queue").apply { isDaemon = true }
+    }
     private val onlineSearchGeneration = AtomicBoolean(false)
     private var activeOnlineRequestId = 0L
 
@@ -221,17 +225,24 @@ class DesktopPlayer {
         isOnlineSearching = true
         onlineSearchStatus = "Searching YouTube Music…"
         Thread({
-            val result = runCatching { youtubeService.searchSongs(cleanQuery, 35) }
+            val result = runCatching {
+                val innerTubeItems = innerTubeService.searchSongs(cleanQuery, 35)
+                if (innerTubeItems.isNotEmpty()) {
+                    innerTubeItems to "YouTube Music"
+                } else {
+                    youtubeService.searchSongs(cleanQuery, 35) to "NewPipe fallback"
+                }
+            }
             SwingUtilities.invokeLater {
                 isOnlineSearching = false
                 onlineSearchGeneration.set(false)
-                result.onSuccess { items ->
+                result.onSuccess { (items, source) ->
                     onlineResults.clear()
                     onlineResults.addAll(items.map(::toDesktopTrack))
                     onlineSearchStatus = if (items.isEmpty()) {
                         "No music results were found."
                     } else {
-                        items.size.toString() + " results from YouTube Music."
+                        items.size.toString() + " results from " + source + "."
                     }
                 }.onFailure { error ->
                     onlineSearchStatus = error.message ?: "YouTube Music search failed."
@@ -800,7 +811,7 @@ class DesktopPlayer {
         downloadProgress[id] = 0f
         downloadStatusMessage = "Downloading " + track.title + "…"
 
-        Thread({
+        downloadExecutor.execute {
             val online = OnlineTrack(
                 id = id,
                 title = track.title,
@@ -810,6 +821,7 @@ class DesktopPlayer {
                 thumbnailUrl = track.thumbnailUrl
             )
             val result = runCatching {
+                if (cancelFlag.get()) throw java.util.concurrent.CancellationException("Download cancelled.")
                 youtubeService.downloadAudio(
                     track = online,
                     cacheDirectory = downloadsDirectory,
@@ -851,9 +863,6 @@ class DesktopPlayer {
                     }
                 }
             }
-        }, "Quantune Windows download").apply {
-            isDaemon = true
-            start()
         }
     }
 
@@ -1326,6 +1335,7 @@ class DesktopPlayer {
         activeOnlineRequestId++
         isOnlineLoading = false
         downloadCancelFlags.values.forEach { it.set(true) }
+        downloadExecutor.shutdownNow()
         persistAll()
         persistSettings()
         stopAndRelease()
