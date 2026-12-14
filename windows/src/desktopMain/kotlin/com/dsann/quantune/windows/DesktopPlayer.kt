@@ -793,7 +793,9 @@ class DesktopPlayer {
     fun previous() {
         if (isRoomGuest) return
         val active = clip
-        if (active != null && active.microsecondPosition > 3_000_000L) {
+        if ((active != null && active.microsecondPosition > 3_000_000L) ||
+            (isRemoteStreaming && positionMs > 3_000L)
+        ) {
             seek(0L)
             return
         }
@@ -873,7 +875,7 @@ class DesktopPlayer {
             persistTracks("queue", queue)
 
             val current = currentTrack
-            if (current?.identity != track.identity || clip == null) {
+            if (current?.identity != track.identity || (clip == null && !isRemoteStreaming)) {
                 pendingRoomStart = state.positionMs to state.isPlaying
                 play(track)
             } else {
