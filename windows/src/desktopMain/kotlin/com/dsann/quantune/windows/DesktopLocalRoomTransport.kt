@@ -2,10 +2,10 @@ package com.dsann.quantune.windows
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import org.jmdns.JmDNS
-import org.jmdns.ServiceEvent
-import org.jmdns.ServiceInfo
-import org.jmdns.ServiceListener
+import javax.jmdns.JmDNS
+import javax.jmdns.ServiceEvent
+import javax.jmdns.ServiceInfo
+import javax.jmdns.ServiceListener
 import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
