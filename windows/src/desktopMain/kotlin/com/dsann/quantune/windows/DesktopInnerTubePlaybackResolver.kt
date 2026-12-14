@@ -57,7 +57,7 @@ internal class DesktopInnerTubePlaybackResolver {
             }
         }.getOrNull()
         if (android != null) {
-            runCatching { chooseAudio(android, "InnerTube · Android", durationMs) }
+            runCatching { chooseAudio(android, "InnerTube · Android", durationMs, videoId) }
                 .getOrNull()?.let { return it }
         }
 
@@ -70,7 +70,7 @@ internal class DesktopInnerTubePlaybackResolver {
             addProperty("osVersion", "18.3.2.22D82")
             addProperty("platform", "MOBILE")
         }
-        return chooseAudio(ios, "InnerTube · iOS fallback", durationMs)
+        return chooseAudio(ios, "InnerTube · iOS fallback", durationMs, videoId)
     }
 
     fun resolveVisionOS(videoId: String, durationMs: Long): ResolvedOnlineAudio {
@@ -86,7 +86,7 @@ internal class DesktopInnerTubePlaybackResolver {
             visionVisitorData = null
             response = visionOsPost("player", body, getVisionOsVisitorData())
         }
-        return chooseAudio(response, "VisionOS", durationMs)
+        return chooseAudio(response, "VisionOS", durationMs, videoId)
     }
 
     /** WEB_REMIX player and GVS tokens are generated locally in JavaFX WebView. */
@@ -137,7 +137,7 @@ internal class DesktopInnerTubePlaybackResolver {
                 "X-Goog-Visitor-Id" to poTokens.visitorData
             )
         )
-        val resolved = chooseAudio(response, "Web Remix · local BotGuard PO token", durationMs)
+        val resolved = chooseAudio(response, "Web Remix · local BotGuard PO token", durationMs, videoId)
         val streamToken = poTokens.streamingDataPoToken
             .takeIf { it.isNotBlank() }
             ?: throw IllegalStateException("WEB_REMIX streaming PO token is missing.")
@@ -266,7 +266,8 @@ internal class DesktopInnerTubePlaybackResolver {
     private fun chooseAudio(
         response: JsonObject,
         route: String,
-        durationMs: Long
+        durationMs: Long,
+        videoId: String
     ): ResolvedOnlineAudio {
         val status = response.getAsJsonObject("playabilityStatus")?.string("status")
         val reason = response.getAsJsonObject("playabilityStatus")?.string("reason")
@@ -276,7 +277,6 @@ internal class DesktopInnerTubePlaybackResolver {
                 route + " did not return playable audio (status=" + (status ?: "missing") + ")" + detail
             )
         }
-        val videoId = response.getAsJsonObject("videoDetails")?.string("videoId").orEmpty()
         val streaming = response.getAsJsonObject("streamingData")
             ?: throw IllegalStateException(route + " returned no streaming data.")
         val formats = sequenceOf(
