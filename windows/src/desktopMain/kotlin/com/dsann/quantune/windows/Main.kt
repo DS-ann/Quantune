@@ -1,5 +1,6 @@
 package com.dsann.quantune.windows
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -13,6 +14,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -1241,15 +1245,42 @@ private fun SettingsPage(player: DesktopPlayer) {
         SettingRow("Shuffle queue", "Choose the next queued track randomly.") {
             Switch(checked = player.shuffle, onCheckedChange = { player.shuffle = it; player.persistSettings() })
         }
+        SettingRow("Gapless playback", "Preload the next local or cached track and switch at the track boundary.") {
+            Switch(
+                checked = player.gaplessPlaybackEnabled,
+                onCheckedChange = player::setGaplessPlaybackEnabled
+            )
+        }
+        SettingRow("Crossfade", "Blend the outgoing and incoming local or cached tracks. Direct online streams keep their streaming engine.") {
+            Switch(
+                checked = player.crossfadeEnabled,
+                onCheckedChange = player::setCrossfadeEnabled
+            )
+        }
+        if (player.crossfadeEnabled) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Crossfade duration", modifier = Modifier.width(132.dp), fontSize = 11.sp)
+                Slider(
+                    value = player.crossfadeDurationMs.toFloat() / 1000f,
+                    onValueChange = { player.setCrossfadeDuration(it.toLong() * 1000L) },
+                    valueRange = 1f..12f,
+                    steps = 10,
+                    modifier = Modifier.weight(1f).height(30.dp)
+                )
+                Text(
+                    "${player.crossfadeDurationMs / 1000L}s",
+                    modifier = Modifier.width(36.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                    fontSize = 10.sp
+                )
+            }
+        }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Equalizer", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SettingRow("Enable 10-band equalizer", "Applies software EQ to the next track opened.") {
             Switch(
                 checked = player.equalizerEnabled,
-                onCheckedChange = {
-                    player.equalizerEnabled = it
-                    player.persistSettings()
-                }
+                onCheckedChange = player::setEqualizerEnabled
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1281,6 +1312,12 @@ private fun SettingsPage(player: DesktopPlayer) {
                     fontSize = 10.sp
                 )
             }
+        }
+        SettingRow("Player visualizer", "Show a local track waveform or live spectrum for online playback.") {
+            Switch(
+                checked = player.visualizerEnabled,
+                onCheckedChange = player::setVisualizerEnabled
+            )
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Android data migration", fontSize = 19.sp, fontWeight = FontWeight.Bold)
@@ -1317,7 +1354,7 @@ private fun SettingsPage(player: DesktopPlayer) {
         Spacer(Modifier.height(10.dp))
         Text("Quantune for Windows · Preview 0.2.0", fontSize = 14.sp)
         Text(
-            "Windows uses desktop media controls, online music search and streaming, offline downloads, software equalizer and Listen Together rooms. Remaining work includes resolver parity, advanced playback effects, visualizers, full Windows media-session integration and local-network room sharing.",
+            "Windows uses desktop playback, streaming, offline downloads, synchronized lyrics, software EQ, local waveform/live spectrum, gapless local playback, crossfade and Listen Together rooms. Some YouTube account, browser-attestation and native Windows media-session capabilities still depend on platform integration.",
             modifier = Modifier.padding(top = 6.dp),
             fontSize = 12.sp,
             lineHeight = 18.sp,
@@ -1659,6 +1696,7 @@ private fun MiniPlayer(player: DesktopPlayer) {
             }
             Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f)) {
+                TrackVisualizer(player, 12.dp)
                 Slider(
                     value = if (player.durationMs > 0L) {
                         (player.positionMs.toFloat() / player.durationMs.toFloat()).coerceIn(0f, 1f)
@@ -1700,6 +1738,7 @@ private fun FloatingMiniPlayer(player: DesktopPlayer) {
             FilledIconButton(onClick = player::togglePlayPause) { Text(if (player.isPlaying) "Ⅱ" else "▶") }
             IconButton(onClick = player::next) { Text("▶|") }
         }
+        TrackVisualizer(player, 12.dp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(formatTime(player.positionMs), fontSize = 10.sp)
             Slider(
@@ -1709,6 +1748,37 @@ private fun FloatingMiniPlayer(player: DesktopPlayer) {
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
             )
             Text(formatTime(player.durationMs), fontSize = 10.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
+    if (!player.visualizerEnabled) return
+    val values = player.visualizerBars
+    Canvas(Modifier.fillMaxWidth().height(height)) {
+        if (values.isEmpty()) return@Canvas
+        val gap = 1.dp.toPx()
+        val count = values.size
+        val barWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(1f)
+        val progress = if (player.durationMs > 0L) {
+            (player.positionMs.toFloat() / player.durationMs.toFloat()).coerceIn(0f, 1f)
+        } else 0f
+        val activeCount = (progress * count).toInt()
+        values.forEachIndexed { index, raw ->
+            val barHeight = (raw.coerceIn(0f, 1f) * size.height).coerceAtLeast(1.5.dp.toPx())
+            val left = index * (barWidth + gap)
+            drawRoundRect(
+                color = if (index < activeCount) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)
+                },
+                topLeft = Offset(left, (size.height - barHeight) / 2f),
+                size = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            )
         }
     }
 }
