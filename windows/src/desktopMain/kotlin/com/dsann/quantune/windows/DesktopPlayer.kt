@@ -363,6 +363,7 @@ class DesktopPlayer {
                             ?: queue.firstOrNull { it.remoteId == trackId }
                             ?: library.firstOrNull { it.remoteId == trackId }
                         if (existing != null) {
+                            youtubeService.onStreamCacheCompleted(file)
                             replaceTrackReferences(existing.identity, existing.copy(file = file))
                         }
                     }
