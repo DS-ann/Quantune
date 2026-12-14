@@ -636,8 +636,6 @@ private fun QueuePage(player: DesktopPlayer) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center
                         ) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            Spacer(Modifier.width(8.dp))
                             Text("Loading playlists…", fontSize = 12.sp)
                         }
                     } else if (player.youtubePlaylistChoices.isEmpty()) {
@@ -661,18 +659,21 @@ private fun QueuePage(player: DesktopPlayer) {
                                         Modifier.fillMaxWidth().padding(vertical = 7.dp, horizontal = 4.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        AsyncImage(
-                                            model = option.thumbnailUrl,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(7.dp)),
-                                            contentScale = ContentScale.Crop
-                                        )
+                                        Surface(
+                                            modifier = Modifier.size(38.dp),
+                                            shape = RoundedCornerShape(7.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text("♫", color = MaterialTheme.colorScheme.primary)
+                                            }
+                                        }
                                         Spacer(Modifier.width(10.dp))
                                         Column(Modifier.weight(1f)) {
                                             Text(option.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
                                             Text(option.songCount ?: "YouTube Music playlist", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
                                         }
-                                        Icon(Icons.Default.Add, contentDescription = "Add queue")
+                                        Text("＋", color = MaterialTheme.colorScheme.primary, fontSize = 18.sp)
                                     }
                                 }
                             }
