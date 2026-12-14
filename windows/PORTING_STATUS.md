@@ -37,10 +37,11 @@ Last updated: 2026-12-12
 - [x] YouTube Music song search through desktop NewPipe Extractor and the dedicated JDK HTTP downloader.
 - [x] Audio-only stream resolution, local cache-backed online playback and cache trimming (100 MB per track, 2 GB total, seven-day cache age).
 - [x] Add remote search results to the persistent library and inspect / clear the online cache from Settings.
-- [ ] Full online Explore catalogue, recommendations, artist / album / genre pages and complete parity for every YouTube stream.
+- [~] Personalized YouTube Music home-feed retrieval on Windows with parsed track recommendation shelves; artist / album / genre detail navigation and continuation pagination remain pending.
 - [ ] Port of all Android stream resolvers and fallback / stream refresh behaviour; current Windows online path uses NewPipe only.
 - [ ] Streams requiring current YouTube attestation / PO tokens are not guaranteed to resolve and are not bypassed.
-- [ ] Remaining Android lyrics sources (YouTube Music lyrics, Apple / Better Lyrics, QQ, KuGou, Unison and Genius), AI lyric translation and further karaoke formats.
+- [x] Official YouTube Music lyrics tab lookup on Windows, ahead of community fallbacks, with LRC and TTML parsing when available.
+- [ ] Apple / Better Lyrics, QQ, KuGou, Unison and Genius lyrics, AI lyric translation and remaining karaoke formats.
 - [ ] Full playlist metadata parity and import of the Android Room database.
 - [x] Bounded cache for automatically downloaded online audio used by the player.
 - [x] Separate persistent Downloads folder, offline library collection, saved download restoration, progress, cancellation and delete controls.
