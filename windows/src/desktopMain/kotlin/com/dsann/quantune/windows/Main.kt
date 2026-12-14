@@ -1233,6 +1233,13 @@ private fun ListenTogetherPage(player: DesktopPlayer, room: DesktopListenTogethe
                         fontSize = 10.sp,
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                     )
+                    OutlinedTextField(
+                        value = localPin,
+                        onValueChange = { localPin = it.filter(Char::isDigit).take(6) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Six-digit PIN shown by the host") },
+                        singleLine = true
+                    )
                     room.discoveredLocalRooms.forEach { discovered ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -1249,10 +1256,10 @@ private fun ListenTogetherPage(player: DesktopPlayer, room: DesktopListenTogethe
                                 }
                                 Button(
                                     onClick = {
-                                        runCatching { room.joinLocalRoom(discovered, username) }
+                                        runCatching { room.joinLocalRoom(discovered.copy(pin = localPin), username) }
                                             .onFailure { player.errorMessage = it.message ?: "Could not join the local room." }
                                     },
-                                    enabled = !room.joinPending &&
+                                    enabled = localPin.length == 6 && !room.joinPending &&
                                         (room.connectionState == "Disconnected" || room.connectionState == "Connection error")
                                 ) { Text("Join") }
                             }
@@ -1265,25 +1272,15 @@ private fun ListenTogetherPage(player: DesktopPlayer, room: DesktopListenTogethe
                         label = { Text("Manual host address (IP:port)") },
                         singleLine = true
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(
-                            value = localPin,
-                            onValueChange = { localPin = it.filter(Char::isDigit).take(6) },
-                            modifier = Modifier.weight(1f),
-                            label = { Text("Six-digit PIN") },
-                            singleLine = true
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Button(
-                            onClick = {
-                                runCatching { room.joinLocalRoom(localEndpoint, localPin, username) }
-                                    .onFailure { player.errorMessage = it.message ?: "Could not join the local room." }
-                            },
-                            enabled = localEndpoint.isNotBlank() && localPin.length == 6 &&
-                                !room.joinPending &&
-                                (room.connectionState == "Disconnected" || room.connectionState == "Connection error")
-                        ) { Text("Join by address") }
-                    }
+                    Button(
+                        onClick = {
+                            runCatching { room.joinLocalRoom(localEndpoint, localPin, username) }
+                                .onFailure { player.errorMessage = it.message ?: "Could not join the local room." }
+                        },
+                        enabled = localEndpoint.isNotBlank() && localPin.length == 6 &&
+                            !room.joinPending &&
+                            (room.connectionState == "Disconnected" || room.connectionState == "Connection error")
+                    ) { Text("Join by address") }
                 } else {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
