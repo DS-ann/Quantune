@@ -132,6 +132,7 @@ class DesktopWebRemixPoTokenProvider {
 
         Platform.runLater {
             try {
+                runCatching { engine?.load("about:blank") }
                 val webView = WebView()
                 val webEngine = webView.engine
                 webEngine.userAgent = USER_AGENT
@@ -155,6 +156,7 @@ class DesktopWebRemixPoTokenProvider {
                             window.setMember(BRIDGE_NAME, Bridge())
                             val script = """
                                 window.runBotGuard(__CHALLENGE__).then(function(result) {
+                                    window.webPoSignalOutput = result.webPoSignalOutput;
                                     window.$BRIDGE_NAME.onBotGuardResult(result.botguardResponse);
                                 }).catch(function(error) {
                                     window.$BRIDGE_NAME.onInitializationError(String(error) + "\n" + (error.stack || ""));
