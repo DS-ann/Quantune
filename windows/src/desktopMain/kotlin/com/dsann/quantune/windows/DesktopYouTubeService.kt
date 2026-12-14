@@ -120,27 +120,35 @@ class DesktopYouTubeService {
         "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "ACCOUNT", "COMPATIBLE"
     )
 
-    fun resolverOrder(preference: String = "AUTO"): List<String> {
+    fun resolverOrder(
+        preference: String = "AUTO",
+        preferredResolver: String? = null
+    ): List<String> {
         val selected = preference.uppercase(Locale.ROOT)
+        val remembered = preferredResolver?.uppercase(Locale.ROOT)
+            ?.takeIf { it in automaticResolverOrder }
+        val base = if (remembered == null) automaticResolverOrder
+            else listOf(remembered) + automaticResolverOrder.filterNot { it == remembered }
         return if (selected == "AUTO" || selected !in automaticResolverOrder) {
-            automaticResolverOrder
+            base
         } else {
-            listOf(selected) + automaticResolverOrder.filterNot { it == selected }
+            listOf(selected) + base.filterNot { it == selected }
         }
     }
 
     fun resolveAudio(track: OnlineTrack): ResolvedOnlineAudio =
-        resolveAudio(track, "AUTO") { }
+        resolveAudio(track, "AUTO", null) { }
 
     fun resolveAudio(
         track: OnlineTrack,
         resolverPreference: String,
+        preferredResolver: String? = null,
         onResolverStatus: (String) -> Unit
     ): ResolvedOnlineAudio {
         require(track.id.matches(Regex("[A-Za-z0-9_-]{11}"))) { "The online track identifier is invalid." }
         val failures = mutableListOf<String>()
         var lastError: Exception? = null
-        for (route in resolverOrder(resolverPreference)) {
+        for (route in resolverOrder(resolverPreference, preferredResolver)) {
             onResolverStatus("Trying " + resolverLabel(route) + "…")
             try {
                 val resolved = resolveWithRoute(track, route)
@@ -242,7 +250,8 @@ class DesktopYouTubeService {
         shouldCancel: () -> Boolean = { false },
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> },
         resolverPreference: String = "AUTO",
-        onResolverStatus: (String) -> Unit = { }
+        onResolverStatus: (String) -> Unit = { },
+        preferredResolver: String? = null
     ): File {
         val id = track.id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
         require(id.length == 11) { "The online track identifier is invalid." }
@@ -267,7 +276,7 @@ class DesktopYouTubeService {
 
         val failures = mutableListOf<String>()
         var lastError: Exception? = null
-        for (route in resolverOrder(resolverPreference)) {
+        for (route in resolverOrder(resolverPreference, preferredResolver)) {
             if (shouldCancel()) throw CancellationException("Download cancelled.")
             onResolverStatus("Resolving with " + resolverLabel(route) + "…")
             try {
