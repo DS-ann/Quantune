@@ -1186,8 +1186,57 @@ private fun SettingsPage(player: DesktopPlayer) {
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
         )
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+        var resolverMenuExpanded by remember { mutableStateOf(false) }
         Text("Playback", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
+        SettingRow(
+            "Online playback resolver",
+            "Automatic follows the adaptive route order. A chosen resolver is tried first; other Windows routes remain available as fallback."
+        ) {
+            Box {
+                OutlinedButton(onClick = { resolverMenuExpanded = true }) {
+                    Text(
+                        when (player.playbackResolverPreference) {
+                            "NEWPIPE" -> "NewPipe"
+                            "INNERTUBE" -> "InnerTube"
+                            "VISIONOS" -> "VisionOS"
+                            "WEB_REMIX" -> "Web Remix"
+                            "ACCOUNT" -> "Signed-in"
+                            "COMPATIBLE" -> "Compatible AAC"
+                            else -> "Automatic"
+                        }
+                    )
+                }
+                DropdownMenu(
+                    expanded = resolverMenuExpanded,
+                    onDismissRequest = { resolverMenuExpanded = false }
+                ) {
+                    listOf(
+                        "AUTO" to "Automatic",
+                        "NEWPIPE" to "NewPipe",
+                        "INNERTUBE" to "InnerTube",
+                        "VISIONOS" to "VisionOS",
+                        "WEB_REMIX" to "Web Remix",
+                        "ACCOUNT" to "Signed-in clients",
+                        "COMPATIBLE" to "Compatible AAC fallback"
+                    ).forEach { (id, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                player.setPlaybackResolverPreference(id)
+                                resolverMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+        Text(
+            player.playbackResolverStatus,
+            modifier = Modifier.padding(start = 2.dp, bottom = 5.dp),
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+        )
         SettingRow("Repeat current track", "Start the current track again when it finishes.") {
             Switch(checked = player.repeatOne, onCheckedChange = { player.repeatOne = it; player.persistSettings() })
         }
