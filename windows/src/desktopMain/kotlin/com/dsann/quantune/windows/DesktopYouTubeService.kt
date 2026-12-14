@@ -25,7 +25,9 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse as JdkHttpResponse
 import java.nio.charset.StandardCharsets
 import java.time.Duration
+import java.util.concurrent.ConcurrentHashMap
 import java.util.Locale
+import java.util.concurrent.CancellationException
 
 data class OnlineTrack(
     val id: String,
@@ -109,36 +111,128 @@ class DesktopYouTubeService {
             .toList()
     }
 
-    fun resolveAudio(track: OnlineTrack): ResolvedOnlineAudio {
+    private val innerTubePlaybackResolver = DesktopInnerTubePlaybackResolver()
+    private val lastResolvedResolvers = ConcurrentHashMap<String, String>()
+
+    fun lastResolvedResolver(videoId: String): String? = lastResolvedResolvers[videoId]
+
+    private val automaticResolverOrder = listOf(
+        "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "ACCOUNT", "COMPATIBLE"
+    )
+
+    fun resolverOrder(preference: String = "AUTO"): List<String> {
+        val selected = preference.uppercase(Locale.ROOT)
+        return if (selected == "AUTO" || selected !in automaticResolverOrder) {
+            automaticResolverOrder
+        } else {
+            listOf(selected) + automaticResolverOrder.filterNot { it == selected }
+        }
+    }
+
+    fun resolveAudio(track: OnlineTrack): ResolvedOnlineAudio =
+        resolveAudio(track, "AUTO") { }
+
+    fun resolveAudio(
+        track: OnlineTrack,
+        resolverPreference: String,
+        onResolverStatus: (String) -> Unit
+    ): ResolvedOnlineAudio {
+        require(track.id.matches(Regex("[A-Za-z0-9_-]{11}"))) { "The online track identifier is invalid." }
+        val failures = mutableListOf<String>()
+        var lastError: Exception? = null
+        for (route in resolverOrder(resolverPreference)) {
+            onResolverStatus("Trying " + resolverLabel(route) + "…")
+            try {
+                val resolved = resolveWithRoute(track, route)
+                lastResolvedResolvers[track.id] = route
+                onResolverStatus("Stream resolved with " + resolverLabel(route) + ".")
+                return resolved.copy(extractor = resolverLabel(route))
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                lastError = error
+                failures += resolverLabel(route) + ": " + (error.message ?: error.javaClass.simpleName).take(180)
+                onResolverStatus(resolverLabel(route) + " failed; trying the next resolver…")
+            }
+        }
+        throw IllegalStateException(
+            "Every Windows playback resolver failed. " + failures.joinToString(" · "),
+            lastError
+        )
+    }
+
+    private fun resolveWithRoute(track: OnlineTrack, route: String): ResolvedOnlineAudio =
+        when (route) {
+            "NEWPIPE" -> resolveNewPipeAudio(track)
+            "INNERTUBE" -> innerTubePlaybackResolver.resolveInnerTube(track.id, track.durationMs)
+            "VISIONOS" -> innerTubePlaybackResolver.resolveVisionOS(track.id, track.durationMs)
+            "WEB_REMIX" -> innerTubePlaybackResolver.resolveWebRemix(track.id, track.durationMs)
+            "ACCOUNT" -> innerTubePlaybackResolver.resolveSignedIn(track.id, track.durationMs)
+            "COMPATIBLE" -> resolveNewPipeAudio(track, requireM4a = true)
+            else -> throw IllegalArgumentException("Unknown Windows playback resolver: " + route)
+        }
+
+    private fun resolverLabel(route: String): String = when (route) {
+        "NEWPIPE" -> "NewPipe"
+        "INNERTUBE" -> "InnerTube"
+        "VISIONOS" -> "VisionOS"
+        "WEB_REMIX" -> "Web Remix"
+        "ACCOUNT" -> "Signed-in clients"
+        "COMPATIBLE" -> "Compatible AAC fallback"
+        else -> route
+    }
+
+    private fun resolveNewPipeAudio(
+        track: OnlineTrack,
+        requireM4a: Boolean = false
+    ): ResolvedOnlineAudio {
         ensureInitialized()
         val info = StreamInfo.getInfo(ServiceList.YouTube, track.url)
-        val streams = info.audioStreams.filter { it.content.startsWith("https://", ignoreCase = true) }
+        val streams = info.audioStreams.filter { stream ->
+            stream.content.startsWith("https://", ignoreCase = true) &&
+                isWindowsDecodable(
+                    stream.format?.mimeType?.substringBefore(';')?.trim().orEmpty(),
+                    stream.codec
+                )
+        }
         if (streams.isEmpty()) {
             throw IllegalStateException(
-                "No audio-only stream was returned. This video may require YouTube stream attestation or may not be playable."
+                "NewPipe returned no directly playable Windows audio stream. This video may require attestation or an unsupported codec."
             )
         }
 
         val m4a = streams.filter { stream ->
             val mime = stream.format?.mimeType.orEmpty()
             mime.contains("audio/mp4", ignoreCase = true) ||
+                mime.contains("audio/aac", ignoreCase = true) ||
                 mime.contains("mp4a", ignoreCase = true) ||
                 stream.codec?.contains("mp4a", ignoreCase = true) == true ||
                 stream.itag == 140
         }
+        if (requireM4a && m4a.isEmpty()) {
+            throw IllegalStateException("NewPipe did not expose the compatible AAC/M4A fallback.")
+        }
         val mp3 = streams.filter { stream ->
-            val mime = stream.format?.mimeType.orEmpty()
-            mime.contains("audio/mpeg", ignoreCase = true) ||
+            stream.format?.mimeType.orEmpty().contains("audio/mpeg", ignoreCase = true) ||
                 stream.codec?.contains("mp3", ignoreCase = true) == true
         }
         val ogg = streams.filter { stream ->
-            val mime = stream.format?.mimeType.orEmpty()
-            mime.contains("audio/ogg", ignoreCase = true) ||
+            stream.format?.mimeType.orEmpty().contains("audio/ogg", ignoreCase = true) &&
                 stream.codec?.contains("vorbis", ignoreCase = true) == true
         }
-        val candidates = m4a.ifEmpty { mp3 }.ifEmpty { ogg }.ifEmpty { streams }
+        val candidates = if (requireM4a) m4a else m4a.ifEmpty { mp3 }.ifEmpty { ogg }
+        if (candidates.isEmpty()) {
+            throw IllegalStateException("NewPipe did not return a codec supported by the Windows decoder.")
+        }
         val selected = candidates.maxByOrNull { it.averageBitrate } ?: candidates.first()
         return selected.toResolved(track.durationMs)
+    }
+
+    private fun isWindowsDecodable(mime: String, codec: String?): Boolean = when {
+        mime.contains("audio/mp4", true) || mime.contains("audio/aac", true) -> true
+        mime.contains("audio/mpeg", true) -> true
+        mime.contains("audio/flac", true) -> true
+        mime.contains("audio/ogg", true) -> codec.isNullOrBlank() || codec.contains("vorbis", true)
+        else -> false
     }
 
     fun downloadAudio(
@@ -146,25 +240,84 @@ class DesktopYouTubeService {
         cacheDirectory: File,
         persistent: Boolean = false,
         shouldCancel: () -> Boolean = { false },
-        onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> }
+        onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> },
+        resolverPreference: String = "AUTO",
+        onResolverStatus: (String) -> Unit = { }
     ): File {
-        val resolved = resolveAudio(track)
-        val extension = when {
-            resolved.mimeType.contains("audio/mp4", ignoreCase = true) ||
-                resolved.mimeType.contains("audio/aac", ignoreCase = true) -> "m4a"
-            resolved.mimeType.contains("audio/mpeg", ignoreCase = true) -> "mp3"
-            resolved.mimeType.contains("audio/ogg", ignoreCase = true) -> "ogg"
-            resolved.mimeType.contains("audio/flac", ignoreCase = true) -> "flac"
-            else -> throw IllegalStateException(
-                "The online stream codec is not supported by this Windows build: " +
-                    resolved.mimeType.ifBlank { resolved.codec ?: "unknown codec" }
-            )
-        }
-
         val id = track.id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
         require(id.length == 11) { "The online track identifier is invalid." }
         if (!cacheDirectory.exists() && !cacheDirectory.mkdirs()) {
             throw IllegalStateException("Quantune could not create its online audio cache folder.")
+        }
+
+        val existing = cacheDirectory.listFiles()
+            ?.filter { file ->
+                file.isFile &&
+                    file.name.startsWith(id + ".") &&
+                    !file.name.endsWith(".part", ignoreCase = true) &&
+                    file.length() > MIN_CACHE_FILE_BYTES &&
+                    file.extension.lowercase(Locale.ROOT) in SUPPORTED_AUDIO_EXTENSIONS &&
+                    (persistent || System.currentTimeMillis() - file.lastModified() < CACHE_MAX_AGE_MS)
+            }
+            ?.maxByOrNull { it.lastModified() }
+        if (existing != null) {
+            existing.setLastModified(System.currentTimeMillis())
+            return existing
+        }
+
+        val failures = mutableListOf<String>()
+        var lastError: Exception? = null
+        for (route in resolverOrder(resolverPreference)) {
+            if (shouldCancel()) throw CancellationException("Download cancelled.")
+            onResolverStatus("Resolving with " + resolverLabel(route) + "…")
+            try {
+                val resolved = resolveWithRoute(track, route)
+                val downloaded = downloadResolvedAudio(
+                    id = id,
+                    resolved = resolved,
+                    route = route,
+                    cacheDirectory = cacheDirectory,
+                    persistent = persistent,
+                    shouldCancel = shouldCancel,
+                    onProgress = onProgress
+                )
+                lastResolvedResolvers[id] = route
+                onResolverStatus("Using " + resolverLabel(route) + ".")
+                return downloaded
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
+                lastError = error
+                val reason = error.message ?: error.javaClass.simpleName
+                failures += resolverLabel(route) + ": " + reason.take(180)
+                onResolverStatus(resolverLabel(route) + " failed; trying the next resolver…")
+            }
+        }
+        throw IllegalStateException(
+            "Could not obtain playable audio from any Windows resolver. " + failures.joinToString(" · "),
+            lastError
+        )
+    }
+
+    private fun downloadResolvedAudio(
+        id: String,
+        resolved: ResolvedOnlineAudio,
+        route: String,
+        cacheDirectory: File,
+        persistent: Boolean,
+        shouldCancel: () -> Boolean,
+        onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit
+    ): File {
+        val extension = when {
+            resolved.mimeType.contains("audio/mp4", ignoreCase = true) ||
+                resolved.mimeType.contains("audio/aac", ignoreCase = true) -> "m4a"
+            resolved.mimeType.contains("audio/mpeg", ignoreCase = true) -> "mp3"
+            resolved.mimeType.contains("audio/ogg", ignoreCase = true) &&
+                resolved.codec?.contains("vorbis", ignoreCase = true) != false -> "ogg"
+            resolved.mimeType.contains("audio/flac", ignoreCase = true) -> "flac"
+            else -> throw IllegalStateException(
+                "The Windows decoder does not support this stream codec: " +
+                    resolved.mimeType.ifBlank { resolved.codec ?: "unknown codec" }
+            )
         }
 
         val target = File(cacheDirectory, id + "." + extension)
@@ -175,10 +328,9 @@ class DesktopYouTubeService {
             return target
         }
 
-        val temporary = File(cacheDirectory, id + "." + extension + ".part")
-        cacheDirectory.listFiles()
-            ?.filter { it.isFile && it.name.startsWith(id + ".") && it.name.endsWith(".part", true) && it != temporary }
-            ?.forEach { runCatching { it.delete() } }
+        // Each resolver owns its own partial file. Bytes from two different signed URLs
+        // are never concatenated, while a later retry of the same resolver can resume.
+        val temporary = File(cacheDirectory, id + "." + route.lowercase(Locale.ROOT) + "." + extension + ".part")
         if (temporary.length() > MAX_TRACK_BYTES) runCatching { temporary.delete() }
         val resumeOffset = temporary.length().coerceAtLeast(0L)
         val connection = URL(resolved.url).openConnection() as HttpURLConnection
@@ -212,14 +364,14 @@ class DesktopYouTubeService {
                     return target
                 }
                 runCatching { temporary.delete() }
-                throw IllegalStateException("The saved partial download could not be resumed. Retry to start it again.")
+                throw IllegalStateException("The saved partial download could not be resumed.")
             }
             if (code !in 200..299) {
                 throw IllegalStateException(
                     when (code) {
-                        403, 429 -> "The service refused this audio URL (HTTP " + code + "). Retry to resolve a fresh stream."
-                        404, 410 -> "The online audio URL expired. Retry to resolve a fresh URL."
-                        else -> "Could not retrieve the online audio stream (HTTP " + code + ")."
+                        403, 429 -> "The audio server rejected the resolved URL (HTTP " + code + ")."
+                        404, 410 -> "The resolved audio URL expired or is no longer available (HTTP " + code + ")."
+                        else -> "Could not retrieve the audio stream (HTTP " + code + ")."
                     }
                 )
             }
@@ -227,17 +379,16 @@ class DesktopYouTubeService {
             val append = resumeOffset > 0L && code == 206
             if (code == 206 && !append) {
                 runCatching { temporary.delete() }
-                throw IllegalStateException("The audio server returned an unexpected partial response. Retry the download.")
+                throw IllegalStateException("The server returned an unexpected partial response.")
             }
             if (append) {
                 val contentRange = connection.getHeaderField("Content-Range").orEmpty()
                 if (!contentRange.startsWith("bytes " + resumeOffset + "-", ignoreCase = true)) {
                     runCatching { temporary.delete() }
-                    throw IllegalStateException("The audio server returned an invalid resume offset. Retry the download.")
+                    throw IllegalStateException("The server returned an invalid resume offset.")
                 }
             }
 
-            // A 200 response means the origin ignored Range; truncate and restart safely.
             val startBytes = if (append) resumeOffset else 0L
             val responseBytes = connection.contentLengthLong.takeIf { it > 0L }
             val expectedBytes = responseBytes?.let { startBytes + it }
@@ -251,7 +402,7 @@ class DesktopYouTubeService {
                 BufferedOutputStream(FileOutputStream(temporary, append)).use { output ->
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
-                        if (shouldCancel()) throw java.util.concurrent.CancellationException("Download cancelled.")
+                        if (shouldCancel()) throw CancellationException("Download cancelled.")
                         val count = input.read(buffer)
                         if (count < 0) break
                         downloaded += count
@@ -266,7 +417,7 @@ class DesktopYouTubeService {
             }
 
             if (expectedBytes != null && downloaded < expectedBytes) {
-                throw IllegalStateException("The connection ended early. The partial download has been saved for resume.")
+                throw IllegalStateException("The connection ended early. The partial file has been saved for resume.")
             }
             if (downloaded < MIN_CACHE_FILE_BYTES) {
                 throw IllegalStateException("The online audio stream returned an empty or incomplete file.")
@@ -274,10 +425,8 @@ class DesktopYouTubeService {
 
             try {
                 Files.move(
-                    temporary.toPath(),
-                    target.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
+                    temporary.toPath(), target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE
                 )
             } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
                 Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
@@ -286,11 +435,14 @@ class DesktopYouTubeService {
             if (!persistent) trimCache(cacheDirectory, target)
             return target
         } catch (error: Exception) {
-            // Keep incomplete bytes so a retry can resolve a fresh URL and resume with Range.
             throw error
         } finally {
             connection.disconnect()
         }
+    }
+
+    companion object {
+        private val SUPPORTED_AUDIO_EXTENSIONS = setOf("m4a", "mp3", "ogg", "flac")
     }
 
     private fun trimCache(directory: File, protected: File) {
