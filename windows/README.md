@@ -32,7 +32,8 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds and up
 - Listen Together internet rooms: create / join by room code, host approval, room member list, synchronized YouTube Music playback and queue, chat, server time-sync and automatic reconnect.
 - YouTube Music song search through InnerTube WEB_REMIX with NewPipe fallback.
 - Adaptive Windows playback resolver ladder: NewPipe, InnerTube Android/iOS, VisionOS, WEB_REMIX with locally generated BotGuard player and GVS PO tokens, then compatible AAC fallback. Signed-in account playback is not yet integrated. The last route that actually completes playback is remembered and tried first on subsequent plays; users can also choose a preferred route in Settings.
-- Online audio is downloaded into the bounded local cache before Java Sound playback. Resolver failures automatically fall through to the next route, and each resolver has its own resumable partial file so different signed URLs are never concatenated.
+- Online tracks stream progressively through JavaFX MediaPlayer via a loopback HTTP range proxy; playback can start without downloading the complete track first. The same response bytes fill a route-specific cache partial, which is validated and atomically promoted when all ranges are present. A failed direct stream falls back to the resolver download pipeline and Java Sound playback.
+- The online cache remains bounded to 2 GB, with a 100 MB per-track limit and seven-day age policy; newly completed progressive-stream cache files invoke the same cache trimmer.
 - Save online search results into the persistent library and manage the online cache from Settings.
 - Bounded online audio cache (100 MB per track, 2 GB total, seven-day cache age) with cache-backed playback through the Windows decoder.
 - Personalized YouTube Music home-feed recommendations with track shelves, alongside NewPipe song search.
