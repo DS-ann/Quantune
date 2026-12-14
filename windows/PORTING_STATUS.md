@@ -19,7 +19,7 @@ Last updated: 2026-12-12
 - [x] Display embedded artwork in library rows, the mini-player and floating mini-player.
 - [x] Edit title, artist and album tags directly in local files; embed validated JPG / PNG cover artwork.
 - [x] Local LRC sidecar parsing and synchronized-line timeline.
-- [x] Multi-provider lyrics lookup in the preferred synced-first order: LyricsPlus, Bini, SyncLRC, NetEase, LiriQo, then LRCLIB.
+- [x] Multi-provider lyrics lookup in the preferred order: official YouTube Music lyrics when the remote track exposes a lyrics tab, then LyricsPlus, Bini, SyncLRC, NetEase, LiriQo and LRCLIB.
 - [x] LyricsPlus syllable timing, Bini TTML word spans, NetEase YRC word timing and LiriQo timed-word parsing where returned by the source.
 - [x] Word-level active highlighting in the main and floating Windows lyrics windows.
 - [x] Provider attribution in the Windows lyrics status line.
@@ -34,7 +34,7 @@ Last updated: 2026-12-12
 ## Not yet implemented / not yet verified
 
 - [ ] Pixel-identical Android UI, exact animation timing and all Android layouts.
-- [x] YouTube Music song search through desktop NewPipe Extractor and the dedicated JDK HTTP downloader.
+- [x] YouTube Music WEB_REMIX search with NewPipe Extractor fallback, plus the dedicated JDK HTTP downloader.
 - [x] Audio-only stream resolution, local cache-backed online playback and cache trimming (100 MB per track, 2 GB total, seven-day cache age).
 - [x] Add remote search results to the persistent library and inspect / clear the online cache from Settings.
 - [~] Personalized YouTube Music home-feed retrieval on Windows with parsed track recommendation shelves; artist / album / genre detail navigation and continuation pagination remain pending.
@@ -47,7 +47,7 @@ Last updated: 2026-12-12
 - [x] Separate persistent Downloads folder, offline library collection, saved download restoration, progress, cancellation and delete controls.
 - [x] Download queue metadata persistence and automatic resume after app restart using retained partial files and HTTP Range requests when supported by the stream origin.
 - [ ] Download scheduling and Android download database migration.
-- [ ] Gapless playback, crossfade, EQ, audio effects and visualizers.
+- [ ] Gapless playback, crossfade, audio effects and visualizers (the ten-band software EQ is already implemented).
 - [x] Listen Together internet rooms: create / join, host approval, listener list, synchronized YouTube Music tracks / queue, host playback and seek, guest play / pause requests, chat, server time-sync and reconnect.
 - [ ] Listen Together local-Wi-Fi room discovery and synchronized sharing of local audio files; Windows currently shares YouTube Music remote IDs only.
 - [ ] Song recognition verified against real microphone hardware on Windows 10 / 11.
