@@ -30,14 +30,24 @@ class WindowsPlatformIntegration(
         onNext = player::next,
         onPrevious = player::previous
     )
+    private val mediaSession = WindowsMediaSessionBridge(
+        player = player,
+        onPlay = { if (!player.isPlaying) player.togglePlayPause() },
+        onPause = { if (player.isPlaying) player.togglePlayPause() },
+        onNext = player::next,
+        onPrevious = player::previous,
+        onSeek = player::seek
+    )
 
     fun install(): Boolean {
         val trayInstalled = installTray()
         mediaKeys.start()
+        mediaSession.start()
         return trayInstalled
     }
 
     fun notifyTrackChanged(track: Track) {
+        mediaSession.refresh()
         trayIcon?.toolTip = "Quantune · ${track.title} — ${track.artist}".take(240)
         if (player.isHiddenToTray) {
             trayIcon?.displayMessage(
@@ -116,6 +126,7 @@ class WindowsPlatformIntegration(
 
     override fun close() {
         mediaKeys.close()
+        mediaSession.close()
         runCatching { trayIcon?.let { SystemTray.getSystemTray().remove(it) } }
         trayIcon = null
     }
