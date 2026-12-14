@@ -38,7 +38,7 @@ Last updated: 2026-12-12
 - [x] Audio-only stream resolution, local cache-backed online playback and cache trimming (100 MB per track, 2 GB total, seven-day cache age).
 - [x] Add remote search results to the persistent library and inspect / clear the online cache from Settings.
 - [~] Personalized YouTube Music home-feed retrieval on Windows with parsed track recommendation shelves; artist / album / genre detail navigation and continuation pagination remain pending.
-- [x] Windows-native adaptive playback resolver ladder: NewPipe, InnerTube Android/iOS, VisionOS, WEB_REMIX when it returns a directly playable URL, signed-in route detection, and compatible AAC fallback.
+- [x] Windows-native adaptive playback resolver ladder: NewPipe, InnerTube Android/iOS, VisionOS, WEB_REMIX when it returns a directly playable URL, and compatible AAC fallback.
 - [x] Resolver preference selector, remembered last-successful route, per-resolver error reporting, and automatic failover when resolution or download fails.
 - [x] HTTP Range resume for each resolver's own partial stream file; route-specific partial files prevent mixing bytes from different signed URLs.
 - [~] WEB_REMIX is attempted without a fabricated BotGuard token. Streams requiring current player/GVS PO attestation can still fail and fall through.
