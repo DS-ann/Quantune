@@ -1917,14 +1917,7 @@ private fun MiniPlayer(player: DesktopPlayer) {
             Spacer(Modifier.width(18.dp))
             Column(Modifier.weight(1f)) {
                 TrackVisualizer(player, 12.dp)
-                Slider(
-                    value = if (player.durationMs > 0L) {
-                        (player.positionMs.toFloat() / player.durationMs.toFloat()).coerceIn(0f, 1f)
-                    } else 0f,
-                    onValueChange = { fraction -> player.seek((fraction * player.durationMs).toLong()) },
-                    enabled = player.durationMs > 0L,
-                    modifier = Modifier.fillMaxWidth().height(22.dp)
-                )
+                TrackSeekSlider(player, Modifier.fillMaxWidth().height(22.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(formatTime(player.positionMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
                     Spacer(Modifier.weight(1f))
@@ -1961,17 +1954,51 @@ private fun FloatingMiniPlayer(player: DesktopPlayer) {
         TrackVisualizer(player, 12.dp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(formatTime(player.positionMs), fontSize = 10.sp)
-            Slider(
-                value = if (player.durationMs > 0L) (player.positionMs.toFloat() / player.durationMs).coerceIn(0f, 1f) else 0f,
-                onValueChange = { player.seek((it * player.durationMs).toLong()) },
-                enabled = player.durationMs > 0L,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp)
-            )
+            TrackSeekSlider(player, Modifier.weight(1f).padding(horizontal = 8.dp))
             Text(formatTime(player.durationMs), fontSize = 10.sp)
         }
     }
 }
 
+
+@Composable
+private fun TrackSeekSlider(player: DesktopPlayer, modifier: Modifier = Modifier) {
+    val trackIdentity = player.currentTrack?.identity
+    val durationSnapshot = player.durationMs
+    var dragging by remember(trackIdentity) { mutableStateOf(false) }
+    var preview by remember(trackIdentity) { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(trackIdentity, player.positionMs, durationSnapshot, dragging) {
+        if (!dragging) {
+            preview = if (durationSnapshot > 0L) {
+                (player.positionMs.toFloat() / durationSnapshot.toFloat()).coerceIn(0f, 1f)
+            } else 0f
+        }
+    }
+
+    Slider(
+        value = preview.coerceIn(0f, 1f),
+        onValueChange = { value ->
+            dragging = true
+            preview = value.coerceIn(0f, 1f)
+        },
+        onValueChangeFinished = {
+            val targetIdentity = trackIdentity
+            val targetDuration = durationSnapshot
+            val targetFraction = preview
+            dragging = false
+            if (
+                targetIdentity != null &&
+                targetDuration > 0L &&
+                player.currentTrack?.identity == targetIdentity
+            ) {
+                player.seek((targetFraction * targetDuration.toFloat()).toLong())
+            }
+        },
+        enabled = trackIdentity != null && durationSnapshot > 0L,
+        modifier = modifier
+    )
+}
 
 @Composable
 private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
@@ -1988,15 +2015,43 @@ private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
             (player.positionMs.toFloat() / player.durationMs.toFloat()).coerceIn(0f, 1f)
         } else 0f
         val activeCount = (progress * count).toInt()
-        values.forEachIndexed { index, raw ->
-            val barHeight = (raw.coerceIn(0f, 1f) * size.height).coerceAtLeast(1.5.dp.toPx())
-            val left = index * (barWidth + gap)
-            drawRoundRect(
-                color = if (index < activeCount) activeColor else inactiveColor,
-                topLeft = Offset(left, (size.height - barHeight) / 2f),
-                size = Size(barWidth, barHeight),
-                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
-            )
+        when (player.visualizerStyle) {
+            "LINE" -> {
+                if (values.size > 1) {
+                    for (index in 0 until values.lastIndex) {
+                        val x1 = index.toFloat() / (count - 1) * size.width
+                        val x2 = (index + 1).toFloat() / (count - 1) * size.width
+                        val y1 = size.height * (1f - values[index].coerceIn(0f, 1f))
+                        val y2 = size.height * (1f - values[index + 1].coerceIn(0f, 1f))
+                        drawLine(
+                            color = if (index < activeCount) activeColor else inactiveColor,
+                            start = Offset(x1, y1),
+                            end = Offset(x2, y2),
+                            strokeWidth = 1.8.dp.toPx()
+                        )
+                    }
+                }
+            }
+            "MIRROR" -> values.forEachIndexed { index, raw ->
+                val barHeight = (raw.coerceIn(0f, 1f) * size.height * 0.46f).coerceAtLeast(1.5.dp.toPx())
+                val left = index * (barWidth + gap)
+                drawRoundRect(
+                    color = if (index < activeCount) activeColor else inactiveColor,
+                    topLeft = Offset(left, size.height / 2f - barHeight),
+                    size = Size(barWidth, barHeight * 2f),
+                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                )
+            }
+            else -> values.forEachIndexed { index, raw ->
+                val barHeight = (raw.coerceIn(0f, 1f) * size.height).coerceAtLeast(1.5.dp.toPx())
+                val left = index * (barWidth + gap)
+                drawRoundRect(
+                    color = if (index < activeCount) activeColor else inactiveColor,
+                    topLeft = Offset(left, (size.height - barHeight) / 2f),
+                    size = Size(barWidth, barHeight),
+                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                )
+            }
         }
     }
 }
