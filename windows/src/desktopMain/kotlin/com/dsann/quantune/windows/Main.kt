@@ -1270,7 +1270,7 @@ private fun SettingsPage(player: DesktopPlayer) {
         Spacer(Modifier.height(10.dp))
         Text("Quantune for Windows · Preview 0.2.0", fontSize = 14.sp)
         Text(
-            "Windows-specific features use the system tray, media keys and independent floating windows. Online music streaming, downloads, audio effects and Listen Together still require separate desktop ports.",
+            "Windows uses desktop media controls, online music search and streaming, offline downloads, software equalizer and Listen Together rooms. Remaining work includes resolver parity, advanced playback effects, visualizers, full Windows media-session integration and local-network room sharing.",
             modifier = Modifier.padding(top = 6.dp),
             fontSize = 12.sp,
             lineHeight = 18.sp,
