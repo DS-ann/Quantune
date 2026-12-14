@@ -1606,6 +1606,33 @@ private fun openExternalUrl(value: String) {
 @Composable
 private fun SettingsPage(player: DesktopPlayer) {
     var accountConnected by remember { mutableStateOf(DesktopAccountSession.isConnected) }
+    val cachePreferences = remember { java.util.prefs.Preferences.userRoot().node("com/dsann/quantune/windows") }
+    var showCachedTracks by remember { mutableStateOf(false) }
+    var cacheSearch by remember { mutableStateOf("") }
+    var cacheSortOrder by remember { mutableStateOf(cachePreferences.get("onlineCacheSortOrder", "DATE_ADDED")) }
+    var cacheAscending by remember { mutableStateOf(cachePreferences.getBoolean("onlineCacheSortAscending", false)) }
+    var cacheSortMenuOpen by remember { mutableStateOf(false) }
+    var cachedTracks by remember { mutableStateOf(player.onlineCachedTracks()) }
+    LaunchedEffect(cacheSortOrder, cacheAscending) {
+        cachePreferences.put("onlineCacheSortOrder", cacheSortOrder)
+        cachePreferences.putBoolean("onlineCacheSortAscending", cacheAscending)
+        runCatching { cachePreferences.flush() }
+    }
+    LaunchedEffect(showCachedTracks) {
+        if (showCachedTracks) cachedTracks = player.onlineCachedTracks()
+    }
+    val visibleCachedTracks = remember(cachedTracks, cacheSearch, cacheSortOrder, cacheAscending) {
+        val filtered = cachedTracks.filter {
+            cacheSearch.isBlank() || it.title.contains(cacheSearch, true) || it.artist.contains(cacheSearch, true)
+        }
+        val sorted = when (cacheSortOrder) {
+            "ARTIST" -> filtered.sortedBy { it.artist.lowercase(Locale.ROOT) }
+            "DURATION" -> filtered.sortedBy { it.durationMs }
+            "A_Z" -> filtered.sortedBy { it.title.lowercase(Locale.ROOT) }
+            else -> filtered.sortedBy { it.file.lastModified() }
+        }
+        if (cacheAscending) sorted else sorted.asReversed()
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 28.dp, vertical = 18.dp)
@@ -1845,28 +1872,142 @@ private fun SettingsPage(player: DesktopPlayer) {
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Local storage and cache", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text(
-            "Online audio cache · " + formatBytes(player.onlineCacheSizeBytes()),
-            fontSize = 13.sp,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-        )
-        Text(
-            "Quantune keeps resolved online audio locally for up to seven days, with a 2 GB cache limit.",
-            modifier = Modifier.padding(top = 4.dp),
-            fontSize = 11.sp,
-            lineHeight = 16.sp,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f)
-        )
-        TextButton(
-            onClick = { player.clearOnlineCache() },
-            enabled = player.onlineCacheSizeBytes() > 0L
-        ) { Text("Clear online cache") }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "Online audio cache · " + formatBytes(player.onlineCacheSizeBytes()),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
+                )
+                Text(
+                    "Resolved online tracks are kept locally for up to seven days, with a 2 GB cache limit.",
+                    modifier = Modifier.padding(top = 4.dp),
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f)
+                )
+            }
+            TextButton(
+                onClick = {
+                    showCachedTracks = !showCachedTracks
+                    if (!showCachedTracks) cacheSearch = ""
+                },
+                enabled = player.onlineCacheSizeBytes() > 0L
+            ) { Text(if (showCachedTracks) "Hide tracks" else "Browse tracks") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+                onClick = {
+                    player.clearOnlineCache()
+                    cachedTracks = emptyList()
+                },
+                enabled = player.onlineCacheSizeBytes() > 0L
+            ) { Text("Clear online cache") }
+            if (showCachedTracks) {
+                TextButton(onClick = { cachedTracks = player.onlineCachedTracks() }) {
+                    Text("Refresh list")
+                }
+            }
+        }
+        if (showCachedTracks) {
+            OutlinedTextField(
+                value = cacheSearch,
+                onValueChange = { cacheSearch = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Search cached tracks") }
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    visibleCachedTracks.size.toString() + " cached tracks",
+                    modifier = Modifier.weight(1f),
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+                Box {
+                    TextButton(onClick = { cacheSortMenuOpen = true }) {
+                        Text("Sort: " + when (cacheSortOrder) {
+                            "A_Z" -> "A–Z"
+                            "ARTIST" -> "Artist"
+                            "DURATION" -> "Duration"
+                            else -> "Date added"
+                        })
+                    }
+                    DropdownMenu(
+                        expanded = cacheSortMenuOpen,
+                        onDismissRequest = { cacheSortMenuOpen = false }
+                    ) {
+                        listOf(
+                            "DATE_ADDED" to "Date added",
+                            "A_Z" to "A–Z",
+                            "ARTIST" to "Artist",
+                            "DURATION" to "Duration"
+                        ).forEach { (id, label) ->
+                            DropdownMenuItem(
+                                text = { Text(label) },
+                                leadingIcon = { Text(when (id) {
+                                    "DATE_ADDED" -> "◷"
+                                    "ARTIST" -> "♙"
+                                    "DURATION" -> "◴"
+                                    else -> "↕"
+                                }) },
+                                onClick = { cacheSortOrder = id; cacheSortMenuOpen = false }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Ascending") },
+                            leadingIcon = { Text("↑") },
+                            onClick = { cacheAscending = true }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Descending") },
+                            leadingIcon = { Text("↓") },
+                            onClick = { cacheAscending = false }
+                        )
+                    }
+                }
+            }
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 280.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                visibleCachedTracks.forEach { track ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TrackArtwork(track, 38.dp)
+                        Spacer(Modifier.width(9.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(track.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(
+                                track.artist + " · " + formatBytes(track.file.length()),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                                maxLines = 1
+                            )
+                        }
+                        TextButton(onClick = {
+                            player.removeOnlineCacheTrack(track)
+                            cachedTracks = player.onlineCachedTracks()
+                        }) { Text("Remove") }
+                    }
+                }
+            }
+            if (visibleCachedTracks.isEmpty()) {
+                Text(
+                    if (cacheSearch.isBlank()) "No cached tracks." else "No cached tracks match this search.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+            }
+        }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("About", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Text("Quantune for Windows · Preview 0.2.0", fontSize = 14.sp)
         Text(
-            "Windows uses desktop playback, streaming, offline downloads, synchronized lyrics, software EQ, local waveform/live spectrum, gapless local playback, crossfade and Listen Together rooms. Some YouTube account, browser-attestation and native Windows media-session capabilities still depend on platform integration.",
+            "Windows includes progressive streaming, signed-in and anonymous YouTube resolvers, offline downloads, lyrics, equalizer, gapless playback, crossfade, visualizers, local and online Listen Together rooms, and native Windows media controls. Account, network and device behaviour still requires real Windows testing.",
             modifier = Modifier.padding(top = 6.dp),
             fontSize = 12.sp,
             lineHeight = 18.sp,
