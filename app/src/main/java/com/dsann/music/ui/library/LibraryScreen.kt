@@ -3618,7 +3618,7 @@ private fun LocalPlaylistDetailsScreen(
                 }
             }
             item(key = "local-playlist-songs-heading") {
-                HorizontalDivider(
+                com.dsann.music.ui.theme.HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     color = DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)
                 )
