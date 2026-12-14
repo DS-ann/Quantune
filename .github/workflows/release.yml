@@ -67,6 +67,7 @@ jobs:
           git add version.properties
           git commit -m "Prepare Quantune $VERSION_NAME release"
           git push origin HEAD:main
+          cp version.properties "$RUNNER_TEMP/quantune-release-version.properties"
 
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
@@ -83,7 +84,7 @@ jobs:
       - name: Apply the newly assigned release version
         run: |
           set -euo pipefail
-          cp version-bump/version.properties version.properties
+          cp "$RUNNER_TEMP/quantune-release-version.properties" version.properties
 
       - name: Set up JDK 17
         uses: actions/setup-java@v6
