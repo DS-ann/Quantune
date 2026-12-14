@@ -1248,13 +1248,13 @@ private fun SettingsPage(player: DesktopPlayer) {
         SettingRow("Gapless playback", "Preload the next local or cached track and switch at the track boundary.") {
             Switch(
                 checked = player.gaplessPlaybackEnabled,
-                onCheckedChange = player::setGaplessPlaybackEnabled
+                onCheckedChange = player::updateGaplessPlaybackEnabled
             )
         }
         SettingRow("Crossfade", "Blend the outgoing and incoming local or cached tracks. Direct online streams keep their streaming engine.") {
             Switch(
                 checked = player.crossfadeEnabled,
-                onCheckedChange = player::setCrossfadeEnabled
+                onCheckedChange = player::updateCrossfadeEnabled
             )
         }
         if (player.crossfadeEnabled) {
@@ -1280,7 +1280,7 @@ private fun SettingsPage(player: DesktopPlayer) {
         SettingRow("Enable 10-band equalizer", "Applies software EQ to the next track opened.") {
             Switch(
                 checked = player.equalizerEnabled,
-                onCheckedChange = player::setEqualizerEnabled
+                onCheckedChange = player::updateEqualizerEnabled
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1316,7 +1316,7 @@ private fun SettingsPage(player: DesktopPlayer) {
         SettingRow("Player visualizer", "Show a local track waveform or live spectrum for online playback.") {
             Switch(
                 checked = player.visualizerEnabled,
-                onCheckedChange = player::setVisualizerEnabled
+                onCheckedChange = player::updateVisualizerEnabled
             )
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
