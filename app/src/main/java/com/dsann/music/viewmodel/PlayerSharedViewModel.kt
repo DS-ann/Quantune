@@ -388,6 +388,15 @@ class PlayerSharedViewModel @Inject constructor(
         }
     }
 
+    /** Clear the local playlist's uploaded label when its linked online playlist is deleted. */
+    fun clearUploadedPlaylistReference(youtubePlaylistId: String) {
+        val remotePlaylistId = youtubePlaylistId.trim()
+        if (remotePlaylistId.isEmpty()) return
+        bgScope.launch(Dispatchers.IO) {
+            playlistDao.clearUploadedStateForYouTubePlaylist(remotePlaylistId)
+        }
+    }
+
     fun deleteLocalPlaylist(playlistId: Long) {
         bgScope.launch(Dispatchers.IO) {
             val playlist = playlistDao.getPlaylistById(playlistId)
