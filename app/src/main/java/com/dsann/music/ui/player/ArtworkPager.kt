@@ -99,8 +99,8 @@ fun ArtworkPager(
         // neighbours. The pager can then reveal a decoded image instead of a blank frame.
         buildList {
             // Warm the upcoming track first: it is the page the skip animation reveals.
-            // Keep one additional upcoming cover ready for rapid consecutive skips.
-            addAll(listOf(currentSongIndex + 1, currentSongIndex + 2, currentSongIndex - 1)
+            // Keep the same small prefetch window to limit extra decoding on older devices.
+            addAll(listOf(currentSongIndex + 1, currentSongIndex - 1)
                 .mapNotNull { songList.getOrNull(it) })
             add(currentSong)
         }
