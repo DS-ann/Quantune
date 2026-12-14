@@ -247,6 +247,7 @@ class DesktopListenTogetherClient : AutoCloseable {
     fun joinLocalRoom(room: DesktopDiscoveredLocalRoom, username: String) {
         val clean = username.trim().take(32)
         require(clean.isNotBlank()) { "Enter a display name." }
+        require(room.pin.matches(Regex("\\d{6}"))) { "Enter the six-digit PIN shown by the host." }
         leaveRoom(updateMessage = false)
         localMode = true
         localUserName = clean
