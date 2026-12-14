@@ -527,7 +527,9 @@ class DesktopPlayer {
                     activeProxySessionId = source.sessionId
                     onlineSearchStatus = "Opening direct audio stream…"
                     playbackResolverStatus = "Resolved with " + resolved.extractor + "."
-                    remoteStreamPlayer.play(
+                    val activeEngine = DesktopRemoteStreamPlayer()
+                    remoteStreamPlayer = activeEngine
+                    activeEngine.play(
                         streamUrl = source.url,
                         volume = volumeLevel,
                         onReady = { mediaDuration ->
@@ -545,7 +547,7 @@ class DesktopPlayer {
                                 if (pending != null && currentTrack?.remoteId == remoteId) {
                                     pendingRoomStart = null
                                     val bounded = pending.first.coerceIn(0L, durationMs.coerceAtLeast(0L))
-                                    remoteStreamPlayer.seek(bounded)
+                                    activeEngine.seek(bounded)
                                     positionMs = bounded
                                     if (!pending.second) {
                                         remoteStreamPlayer.pause()
@@ -559,7 +561,7 @@ class DesktopPlayer {
                         onPosition = { position, mediaDuration ->
                             SwingUtilities.invokeLater {
                                 if (activeOnlineRequestId != requestId ||
-                                    currentTrack?.identity != track.identity ||
+                                    remoteStreamPlayer !== activeEngine ||
                                     !isRemoteStreaming
                                 ) return@invokeLater
                                 if (mediaDuration > 0L) durationMs = mediaDuration
@@ -569,24 +571,29 @@ class DesktopPlayer {
                         },
                         onEnd = {
                             SwingUtilities.invokeLater {
-                                if (activeOnlineRequestId != requestId || currentTrack?.identity != track.identity) return@invokeLater
-                                if (isPreparedRemoteFor(track) && activatePreparedRemote(crossfade = false)) return@invokeLater
+                                if (activeOnlineRequestId != requestId || remoteStreamPlayer !== activeEngine) return@invokeLater
+                                val completedTrack = currentTrack ?: return@invokeLater
+                                if (isPreparedRemoteFor(completedTrack) && activatePreparedRemote(crossfade = false)) return@invokeLater
                                 isRemoteStreaming = false
                                 isPlaying = false
                                 audioStreamProxy?.closeSession(activeProxySessionId)
                                 activeProxySessionId = null
-                                onTrackCompleted(track)
+                                onTrackCompleted(completedTrack)
                             }
                         },
                         onError = { error ->
                             SwingUtilities.invokeLater {
-                                fallbackToCachedOnlineAudio(track, requestId, error)
+                                if (activeOnlineRequestId == requestId && remoteStreamPlayer === activeEngine) {
+                                    fallbackToCachedOnlineAudio(currentTrack ?: track, requestId, error)
+                                }
                             }
                         },
                         onSpectrum = { samples ->
                             if (visualizerEnabled) {
                                 SwingUtilities.invokeLater {
-                                    if (activeOnlineRequestId == requestId && currentTrack?.identity == track.identity && visualizerEnabled) {
+                                    if (activeOnlineRequestId == requestId && remoteStreamPlayer === activeEngine &&
+                                        currentTrack != null && visualizerEnabled
+                                    ) {
                                         visualizerBars = samples
                                     }
                                 }
