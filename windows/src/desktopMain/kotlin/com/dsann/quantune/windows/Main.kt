@@ -453,6 +453,47 @@ private fun ExplorePage(player: DesktopPlayer) {
         Spacer(Modifier.height(26.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
+                Text("Recommended for you", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    player.exploreStatus,
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+            }
+            TextButton(onClick = { player.refreshExplore() }, enabled = !player.isExploreLoading) {
+                Text(if (player.isExploreLoading) "Refreshing…" else "Refresh")
+            }
+        }
+        if (player.exploreSections.isEmpty() && !player.isExploreLoading) {
+            Text(
+                "Recommendations are unavailable right now. Online search remains available above.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            )
+        }
+        player.exploreSections.forEach { section ->
+            Spacer(Modifier.height(14.dp))
+            Text(section.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(5.dp))
+            section.tracks.take(5).forEach { online ->
+                TrackRow(
+                    player,
+                    Track(
+                        file = File(System.getProperty("java.io.tmpdir"), online.id + ".pending"),
+                        title = online.title,
+                        artist = online.artist,
+                        durationMs = online.durationMs,
+                        remoteId = online.id,
+                        sourceUrl = online.url,
+                        thumbnailUrl = online.thumbnailUrl
+                    )
+                )
+            }
+        }
+
+        Spacer(Modifier.height(26.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
                 Text("Recently added", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(
                     "Music imported from this computer",
