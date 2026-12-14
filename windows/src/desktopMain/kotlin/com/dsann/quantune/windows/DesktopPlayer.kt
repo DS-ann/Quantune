@@ -69,6 +69,7 @@ class DesktopPlayer {
             ?: File(System.getProperty("user.home"), "Quantune/Downloads").path
     )
     private val downloadCancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
+    private val userCancelledDownloads = ConcurrentHashMap.newKeySet<String>()
     private val onlineSearchGeneration = AtomicBoolean(false)
     private var activeOnlineRequestId = 0L
 
@@ -81,6 +82,7 @@ class DesktopPlayer {
     val onlineResults = mutableStateListOf<Track>()
     val downloadedTracks = mutableStateListOf<Track>()
     val downloadingTrackIds = mutableStateListOf<String>()
+    val pendingDownloadTracks = mutableStateListOf<Track>()
     val downloadProgress = mutableStateMapOf<String, Float>()
 
     var page by mutableStateOf(DesktopPage.EXPLORE)
@@ -143,9 +145,15 @@ class DesktopPlayer {
         historyPaths.addAll(readPaths("history").filter { it.startsWith("youtube:") || File(it).isFile })
         downloadedTracks.addAll(readTrackPaths("downloads"))
         restorePlaylists()
+        restorePendingDownloads()
         currentTrack = preferences.get("lastTrack", null)?.let(::trackFromPath) ?: queue.firstOrNull()
         currentTrack?.let { loadLyrics(it, fetchOnline = true) }
         refreshMetadataAsync(library + queue)
+        if (pendingDownloadTracks.isNotEmpty()) {
+            SwingUtilities.invokeLater {
+                pendingDownloadTracks.toList().forEach(::downloadTrack)
+            }
+        }
     }
 
     fun addFiles(files: List<File>) {
@@ -695,12 +703,69 @@ class DesktopPlayer {
     fun downloadProgressFor(track: Track): Float =
         track.remoteId?.let { downloadProgress[it] ?: 0f } ?: 0f
 
+    private fun restorePendingDownloads() {
+        runCatching {
+            val root = preferences.node("pendingDownloads")
+            root.childrenNames().take(500).forEach { id ->
+                if (!id.matches(Regex("[A-Za-z0-9_-]{11}"))) return@forEach
+                val node = root.node(id)
+                val title = node.get("title", "").take(500)
+                if (title.isBlank()) {
+                    runCatching { node.removeNode() }
+                    return@forEach
+                }
+                if (findDownloadedFile(id) != null) {
+                    runCatching { node.removeNode() }
+                    return@forEach
+                }
+                val track = Track(
+                    file = findOnlineCache(id) ?: File(onlineCacheDirectory, id + ".pending"),
+                    title = title,
+                    artist = node.get("artist", "Unknown artist").take(500),
+                    durationMs = node.getLong("durationMs", 0L).coerceAtLeast(0L),
+                    remoteId = id,
+                    sourceUrl = node.get("url", "").take(4000),
+                    thumbnailUrl = node.get("thumbnail", "").take(4000).takeIf { it.isNotBlank() }
+                )
+                if (pendingDownloadTracks.none { it.remoteId == id }) pendingDownloadTracks.add(track)
+            }
+            root.flush()
+        }
+    }
+
+    private fun persistPendingDownload(track: Track) {
+        val id = track.remoteId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: return
+        runCatching {
+            val node = preferences.node("pendingDownloads").node(id)
+            node.put("title", track.title.take(500))
+            node.put("artist", track.artist.take(500))
+            node.put("url", track.sourceUrl.orEmpty().take(4000))
+            node.put("thumbnail", track.thumbnailUrl.orEmpty().take(4000))
+            node.putLong("durationMs", track.durationMs.coerceAtLeast(0L))
+            if (node.getLong("queuedAt", 0L) <= 0L) node.putLong("queuedAt", System.currentTimeMillis())
+            node.flush()
+            preferences.flush()
+        }
+        if (pendingDownloadTracks.none { it.remoteId == id }) pendingDownloadTracks.add(track)
+    }
+
+    private fun clearPendingDownload(id: String) {
+        runCatching {
+            val root = preferences.node("pendingDownloads")
+            if (root.nodeExists(id)) root.node(id).removeNode()
+            root.flush()
+            preferences.flush()
+        }
+        pendingDownloadTracks.removeAll { it.remoteId == id }
+    }
+
     fun downloadTrack(track: Track) {
         val id = track.remoteId ?: run {
             errorMessage = "Only online tracks can be downloaded from YouTube Music."
             return
         }
         if (isDownloaded(track) || isDownloading(track)) return
+        persistPendingDownload(track)
         val cancelFlag = AtomicBoolean(false)
         downloadCancelFlags[id] = cancelFlag
         downloadingTrackIds.add(id)
@@ -737,7 +802,9 @@ class DesktopPlayer {
                 downloadCancelFlags.remove(id)
                 downloadingTrackIds.remove(id)
                 downloadProgress.remove(id)
+                val userCancelled = userCancelledDownloads.remove(id)
                 result.onSuccess { file ->
+                    clearPendingDownload(id)
                     val saved = track.copy(file = file)
                     downloadedTracks.removeAll { it.remoteId == id }
                     downloadedTracks.add(saved)
@@ -747,10 +814,12 @@ class DesktopPlayer {
                     persistTracks("library", library)
                     downloadStatusMessage = "Saved offline: " + track.title
                 }.onFailure { error ->
-                    downloadStatusMessage = if (cancelFlag.get()) {
+                    downloadStatusMessage = if (userCancelled) {
+                        clearPendingDownload(id)
                         "Download cancelled: " + track.title
                     } else {
-                        error.message ?: "Could not download " + track.title
+                        "Download paused: " + track.title + ". The partial file is retained and will resume on the next launch. " +
+                            (error.message ?: "You can retry it from Downloads.")
                     }
                 }
             }
@@ -762,6 +831,7 @@ class DesktopPlayer {
 
     fun cancelDownload(track: Track) {
         val id = track.remoteId ?: return
+        userCancelledDownloads.add(id)
         downloadCancelFlags[id]?.set(true)
         downloadStatusMessage = "Cancelling download…"
     }
