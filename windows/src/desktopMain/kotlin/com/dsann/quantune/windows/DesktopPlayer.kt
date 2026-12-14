@@ -1706,19 +1706,19 @@ class DesktopPlayer {
         currentTrack?.let(::prepareNextLocalTrack)
     }
 
-    fun setEqualizerEnabled(enabled: Boolean) {
+    fun updateEqualizerEnabled(enabled: Boolean) {
         equalizerEnabled = enabled
         persistSettings()
         currentTrack?.let(::prepareNextLocalTrack)
     }
 
-    fun setGaplessPlaybackEnabled(enabled: Boolean) {
+    fun updateGaplessPlaybackEnabled(enabled: Boolean) {
         gaplessPlaybackEnabled = enabled
         persistSettings()
         currentTrack?.let(::prepareNextLocalTrack)
     }
 
-    fun setCrossfadeEnabled(enabled: Boolean) {
+    fun updateCrossfadeEnabled(enabled: Boolean) {
         crossfadeEnabled = enabled
         persistSettings()
         currentTrack?.let(::prepareNextLocalTrack)
@@ -1729,7 +1729,7 @@ class DesktopPlayer {
         persistSettings()
     }
 
-    fun setVisualizerEnabled(enabled: Boolean) {
+    fun updateVisualizerEnabled(enabled: Boolean) {
         visualizerEnabled = enabled
         persistSettings()
         if (enabled) currentTrack?.let(::requestWaveform)
