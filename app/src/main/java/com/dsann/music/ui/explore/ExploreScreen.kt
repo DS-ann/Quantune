@@ -1185,7 +1185,8 @@ fun ExploreScreen(
                                                     privacy
                                                 )
                                             },
-                                            onPlaylistDeleted = {
+                                            onPlaylistDeleted = { deletedPlaylistId ->
+                                                playerSharedViewModel.clearUploadedPlaylistReference(deletedPlaylistId)
                                                 accountVM.loadLibrary()
                                                 handleDetailBack()
                                             }
