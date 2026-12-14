@@ -1,10 +1,35 @@
 import org.gradle.api.tasks.bundling.Zip
 import org.gradle.api.tasks.Exec
+import java.util.Properties
 
 plugins {
     kotlin("multiplatform") version "2.5.0"
     id("org.jetbrains.compose") version "1.13.0"
     id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"
+}
+
+val versionProperties = Properties().apply {
+    val versionFile = rootDir.resolve("../version.properties")
+    check(versionFile.isFile) {
+        "The shared Quantune version.properties file is missing: $versionFile"
+    }
+    versionFile.inputStream().use { load(it) }
+}
+
+val windowsPackageVersion = versionProperties.getProperty("VERSION_NAME")?.trim()
+    ?: error("VERSION_NAME is missing from ../version.properties")
+
+val windowsVersionParts = windowsPackageVersion.split(".").map {
+    it.toIntOrNull() ?: error("Windows package version must be MAJOR.MINOR.BUILD: $windowsPackageVersion")
+}
+
+require(
+    windowsVersionParts.size == 3 &&
+        windowsVersionParts[0] in 0..255 &&
+        windowsVersionParts[1] in 0..255 &&
+        windowsVersionParts[2] in 0..65535
+) {
+    "Windows MSI/EXE version must be MAJOR.MINOR.BUILD with limits 255.255.65535: $windowsPackageVersion"
 }
 
 kotlin {
@@ -82,10 +107,13 @@ compose.desktop {
                 org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi
             )
             packageName = "Quantune"
-            packageVersion = "0.2.0"
+            packageVersion = windowsPackageVersion
             description = "Quantune music player for Windows"
             vendor = "DS-ann"
             windows {
+                // Keep this GUID unchanged across releases so newer installers upgrade
+                // the existing Quantune installation instead of creating a separate app.
+                upgradeUuid = "2354b055-9b62-4899-81c3-f9d5260f8c9e"
                 menuGroup = "Quantune"
                 shortcut = true
                 dirChooser = true
