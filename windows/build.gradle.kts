@@ -1,4 +1,5 @@
 import org.gradle.api.tasks.bundling.Zip
+import org.gradle.api.tasks.Exec
 
 plugins {
     kotlin("multiplatform") version "2.5.0"
@@ -10,6 +11,7 @@ kotlin {
     jvm("desktop")
     sourceSets {
         val desktopMain by getting {
+            resources.srcDir(layout.buildDirectory.dir("generated/smtc-resources"))
             dependencies {
                 implementation(compose.runtime)
                 implementation(compose.foundation)
@@ -37,6 +39,38 @@ kotlin {
             }
         }
     }
+}
+
+val smtcPublishDirectory = layout.buildDirectory.dir("generated/smtc-publish")
+val smtcResourceDirectory = layout.buildDirectory.dir("generated/smtc-resources/native")
+
+val buildWindowsSmtcBridge = tasks.register<Exec>("buildWindowsSmtcBridge") {
+    group = "build"
+    description = "Build the native Windows System Media Transport Controls bridge."
+    workingDir(projectDir)
+    commandLine(
+        "dotnet",
+        "publish",
+        file("native/smtc/QuantuneSmtc.csproj").absolutePath,
+        "--configuration", "Release",
+        "--runtime", "win-x64",
+        "--self-contained", "true",
+        "-p:PublishSingleFile=true",
+        "-p:IncludeNativeLibrariesForSelfExtract=true",
+        "-o", smtcPublishDirectory.get().asFile.absolutePath
+    )
+    doLast {
+        val executable = smtcPublishDirectory.get().file("QuantuneSmtc.exe").asFile
+        check(executable.isFile) { "The Windows media-session bridge was not published." }
+        copy {
+            from(executable)
+            into(smtcResourceDirectory)
+        }
+    }
+}
+
+tasks.named("desktopProcessResources") {
+    dependsOn(buildWindowsSmtcBridge)
 }
 
 compose.desktop {
