@@ -322,13 +322,46 @@ internal fun QueuePlaylistActionDialog(
     if (!show || songs.isEmpty()) return
     val playlists by viewModel.localPlaylistsFlow.collectAsStateWithLifecycle(emptyList())
     val scope = rememberCoroutineScope()
+    val youtubeVideoIds = remember(songs) {
+        songs.mapNotNull { song ->
+            song.videoId?.trim()?.takeIf { videoId ->
+                videoId.length == 11 &&
+                    videoId.all { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == '_' || it == '-' }
+            }
+        }.distinct()
+    }
+    var showDestinationPicker by remember(show) {
+        mutableStateOf(youtubeVideoIds.isNotEmpty())
+    }
+    var showLocalPlaylistPicker by remember(show) {
+        mutableStateOf(youtubeVideoIds.isEmpty())
+    }
+    var showYouTubePlaylistPicker by remember(show) { mutableStateOf(false) }
     var creatingPlaylist by remember(show) { mutableStateOf(false) }
     var createInProgress by remember(show) { mutableStateOf(false) }
 
-    if (!creatingPlaylist) {
+    if (showDestinationPicker && !creatingPlaylist) {
+        PlaylistDestinationPickerDialog(
+            showYouTubeMusicOption = youtubeVideoIds.isNotEmpty(),
+            onQuantunePlaylistSelected = {
+                showDestinationPicker = false
+                showLocalPlaylistPicker = true
+            },
+            onYouTubeMusicSelected = {
+                showDestinationPicker = false
+                showYouTubePlaylistPicker = true
+            },
+            onDismiss = onDismiss
+        )
+    }
+
+    if (showLocalPlaylistPicker && !creatingPlaylist) {
         LocalPlaylistPickerDialog(
             playlists = playlists,
-            onCreateNew = { creatingPlaylist = true },
+            onCreateNew = {
+                showLocalPlaylistPicker = false
+                creatingPlaylist = true
+            },
             onPlaylistSelected = { playlist ->
                 viewModel.addSongsToLocalPlaylist(playlist.id, songs)
                 SnackbarController.showMessage(
@@ -338,7 +371,22 @@ internal fun QueuePlaylistActionDialog(
             },
             onDismiss = onDismiss
         )
-    } else {
+    }
+
+    if (showYouTubePlaylistPicker && youtubeVideoIds.isNotEmpty()) {
+        YouTubeMusicPlaylistPickerDialog(
+            videoIds = youtubeVideoIds,
+            onPlaylistAdded = { playlistTitle ->
+                SnackbarController.showMessage(
+                    "Added ${youtubeVideoIds.size} tracks to YouTube Music playlist: $playlistTitle"
+                )
+                onComplete()
+            },
+            onDismiss = onDismiss
+        )
+    }
+
+    if (creatingPlaylist) {
         CreateLocalPlaylistDialog(
             onConfirm = { name ->
                 if (!createInProgress) {
@@ -361,7 +409,11 @@ internal fun QueuePlaylistActionDialog(
                 }
             },
             onDismiss = {
-                if (!createInProgress) creatingPlaylist = false
+                if (!createInProgress) {
+                    creatingPlaylist = false
+                    if (youtubeVideoIds.isNotEmpty()) showDestinationPicker = true
+                    else showLocalPlaylistPicker = true
+                }
             }
         )
     }
