@@ -8,6 +8,7 @@ Last updated: 2026-12-14
 - [x] Dedicated Windows GitHub Actions build workflow.
 - [x] Stable Windows installer upgrade identity shared by MSI / EXE releases; package versions follow `windows/version.properties`.
 - [x] Windows CI verifies versioned MSI / EXE outputs and publishes SHA-256 package checksums.
+- [~] Independent Windows release workflow with retry-safe version assignment, stable installer upgrade identity and GitHub Release packaging; a real release dispatch has not yet been tested.
 - [x] Quantune desktop navigation and Explore, Library, Queue, Lyrics, Playlists, Liked Songs, Listening History, Song Recognition and Settings pages.
 - [x] Local file and recursive folder import, persistent library and queue.
 - [x] Additional pure-Java Java Sound decoders for FLAC, AAC / M4A, Ogg Vorbis and APE alongside MP3, WAV, AIFF and AU.
@@ -15,21 +16,27 @@ Last updated: 2026-12-14
 - [x] Local playback controls, seek, volume, previous / next, queue reorder, shuffle and repeat-current-track.
 - [x] Ten-band software EQ with persistent gain values and common presets, applied to decoded PCM before playback.
 - [x] Persistent liked tracks, listening history and named playlists.
+- [x] Queue-to-playlist creation with device / YouTube Music destination; device playlists retain queue order and duplicate entries.
+- [x] Upload eligible device playlists to a connected YouTube Music account, persist the remote link and delete the online copy without deleting the device playlist.
+- [~] Remote playlist links are cleared when deleted through Quantune; reconciliation of a playlist deleted externally in YouTube Music still needs verification/implementation.
 - [x] Add / remove playlist entries and remove tracks from the local library.
 - [x] Import / export M3U and M3U8 playlists, including relative file paths.
 - [x] Read embedded audio title, artist, album, duration and cover-art tags through jaudiotagger.
 - [x] Display embedded artwork in library rows, the mini-player and floating mini-player.
 - [x] Edit title, artist and album tags directly in local files; embed validated JPG / PNG cover artwork.
 - [x] Local LRC sidecar parsing and synchronized-line timeline.
-- [x] Multi-provider lyrics lookup in the preferred order: official YouTube Music lyrics when the remote track exposes a lyrics tab, then LyricsPlus, Bini, SyncLRC, NetEase, LiriQo and LRCLIB.
-- [x] LyricsPlus syllable timing, Bini TTML word spans, NetEase YRC word timing and LiriQo timed-word parsing where returned by the source.
+- [~] Multi-provider lyrics lookup in the Windows chain: official YouTube Music, Better Lyrics / Apple Music TTML, LyricsPlus, QQ Music QRC, KuGou KRC, Bini, SyncLRC, NetEase, LiriQo, Unison, Genius and LRCLIB. Provider endpoints and returned payloads require live-track verification.
+- [x] LyricsPlus syllable timing, Bini TTML word spans, NetEase YRC word timing, LiriQo timed-word parsing, and QRC/KRC word-token parsing where the source returns usable timing.
 - [x] Word-level active highlighting in the main and floating Windows lyrics windows.
 - [x] Provider attribution in the Windows lyrics status line.
 - [x] Windows microphone capture through the default recording device, local audio fingerprint generation and Shazam match lookup.
 - [x] Windows system-tray icon with play / pause, previous / next, show app, floating windows and exit actions.
 - [x] Windows multimedia-key registration for play / pause, previous and next.
+- [x] Native Windows SMTC metadata/artwork session, timeline properties and routed transport/seek events via a packaged WinRT bridge; taskbar/lock-screen behaviour still needs real-device validation.
 - [x] Close-to-tray behaviour so playback continues while the main window is hidden.
 - [x] Tray notification when the track changes while the app is hidden.
+- [x] Shared bounded artwork cache with async current/next track prefetch and keep-old-cover-until-ready behaviour.
+- [x] Track-scoped seek preview and release-to-seek handoff to avoid stale drag callbacks.
 - [x] Always-on-top floating mini-player and floating lyrics windows as desktop replacements for Android widgets / overlay UI.
 - [x] Reuse platform-neutral Android lyric model, line timeline and fingerprint logic (with a Java Base64 adapter).
 
@@ -40,6 +47,7 @@ Last updated: 2026-12-14
 - [x] Windows direct online playback through JavaFX MediaPlayer, fed by the loopback HTTP bridge with upstream User-Agent / Referer forwarding and HTTP Range support for seeking.
 - [x] Range-response cache fill from the same bytes used for playback, with complete-coverage checks, Windows decoder validation, and atomic promotion to the ordinary online cache.
 - [x] Direct-stream failure fallback to the resolver download pipeline and Java Sound playback.
+- [x] Online stream gapless handoff and equal-power crossfade using a second paused JavaFX MediaPlayer and bounded next-track resolver/proxy preload; actual audio transition quality still needs Windows device testing.
 - [x] Audio-only stream resolution and cache trimming (100 MB per track, 2 GB total, seven-day cache age).
 - [x] Add remote search results to the persistent library and inspect / clear the online cache from Settings.
 - [~] Personalized YouTube Music home-feed retrieval on Windows with parsed track recommendation shelves; artist / album / genre detail navigation and continuation pagination remain pending.
@@ -50,19 +58,21 @@ Last updated: 2026-12-14
 - [~] Some challenges may still fail under JavaFX WebView or require additional current browser signals; those tracks fall through to the next resolver.
 - [~] Signed-in YouTube Music route: embedded Windows sign-in flow, per-user DPAPI-protected session storage, and signed-in InnerTube client fallbacks are implemented. Actual Google sign-in acceptance, cookie retrieval, session expiry/refresh and playback still require verification on physical Windows 10 / 11 devices.
 - [x] Official YouTube Music lyrics tab lookup on Windows, ahead of community fallbacks, with LRC and TTML parsing when available.
-- [ ] Apple / Better Lyrics, QQ, KuGou, Unison and Genius lyrics, AI lyric translation and remaining karaoke formats.
+- [~] Better Lyrics / Apple Music, QQ, KuGou, Unison and Genius provider adapters are implemented; live endpoint availability and sample-song timing need testing. AI lyric translation and additional karaoke formats remain pending.
 - [~] Import of Android Room playlist metadata, YouTube-backed playlist entries and history events; Android-local MediaStore entries cannot be mapped to Windows paths and are reported as skipped.
 - [x] Bounded cache for automatically downloaded online audio used by the player.
 - [x] Separate persistent Downloads folder, offline library collection, saved download restoration, progress, cancellation and delete controls.
 - [x] Download queue metadata persistence and automatic resume after app restart using retained partial files and HTTP Range requests when supported by the stream origin.
 - [ ] Download scheduling and Android download database migration.
-- [~] Gapless playback and configurable equal-power crossfade for local and cached tracks; next-track PCM is preloaded on a bounded background worker. Direct live online streams still use the streaming engine without crossfade/gapless transitions.
-- [~] Local waveform visualization and JavaFX live-spectrum visualization for direct online playback; validate performance and output on real Windows audio devices. Ten-band software EQ remains available.
+- [x] Gapless playback and configurable equal-power crossfade for local/cached tracks with bounded PCM preloading.
+- [x] Direct online stream gapless handoff and equal-power crossfade with next-stream resolution/proxy preloading.
+- [~] Local waveform visualization and JavaFX live-spectrum visualization for direct online playback, with Bars/Mirror/Line styles; performance/output still needs Windows audio-device verification. Ten-band software EQ remains available.
 - [x] Listen Together internet rooms: create / join, host approval, listener list, synchronized YouTube Music tracks / queue, host playback and seek, guest play / pause requests, chat, server time-sync and reconnect.
-- [ ] Listen Together local-Wi-Fi room discovery and synchronized sharing of local audio files; Windows currently shares YouTube Music remote IDs only.
+- [~] Listen Together local-Wi-Fi rooms: mDNS discovery, manual host address, six-digit PIN entry, join approval, chat and synchronized playback/queue.
+- [~] Local audio file sharing over a room-token-protected HTTP range server and bounded guest download cache. Cross-device Windows/Android and firewall/mDNS behaviour still needs end-to-end testing.
 - [ ] Song recognition verified against real microphone hardware on Windows 10 / 11.
 - [ ] Listen Together verified end-to-end with Android and Windows devices against the deployed room server.
-- [ ] Native Windows System Media Transport Controls (SMTC) metadata/artwork session, taskbar transport buttons and routed SMTC button events. Current system-tray transport menu, tray now-playing notice and global multimedia-key handlers remain the available desktop controls.
+- [~] Native Windows SMTC metadata/artwork session, playback timeline, taskbar/lock-screen transport and seek-event routing implemented through a packaged WinRT bridge; behaviour needs verification on Windows 10/11 devices.
 - [ ] Opus, ALAC and other remaining codec coverage; verify every included Java Sound decoder with real sample files and Windows playback devices.
 - [ ] Full artwork extraction / display throughout every UI surface and tag editing for every supported container.
 - [ ] Automated playback, metadata, LRC, persistence, M3U, media-key, microphone and UI tests.
@@ -73,8 +83,8 @@ Last updated: 2026-12-14
 | Android capability | Windows implementation |
 |---|---|
 | MediaStore / storage permission | Windows file picker, filesystem scanning and per-user library paths |
-| MediaSessionService / foreground playback | Desktop audio engine with close-to-tray lifecycle; native Windows SMTC session is still pending |
-| Playback notification and action buttons | System-tray menu and track-change balloon notification; native SMTC metadata/artwork and taskbar controls are pending |
+| MediaSessionService / foreground playback | Desktop audio engine with close-to-tray lifecycle and native Windows SMTC bridge |
+| Playback notification and action buttons | System-tray menu, track-change notice and native Windows SMTC metadata/artwork and taskbar/lock-screen transport |
 | Media buttons | Windows multimedia-key registration |
 | Home-screen widgets | Always-on-top desktop mini-player window |
 | Floating lyrics overlay permission | Always-on-top desktop lyrics window |
