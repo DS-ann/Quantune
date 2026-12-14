@@ -2,6 +2,8 @@ package com.dsann.music.ui.player
 
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.background
@@ -96,9 +98,11 @@ fun ArtworkPager(
         // Warm the selected cover as soon as the queue index changes, not only its
         // neighbours. The pager can then reveal a decoded image instead of a blank frame.
         buildList {
-            add(currentSong)
-            addAll(listOf(currentSongIndex - 1, currentSongIndex + 1)
+            // Warm the upcoming track first: it is the page the skip animation reveals.
+            // Keep one additional upcoming cover ready for rapid consecutive skips.
+            addAll(listOf(currentSongIndex + 1, currentSongIndex + 2, currentSongIndex - 1)
                 .mapNotNull { songList.getOrNull(it) })
+            add(currentSong)
         }
             .distinctBy { it.id }
             .mapNotNull(::resolveArtworkUrl)
@@ -186,7 +190,11 @@ fun ArtworkPager(
             } else {
                 pagerState.animateScrollToPage(
                     page = currentSongIndex,
-                    pageOffsetFraction = 0f
+                    pageOffsetFraction = 0f,
+                    animationSpec = tween(
+                        durationMillis = 220,
+                        easing = FastOutSlowInEasing
+                    )
                 )
             }
         }
