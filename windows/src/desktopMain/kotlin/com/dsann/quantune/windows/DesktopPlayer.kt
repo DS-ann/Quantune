@@ -87,6 +87,20 @@ class DesktopPlayer {
         Thread(runnable, "Quantune Windows download queue").apply { isDaemon = true }
     }
     private val onlineSearchGeneration = AtomicBoolean(false)
+    private val playbackPreparationExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "Quantune playback preloader").apply { isDaemon = true }
+    }
+    private val waveformExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "Quantune waveform analyzer").apply { isDaemon = true }
+    }
+    private var waveformGeneration = 0L
+    @Volatile private var preloadGeneration = 0L
+    @Volatile private var preparedClip: Clip? = null
+    @Volatile private var preparedTrack: Track? = null
+    @Volatile private var preparedForIdentity: String? = null
+    @Volatile private var crossfadeOutgoingClip: Clip? = null
+    private var crossfadeIncomingGain = 1f
+    private var crossfadeOutgoingGain = 0f
     private var activeOnlineRequestId = 0L
 
     val library = mutableStateListOf<Track>()
@@ -112,6 +126,13 @@ class DesktopPlayer {
     var repeatOne by mutableStateOf(preferences.getBoolean("repeatOne", false))
     var shuffle by mutableStateOf(preferences.getBoolean("shuffle", false))
     var equalizerEnabled by mutableStateOf(preferences.getBoolean("equalizerEnabled", false))
+    var gaplessPlaybackEnabled by mutableStateOf(preferences.getBoolean("gaplessPlaybackEnabled", false))
+    var crossfadeEnabled by mutableStateOf(preferences.getBoolean("crossfadeEnabled", false))
+    var crossfadeDurationMs by mutableLongStateOf(
+        preferences.getLong("crossfadeDurationMs", 4000L).coerceIn(1000L, 12000L)
+    )
+    var visualizerEnabled by mutableStateOf(preferences.getBoolean("visualizerEnabled", true))
+    var visualizerBars by mutableStateOf(List(48) { 0f })
     val equalizerBands = mutableStateListOf<Float>().apply {
         repeat(DesktopEqualizer.BAND_FREQUENCIES_HZ.size) { index ->
             add(preferences.getFloat("equalizerBand.$index", 0f).coerceIn(-12f, 12f))
@@ -493,6 +514,7 @@ class DesktopPlayer {
                                 positionMs = 0L
                                 isPlaying = true
                                 rememberSuccessfulPlaybackResolver(remoteId)
+                                if (visualizerEnabled) visualizerBars = List(48) { 0.02f }
                                 onlineSearchStatus = "Streaming directly from YouTube Music · caching in the background."
                                 val pending = pendingRoomStart
                                 if (pending != null && currentTrack?.remoteId == remoteId) {
@@ -528,6 +550,15 @@ class DesktopPlayer {
                         onError = { error ->
                             SwingUtilities.invokeLater {
                                 fallbackToCachedOnlineAudio(track, requestId, error)
+                            }
+                        },
+                        onSpectrum = { samples ->
+                            if (visualizerEnabled) {
+                                SwingUtilities.invokeLater {
+                                    if (activeOnlineRequestId == requestId && visualizerEnabled) {
+                                        visualizerBars = samples
+                                    }
+                                }
                             }
                         }
                     )
@@ -635,6 +666,7 @@ class DesktopPlayer {
             onTrackChanged?.invoke(track)
             if (!applyingRoomPlayback) onRoomTrackChanged?.invoke(track)
             loadLyrics(track, fetchOnline = true)
+            requestWaveform(track)
         }
 
         if (track.remoteId != null && !track.file.isFile) {
@@ -655,6 +687,7 @@ class DesktopPlayer {
                 active.microsecondPosition = 0L
             }
             active.start()
+            runCatching { crossfadeOutgoingClip?.start() }
             isPlaying = true
             if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(true, positionMs)
             return
@@ -662,65 +695,10 @@ class DesktopPlayer {
 
         stopAndRelease()
         try {
-            val source = AudioSystem.getAudioInputStream(track.file)
-            val originalFormat = source.format
-            val pcmStream = if (
-                originalFormat.encoding == AudioFormat.Encoding.PCM_SIGNED &&
-                originalFormat.sampleSizeInBits == 16 &&
-                !originalFormat.isBigEndian
-            ) {
-                source
-            } else {
-                val rate = originalFormat.sampleRate.takeIf { it.isFinite() && it > 0f } ?: 44100f
-                val channels = originalFormat.channels.coerceAtLeast(1)
-                val target = AudioFormat(AudioFormat.Encoding.PCM_SIGNED, rate, 16, channels, channels * 2, rate, false)
-                if (!AudioSystem.isConversionSupported(target, originalFormat)) {
-                    source.close()
-                    throw UnsupportedAudioFileException("No PCM decoder is available for this audio format.")
-                }
-                AudioSystem.getAudioInputStream(target, source)
-            }
-
-            val openedClip = AudioSystem.getClip()
-            var filteredStream: AudioInputStream? = null
-            try {
-                val streamToOpen = if (
-                    equalizerEnabled &&
-                    equalizerBands.any { kotlin.math.abs(it) >= 0.01f }
-                ) {
-                    val pcmBytes = pcmStream.readBytes()
-                    DesktopEqualizer.applyInPlace(pcmBytes, pcmStream.format, equalizerBands.toList())
-                    val frameSize = pcmStream.format.frameSize.coerceAtLeast(1)
-                    AudioInputStream(
-                        ByteArrayInputStream(pcmBytes),
-                        pcmStream.format,
-                        (pcmBytes.size / frameSize).toLong()
-                    ).also { filteredStream = it }
-                } else {
-                    pcmStream
-                }
-                openedClip.open(streamToOpen)
-            } finally {
-                runCatching { filteredStream?.close() }
-                runCatching { pcmStream.close() }
-                if (pcmStream !== source) runCatching { source.close() }
-            }
-
-            completionHandled = AtomicBoolean(false)
-            openedClip.addLineListener { event ->
-                if (
-                    event.type == LineEvent.Type.STOP &&
-                    openedClip.microsecondLength > 0L &&
-                    openedClip.microsecondPosition >= openedClip.microsecondLength - 90_000L &&
-                    completionHandled.compareAndSet(false, true)
-                ) {
-                    SwingUtilities.invokeLater {
-                        if (clip === openedClip) onTrackCompleted(track)
-                    }
-                }
-            }
-
+            val openedClip = createClipForTrack(track)
             clip = openedClip
+            completionHandled = AtomicBoolean(false)
+            attachCompletionListener(openedClip, track)
             durationMs = openedClip.microsecondLength / 1000L
             positionMs = 0L
             applyVolume()
@@ -743,6 +721,7 @@ class DesktopPlayer {
                 onRoomPlaybackChanged?.invoke(true, positionMs)
             }
             startProgressTimer(openedClip)
+            prepareNextLocalTrack(track)
         } catch (error: Exception) {
             stopAndRelease()
             isPlaying = false
@@ -772,6 +751,7 @@ class DesktopPlayer {
         }
         if (active.isRunning) {
             active.stop()
+            runCatching { crossfadeOutgoingClip?.stop() }
             isPlaying = false
             if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(false, positionMs)
         } else {
@@ -788,6 +768,7 @@ class DesktopPlayer {
         if (isRoomGuest) return
         val current = currentTrack ?: return
         if (queue.isEmpty()) return
+        if (isPreparedFor(current) && activatePreparedClip(crossfade = false)) return
         val index = queue.indexOfFirst { it.identity == current.identity }
         val nextIndex = if (shuffle && queue.size > 1) queue.indices.filter { it != index }.random() else index + 1
         when {
@@ -796,6 +777,266 @@ class DesktopPlayer {
             else -> { isPlaying = false; positionMs = durationMs }
         }
     }
+
+
+    private fun createClipForTrack(track: Track, forPreload: Boolean = false): Clip {
+        val source = AudioSystem.getAudioInputStream(track.file)
+        val originalFormat = source.format
+        val pcmStream = if (
+            originalFormat.encoding == AudioFormat.Encoding.PCM_SIGNED &&
+            originalFormat.sampleSizeInBits == 16 &&
+            !originalFormat.isBigEndian
+        ) {
+            source
+        } else {
+            val rate = originalFormat.sampleRate.takeIf { it.isFinite() && it > 0f } ?: 44100f
+            val channels = originalFormat.channels.coerceIn(1, 2)
+            val target = AudioFormat(AudioFormat.Encoding.PCM_SIGNED, rate, 16, channels, channels * 2, rate, false)
+            if (!AudioSystem.isConversionSupported(target, originalFormat)) {
+                source.close()
+                throw UnsupportedAudioFileException("No PCM decoder is available for this audio format.")
+            }
+            AudioSystem.getAudioInputStream(target, source)
+        }
+
+        try {
+            if (forPreload) {
+                val frameLength = pcmStream.frameLength
+                val frameSize = pcmStream.format.frameSize.coerceAtLeast(1)
+                val estimatedFrames = if (frameLength > 0L) frameLength else {
+                    val rate = pcmStream.format.sampleRate.takeIf { it.isFinite() && it > 0f } ?: 44100f
+                    (rate * (track.durationMs.coerceAtLeast(0L) / 1000.0)).toLong()
+                }
+                val estimatedBytes = estimatedFrames.coerceAtLeast(0L) * frameSize.toLong()
+                if (estimatedBytes > MAX_PRELOAD_PCM_BYTES) {
+                    throw IllegalStateException("Track is too large for safe preloading.")
+                }
+            }
+
+            val openedClip = AudioSystem.getClip()
+            var filteredStream: AudioInputStream? = null
+            try {
+                val streamToOpen = if (
+                    equalizerEnabled &&
+                    equalizerBands.any { kotlin.math.abs(it) >= 0.01f }
+                ) {
+                    val pcmBytes = pcmStream.readBytes()
+                    DesktopEqualizer.applyInPlace(pcmBytes, pcmStream.format, equalizerBands.toList())
+                    val frameSize = pcmStream.format.frameSize.coerceAtLeast(1)
+                    AudioInputStream(
+                        ByteArrayInputStream(pcmBytes),
+                        pcmStream.format,
+                        (pcmBytes.size / frameSize).toLong()
+                    ).also { filteredStream = it }
+                } else pcmStream
+                openedClip.open(streamToOpen)
+                return openedClip
+            } catch (error: Throwable) {
+                runCatching { openedClip.close() }
+                throw error
+            } finally {
+                runCatching { filteredStream?.close() }
+            }
+        } finally {
+            runCatching { pcmStream.close() }
+            if (pcmStream !== source) runCatching { source.close() }
+        }
+    }
+
+    private fun attachCompletionListener(activeClip: Clip, track: Track) {
+        activeClip.addLineListener { event ->
+            if (
+                event.type == LineEvent.Type.STOP &&
+                activeClip.microsecondLength > 0L &&
+                activeClip.microsecondPosition >= activeClip.microsecondLength - 90_000L &&
+                completionHandled.compareAndSet(false, true)
+            ) {
+                SwingUtilities.invokeLater {
+                    if (clip === activeClip) {
+                        if (isPreparedFor(track) && activatePreparedClip(crossfade = false)) {
+                            return@invokeLater
+                        }
+                        onTrackCompleted(track)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun nextLocalCandidate(track: Track): Track? {
+        if (repeatOne || queue.isEmpty()) return null
+        val index = queue.indexOfFirst { it.identity == track.identity }
+        if (index < 0) return null
+        val nextIndex = if (shuffle && queue.size > 1) {
+            queue.indices.filter { it != index }.random()
+        } else index + 1
+        return queue.getOrNull(nextIndex)?.takeIf { it.file.isFile }
+    }
+
+    private fun isPreparedFor(track: Track): Boolean =
+        preparedClip != null &&
+            preparedTrack != null &&
+            preparedForIdentity == track.identity &&
+            preparedTrack?.identity in queue.map { it.identity }
+
+    private fun discardPreparedClip() {
+        val old = preparedClip
+        preparedClip = null
+        preparedTrack = null
+        preparedForIdentity = null
+        runCatching { old?.stop() }
+        runCatching { old?.close() }
+    }
+
+    private fun cancelPlaybackPreparation() {
+        preloadGeneration++
+        discardPreparedClip()
+    }
+
+    private fun prepareNextLocalTrack(track: Track) {
+        val generation = ++preloadGeneration
+        discardPreparedClip()
+        if ((!gaplessPlaybackEnabled && !crossfadeEnabled) || track.identity != currentTrack?.identity) return
+        val next = nextLocalCandidate(track) ?: return
+        playbackPreparationExecutor.execute {
+            val prepared = runCatching { createClipForTrack(next, forPreload = true) }.getOrNull() ?: return@execute
+            SwingUtilities.invokeLater {
+                if (
+                    generation != preloadGeneration ||
+                    currentTrack?.identity != track.identity ||
+                    (!gaplessPlaybackEnabled && !crossfadeEnabled) ||
+                    isRemoteStreaming
+                ) {
+                    runCatching { prepared.close() }
+                } else {
+                    discardPreparedClip()
+                    preparedClip = prepared
+                    preparedTrack = next
+                    preparedForIdentity = track.identity
+                }
+            }
+        }
+    }
+
+    private fun activatePreparedClip(crossfade: Boolean): Boolean {
+        val sourceTrack = currentTrack ?: return false
+        val next = preparedClip ?: return false
+        val nextTrack = preparedTrack ?: return false
+        if (preparedForIdentity != sourceTrack.identity || nextTrack.identity !in queue.map { it.identity }) {
+            discardPreparedClip()
+            return false
+        }
+
+        preparedClip = null
+        preparedTrack = null
+        preparedForIdentity = null
+        preloadGeneration++
+
+        val previousClip = clip
+        val alreadyFading = crossfadeOutgoingClip
+        if (alreadyFading != null) {
+            runCatching { alreadyFading.stop() }
+            runCatching { alreadyFading.close() }
+        }
+
+        clip = next
+        completionHandled = AtomicBoolean(false)
+        attachCompletionListener(next, nextTrack)
+        durationMs = next.microsecondLength / 1000L
+        positionMs = 0L
+        crossfadeOutgoingClip = if (crossfade) previousClip else null
+        crossfadeIncomingGain = if (crossfade) 0f else 1f
+        crossfadeOutgoingGain = if (crossfade) 1f else 0f
+
+        if (!crossfade) {
+            runCatching { previousClip?.stop() }
+            runCatching { previousClip?.close() }
+        }
+
+        next.start()
+        isPlaying = true
+        currentTrack = nextTrack
+        preferences.put("lastTrack", nextTrack.identity)
+        addToHistory(nextTrack)
+        onTrackChanged?.invoke(nextTrack)
+        if (!applyingRoomPlayback) onRoomTrackChanged?.invoke(nextTrack)
+        loadLyrics(nextTrack, fetchOnline = true)
+        requestWaveform(nextTrack)
+        applyVolume()
+        startProgressTimer(next)
+
+        if (crossfade) {
+            if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(true, 0L)
+        } else {
+            prepareNextLocalTrack(nextTrack)
+            if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(true, 0L)
+        }
+        return true
+    }
+
+    private fun advanceCrossfadeIfNeeded(activeClip: Clip) {
+        if (!isPlaying) return
+        val outgoing = crossfadeOutgoingClip
+        if (outgoing != null) {
+            val duration = crossfadeDurationMs.coerceIn(1000L, 12000L)
+            val elapsed = (activeClip.microsecondPosition / 1000L).coerceAtLeast(0L)
+            val fraction = (elapsed.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+            crossfadeIncomingGain = kotlin.math.sin(fraction * (Math.PI.toFloat() / 2f))
+            crossfadeOutgoingGain = kotlin.math.cos(fraction * (Math.PI.toFloat() / 2f))
+            applyVolume()
+            if (fraction >= 1f) {
+                runCatching { outgoing.stop() }
+                runCatching { outgoing.close() }
+                crossfadeOutgoingClip = null
+                crossfadeIncomingGain = 1f
+                crossfadeOutgoingGain = 0f
+                applyVolume()
+                currentTrack?.let(::prepareNextLocalTrack)
+            }
+            return
+        }
+
+        if (!crossfadeEnabled || !isPreparedFor(currentTrack ?: return)) return
+        val remaining = (durationMs - activeClip.microsecondPosition / 1000L).coerceAtLeast(0L)
+        if (remaining <= crossfadeDurationMs.coerceIn(1000L, 12000L)) {
+            activatePreparedClip(crossfade = true)
+        }
+    }
+
+    private fun cancelCrossfadeImmediately() {
+        val outgoing = crossfadeOutgoingClip
+        crossfadeOutgoingClip = null
+        crossfadeIncomingGain = 1f
+        crossfadeOutgoingGain = 0f
+        runCatching { outgoing?.stop() }
+        runCatching { outgoing?.close() }
+        applyVolume()
+    }
+
+    private fun requestWaveform(track: Track) {
+        val generation = ++waveformGeneration
+        if (!visualizerEnabled || !track.file.isFile) {
+            visualizerBars = List(48) { 0f }
+            return
+        }
+        waveformExecutor.execute {
+            val samples = runCatching { DesktopWaveformAnalyzer.analyze(track.file, 48) }.getOrDefault(emptyList())
+            SwingUtilities.invokeLater {
+                if (
+                    generation == waveformGeneration &&
+                    visualizerEnabled &&
+                    currentTrack?.identity == track.identity
+                ) {
+                    visualizerBars = samples
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val MAX_PRELOAD_PCM_BYTES = 96L * 1024L * 1024L
+    }
+
 
     fun previous() {
         if (isRoomGuest) return
@@ -815,6 +1056,7 @@ class DesktopPlayer {
         if (isRoomGuest && !applyingRoomPlayback) return
         val bounded = targetMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
         if (isRemoteStreaming) {
+            cancelCrossfadeImmediately()
             remoteStreamPlayer.seek(bounded)
             positionMs = bounded
             if (!applyingRoomPlayback) onRoomSeek?.invoke(bounded)
@@ -1445,6 +1687,10 @@ class DesktopPlayer {
         preferences.putBoolean("repeatOne", repeatOne)
         preferences.putBoolean("shuffle", shuffle)
         preferences.putBoolean("equalizerEnabled", equalizerEnabled)
+        preferences.putBoolean("gaplessPlaybackEnabled", gaplessPlaybackEnabled)
+        preferences.putBoolean("crossfadeEnabled", crossfadeEnabled)
+        preferences.putLong("crossfadeDurationMs", crossfadeDurationMs.coerceIn(1000L, 12000L))
+        preferences.putBoolean("visualizerEnabled", visualizerEnabled)
         equalizerBands.forEachIndexed { index, gain ->
             preferences.putFloat("equalizerBand.$index", gain.coerceIn(-12f, 12f))
         }
@@ -1455,6 +1701,37 @@ class DesktopPlayer {
         if (index !in equalizerBands.indices) return
         equalizerBands[index] = gainDb.coerceIn(-12f, 12f)
         persistSettings()
+        currentTrack?.let(::prepareNextLocalTrack)
+    }
+
+    fun setEqualizerEnabled(enabled: Boolean) {
+        equalizerEnabled = enabled
+        persistSettings()
+        currentTrack?.let(::prepareNextLocalTrack)
+    }
+
+    fun setGaplessPlaybackEnabled(enabled: Boolean) {
+        gaplessPlaybackEnabled = enabled
+        persistSettings()
+        currentTrack?.let(::prepareNextLocalTrack)
+    }
+
+    fun setCrossfadeEnabled(enabled: Boolean) {
+        crossfadeEnabled = enabled
+        persistSettings()
+        currentTrack?.let(::prepareNextLocalTrack)
+    }
+
+    fun setCrossfadeDuration(valueMs: Long) {
+        crossfadeDurationMs = valueMs.coerceIn(1000L, 12000L)
+        persistSettings()
+    }
+
+    fun setVisualizerEnabled(enabled: Boolean) {
+        visualizerEnabled = enabled
+        persistSettings()
+        if (enabled) currentTrack?.let(::requestWaveform)
+        else visualizerBars = List(48) { 0f }
     }
 
     fun applyEqualizerPreset(name: String) {
@@ -1604,11 +1881,25 @@ class DesktopPlayer {
 
     private fun applyVolume() {
         if (isRemoteStreaming) remoteStreamPlayer.setVolume(volumeLevel)
-        val control = runCatching {
-            clip?.getControl(javax.sound.sampled.FloatControl.Type.MASTER_GAIN) as? javax.sound.sampled.FloatControl
-        }.getOrNull() ?: return
-        control.value = if (volumeLevel <= 0.001f) control.minimum
-        else (20f * log10(volumeLevel)).coerceIn(control.minimum, control.maximum)
+        applyClipVolume(clip, crossfadeIncomingGain)
+        applyClipVolume(crossfadeOutgoingClip, crossfadeOutgoingGain)
+    }
+
+    private fun applyClipVolume(target: Clip?, transitionGain: Float) {
+        target ?: return
+        val effective = (volumeLevel * transitionGain).coerceIn(0f, 1f)
+        val master = runCatching {
+            target.getControl(javax.sound.sampled.FloatControl.Type.MASTER_GAIN) as? javax.sound.sampled.FloatControl
+        }.getOrNull()
+        if (master != null) {
+            master.value = if (effective <= 0.001f) master.minimum
+            else (20f * log10(effective)).coerceIn(master.minimum, master.maximum)
+            return
+        }
+        val linear = runCatching {
+            target.getControl(javax.sound.sampled.FloatControl.Type.VOLUME) as? javax.sound.sampled.FloatControl
+        }.getOrNull()
+        if (linear != null) linear.value = effective.coerceIn(linear.minimum, linear.maximum)
     }
 
     private fun startProgressTimer(activeClip: Clip) {
@@ -1618,10 +1909,13 @@ class DesktopPlayer {
                 override fun run() {
                     val now = activeClip.microsecondPosition / 1000L
                     SwingUtilities.invokeLater {
-                        if (clip === activeClip) positionMs = now.coerceIn(0L, durationMs)
+                        if (clip === activeClip) {
+                            positionMs = now.coerceIn(0L, durationMs)
+                            advanceCrossfadeIfNeeded(activeClip)
+                        }
                     }
                 }
-            }, 0L, 150L)
+            }, 0L, 100L)
         }
     }
 
@@ -1632,6 +1926,8 @@ class DesktopPlayer {
     private fun stopAndRelease() {
         progressTimer?.cancel()
         progressTimer = null
+        cancelPlaybackPreparation()
+        cancelCrossfadeImmediately()
         isRemoteStreaming = false
         remoteStreamPlayer.stop()
         audioStreamProxy?.closeSession(activeProxySessionId)
@@ -1650,6 +1946,8 @@ class DesktopPlayer {
         isOnlineLoading = false
         downloadCancelFlags.values.forEach { it.set(true) }
         downloadExecutor.shutdownNow()
+        playbackPreparationExecutor.shutdownNow()
+        waveformExecutor.shutdownNow()
         persistAll()
         persistSettings()
         stopAndRelease()
