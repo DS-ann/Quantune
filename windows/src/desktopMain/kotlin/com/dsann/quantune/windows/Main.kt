@@ -944,16 +944,19 @@ private fun PlaylistDetailPage(player: DesktopPlayer) {
                 DropdownMenu(expanded = sortMenuOpen, onDismissRequest = { sortMenuOpen = false }) {
                     listOf("A_Z" to "A–Z", "DATE_ADDED" to "Date added", "ARTIST" to "Artist", "DURATION" to "Duration").forEach { (id, label) ->
                         DropdownMenuItem(
-                            text = { Text((if (sortOrder == id) "✓  " else "   ") + label) },
+                            text = { Text((if (sortOrder == id) "✓  " else "") + label) },
+                            leadingIcon = { Text(when (id) { "DATE_ADDED" -> "◷"; "ARTIST" -> "♙"; "DURATION" -> "◴"; else -> "↕" }) },
                             onClick = { sortOrder = id; sortMenuOpen = false }
                         )
                     }
                     DropdownMenuItem(
-                        text = { Text(if (ascending) "↑  Ascending" else "   Ascending") },
+                        text = { Text(if (ascending) "Ascending" else "Ascending") },
+                        leadingIcon = { Text("↑") },
                         onClick = { ascending = true }
                     )
                     DropdownMenuItem(
-                        text = { Text(if (!ascending) "↓  Descending" else "   Descending") },
+                        text = { Text("Descending") },
+                        leadingIcon = { Text("↓") },
                         onClick = { ascending = false }
                     )
                 }
@@ -1598,6 +1601,15 @@ private fun SettingsPage(player: DesktopPlayer) {
                     ).forEach { (id, label) ->
                         DropdownMenuItem(
                             text = { Text(label) },
+                            leadingIcon = { Text(when (id) {
+                                "AUTO" -> "✧"
+                                "ACCOUNT" -> "♙"
+                                "NEWPIPE" -> "▶"
+                                "INNERTUBE" -> "◉"
+                                "VISIONOS" -> "◈"
+                                "WEB_REMIX" -> "▣"
+                                else -> "♫"
+                            }) },
                             onClick = {
                                 player.updatePlaybackResolverPreference(id)
                                 resolverMenuExpanded = false
@@ -1710,7 +1722,8 @@ private fun SettingsPage(player: DesktopPlayer) {
                     ) {
                         listOf("BARS" to "▥  Bars", "MIRROR" to "▤  Mirror", "LINE" to "〰  Line").forEach { (style, label) ->
                             DropdownMenuItem(
-                                text = { Text((if (player.visualizerStyle == style) "✓  " else "") + label) },
+                                text = { Text(label.substring(3)) },
+                                leadingIcon = { Text(label.take(1)) },
                                 onClick = {
                                     player.updateVisualizerStyle(style)
                                     visualizerStyleMenu = false
@@ -1975,6 +1988,7 @@ private fun TrackRow(
                     }
                     DropdownMenuItem(
                         text = { Text(if (track.remoteId != null) "Remove from queue" else "Remove from library") },
+                        leadingIcon = { Text("⌫") },
                         onClick = {
                             if (track.remoteId != null) player.removeFromQueue(track)
                             else player.removeFromLibrary(track)
