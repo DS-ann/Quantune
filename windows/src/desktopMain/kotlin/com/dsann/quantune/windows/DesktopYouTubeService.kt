@@ -33,7 +33,8 @@ data class OnlineTrack(
     val artist: String,
     val url: String,
     val durationMs: Long,
-    val thumbnailUrl: String?
+    val thumbnailUrl: String?,
+    val album: String? = null
 )
 
 data class ResolvedOnlineAudio(
