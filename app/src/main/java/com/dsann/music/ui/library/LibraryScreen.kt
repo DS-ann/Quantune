@@ -3604,7 +3604,11 @@ private fun LocalPlaylistDetailsScreen(
             isLandscape = isLandscapeLayout,
             thumbnailUrl = artworkUrl,
             title = playlist.title,
-            subtitle = "On-device playlist • ${songs.size} songs",
+            subtitle = if (alreadyUploaded) {
+                "Uploaded to YouTube Music • On-device playlist • ${songs.size} songs"
+            } else {
+                "On-device playlist • ${songs.size} songs"
+            },
             sharedElementKey = "local-playlist-${playlist.id}",
             onBack = onDismiss,
             bottomContentPadding = bottomContentPadding,
