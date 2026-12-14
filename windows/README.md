@@ -17,13 +17,13 @@ Build outputs:
 - `windows/build/compose/binaries/main/msi/Quantune-VERSION.msi` — MSI installer.
 - `windows/build/distributions/Quantune-Windows-SHA256SUMS.txt` — SHA-256 checksums for the generated packages in CI.
 
-The installer version is read from the repository's root `version.properties` (`VERSION_NAME`). Windows MSI/EXE packages require a numeric `MAJOR.MINOR.BUILD` version; the Gradle build validates the Windows version limits before packaging.
+The installer version is read from the Windows branch's `windows/version.properties` (`VERSION_NAME`). Windows MSI/EXE packages require a numeric `MAJOR.MINOR.BUILD` version; the Gradle build validates the Windows version limits before packaging.
 
 ## Updating an existing Windows installation
 
 The Windows MSI and EXE installers use a fixed Quantune `upgradeUuid` in `windows/build.gradle.kts`. Keep this UUID unchanged for every future release. When the package version increases, running the newer MSI or EXE installer upgrades the existing Quantune installation instead of registering it as a separate application.
 
-To publish an upgrade, increase the root `VERSION_NAME` in `version.properties`, build the Windows packages, and distribute the newer MSI or EXE. The GitHub Actions workflow also runs when `version.properties` changes and verifies that both versioned installers were generated.
+To publish an upgrade, increase `VERSION_NAME` in `windows/version.properties`, build the Windows packages, and distribute the newer MSI or EXE. The GitHub Actions workflow also runs when `windows/version.properties` changes and verifies that both versioned installers were generated.
 
 This is installer-based updating: users still need to download and run the newer installer. The Windows app does not currently have an automatic in-app updater. Users of the ZIP build must close Quantune and replace the extracted application folder manually.
 
