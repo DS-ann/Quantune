@@ -273,17 +273,19 @@ class DesktopListenTogetherClient : AutoCloseable {
     }
 
     private fun handleConnectionLoss(expectedGeneration: Long, reason: String) {
-        if (manuallyDisconnected || expectedGeneration != generation) return
-        stopPings()
-        if (!sessionToken.isNullOrBlank() || (!initialHandshakeSent && pendingHandshake != null)) {
-            connectionState = "Reconnecting"
-            statusMessage = "$reason Reconnecting…"
-            scheduleReconnect(expectedGeneration)
-        } else {
-            connectionState = "Connection error"
-            statusMessage = reason
-            joinPending = false
-            clearRoomState()
+        onUi {
+            if (manuallyDisconnected || expectedGeneration != generation) return@onUi
+            stopPings()
+            if (!sessionToken.isNullOrBlank() || (!initialHandshakeSent && pendingHandshake != null)) {
+                connectionState = "Reconnecting"
+                statusMessage = "$reason Reconnecting…"
+                scheduleReconnect(expectedGeneration)
+            } else {
+                connectionState = "Connection error"
+                statusMessage = reason
+                joinPending = false
+                clearRoomState()
+            }
         }
     }
 
@@ -316,6 +318,11 @@ class DesktopListenTogetherClient : AutoCloseable {
 
     fun cancelJoinRequest() {
         if (joinPending) leaveRoom("Join request cancelled.")
+    }
+
+    private fun leaveRoom(reason: String) {
+        leaveRoom(updateMessage = false)
+        statusMessage = reason
     }
 
     fun leaveRoom(updateMessage: Boolean = true) {
@@ -514,15 +521,17 @@ class DesktopListenTogetherClient : AutoCloseable {
     private fun send(type: String, payload: ByteArray) {
         val current = socket
         if (current == null) {
-            if (connectionState != "Reconnecting" && isInRoom) {
-                statusMessage = "Message could not be sent. Checking the room connection…"
+            onUi {
+                if (connectionState != "Reconnecting" && isInRoom) {
+                    statusMessage = "Message could not be sent. Checking the room connection…"
+                }
             }
             return
         }
         runCatching {
             current.sendBinary(ByteBuffer.wrap(encodeEnvelope(type, payload)), true)
         }.onFailure {
-            statusMessage = "Message could not be sent. Reconnecting…"
+            onUi { statusMessage = "Message could not be sent. Reconnecting…" }
             current.abort()
         }
     }
