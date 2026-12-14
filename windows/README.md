@@ -32,6 +32,8 @@ The GitHub Actions workflow at .github/workflows/windows-build.yml builds and up
 - YouTube Music song search through the desktop NewPipe Extractor adapter; audio-only streams are resolved and cached locally before playback.
 - Save online search results into the persistent library and manage the online cache from Settings.
 - Bounded online audio cache (100 MB per track, 2 GB total, seven-day cache age) with cache-backed playback through the Windows decoder.
+- Personalized YouTube Music home-feed recommendations with track shelves, alongside NewPipe song search.
+- Official YouTube Music lyrics lookup, followed by the Windows synced-first multi-provider fallback chain.
 - Local LRC sidecar lyrics; multi-provider lookup through LyricsPlus, Bini, SyncLRC, NetEase, LiriQo and LRCLIB, with source name shown in the player.
 - Word-timed karaoke data is retained where providers supply it and highlighted in the main and floating lyrics windows.
 - Song recognition using the Windows default recording device, local fingerprint generation and Shazam matching. Only the fingerprint is transmitted; captured audio is not sent.
