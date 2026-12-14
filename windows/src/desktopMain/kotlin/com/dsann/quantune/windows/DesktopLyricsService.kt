@@ -40,14 +40,14 @@ class DesktopLyricsService {
         .followRedirects(HttpClient.Redirect.NORMAL)
         .build()
 
-    private val innerTubeLyrics = DesktopInnerTubeLyricsService()
+    private val innerTubeLyrics = DesktopInnerTubeService()
 
     @Volatile private var workingLyricsPlusMirror: String? = null
 
     /** Fetch the official track-matched lyrics tab before community fallbacks. */
     private fun fetchYouTubeMusicLyrics(track: Track): DesktopLyricsResult? {
         val videoId = track.remoteId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: return null
-        val raw = innerTubeLyrics.fetch(videoId)?.trim().orEmpty()
+        val raw = innerTubeLyrics.fetchLyrics(videoId)?.trim().orEmpty()
         if (raw.isBlank()) return null
 
         val ttml = parseTtml(raw)
@@ -563,7 +563,12 @@ class DesktopLyricsService {
  * It only calls the public YouTube Music WEB_REMIX next/browse endpoints and
  * does not depend on Android Context, OkHttp, coroutines, or Media3.
  */
-private class DesktopInnerTubeLyricsService {
+data class DesktopExploreSection(
+    val title: String,
+    val tracks: List<OnlineTrack>
+)
+
+internal class DesktopInnerTubeService {
     companion object {
         private const val BASE_URL = "https://music.youtube.com/youtubei/v1"
         private const val API_KEY = "AIzaSyAO_JVGg4tq4r2T5Co2t8G3oG1d1dQ"
@@ -582,7 +587,7 @@ private class DesktopInnerTubeLyricsService {
     @Volatile private var visitorData: String? = null
     @Volatile private var identityUpdatedAtMs = 0L
 
-    fun fetch(videoId: String): String? = runCatching {
+    fun fetchLyrics(videoId: String): String? = runCatching {
         require(videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) { "Invalid YouTube video ID." }
         refreshIdentity()
         val next = post("next", JsonObject().apply {
@@ -623,6 +628,200 @@ private class DesktopInnerTubeLyricsService {
         }
         text.takeIf { it.isNotBlank() }
     }.getOrNull()
+
+    fun homeSections(): List<DesktopExploreSection> {
+        refreshIdentity()
+        val root = post("browse", JsonObject().apply {
+            add("context", webRemixContext())
+            addProperty("browseId", "FEmusic_home")
+        }) ?: return emptyList()
+
+        val collected = mutableListOf<DesktopExploreSection>()
+        val seenTitles = HashSet<String>()
+        fun visit(node: JsonElement) {
+            if (node.isJsonArray) {
+                node.asJsonArray.forEach(::visit)
+                return
+            }
+            if (!node.isJsonObject) return
+            val obj = node.asJsonObject
+            listOf(
+                "musicShelfRenderer",
+                "musicCarouselShelfRenderer",
+                "musicImmersiveCarouselShelfRenderer",
+                "musicPlaylistShelfRenderer"
+            ).forEach { rendererKey ->
+                val shelf = obj.get(rendererKey)?.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                val title = firstText(
+                    shelf.get("title"),
+                    shelf.path("header", "musicCarouselShelfBasicHeaderRenderer", "title"),
+                    shelf.path("header", "musicImmersiveCarouselShelfBasicHeaderRenderer", "title"),
+                    shelf.path("header", "musicShelfHeaderRenderer", "title")
+                ).orEmpty().trim()
+                val contents = shelf.get("contents") ?: shelf.get("items") ?: shelf.path("contents", "contents")
+                val tracks = collectTracks(contents).distinctBy { it.id }.take(12)
+                val normalizedTitle = title.lowercase(Locale.ROOT)
+                if (title.isNotBlank() && tracks.isNotEmpty() && seenTitles.add(normalizedTitle)) {
+                    collected += DesktopExploreSection(title, tracks)
+                }
+            }
+            obj.entrySet().forEach { (_, child) -> visit(child) }
+        }
+        visit(root)
+        return collected.take(12)
+    }
+
+    fun searchSongs(query: String, limit: Int = 30): List<OnlineTrack> {
+        val clean = query.trim()
+        if (clean.isEmpty()) return emptyList()
+        refreshIdentity()
+        val root = post("search", JsonObject().apply {
+            add("context", webRemixContext())
+            addProperty("query", clean)
+        }) ?: return emptyList()
+        return collectTracks(root).distinctBy { it.id }.take(limit.coerceIn(1, 100))
+    }
+
+    private fun collectTracks(element: JsonElement?): List<OnlineTrack> {
+        if (element == null || element.isJsonNull) return emptyList()
+        val found = LinkedHashMap<String, OnlineTrack>()
+        fun walk(node: JsonElement, depth: Int) {
+            if (depth > 20) return
+            if (node.isJsonArray) {
+                node.asJsonArray.forEach { walk(it, depth + 1) }
+                return
+            }
+            if (!node.isJsonObject) return
+            val obj = node.asJsonObject
+            val responsive = obj.get("musicResponsiveListItemRenderer")
+                ?.takeIf { it.isJsonObject }?.asJsonObject
+            val twoRow = obj.get("musicTwoRowItemRenderer")
+                ?.takeIf { it.isJsonObject }?.asJsonObject
+            val item = responsive?.let(::parseResponsiveTrack) ?: twoRow?.let(::parseTwoRowTrack)
+            if (item != null) {
+                found.putIfAbsent(item.id, item)
+                return
+            }
+            obj.entrySet().forEach { (_, child) -> walk(child, depth + 1) }
+        }
+        walk(element, 0)
+        return found.values.toList()
+    }
+
+    private fun parseResponsiveTrack(renderer: JsonObject): OnlineTrack? {
+        val videoId = findString(renderer, "videoId")
+            ?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: return null
+        val columns = renderer.getAsJsonArray("flexColumns")
+        val firstColumn = columns?.takeIf { it.size() > 0 }?.get(0)
+        val title = firstColumn?.let {
+            firstText(it.asJsonObject.path("musicResponsiveListItemFlexColumnRenderer", "text"))
+        }.orEmpty().trim()
+        if (title.isBlank()) return null
+        val artist = columns?.drop(1)?.mapNotNull { column ->
+            firstText(column.asJsonObject.path("musicResponsiveListItemFlexColumnRenderer", "text"))
+        }?.filter { it.isNotBlank() }?.joinToString(" · ")?.take(500).orEmpty()
+            .ifBlank { "Unknown artist" }
+        val durationText = findDuration(renderer)
+        return OnlineTrack(
+            id = videoId, title = title.take(500), artist = artist,
+            url = "https://www.youtube.com/watch?v=" + videoId,
+            durationMs = parseDurationMs(durationText), thumbnailUrl = findThumbnail(renderer)
+        )
+    }
+
+    private fun parseTwoRowTrack(renderer: JsonObject): OnlineTrack? {
+        val videoId = findString(renderer, "videoId")
+            ?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: return null
+        val title = firstText(renderer.get("title")).orEmpty().trim()
+        if (title.isBlank()) return null
+        val artist = firstText(renderer.get("subtitle")).orEmpty().trim().ifBlank { "Unknown artist" }
+        return OnlineTrack(
+            id = videoId, title = title.take(500), artist = artist.take(500),
+            url = "https://www.youtube.com/watch?v=" + videoId,
+            durationMs = 0L, thumbnailUrl = findThumbnail(renderer)
+        )
+    }
+
+    private fun firstText(vararg candidates: JsonElement?): String? =
+        candidates.firstNotNullOfOrNull { element ->
+            when {
+                element == null || element.isJsonNull -> null
+                element.isJsonPrimitive -> element.asString
+                element.isJsonObject -> {
+                    val obj = element.asJsonObject
+                    obj.get("simpleText")?.takeIf { it.isJsonPrimitive }?.asString
+                        ?: obj.getAsJsonArray("runs")?.joinToString("") { run ->
+                            run.takeIf { it.isJsonObject }?.asJsonObject?.get("text")
+                                ?.takeIf { it.isJsonPrimitive }?.asString.orEmpty()
+                        }?.takeIf { it.isNotBlank() }
+                }
+                else -> null
+            }
+        }
+
+    private fun findString(element: JsonElement?, wantedKey: String, depth: Int = 0): String? {
+        if (element == null || depth > 18) return null
+        if (element.isJsonObject) {
+            val obj = element.asJsonObject
+            obj.get(wantedKey)?.takeIf { it.isJsonPrimitive }?.asString
+                ?.takeIf { it.isNotBlank() }?.let { return it }
+            obj.entrySet().forEach { (_, child) ->
+                findString(child, wantedKey, depth + 1)?.let { return it }
+            }
+        } else if (element.isJsonArray) {
+            element.asJsonArray.forEach { child ->
+                findString(child, wantedKey, depth + 1)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun findDuration(element: JsonElement?, depth: Int = 0): String? {
+        if (element == null || depth > 18) return null
+        if (element.isJsonPrimitive && element.asJsonPrimitive.isString) {
+            val value = element.asString.trim()
+            if (value.matches(Regex("\\d{1,3}:\\d{2}(?::\\d{2})?"))) return value
+        } else if (element.isJsonObject) {
+            val obj = element.asJsonObject
+            obj.entrySet().forEach { (_, child) ->
+                findDuration(child, depth + 1)?.let { return it }
+            }
+        } else if (element.isJsonArray) {
+            element.asJsonArray.forEach { child ->
+                findDuration(child, depth + 1)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun findThumbnail(element: JsonElement?, depth: Int = 0): String? {
+        if (element == null || depth > 18) return null
+        if (element.isJsonObject) {
+            val obj = element.asJsonObject
+            obj.getAsJsonArray("thumbnails")?.lastOrNull()?.asJsonObject?.get("url")
+                ?.takeIf { it.isJsonPrimitive }?.asString
+                ?.takeIf { it.startsWith("https://") }?.let { return it }
+            obj.entrySet().forEach { (_, child) ->
+                findThumbnail(child, depth + 1)?.let { return it }
+            }
+        } else if (element.isJsonArray) {
+            element.asJsonArray.forEach { child ->
+                findThumbnail(child, depth + 1)?.let { return it }
+            }
+        }
+        return null
+    }
+
+    private fun parseDurationMs(raw: String?): Long {
+        val parts = raw?.split(":")?.mapNotNull { it.toLongOrNull() } ?: return 0L
+        if (parts.isEmpty()) return 0L
+        val seconds = when (parts.size) {
+            2 -> parts[0] * 60L + parts[1]
+            3 -> parts[0] * 3600L + parts[1] * 60L + parts[2]
+            else -> return 0L
+        }
+        return seconds.coerceAtLeast(0L) * 1000L
+    }
 
     @Synchronized
     private fun refreshIdentity() {
