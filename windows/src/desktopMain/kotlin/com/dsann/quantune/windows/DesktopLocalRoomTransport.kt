@@ -65,6 +65,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
     @Volatile private var registration: ServiceInfo? = null
     @Volatile private var discoveryListener: ServiceListener? = null
     @Volatile private var expectedPin: String? = null
+    @Volatile private var localHostName: String = "Host"
     @Volatile private var localRole: String = "NONE"
 
     var onJoinRequest: ((id: String, name: String) -> Unit)? = null
@@ -81,6 +82,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
         val pin = (100000 + java.security.SecureRandom().nextInt(900000)).toString()
         val listen = ServerSocket(0, 8, InetAddress.getByName("0.0.0.0"))
         expectedPin = pin
+        localHostName = name
         localRole = "HOST"
         server = listen
         running.set(true)
@@ -174,7 +176,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
         write(peer.writer, JsonObject().apply {
             addProperty("type", "approved")
             addProperty("pin", expectedPin.orEmpty())
-            addProperty("hostName", "Host")
+            addProperty("hostName", localHostName)
             addProperty("userId", peer.id)
             add("users", com.google.gson.JsonArray().apply { users.forEach { add(it) } })
             state?.let { add("state", it) }
