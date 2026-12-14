@@ -8,6 +8,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.time.Duration
 import java.util.Locale
 
@@ -148,9 +149,83 @@ internal class DesktopInnerTubePlaybackResolver {
     }
 
     fun resolveSignedIn(videoId: String, durationMs: Long): ResolvedOnlineAudio {
+        val cookieHeader = DesktopAccountSession.cookieHeaderOrNull()
+            ?: throw IllegalStateException("Connect a YouTube Music account in Quantune Settings first.")
+        val cookieMap = cookieHeader.split(';').mapNotNull { pair ->
+            val parts = pair.trim().split('=', limit = 2)
+            if (parts.size != 2) null else parts[0].trim() to parts[1].trim()
+        }.toMap()
+        val sapisid = cookieMap["SAPISID"] ?: cookieMap["__Secure-3PAPISID"]
+            ?: throw IllegalStateException("The connected YouTube Music session has no SAPISID authorization cookie.")
+        val timestamp = System.currentTimeMillis() / 1000L
+        val origin = "https://www.youtube.com"
+        val authorization = "SAPISIDHASH ${timestamp}_${sha1("$timestamp $sapisid $origin")}"
+
+        data class Candidate(
+            val clientName: String,
+            val version: String,
+            val userAgent: String,
+            val label: String,
+            val headersId: String
+        )
+
+        val candidates = listOf(
+            Candidate(
+                "TVHTML5", "5.20260707",
+                "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1",
+                "Samsung TV", "7"
+            ),
+            Candidate(
+                "WEB_EMBEDDED_PLAYER", "2.20260708.00.00",
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
+                "Embedded web player", "56"
+            ),
+            Candidate(
+                "TVHTML5", "5.20260707",
+                "Mozilla/5.0 (ChromiumStylePlatform) Cobalt/Version",
+                "Legacy TV", "7"
+            )
+        )
+
+        val failures = mutableListOf<String>()
+        for (candidate in candidates) {
+            try {
+                val response = playerRequest(
+                    videoId,
+                    candidate.clientName,
+                    candidate.version,
+                    candidate.userAgent,
+                    YOUTUBE_API,
+                    true,
+                    extraHeaders = mapOf(
+                        "Cookie" to cookieHeader,
+                        "Authorization" to authorization,
+                        "X-Goog-AuthUser" to "0",
+                        "X-YouTube-Client-Name" to candidate.headersId,
+                        "X-YouTube-Client-Version" to candidate.version
+                    )
+                ) {
+                    addProperty("userAgent", candidate.userAgent)
+                    if (candidate.label == "Samsung TV") {
+                        addProperty("deviceMake", "Samsung")
+                        addProperty("deviceModel", "UKS9800")
+                        addProperty("osName", "Tizen")
+                        addProperty("osVersion", "2.4.0")
+                    }
+                }
+                return chooseAudio(
+                    response,
+                    "Signed-in · ${candidate.label}",
+                    durationMs,
+                    videoId
+                ).copy(extractor = "Signed-in clients · ${candidate.label}")
+            } catch (error: Exception) {
+                failures += candidate.label + ": " + (error.message ?: error.javaClass.simpleName).take(150)
+            }
+        }
         throw IllegalStateException(
-            "Signed-in playback is not configured on this Windows installation. " +
-                "Anonymous resolvers will continue automatically."
+            "The connected YouTube Music session did not return playable audio. " +
+                failures.joinToString(" · ")
         )
     }
 
@@ -161,6 +236,7 @@ internal class DesktopInnerTubePlaybackResolver {
         userAgent: String,
         baseUrl: String,
         apiKey: Boolean,
+        extraHeaders: Map<String, String> = emptyMap(),
         extraClient: JsonObject.() -> Unit
     ): JsonObject {
         val clientContext = JsonObject().apply {
@@ -168,6 +244,9 @@ internal class DesktopInnerTubePlaybackResolver {
             addProperty("clientVersion", clientVersion)
             addProperty("hl", Locale.getDefault().language)
             addProperty("gl", Locale.getDefault().country.ifBlank { "US" })
+            if (clientName == "TVHTML5" || clientName == "WEB_EMBEDDED_PLAYER") {
+                addProperty("userAgent", userAgent)
+            }
             extraClient()
         }
         val body = JsonObject().apply {
@@ -188,12 +267,20 @@ internal class DesktopInnerTubePlaybackResolver {
                 "X-YouTube-Client-Name" to when (clientName) {
                     "ANDROID" -> "3"
                     "IOS" -> "5"
+                    "TVHTML5" -> "7"
+                    "WEB_EMBEDDED_PLAYER" -> "56"
                     else -> "1"
                 },
                 "X-YouTube-Client-Version" to clientVersion
-            )
+            ).toMutableMap().apply { putAll(extraHeaders) }
         )
     }
+
+
+    private fun sha1(value: String): String =
+        MessageDigest.getInstance("SHA-1")
+            .digest(value.toByteArray(StandardCharsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
 
     private fun getVisionOsVisitorData(): String {
         visionVisitorData?.let { return it }
