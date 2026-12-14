@@ -72,7 +72,7 @@ object DesktopArtworkCache {
             file.setLastModified(System.currentTimeMillis())
             return file
         }
-        val bytes = readBytes(track) ?: return null
+        val bytes = synchronized(lock) { memory[key]?.copyOf() } ?: return null
         return persist(key, bytes)
     }
 
