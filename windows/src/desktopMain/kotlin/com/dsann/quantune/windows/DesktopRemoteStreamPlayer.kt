@@ -58,7 +58,8 @@ internal class DesktopRemoteStreamPlayer : Closeable {
         onPosition: (positionMs: Long, durationMs: Long) -> Unit,
         onEnd: () -> Unit,
         onError: (Throwable) -> Unit,
-        onSpectrum: (List<Float>) -> Unit = { }
+        onSpectrum: (List<Float>) -> Unit = { },
+        autoPlay: Boolean = true
     ) {
         val request = generation.incrementAndGet()
         active = false
@@ -113,7 +114,7 @@ internal class DesktopRemoteStreamPlayer : Closeable {
                     if (readyReported.compareAndSet(false, true)) {
                         val duration = durationMs(created)
                         active = true
-                        created.play()
+                        if (autoPlay) created.play()
                         onReady(duration)
                     }
                 }
