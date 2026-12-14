@@ -111,7 +111,7 @@ internal class WindowsMediaSessionBridge(
         val currentProcessId = Kernel32.INSTANCE.GetCurrentProcessId()
         var matched: WinDef.HWND? = null
         val callback = object : WinUser.WNDENUMPROC {
-            override fun callback(window: WinDef.HWND, data: WinDef.LPARAM): Boolean {
+            override fun callback(window: WinDef.HWND, data: Pointer?): Boolean {
                 val pid = IntByReference()
                 User32.INSTANCE.GetWindowThreadProcessId(window, pid)
                 if (pid.value == currentProcessId) {
@@ -125,7 +125,7 @@ internal class WindowsMediaSessionBridge(
                 return true
             }
         }
-        runCatching { User32.INSTANCE.EnumWindows(callback, WinDef.LPARAM(0)) }
+        runCatching { User32.INSTANCE.EnumWindows(callback, null) }
         return matched
     }
 
