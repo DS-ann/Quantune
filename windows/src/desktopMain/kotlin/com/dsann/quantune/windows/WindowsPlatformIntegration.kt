@@ -66,6 +66,7 @@ class WindowsPlatformIntegration(
             if (bytes != null) {
                 val file = DesktopArtworkCache.cachedFile(track)
                 if (file != null) updateTrayImage(file)
+                mediaSession.refresh()
             }
         }
         DesktopArtworkCache.prefetch(player.upcomingArtworkTracks())
