@@ -1166,6 +1166,7 @@ private fun openExternalUrl(value: String) {
 
 @Composable
 private fun SettingsPage(player: DesktopPlayer) {
+    var accountConnected by remember { mutableStateOf(DesktopAccountSession.isConnected) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 28.dp, vertical = 18.dp)
@@ -1177,6 +1178,38 @@ private fun SettingsPage(player: DesktopPlayer) {
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Windows integration", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        SettingRow(
+            "YouTube Music account",
+            "Connect in the embedded browser. Quantune stores the session encrypted for this Windows user."
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (accountConnected) "Connected" else "Not connected",
+                    fontSize = 11.sp,
+                    color = if (accountConnected) Color(0xFF57B88A)
+                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+                Spacer(Modifier.width(8.dp))
+                if (accountConnected) {
+                    OutlinedButton(onClick = {
+                        DesktopAccountSession.disconnect()
+                        accountConnected = false
+                        if (player.playbackResolverPreference == "ACCOUNT") {
+                            player.playbackResolverStatus = "Account disconnected. Automatic playback will use anonymous resolvers."
+                        }
+                    }) { Text("Disconnect") }
+                } else {
+                    Button(onClick = {
+                        DesktopAccountSession.openSignInWindow {
+                            accountConnected = DesktopAccountSession.isConnected
+                            if (accountConnected) {
+                                player.playbackResolverStatus = "YouTube Music signed-in resolver is ready."
+                            }
+                        }
+                    }) { Text("Connect") }
+                }
+            }
+        }
         SettingRow("Floating mini-player", "Keep a compact player window above other apps.") {
             Switch(checked = player.showMiniPlayerWindow, onCheckedChange = { player.showMiniPlayerWindow = it })
         }
@@ -1202,6 +1235,7 @@ private fun SettingsPage(player: DesktopPlayer) {
                     Text(
                         when (player.playbackResolverPreference) {
                             "NEWPIPE" -> "NewPipe"
+                            "ACCOUNT" -> "Signed-in clients"
                             "INNERTUBE" -> "InnerTube"
                             "VISIONOS" -> "VisionOS"
                             "WEB_REMIX" -> "Web Remix"
@@ -1217,6 +1251,7 @@ private fun SettingsPage(player: DesktopPlayer) {
                     listOf(
                         "AUTO" to "Automatic",
                         "NEWPIPE" to "NewPipe",
+                        "ACCOUNT" to "Signed-in clients",
                         "INNERTUBE" to "InnerTube",
                         "VISIONOS" to "VisionOS",
                         "WEB_REMIX" to "Web Remix",
