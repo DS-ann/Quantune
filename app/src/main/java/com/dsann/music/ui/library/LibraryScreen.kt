@@ -230,6 +230,14 @@ enum class SortOrder {
     DURATION
 }
 
+private fun storedLibrarySortOrder(
+    preferences: android.content.SharedPreferences,
+    key: String
+): SortOrder = runCatching {
+    SortOrder.valueOf(preferences.getString(key, SortOrder.A_Z.name) ?: SortOrder.A_Z.name)
+}.getOrDefault(SortOrder.A_Z)
+
+
 /**
  * MediaStore DATE_ADDED is stored in seconds, so several downloads made in the
  * same second can share the same value. Use the file timestamp for those ties;
@@ -292,7 +300,15 @@ fun LibraryScreen(
         }
     }
     var searchQuery by rememberSaveable { mutableStateOf("")}
-    var sortOrder by rememberSaveable { mutableStateOf(SortOrder.A_Z) }
+    val playlistSortPreferences = remember(context) {
+        context.applicationContext.getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+    }
+    var sortOrder by remember(playlistSortPreferences) {
+        mutableStateOf(storedLibrarySortOrder(playlistSortPreferences, "downloads_sort_order"))
+    }
+    LaunchedEffect(sortOrder, playlistSortPreferences) {
+        playlistSortPreferences.edit().putString("downloads_sort_order", sortOrder.name).apply()
+    }
     // Keep collection presentation choices across Activity recreation and app restarts.
     val libraryLayoutPreferences = remember(context) {
         context.applicationContext.getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
@@ -668,7 +684,14 @@ fun LibraryScreen(
                         var downloadSelectionMenuExpanded by remember { mutableStateOf(false) }
                         var downloadOptionsExpanded by remember { mutableStateOf(false) }
                         var downloadSortMenuExpanded by remember { mutableStateOf(false) }
-                        var downloadSortAscending by rememberSaveable { mutableStateOf(true) }
+                        var downloadSortAscending by remember(playlistSortPreferences) {
+                            mutableStateOf(playlistSortPreferences.getBoolean("downloads_sort_ascending", true))
+                        }
+                        LaunchedEffect(downloadSortAscending, playlistSortPreferences) {
+                            playlistSortPreferences.edit()
+                                .putBoolean("downloads_sort_ascending", downloadSortAscending)
+                                .apply()
+                        }
                         var isDownloadSearchVisible by rememberSaveable { mutableStateOf(false) }
                         var downloadSearchQuery by rememberSaveable { mutableStateOf("") }
                         // Share one scroll state across portrait and landscape layouts.
@@ -3132,8 +3155,23 @@ private fun LocalPlaylistDetailsScreen(
 
     var playlistOptionsExpanded by remember { mutableStateOf(false) }
     var playlistSortMenuExpanded by remember { mutableStateOf(false) }
-    var playlistSortOrder by rememberSaveable(playlist.id) { mutableStateOf(SortOrder.A_Z) }
-    var playlistSortAscending by rememberSaveable(playlist.id) { mutableStateOf(true) }
+    val playlistSortPreferences = remember(context) {
+        context.applicationContext.getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+    }
+    val playlistSortOrderKey = remember(playlist.id) { "local_playlist_${playlist.id}_sort_order" }
+    val playlistSortAscendingKey = remember(playlist.id) { "local_playlist_${playlist.id}_sort_ascending" }
+    var playlistSortOrder by remember(playlistSortPreferences, playlist.id) {
+        mutableStateOf(storedLibrarySortOrder(playlistSortPreferences, playlistSortOrderKey))
+    }
+    var playlistSortAscending by remember(playlistSortPreferences, playlist.id) {
+        mutableStateOf(playlistSortPreferences.getBoolean(playlistSortAscendingKey, true))
+    }
+    LaunchedEffect(playlistSortOrder, playlistSortPreferences, playlistSortOrderKey) {
+        playlistSortPreferences.edit().putString(playlistSortOrderKey, playlistSortOrder.name).apply()
+    }
+    LaunchedEffect(playlistSortAscending, playlistSortPreferences, playlistSortAscendingKey) {
+        playlistSortPreferences.edit().putBoolean(playlistSortAscendingKey, playlistSortAscending).apply()
+    }
     var isPlaylistSearchVisible by rememberSaveable(playlist.id) { mutableStateOf(false) }
     var playlistSearchQuery by rememberSaveable(playlist.id) { mutableStateOf("") }
     var isSelectingPlaylistSongs by remember { mutableStateOf(false) }
@@ -5672,10 +5710,23 @@ private fun StreamCacheTabContent(
     var cacheSelectionMenuExpanded by remember { mutableStateOf(false) }
     var cacheOptionsExpanded by remember { mutableStateOf(false) }
     var cacheSortMenuExpanded by remember { mutableStateOf(false) }
-    var cacheSortAscending by rememberSaveable { mutableStateOf(true) }
+    val cacheSortPreferences = remember(context) {
+        context.applicationContext.getSharedPreferences("AppSettings", Context.MODE_PRIVATE)
+    }
+    var cacheSortAscending by remember(cacheSortPreferences) {
+        mutableStateOf(cacheSortPreferences.getBoolean("cache_sort_ascending", true))
+    }
     var isCacheSearchVisible by rememberSaveable { mutableStateOf(false) }
     var cacheSearchQuery by rememberSaveable { mutableStateOf("") }
-    var cacheSortOrder by rememberSaveable { mutableStateOf(SortOrder.A_Z) }
+    var cacheSortOrder by remember(cacheSortPreferences) {
+        mutableStateOf(storedLibrarySortOrder(cacheSortPreferences, "cache_sort_order"))
+    }
+    LaunchedEffect(cacheSortOrder, cacheSortPreferences) {
+        cacheSortPreferences.edit().putString("cache_sort_order", cacheSortOrder.name).apply()
+    }
+    LaunchedEffect(cacheSortAscending, cacheSortPreferences) {
+        cacheSortPreferences.edit().putBoolean("cache_sort_ascending", cacheSortAscending).apply()
+    }
 
     val scope = rememberCoroutineScope()
     val currentSong by viewModel.currentSong.collectAsStateWithLifecycle()
