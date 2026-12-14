@@ -379,7 +379,12 @@ class PlayerSharedViewModel @Inject constructor(
         withContext(Dispatchers.IO) {
             val playlist = playlistDao.getPlaylistById(playlistId)
                 ?: throw IllegalStateException("The local playlist no longer exists.")
-            playlistDao.updatePlaylist(playlist.copy(youtubePlaylistId = youtubePlaylistId))
+            playlistDao.updatePlaylist(
+                playlist.copy(
+                    youtubePlaylistId = youtubePlaylistId,
+                    hasBeenUploadedToYouTube = true
+                )
+            )
         }
     }
 
