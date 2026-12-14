@@ -926,6 +926,161 @@ class DesktopListenTogetherClient : AutoCloseable {
         publishRemote(action, track ?: lastTrack, position, playing, queue ?: lastQueue, fields.firstString(7))
     }
 
+    private fun localCurrentPlaybackSnapshot(): JsonObject? {
+        val track = lastTrack ?: return null
+        return localPlaybackJson(
+            if (lastHostPlaying) "play" else "pause",
+            track,
+            estimatedHostPosition(),
+            lastHostPlaying,
+            lastQueue,
+            "Listen Together"
+        )
+    }
+
+    private fun localPlaybackJson(
+        action: String,
+        track: DesktopSharedTrack?,
+        positionMs: Long,
+        playing: Boolean,
+        queue: List<DesktopSharedTrack>,
+        queueTitle: String?
+    ): JsonObject = JsonObject().apply {
+        addProperty("type", "playback")
+        addProperty("action", action)
+        addProperty("positionMs", positionMs.coerceAtLeast(0L))
+        addProperty("isPlaying", playing)
+        track?.let { add("track", localTrackJson(it)) }
+        add("queue", JsonArray().apply { queue.forEach { add(localTrackJson(it)) } })
+        queueTitle?.takeIf { it.isNotBlank() }?.let { addProperty("queueTitle", it) }
+    }
+
+    private fun localTrackJson(track: DesktopSharedTrack): JsonObject = JsonObject().apply {
+        addProperty("id", track.id)
+        addProperty("title", track.title)
+        addProperty("artist", track.artist)
+        addProperty("album", track.album)
+        addProperty("durationMs", track.durationMs)
+        addProperty("thumbnail", track.thumbnail)
+        track.localFileUrl?.let { addProperty("localFileUrl", it) }
+        track.localFileName?.let { addProperty("localFileName", it) }
+    }
+
+    private fun parseLocalTrack(json: JsonObject?): DesktopSharedTrack? {
+        if (json == null) return null
+        val id = json.localString("id")?.takeIf { it.isNotBlank() } ?: return null
+        return DesktopSharedTrack(
+            id = id,
+            title = json.localString("title").orEmpty(),
+            artist = json.localString("artist").orEmpty(),
+            album = json.localString("album").orEmpty(),
+            durationMs = json.localLong("durationMs"),
+            thumbnail = json.localString("thumbnail").orEmpty(),
+            localFileUrl = json.localString("localFileUrl"),
+            localFileName = json.localString("localFileName")
+        )
+    }
+
+    private fun localChatJson(chat: DesktopRoomChatMessage): JsonObject = JsonObject().apply {
+        addProperty("type", "chat_message")
+        addProperty("id", chat.id)
+        addProperty("senderId", chat.senderId)
+        addProperty("senderName", chat.senderName)
+        addProperty("text", chat.text)
+        addProperty("timestampMs", chat.timestampMs)
+    }
+
+    private fun appendLocalChat(chat: DesktopRoomChatMessage, countAsUnread: Boolean) {
+        if (chatMessages.any { it.id == chat.id }) return
+        chatMessages.add(chat)
+        while (chatMessages.size > MAX_CHAT_MESSAGES) chatMessages.removeAt(0)
+        if (countAsUnread && chat.senderId != currentUserId) unreadChatCount = (unreadChatCount + 1).coerceAtMost(99)
+    }
+
+    private fun handleLocalPeerMessage(peerId: String, peerName: String, message: JsonObject) {
+        when (message.localString("type")) {
+            "chat_send" -> {
+                val clean = message.localString("text").orEmpty().replace("\u0000", "").trim().take(MAX_CHAT_LENGTH)
+                if (clean.isNotBlank()) {
+                    val chat = DesktopRoomChatMessage(
+                        id = java.util.UUID.randomUUID().toString(),
+                        senderId = peerId,
+                        senderName = peerName,
+                        text = clean,
+                        timestampMs = System.currentTimeMillis()
+                    )
+                    appendLocalChat(chat, countAsUnread = true)
+                    localTransport.broadcast(localChatJson(chat))
+                }
+            }
+            "playback_control" -> {
+                val action = message.localString("action")
+                if (action != "play" && action != "pause") return
+                statusMessage = peerName + " requested " + action + "."
+                onLocalPlaybackControl?.invoke(action == "play")
+            }
+        }
+    }
+
+    private fun handleLocalMessage(message: JsonObject) {
+        when (message.localString("type")) {
+            "playback" -> {
+                val action = message.localString("action") ?: "pause"
+                val track = parseLocalTrack(message.getAsJsonObject("track"))
+                if (track != null) lastTrack = track
+                val queue = message.getAsJsonArray("queue")?.mapNotNull { element ->
+                    runCatching { parseLocalTrack(element.asJsonObject) }.getOrNull()
+                } ?: lastQueue
+                lastQueue = queue
+                val playing = message.get("isPlaying")?.let { runCatching { it.asBoolean }.getOrNull() } ?: false
+                val position = message.localLong("positionMs").coerceAtLeast(0L)
+                lastHostPositionMs = position
+                lastHostPlaying = playing
+                lastPlaybackUpdatedAt = System.currentTimeMillis()
+                publishRemote(
+                    action,
+                    track ?: lastTrack,
+                    position,
+                    playing,
+                    queue,
+                    message.localString("queueTitle")
+                )
+            }
+            "chat_message" -> {
+                val id = message.localString("id")?.takeIf { it.isNotBlank() } ?: return
+                val senderId = message.localString("senderId")?.takeIf { it.isNotBlank() } ?: return
+                val clean = message.localString("text").orEmpty().trim().take(MAX_CHAT_LENGTH)
+                if (clean.isBlank()) return
+                appendLocalChat(
+                    DesktopRoomChatMessage(
+                        id = id,
+                        senderId = senderId,
+                        senderName = message.localString("senderName")?.take(32)?.ifBlank { "Listener" } ?: "Listener",
+                        text = clean,
+                        timestampMs = message.localLong("timestampMs").takeIf { it > 0L } ?: System.currentTimeMillis()
+                    ),
+                    countAsUnread = senderId != currentUserId
+                )
+            }
+            "user_joined" -> {
+                val name = message.localString("name")?.take(32)?.ifBlank { "Listener" } ?: "Listener"
+                if (name !in roomUsers) roomUsers.add(name)
+                statusMessage = "$name joined the local room."
+            }
+            "user_left" -> {
+                val name = message.localString("name").orEmpty()
+                roomUsers.removeAll { it == name }
+                statusMessage = if (name.isBlank()) "A listener left the local room." else "$name left the local room."
+            }
+        }
+    }
+
+    private fun JsonObject.localString(key: String): String? =
+        runCatching { get(key)?.takeIf { !it.isJsonNull }?.asString }.getOrNull()
+
+    private fun JsonObject.localLong(key: String): Long =
+        runCatching { get(key)?.takeIf { !it.isJsonNull }?.asLong }.getOrNull() ?: 0L
+
     private fun publishRemote(
         action: String,
         track: DesktopSharedTrack?,
