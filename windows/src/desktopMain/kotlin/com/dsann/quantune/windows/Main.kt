@@ -243,15 +243,16 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val compactNavigation = maxWidth < 1120.dp
-        val compactPlayer = maxWidth < 980.dp
+        val contentWindowWidth = maxWidth
+        val compactNavigation = contentWindowWidth < 1120.dp
+        val compactPlayer = contentWindowWidth < 980.dp
         Row(Modifier.fillMaxSize()) {
         Sidebar(player, compactNavigation)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             TopBar(player, compactNavigation)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 CompositionLocalProvider(
-                    LocalDesktopContentGutter provides if (maxWidth < 920.dp) 14.dp else if (maxWidth < 1200.dp) 20.dp else 28.dp
+                    LocalDesktopContentGutter provides if (contentWindowWidth < 920.dp) 14.dp else if (contentWindowWidth < 1200.dp) 20.dp else 28.dp
                 ) {
                     when (player.page) {
                         DesktopPage.EXPLORE -> ExplorePage(player)
