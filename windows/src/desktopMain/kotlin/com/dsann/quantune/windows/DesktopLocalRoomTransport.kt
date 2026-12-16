@@ -62,6 +62,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
     private val discovered = ConcurrentHashMap<String, DesktopDiscoveredLocalRoom>()
     private val peerAttempts = ConcurrentHashMap<String, java.util.ArrayDeque<Long>>()
     private val peerSlots = Semaphore(MAX_ROOM_PEERS)
+    private val connectionSlots = Semaphore(MAX_ROOM_PEERS + 8)
 
     @Volatile private var server: ServerSocket? = null
     @Volatile private var client: Socket? = null
@@ -120,7 +121,22 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
                 } catch (_: Exception) {
                     break
                 }
-                executor.execute { acceptPeer(socket, name) }
+                if (!connectionSlots.tryAcquire()) {
+                    runCatching { socket.close() }
+                    continue
+                }
+                try {
+                    executor.execute {
+                        try {
+                            acceptPeer(socket, name)
+                        } finally {
+                            connectionSlots.release()
+                        }
+                    }
+                } catch (_: Exception) {
+                    connectionSlots.release()
+                    runCatching { socket.close() }
+                }
             }
         }
         return info

@@ -14,6 +14,10 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import javax.sound.sampled.AudioSystem
 
 data class DesktopSharedLocalFile(
@@ -42,6 +46,7 @@ internal class DesktopRoomFileServer : AutoCloseable {
     private val files = ConcurrentHashMap<String, File>()
     private val pathToId = ConcurrentHashMap<String, String>()
     @Volatile private var server: HttpServer? = null
+    @Volatile private var transferExecutor: ExecutorService? = null
     @Volatile private var roomToken: String? = null
     @Volatile private var baseUrl: String? = null
 
@@ -55,10 +60,23 @@ internal class DesktopRoomFileServer : AutoCloseable {
         tokenBytes.fill(0)
         val http = HttpServer.create(InetSocketAddress("0.0.0.0", 0), 16)
         http.createContext("/") { exchange -> handleRequest(exchange) }
-        http.executor = java.util.concurrent.Executors.newCachedThreadPool { runnable ->
-            Thread(runnable, "Quantune LAN audio transfer").apply { isDaemon = true }
+        val boundedExecutor = ThreadPoolExecutor(
+            2,
+            4,
+            60L,
+            TimeUnit.SECONDS,
+            ArrayBlockingQueue(32),
+            { runnable -> Thread(runnable, "Quantune LAN audio transfer").apply { isDaemon = true } },
+            ThreadPoolExecutor.CallerRunsPolicy()
+        )
+        http.executor = boundedExecutor
+        try {
+            http.start()
+        } catch (error: Exception) {
+            boundedExecutor.shutdownNow()
+            throw error
         }
-        http.start()
+        transferExecutor = boundedExecutor
         server = http
         roomToken = token
         baseUrl = "http://$address:${http.address.port}/$token"
@@ -301,6 +319,8 @@ internal class DesktopRoomFileServer : AutoCloseable {
     override fun close() {
         server?.stop(0)
         server = null
+        transferExecutor?.shutdownNow()
+        transferExecutor = null
         baseUrl = null
         roomToken = null
         files.clear()
