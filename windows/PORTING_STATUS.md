@@ -13,6 +13,7 @@ Last updated: 2026-12-14
 - [x] Local file and recursive folder import, persistent library and queue.
 - [x] Additional pure-Java Java Sound decoders for FLAC, AAC / M4A, Ogg Vorbis and APE alongside MP3, WAV, AIFF and AU.
 - [x] Local title / artist search over the Windows music library.
+- [~] Windows library now provides Tracks / Artists / Albums / Genres views with genre extraction and editable genre tags; genre parsing still needs sample-file validation.
 - [x] Local playback controls, seek, volume, previous / next, queue reorder, shuffle and repeat-current-track.
 - [x] Ten-band software EQ with persistent gain values and common presets, applied to decoded PCM before playback.
 - [x] Persistent liked tracks, listening history and named playlists.

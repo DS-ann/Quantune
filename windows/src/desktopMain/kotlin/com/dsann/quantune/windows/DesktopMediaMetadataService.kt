@@ -10,7 +10,8 @@ data class DesktopAudioMetadata(
     val title: String?,
     val artist: String?,
     val album: String?,
-    val durationMs: Long
+    val durationMs: Long,
+    val genre: String? = null
 )
 
 /**
@@ -33,9 +34,10 @@ object DesktopMediaMetadataService {
                 title = first(FieldKey.TITLE),
                 artist = first(FieldKey.ARTIST),
                 album = first(FieldKey.ALBUM),
-                durationMs = lengthSeconds.coerceAtLeast(0) * 1000L
+                durationMs = lengthSeconds.coerceAtLeast(0) * 1000L,
+                genre = first(FieldKey.GENRE)
             )
-            if (result.title == null && result.artist == null && result.album == null && result.durationMs == 0L) {
+            if (result.title == null && result.artist == null && result.album == null && result.genre == null && result.durationMs == 0L) {
                 null
             } else {
                 result
@@ -81,7 +83,8 @@ object DesktopMediaMetadataService {
         title: String,
         artist: String,
         album: String,
-        coverArtBytes: ByteArray? = null
+        coverArtBytes: ByteArray? = null,
+        genre: String = ""
     ) {
         require(file.isFile) { "The audio file no longer exists." }
         require(title.isNotBlank()) { "Song title cannot be empty." }
@@ -95,6 +98,11 @@ object DesktopMediaMetadataService {
             tag.setField(FieldKey.ALBUM, album.trim())
         } else {
             runCatching { tag.deleteField(FieldKey.ALBUM) }
+        }
+        if (genre.isNotBlank()) {
+            tag.setField(FieldKey.GENRE, genre.trim())
+        } else {
+            runCatching { tag.deleteField(FieldKey.GENRE) }
         }
 
         if (coverArtBytes != null) {

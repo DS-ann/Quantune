@@ -757,11 +757,35 @@ private fun ExploreDetailPage(player: DesktopPlayer) {
 
 @Composable
 private fun LibraryPage(player: DesktopPlayer) {
+    var libraryView by remember { mutableStateOf("TRACKS") }
+    var selectedGroup by remember(libraryView) { mutableStateOf<String?>(null) }
     val visibleTracks = player.library.filter {
         player.searchQuery.isBlank() ||
             it.title.contains(player.searchQuery, ignoreCase = true) ||
             it.artist.contains(player.searchQuery, ignoreCase = true) ||
+            it.album.orEmpty().contains(player.searchQuery, ignoreCase = true) ||
+            it.genre.orEmpty().contains(player.searchQuery, ignoreCase = true) ||
             it.file.name.contains(player.searchQuery, ignoreCase = true)
+    }
+    val groupCounts = when (libraryView) {
+        "ARTISTS" -> visibleTracks.groupingBy { it.artist.trim().ifBlank { "Unknown artist" } }.eachCount().toList()
+        "ALBUMS" -> visibleTracks.groupingBy { it.album?.trim()?.takeIf { value -> value.isNotBlank() } ?: "Unknown album" }.eachCount().toList()
+        "GENRES" -> visibleTracks.groupingBy { it.genre?.trim()?.takeIf { value -> value.isNotBlank() } ?: "Unknown genre" }.eachCount().toList()
+        else -> emptyList()
+    }.sortedBy { it.first.lowercase(Locale.ROOT) }
+    val selectedTracks = if (selectedGroup == null) visibleTracks else visibleTracks.filter { track ->
+        when (libraryView) {
+            "ARTISTS" -> track.artist.trim().ifBlank { "Unknown artist" }.equals(selectedGroup, true)
+            "ALBUMS" -> (track.album?.trim()?.takeIf { it.isNotBlank() } ?: "Unknown album").equals(selectedGroup, true)
+            "GENRES" -> (track.genre?.trim()?.takeIf { it.isNotBlank() } ?: "Unknown genre").equals(selectedGroup, true)
+            else -> true
+        }
+    }
+    val categoryTitle = when (libraryView) {
+        "ARTISTS" -> "Artists"
+        "ALBUMS" -> "Albums"
+        "GENRES" -> "Genres"
+        else -> "Tracks"
     }
     Column(Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -775,17 +799,72 @@ private fun LibraryPage(player: DesktopPlayer) {
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { chooseMusicFolder(player::addFiles) }) { Text("Add folder") }
         }
-        Spacer(Modifier.height(14.dp))
-        if (visibleTracks.isEmpty()) {
-            EmptyPanel(
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            listOf("TRACKS" to "Tracks", "ARTISTS" to "Artists", "ALBUMS" to "Albums", "GENRES" to "Genres").forEach { (key, title) ->
+                FilterChip(
+                    selected = libraryView == key,
+                    onClick = { libraryView = key; selectedGroup = null },
+                    label = { Text(title) }
+                )
+            }
+        }
+        if (selectedGroup != null) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { selectedGroup = null }) { Text("← $categoryTitle") }
+                Text(selectedGroup.orEmpty(), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Spacer(Modifier.weight(1f))
+                Text(selectedTracks.size.toString() + " tracks", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        when {
+            visibleTracks.isEmpty() -> EmptyPanel(
                 title = if (player.searchQuery.isBlank()) "No music in your library yet" else "No matching tracks",
-                subtitle = if (player.searchQuery.isBlank()) "Import audio files or choose a music folder on this PC." else "Try another title or artist.",
+                subtitle = if (player.searchQuery.isBlank()) "Import audio files or choose a music folder on this PC." else "Try another title, artist, album or genre.",
                 action = if (player.searchQuery.isBlank()) "Add music" else null,
                 onAction = { chooseMusicFiles(player::addFiles) }
             )
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                items(visibleTracks, key = { it.identity }) { track -> TrackRow(player, track) }
+            selectedGroup != null && selectedTracks.isEmpty() -> EmptyPanel(
+                "No tracks in this group",
+                "Try another library category or search.",
+                null
+            ) { }
+            libraryView == "TRACKS" || selectedGroup != null -> LazyColumn(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                items(selectedTracks, key = { it.identity }) { track -> TrackRow(player, track) }
+            }
+            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(groupCounts, key = { it.first }) { (name, count) ->
+                    Surface(
+                        onClick = { selectedGroup = name },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 13.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                when (libraryView) {
+                                    "ARTISTS" -> "♟"
+                                    "ALBUMS" -> "▣"
+                                    else -> "♫"
+                                },
+                                fontSize = 20.sp,
+                                color = Accent
+                            )
+                            Spacer(Modifier.width(13.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text("$count tracks", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                            }
+                            Text("›", fontSize = 22.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f))
+                        }
+                    }
+                }
             }
         }
     }
@@ -2684,6 +2763,7 @@ private fun TrackRow(
     var editTitle by remember(track.identity, track.title) { mutableStateOf(track.title) }
     var editArtist by remember(track.identity, track.artist) { mutableStateOf(track.artist) }
     var editAlbum by remember(track.identity, track.album) { mutableStateOf(track.album.orEmpty()) }
+    var editGenre by remember(track.identity, track.genre) { mutableStateOf(track.genre.orEmpty()) }
     var coverArtBytes by remember(track.identity) { mutableStateOf<ByteArray?>(null) }
     val selected = player.currentTrack?.identity == track.identity
 
@@ -2742,6 +2822,7 @@ private fun TrackRow(
                                 editTitle = track.title
                                 editArtist = track.artist
                                 editAlbum = track.album.orEmpty()
+                                editGenre = track.genre.orEmpty()
                                 menuOpen = false
                                 showTagEditor = true
                             }
@@ -2874,6 +2955,12 @@ private fun TrackRow(
                         singleLine = true,
                         label = { Text("Album") }
                     )
+                    OutlinedTextField(
+                        value = editGenre,
+                        onValueChange = { editGenre = it },
+                        singleLine = true,
+                        label = { Text("Genre") }
+                    )
                     OutlinedButton(onClick = { chooseCoverImage(player) { coverArtBytes = it } }) {
                         Text(if (coverArtBytes == null) "Choose cover art" else "Cover art selected")
                     }
@@ -2881,7 +2968,7 @@ private fun TrackRow(
             },
             confirmButton = {
                 TextButton(onClick = {
-                    player.updateTrackMetadata(track, editTitle, editArtist, editAlbum, coverArtBytes)
+                    player.updateTrackMetadata(track, editTitle, editArtist, editAlbum, coverArtBytes, editGenre)
                     showTagEditor = false
                 }) { Text("Save tags") }
             },

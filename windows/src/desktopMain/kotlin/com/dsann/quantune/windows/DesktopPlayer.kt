@@ -34,7 +34,8 @@ data class Track(
     val durationMs: Long = 0L,
     val remoteId: String? = null,
     val sourceUrl: String? = null,
-    val thumbnailUrl: String? = null
+    val thumbnailUrl: String? = null,
+    val genre: String? = null
 ) {
     companion object {
         fun fromFile(file: File): Track {
@@ -2544,7 +2545,8 @@ class DesktopPlayer {
         title: String,
         artist: String,
         album: String,
-        coverArtBytes: ByteArray? = null
+        coverArtBytes: ByteArray? = null,
+        genre: String = ""
     ) {
         if (title.isBlank() || artist.isBlank()) {
             errorMessage = "Title and artist are required."
@@ -2552,9 +2554,9 @@ class DesktopPlayer {
         }
         Thread({
             val result = runCatching {
-                DesktopMediaMetadataService.write(track.file, title, artist, album, coverArtBytes)
+                DesktopMediaMetadataService.write(track.file, title, artist, album, coverArtBytes, genre)
                 DesktopMediaMetadataService.read(track.file)
-                    ?: DesktopAudioMetadata(title.trim(), artist.trim(), album.trim().takeIf { it.isNotBlank() }, track.durationMs)
+                    ?: DesktopAudioMetadata(title.trim(), artist.trim(), album.trim().takeIf { it.isNotBlank() }, track.durationMs, genre.trim().takeIf { it.isNotBlank() })
             }
             SwingUtilities.invokeLater {
                 result.onSuccess { metadata ->
@@ -2596,7 +2598,8 @@ class DesktopPlayer {
             title = metadata.title ?: track.title,
             artist = metadata.artist ?: track.artist,
             album = metadata.album ?: track.album,
-            durationMs = metadata.durationMs.takeIf { it > 0L } ?: track.durationMs
+            durationMs = metadata.durationMs.takeIf { it > 0L } ?: track.durationMs,
+            genre = metadata.genre ?: track.genre
         )
 
         val libraryIndex = library.indexOfFirst { it.identity == identity }
