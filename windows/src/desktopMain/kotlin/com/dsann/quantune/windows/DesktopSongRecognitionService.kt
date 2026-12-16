@@ -98,11 +98,12 @@ class DesktopSongRecognitionService {
             val info = DataLine.Info(TargetDataLine::class.java, format)
             if (!AudioSystem.isLineSupported(info)) continue
 
-            val line = runCatching { AudioSystem.getLine(info) as TargetDataLine }
-                .getOrElse {
-                    lastFailure = it
-                    continue
-                }
+            val lineResult = runCatching { AudioSystem.getLine(info) as TargetDataLine }
+            if (lineResult.isFailure) {
+                lastFailure = lineResult.exceptionOrNull()
+                continue
+            }
+            val line = lineResult.getOrThrow()
             val frameSize = format.frameSize
             val expectedBytes = format.sampleRate.toInt() * frameSize * CAPTURE_SECONDS
             val minimumBytes = format.sampleRate.toInt() * frameSize * MIN_CAPTURE_SECONDS
