@@ -10,6 +10,7 @@ import java.io.BufferedReader
 import java.io.BufferedWriter
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -19,6 +20,7 @@ import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicBoolean
 
 data class DesktopDiscoveredLocalRoom(
@@ -38,6 +40,8 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
     companion object {
         private const val SERVICE_TYPE = "_quantune-listen._tcp.local."
         private const val MAX_LINE_CHARS = 128 * 1024
+        private const val MAX_ROOM_PEERS = 12
+        private const val SOCKET_READ_TIMEOUT_MS = 120_000
     }
 
     private data class Peer(
@@ -57,6 +61,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
     private val pendingPeers = ConcurrentHashMap<String, Peer>()
     private val discovered = ConcurrentHashMap<String, DesktopDiscoveredLocalRoom>()
     private val peerAttempts = ConcurrentHashMap<String, java.util.ArrayDeque<Long>>()
+    private val peerSlots = Semaphore(MAX_ROOM_PEERS)
 
     @Volatile private var server: ServerSocket? = null
     @Volatile private var client: Socket? = null
@@ -136,8 +141,10 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
     }
 
     private fun acceptPeer(socket: Socket, hostName: String) {
+        var acquiredPeerSlot = false
         try {
             socket.tcpNoDelay = true
+            socket.soTimeout = 15_000
             if (!allowPeerAttempt(socket)) {
                 val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8))
                 write(writer, JsonObject().apply {
@@ -148,7 +155,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
             }
             val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
             val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8))
-            val line = reader.readLine()?.take(MAX_LINE_CHARS) ?: return
+            val line = readBoundedProtocolLine(reader, MAX_LINE_CHARS) ?: return
             val join = JsonParser.parseString(line).asJsonObject
             val pin = expectedPin
             if (!running.get() || localRole != "HOST" || pin.isNullOrBlank() ||
@@ -160,6 +167,15 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
                 })
                 return
             }
+            if (!peerSlots.tryAcquire()) {
+                write(writer, JsonObject().apply {
+                    addProperty("type", "rejected")
+                    addProperty("message", "This room is full. Try again later.")
+                })
+                return
+            }
+            acquiredPeerSlot = true
+            socket.soTimeout = SOCKET_READ_TIMEOUT_MS
             val peerId = UUID.randomUUID().toString()
             val peerName = join.string("name").orEmpty().trim().take(32).ifBlank { "Listener" }
             val peer = Peer(peerId, peerName, socket, reader, writer)
@@ -167,8 +183,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
             onJoinRequest?.invoke(peerId, peerName)
 
             while (running.get() && !socket.isClosed) {
-                val next = reader.readLine() ?: break
-                if (next.length > MAX_LINE_CHARS) continue
+                val next = readBoundedProtocolLine(reader, MAX_LINE_CHARS) ?: break
                 val message = runCatching { JsonParser.parseString(next).asJsonObject }.getOrNull() ?: continue
                 when (message.string("type")) {
                     "leave" -> break
@@ -189,6 +204,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
                 }
             }
             runCatching { socket.close() }
+            if (acquiredPeerSlot) peerSlots.release()
         }
     }
 
@@ -231,6 +247,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
             try {
                 socket.tcpNoDelay = true
                 socket.connect(InetSocketAddress(room.hostAddress, room.port), 10_000)
+                socket.soTimeout = SOCKET_READ_TIMEOUT_MS
                 val reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
                 val writer = BufferedWriter(OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8))
                 clientReader = reader
@@ -243,8 +260,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
                 })
                 var approved = false
                 while (running.get() && !socket.isClosed) {
-                    val line = reader.readLine() ?: break
-                    if (line.length > MAX_LINE_CHARS) continue
+                    val line = readBoundedProtocolLine(reader, MAX_LINE_CHARS) ?: break
                     val message = runCatching { JsonParser.parseString(line).asJsonObject }.getOrNull() ?: continue
                     when (message.string("type")) {
                         "approved" -> {
@@ -419,4 +435,22 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
 
     private fun JsonObject.string(key: String): String? =
         runCatching { get(key)?.takeIf { !it.isJsonNull }?.asString }.getOrNull()
+}
+
+/** Reads a single protocol line without allowing an unbounded remote String allocation. */
+internal fun readBoundedProtocolLine(
+    reader: BufferedReader,
+    maxCharacters: Int = 128 * 1024
+): String? {
+    require(maxCharacters > 0) { "The protocol line limit must be positive." }
+    val line = StringBuilder(minOf(maxCharacters, 256))
+    while (true) {
+        val next = reader.read()
+        if (next == -1) return if (line.isEmpty()) null else line.toString()
+        if (next == '\n'.code) return line.toString().removeSuffix("\r")
+        if (line.length >= maxCharacters) {
+            throw IOException("A local-room message exceeded the $maxCharacters character limit.")
+        }
+        line.append(next.toChar())
+    }
 }

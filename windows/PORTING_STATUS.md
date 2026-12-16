@@ -42,7 +42,7 @@ Last updated: 2026-12-14
 
 ## Not yet implemented / not yet verified
 
-- [~] Windows desktop layout and responsive interaction parity is still incomplete; Android-only touch layouts/animations need Windows-native equivalents rather than direct pixel copying.
+- [~] Windows desktop now uses a compact icon navigation rail and reduced mini-player at narrow widths; remaining work is page-specific responsive layout and Windows-native animation/interaction polish.
 - [x] YouTube Music WEB_REMIX search with NewPipe Extractor fallback, plus the dedicated JDK HTTP downloader.
 - [x] Windows direct online playback through JavaFX MediaPlayer, fed by the loopback HTTP bridge with upstream User-Agent / Referer forwarding and HTTP Range support for seeking.
 - [x] Range-response cache fill from the same bytes used for playback, with complete-coverage checks, Windows decoder validation, and atomic promotion to the ordinary online cache.
@@ -70,14 +70,14 @@ Last updated: 2026-12-14
 - [x] Direct online stream gapless handoff and equal-power crossfade with next-stream resolution/proxy preloading.
 - [~] Local waveform visualization and JavaFX live-spectrum visualization for direct online playback, with Bars/Mirror/Line styles; performance/output still needs Windows audio-device verification. Ten-band software EQ remains available.
 - [x] Listen Together internet rooms: create / join, host approval, listener list, synchronized YouTube Music tracks / queue, host playback and seek, guest play / pause requests, chat, server time-sync and reconnect.
-- [~] Listen Together local-Wi-Fi rooms: mDNS discovery, manual host address, six-digit PIN entry, join approval, chat and synchronized playback/queue.
+- [~] Listen Together local-Wi-Fi rooms: mDNS discovery, manual host address, six-digit PIN entry, join approval, chat and synchronized playback/queue. LAN framing now enforces bounded protocol lines, socket read timeouts and a 12-peer limit; cross-device/firewall verification remains.
 - [~] Local audio file sharing over a room-token-protected HTTP range server and bounded guest download cache. Cross-device Windows/Android and firewall/mDNS behaviour still needs end-to-end testing.
 - [ ] Song recognition verified against real microphone hardware on Windows 10 / 11.
 - [ ] Listen Together verified end-to-end with Android and Windows devices against the deployed room server.
 - [~] Native Windows SMTC metadata/artwork session, playback timeline, taskbar/lock-screen transport and seek-event routing implemented through a packaged WinRT bridge; behaviour needs verification on Windows 10/11 devices.
 - [ ] Opus, ALAC and other remaining codec coverage; verify every included Java Sound decoder with real sample files and Windows playback devices.
 - [ ] Full artwork extraction / display throughout every UI surface and tag editing for every supported container.
-- [~] Added automated Windows tests for Android offline-download manifest migration, AI lyric translation parsing/sync alignment, and Explore browse/continuation parsing. Playback, metadata, LRC, M3U, media-key, microphone and full UI automation remain to be added.
+- [~] Added automated Windows tests for Android offline-download manifest migration, AI lyric translation parsing/sync alignment, Explore browse/continuation parsing, and bounded local-room protocol framing. Playback, metadata, LRC, M3U, media-key, microphone and full UI automation remain to be added.
 - [ ] Verify native installers and playback on real Windows 10 / 11 devices.
 
 ## Platform mapping
