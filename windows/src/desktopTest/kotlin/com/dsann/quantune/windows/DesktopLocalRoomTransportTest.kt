@@ -3,6 +3,9 @@ package com.dsann.quantune.windows
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.StringReader
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -73,5 +76,94 @@ class DesktopLocalRoomTransportTest {
         assertEquals("chat-1", approval.getAsJsonArray("chatHistory")[0].asJsonObject.get("id").asString)
         assertEquals("play", approval.getAsJsonObject("state").get("action").asString)
     }
+
+    @Test
+    fun localRoomLoopbackHandshakeTransfersApprovalHistoryAndPlaybackMessages() {
+        val host = DesktopLocalRoomTransport()
+        val guest = DesktopLocalRoomTransport()
+        val approved = CountDownLatch(1)
+        val guestChatSent = CountDownLatch(1)
+        val guestPlaybackReceived = CountDownLatch(1)
+        val approvedPayload = AtomicReference<JsonObject?>()
+        val hostPeerMessage = AtomicReference<JsonObject?>()
+        val guestPlayback = AtomicReference<JsonObject?>()
+
+        val initialState = JsonObject().apply {
+            addProperty("type", "playback")
+            addProperty("action", "play")
+            addProperty("positionMs", 7_500L)
+            addProperty("isPlaying", true)
+            add("track", JsonObject().apply {
+                addProperty("id", "track-1")
+                addProperty("title", "Test track")
+            })
+        }
+        val history = JsonObject().apply {
+            addProperty("type", "chat_message")
+            addProperty("id", "history-1")
+            addProperty("senderId", "host")
+            addProperty("senderName", "Host")
+            addProperty("text", "Welcome to the room")
+            addProperty("timestampMs", 1234L)
+        }
+
+        host.onJoinRequest = { peerId, peerName ->
+            host.approve(peerId, listOf("Host (host)", peerName), initialState, listOf(history))
+        }
+        host.onPeerMessage = { _, _, message ->
+            hostPeerMessage.set(message)
+            if (message.stringForTest("type") == "chat_send") guestChatSent.countDown()
+        }
+        guest.onClientApproved = { pin, hostName, userId, users, state, chatHistory ->
+            approvedPayload.set(JsonObject().apply {
+                addProperty("pin", pin)
+                addProperty("hostName", hostName)
+                addProperty("userId", userId)
+                add("users", com.google.gson.JsonArray().apply { users.forEach { add(it) } })
+                state?.let { add("state", it) }
+                add("chatHistory", com.google.gson.JsonArray().apply { chatHistory.forEach { add(it) } })
+            })
+            approved.countDown()
+        }
+        guest.onClientMessage = { message ->
+            guestPlayback.set(message)
+            if (message.stringForTest("type") == "playback") guestPlaybackReceived.countDown()
+        }
+
+        try {
+            val room = host.host("Host").copy(hostAddress = "127.0.0.1")
+            guest.join(room, "Guest")
+
+            assertTrue(approved.await(8, TimeUnit.SECONDS), "Guest did not receive host approval.")
+            val approval = approvedPayload.get()
+            assertEquals(room.pin, approval?.get("pin")?.asString)
+            assertEquals("Host", approval?.get("hostName")?.asString)
+            assertEquals("play", approval?.getAsJsonObject("state")?.get("action")?.asString)
+            assertEquals("history-1", approval?.getAsJsonArray("chatHistory")?.get(0)?.asJsonObject?.get("id")?.asString)
+            assertEquals(2, approval?.getAsJsonArray("users")?.size())
+
+            guest.sendGuest(JsonObject().apply {
+                addProperty("type", "chat_send")
+                addProperty("text", "Hello host")
+            })
+            assertTrue(guestChatSent.await(5, TimeUnit.SECONDS), "Host did not receive the guest chat message.")
+            assertEquals("Hello host", hostPeerMessage.get()?.get("text")?.asString)
+
+            host.broadcast(JsonObject().apply {
+                addProperty("type", "playback")
+                addProperty("action", "pause")
+                addProperty("positionMs", 8000L)
+                addProperty("isPlaying", false)
+            })
+            assertTrue(guestPlaybackReceived.await(5, TimeUnit.SECONDS), "Guest did not receive host playback state.")
+            assertEquals("pause", guestPlayback.get()?.get("action")?.asString)
+        } finally {
+            guest.close()
+            host.close()
+        }
+    }
+
+    private fun JsonObject.stringForTest(key: String): String? =
+        runCatching { get(key)?.takeIf { !it.isJsonNull }?.asString }.getOrNull()
 
 }
