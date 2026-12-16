@@ -485,6 +485,9 @@ internal class DesktopInnerTubePlaybackResolver {
             .POST(HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8))
         headers.forEach { (key, value) -> builder.header(key, value) }
         val response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        if (response.statusCode() == 401) {
+            throw IllegalStateException("YouTube player HTTP 401: the signed-in session is no longer authorized.")
+        }
         val raw = response.body().take(MAX_JSON_CHARS)
         val parsed = runCatching { JsonParser.parseString(raw).asJsonObject }.getOrNull()
             ?: throw IllegalStateException("YouTube returned an unreadable player response.")
