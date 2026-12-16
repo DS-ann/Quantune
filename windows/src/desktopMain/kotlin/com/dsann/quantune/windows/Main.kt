@@ -224,10 +224,13 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
             player.applyRemoteRoomPlayback(remote)
         }
     }
-    Row(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Sidebar(player)
+    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val compactNavigation = maxWidth < 1120.dp
+        val compactPlayer = maxWidth < 980.dp
+        Row(Modifier.fillMaxSize()) {
+        Sidebar(player, compactNavigation)
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            TopBar(player)
+            TopBar(player, compactNavigation)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when (player.page) {
                     DesktopPage.EXPLORE -> ExplorePage(player)
@@ -244,7 +247,8 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
                     DesktopPage.SETTINGS -> SettingsPage(player)
                 }
             }
-            MiniPlayer(player)
+            MiniPlayer(player, compactPlayer)
+        }
         }
     }
     if (player.errorMessage != null) {
@@ -260,33 +264,40 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
 }
 
 @Composable
-private fun Sidebar(player: DesktopPlayer) {
+private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
     Column(
-        Modifier.width(244.dp).fillMaxHeight()
+        Modifier.width(if (compact) 76.dp else 244.dp).fillMaxHeight()
             .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 16.dp, vertical = 22.dp)
+            .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(horizontal = if (compact) 8.dp else 16.dp, vertical = if (compact) 14.dp else 22.dp)
     ) {
         Row(
-            Modifier.padding(start = 8.dp, bottom = 28.dp),
+            Modifier.fillMaxWidth().padding(
+                start = if (compact) 0.dp else 8.dp,
+                bottom = if (compact) 18.dp else 28.dp
+            ),
+            horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
                 painter = painterResource("quantune-logo.png"),
                 contentDescription = "Quantune logo",
-                modifier = Modifier.size(42.dp)
+                modifier = Modifier.size(if (compact) 38.dp else 42.dp)
             )
-            Spacer(Modifier.width(11.dp))
-            Column {
-                Text("Quantune", fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "DISCOVER  ·  SYNC  ·  PLAY",
-                    fontSize = 8.sp,
-                    letterSpacing = 1.2.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
-                )
+            if (!compact) {
+                Spacer(Modifier.width(11.dp))
+                Column {
+                    Text("Quantune", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "DISCOVER  ·  SYNC  ·  PLAY",
+                        fontSize = 8.sp,
+                        letterSpacing = 1.2.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+                    )
+                }
             }
         }
-        Text(
+        if (!compact) Text(
             "YOUR SPACE",
             modifier = Modifier.padding(start = 12.dp, bottom = 10.dp),
             fontSize = 10.sp,
@@ -303,7 +314,9 @@ private fun Sidebar(player: DesktopPlayer) {
                 color = if (selected) Accent.copy(alpha = 0.17f) else Color.Transparent
             ) {
                 Row(
-                    Modifier.height(46.dp).padding(horizontal = 13.dp),
+                    Modifier.fillMaxWidth().height(if (compact) 44.dp else 46.dp)
+                        .padding(horizontal = if (compact) 0.dp else 13.dp),
+                    horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -311,44 +324,48 @@ private fun Sidebar(player: DesktopPlayer) {
                         fontSize = 20.sp,
                         color = if (selected) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                     )
-                    Spacer(Modifier.width(14.dp))
-                    Text(
-                        page.title,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    if (!compact) {
+                        Spacer(Modifier.width(14.dp))
+                        Text(
+                            page.title,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)) {
-            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                Text("WINDOWS PREVIEW", fontSize = 10.sp, letterSpacing = 1.sp, color = Accent)
-                Spacer(Modifier.height(6.dp))
-                Text("Local music playback is ready. More Android features are being ported.", fontSize = 12.sp, lineHeight = 17.sp)
+        if (!compact) {
+            Spacer(Modifier.weight(1f))
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                    Text("DESKTOP EDITION", fontSize = 10.sp, letterSpacing = 1.sp, color = Accent)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Native Windows playback, local music management and connected listening.", fontSize = 12.sp, lineHeight = 17.sp)
+                }
             }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Quantune Desktop  ·  0.2.0",
+                modifier = Modifier.padding(start = 8.dp),
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
+            )
         }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "Quantune Desktop  ·  0.2.0",
-            modifier = Modifier.padding(start = 8.dp),
-            fontSize = 10.sp,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)
-        )
     }
 }
 
 @Composable
-private fun TopBar(player: DesktopPlayer) {
+private fun TopBar(player: DesktopPlayer, compact: Boolean) {
     Row(
-        Modifier.fillMaxWidth().height(84.dp)
+        Modifier.fillMaxWidth().height(if (compact) 72.dp else 84.dp)
             .background(MaterialTheme.colorScheme.background)
-            .padding(horizontal = 28.dp),
+            .padding(horizontal = if (compact) 16.dp else 28.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column {
-            Text(player.page.title, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-            Text(
+            Text(player.page.title, fontSize = if (compact) 20.sp else 24.sp, fontWeight = FontWeight.Bold)
+            if (!compact) Text(
                 when (player.page) {
                     DesktopPage.EXPLORE -> "A listening space that feels like yours"
                     DesktopPage.LIBRARY -> "Your music collection on this PC"
@@ -374,7 +391,7 @@ private fun TopBar(player: DesktopPlayer) {
                 player.searchQuery = it
                 if (it.isNotBlank()) player.page = DesktopPage.LIBRARY
             },
-            modifier = Modifier.width(310.dp).height(56.dp),
+            modifier = Modifier.width(if (compact) 190.dp else 310.dp).height(56.dp),
             singleLine = true,
             placeholder = { Text("Search your library") },
             leadingIcon = { Text("⌕", fontSize = 22.sp) },
@@ -2791,19 +2808,22 @@ private fun EmptyPanel(title: String, subtitle: String, action: String?, onActio
 }
 
 @Composable
-private fun MiniPlayer(player: DesktopPlayer) {
+private fun MiniPlayer(player: DesktopPlayer, compact: Boolean) {
     Surface(
-        modifier = Modifier.fillMaxWidth().height(100.dp),
+        modifier = Modifier.fillMaxWidth().height(if (compact) 88.dp else 100.dp),
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 10.dp
     ) {
         Row(
-            Modifier.fillMaxSize().padding(horizontal = 23.dp, vertical = 12.dp),
+            Modifier.fillMaxSize().padding(
+                horizontal = if (compact) 10.dp else 23.dp,
+                vertical = if (compact) 8.dp else 12.dp
+            ),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            TrackArtwork(player.currentTrack, 54.dp)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.width(190.dp)) {
+            TrackArtwork(player.currentTrack, if (compact) 42.dp else 54.dp)
+            Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
+            Column(Modifier.width(if (compact) 118.dp else 190.dp)) {
                 Text(
                     player.currentTrack?.title ?: "Choose something to play",
                     fontSize = 13.sp,
@@ -2817,18 +2837,15 @@ private fun MiniPlayer(player: DesktopPlayer) {
                     maxLines = 1
                 )
             }
-            Spacer(Modifier.width(12.dp))
+            Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = player::previous, enabled = player.queue.isNotEmpty()) { Text("|◀") }
-                FilledIconButton(
-                    onClick = player::togglePlayPause,
-                    enabled = player.currentTrack != null
-                ) { Text(if (player.isPlaying) "Ⅱ" else "▶", fontSize = 17.sp) }
-                IconButton(onClick = player::next, enabled = player.queue.isNotEmpty()) { Text("▶|") }
+                IconButton(onClick = player::previous, enabled = player.queue.isNotEmpty(), modifier = Modifier.size(if (compact) 34.dp else 48.dp)) { Text("|◀") }
+                FilledIconButton(onClick = player::togglePlayPause, enabled = player.currentTrack != null, modifier = Modifier.size(if (compact) 36.dp else 48.dp)) { Text(if (player.isPlaying) "Ⅱ" else "▶", fontSize = 17.sp) }
+                IconButton(onClick = player::next, enabled = player.queue.isNotEmpty(), modifier = Modifier.size(if (compact) 34.dp else 48.dp)) { Text("▶|") }
             }
-            Spacer(Modifier.width(18.dp))
+            Spacer(Modifier.width(if (compact) 8.dp else 18.dp))
             Column(Modifier.weight(1f)) {
-                TrackVisualizer(player, 12.dp)
+                if (!compact) TrackVisualizer(player, 12.dp)
                 TrackSeekSlider(player, Modifier.fillMaxWidth().height(22.dp))
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(formatTime(player.positionMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
@@ -2836,10 +2853,12 @@ private fun MiniPlayer(player: DesktopPlayer) {
                     Text(formatTime(player.durationMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
                 }
             }
-            Spacer(Modifier.width(20.dp))
-            Column(Modifier.width(105.dp)) {
-                Text("VOLUME", fontSize = 9.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f))
-                Slider(value = player.volumeLevel, onValueChange = player::updateVolume, modifier = Modifier.fillMaxWidth().height(22.dp))
+            if (!compact) {
+                Spacer(Modifier.width(20.dp))
+                Column(Modifier.width(105.dp)) {
+                    Text("VOLUME", fontSize = 9.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f))
+                    Slider(value = player.volumeLevel, onValueChange = player::updateVolume, modifier = Modifier.fillMaxWidth().height(22.dp))
+                }
             }
         }
     }
