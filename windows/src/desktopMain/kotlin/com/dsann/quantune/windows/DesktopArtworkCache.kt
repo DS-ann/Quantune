@@ -7,7 +7,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.LinkedHashMap
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import javax.imageio.ImageIO
 
@@ -18,6 +17,7 @@ import javax.imageio.ImageIO
  */
 object DesktopArtworkCache {
     private const val MAX_IMAGE_BYTES = 8 * 1024 * 1024
+    private const val MAX_IMAGE_PIXELS = 40_000_000L
     private const val MAX_MEMORY_BYTES = 32 * 1024 * 1024
     private const val MAX_DISK_BYTES = 128L * 1024L * 1024L
     private const val MAX_AGE_MS = 30L * 24L * 60L * 60L * 1000L
@@ -32,7 +32,7 @@ object DesktopArtworkCache {
     private val lock = Any()
     private val memory = object : LinkedHashMap<String, ByteArray>(32, 0.75f, true) {}
     private var memoryBytes = 0
-    private val inFlight = ConcurrentHashMap<String, MutableList<(ByteArray?) -> Unit>>()
+    private val inFlight = mutableMapOf<String, MutableList<(ByteArray?) -> Unit>>()
 
     fun readBytes(track: Track): ByteArray? {
         val key = keyFor(track)
@@ -85,26 +85,28 @@ object DesktopArtworkCache {
 
     fun loadAsync(track: Track, onLoaded: (ByteArray?) -> Unit) {
         val key = keyFor(track)
+        var cachedBytes: ByteArray? = null
         synchronized(lock) {
-            memory[key]?.let {
-                onLoaded(it.copyOf())
-                return
+            memory[key]?.let { cachedBytes = it.copyOf() }
+            if (cachedBytes == null) {
+                val callbacks = inFlight[key]
+                if (callbacks != null) {
+                    callbacks += onLoaded
+                    return
+                }
+                inFlight[key] = mutableListOf(onLoaded)
             }
         }
-        val callbacks = inFlight[key]
-        if (callbacks != null) {
-            synchronized(callbacks) { callbacks += onLoaded }
+        cachedBytes?.let {
+            runCatching { onLoaded(it) }
             return
         }
-        val created = mutableListOf(onLoaded)
-        val previous = inFlight.putIfAbsent(key, created)
-        if (previous != null) {
-            synchronized(previous) { previous += onLoaded }
-            return
-        }
+
         executor.execute {
             val loaded = runCatching { readBytes(track) }.getOrNull()
-            val listeners = inFlight.remove(key).orEmpty().toList()
+            val listeners = synchronized(lock) {
+                inFlight.remove(key)?.toList().orEmpty()
+            }
             listeners.forEach { callback ->
                 runCatching { callback(loaded?.copyOf()) }
             }
@@ -203,7 +205,7 @@ object DesktopArtworkCache {
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
-    private fun isValidImage(bytes: ByteArray): Boolean = runCatching {
+    internal fun isValidImage(bytes: ByteArray): Boolean = runCatching {
         if (bytes.isEmpty() || bytes.size > MAX_IMAGE_BYTES) return false
         ImageIO.createImageInputStream(bytes.inputStream()).use { stream ->
             val readers = ImageIO.getImageReaders(stream)
@@ -211,7 +213,10 @@ object DesktopArtworkCache {
             val reader = readers.next()
             try {
                 reader.input = stream
-                reader.getWidth(0) > 0 && reader.getHeight(0) > 0
+                val width = reader.getWidth(0)
+                val height = reader.getHeight(0)
+                width > 0 && height > 0 &&
+                    width.toLong() * height.toLong() <= MAX_IMAGE_PIXELS
             } finally {
                 reader.dispose()
             }
