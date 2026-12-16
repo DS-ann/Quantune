@@ -77,7 +77,7 @@ Last updated: 2026-12-14
 - [~] Native Windows SMTC metadata/artwork session, playback timeline, taskbar/lock-screen transport and seek-event routing implemented through a packaged WinRT bridge; behaviour needs verification on Windows 10/11 devices.
 - [ ] Opus, ALAC and other remaining codec coverage; verify every included Java Sound decoder with real sample files and Windows playback devices.
 - [ ] Full artwork extraction / display throughout every UI surface and tag editing for every supported container.
-- [~] Added automated Windows tests for Android offline-download manifest migration, AI lyric translation parsing/sync alignment, Explore browse/continuation parsing, bounded local-room protocol framing, waveform analysis and metadata failure handling. Playback, LRC, M3U, media-key, microphone and full UI automation remain to be added.
+- [~] Added automated Windows tests for Android offline-download manifest migration, AI lyric translation parsing/sync alignment, Explore browse/continuation parsing, bounded local-room protocol framing, waveform analysis, metadata failure handling, LRC parsing and M3U round trips. Playback, media-key, microphone and full UI automation remain to be added.
 - [ ] Verify native installers and playback on real Windows 10 / 11 devices.
 
 ## Platform mapping

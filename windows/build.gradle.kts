@@ -99,8 +99,20 @@ val buildWindowsSmtcBridge = tasks.register<Exec>("buildWindowsSmtcBridge") {
     }
 }
 
+val windowsVersionResource = layout.buildDirectory.file("generated/smtc-resources/quantune-version.properties")
+val generateWindowsVersionResource = tasks.register("generateWindowsVersionResource") {
+    group = "build"
+    description = "Expose the Windows package version to the desktop UI."
+    outputs.file(windowsVersionResource)
+    doLast {
+        val output = windowsVersionResource.get().asFile
+        output.parentFile.mkdirs()
+        output.writeText("VERSION_NAME=" + windowsPackageVersion + "\n")
+    }
+}
+
 tasks.named("desktopProcessResources") {
-    dependsOn(buildWindowsSmtcBridge)
+    dependsOn(buildWindowsSmtcBridge, generateWindowsVersionResource)
 }
 
 compose.desktop {

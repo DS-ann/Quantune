@@ -48,6 +48,18 @@ import javax.swing.filechooser.FileNameExtensionFilter
 private val Accent = Color(0xFFB69BFF)
 private val AccentDeep = Color(0xFF8D6AE6)
 
+private object DesktopBuildMetadata {
+    val version: String by lazy {
+        runCatching {
+            val properties = java.util.Properties()
+            DesktopBuildMetadata::class.java.getResourceAsStream("/quantune-version.properties")?.use { stream ->
+                properties.load(stream)
+            }
+            properties.getProperty("VERSION_NAME")?.trim()?.takeIf { it.isNotEmpty() } ?: "Windows"
+        }.getOrDefault("Windows")
+    }
+}
+
 enum class DesktopPage(val title: String, val glyph: String) {
     EXPLORE("Explore", "⌂"),
     LIBRARY("Library", "♫"),
@@ -346,7 +358,7 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
             }
             Spacer(Modifier.height(14.dp))
             Text(
-                "Quantune Desktop  ·  0.2.0",
+                "Quantune Desktop  ·  " + DesktopBuildMetadata.version,
                 modifier = Modifier.padding(start = 8.dp),
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f)

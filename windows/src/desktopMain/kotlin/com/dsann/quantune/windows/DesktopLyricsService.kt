@@ -648,6 +648,7 @@ class DesktopLyricsService {
             else tags.asSequence().mapNotNull { tag ->
                 val minute = tag.groupValues[1].toLongOrNull() ?: return@mapNotNull null
                 val second = tag.groupValues[2].toLongOrNull() ?: return@mapNotNull null
+                if (second !in 0L..59L) return@mapNotNull null
                 LyricLine(minute * 60_000L + second * 1000L + fractionMs(tag.groupValues[3]), content)
             }
         }.sortedBy { it.startTimeMs }.toList()
