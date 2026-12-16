@@ -1,5 +1,6 @@
 package com.dsann.quantune.windows
 
+import com.google.gson.JsonObject
 import java.io.BufferedReader
 import java.io.IOException
 import java.io.StringReader
@@ -10,6 +11,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DesktopLocalRoomTransportTest {
     @Test
