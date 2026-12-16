@@ -7,7 +7,7 @@ This folder contains the independent Windows desktop application target. The And
 Use JDK 21 or newer and the repository Gradle wrapper:
 
 ~~~powershell
-.\gradlew.bat -p windows --no-daemon clean packageWindowsZip packageDistributionForCurrentOS
+.\gradlew.bat -p windows --no-daemon clean desktopTest packageWindowsZip packageDistributionForCurrentOS
 ~~~
 
 Build outputs:
@@ -25,7 +25,7 @@ The Windows MSI and EXE installers use a fixed Quantune `upgradeUuid` in `window
 
 To publish an upgrade, increase `VERSION_NAME` in `windows/version.properties`, build the Windows packages, and distribute the newer MSI or EXE. The GitHub Actions workflow also runs when `windows/version.properties` changes and verifies that both versioned installers were generated.
 
-This is installer-based updating: users still need to download and run the newer installer. The Windows app does not currently have an automatic in-app updater. Users of the ZIP build must close Quantune and replace the extracted application folder manually.
+Quantune for Windows includes a Settings → Windows app updates check that reads only stable `windows-vMAJOR.MINOR.BUILD` releases and opens the official GitHub release page. Installing the newer MSI/EXE still requires the user to download and run it; the app does not silently execute installers. Users of the ZIP build must close Quantune and replace the extracted application folder manually.
 
 ## Windows signing
 

@@ -41,6 +41,7 @@ import java.net.URL
 import java.util.Locale
 import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
@@ -1921,6 +1922,55 @@ private fun SettingsPage(player: DesktopPlayer) {
             lineHeight = 16.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
         )
+        Spacer(Modifier.height(8.dp))
+        var updateStatus by remember { mutableStateOf("Check whether a newer Windows release is available.") }
+        var updateResult by remember { mutableStateOf<DesktopWindowsUpdateResult?>(null) }
+        var isCheckingUpdates by remember { mutableStateOf(false) }
+        val updateScope = rememberCoroutineScope()
+        SettingRow(
+            "Quantune for Windows updates",
+            "Installed version " + DesktopBuildMetadata.version + ". Check the Windows release channel without mixing Android APK versions."
+        ) {
+            OutlinedButton(
+                enabled = !isCheckingUpdates,
+                onClick = {
+                    updateScope.launch {
+                        isCheckingUpdates = true
+                        updateStatus = "Checking Windows releases…"
+                        updateResult = null
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching { DesktopWindowsUpdateService.check(DesktopBuildMetadata.version) }
+                                .getOrElse { error ->
+                                    DesktopWindowsUpdateResult(
+                                        currentVersion = DesktopBuildMetadata.version,
+                                        message = error.message ?: "Could not check for Windows updates."
+                                    )
+                                }
+                        }
+                        updateResult = result
+                        updateStatus = result.message
+                        isCheckingUpdates = false
+                    }
+                }
+            ) {
+                Text(if (isCheckingUpdates) "Checking…" else "Check for updates")
+            }
+        }
+        Text(
+            updateStatus,
+            modifier = Modifier.padding(start = 2.dp),
+            fontSize = 11.sp,
+            lineHeight = 16.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
+        )
+        updateResult?.releaseUrl?.let { releaseUrl ->
+            if (updateResult?.updateAvailable == true) {
+                OutlinedButton(onClick = { openExternalUrl(releaseUrl) }) {
+                    Text("View Windows release")
+                }
+            }
+        }
+
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         var resolverMenuExpanded by remember { mutableStateOf(false) }
         Text("Playback", fontSize = 19.sp, fontWeight = FontWeight.Bold)
