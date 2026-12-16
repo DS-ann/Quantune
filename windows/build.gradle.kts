@@ -47,6 +47,8 @@ kotlin {
                 implementation("com.tianscar.javasound:javasound-flac:1.4.1")
                 implementation("com.tianscar.javasound:javasound-aac:0.9.8")
                 implementation("com.tianscar.javasound:javasound-ape:1.7.7")
+                implementation("com.tianscar.javasound:javasound-alac:0.2.3")
+                implementation("io.github.jseproject:jse-spi-opus:1.1.0")
                 implementation("com.github.trilarion:java-vorbis-support:1.2.1")
                 implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.5")
                 implementation("com.google.code.gson:gson:2.13.2")

@@ -75,7 +75,7 @@ Last updated: 2026-12-14
 - [~] Song recognition capture now negotiates 44.1/48 kHz mono or stereo Windows input and normalizes it to 16 kHz mono; real microphone/Shazam matching still needs Windows hardware verification.
 - [ ] Listen Together verified end-to-end with Android and Windows devices against the deployed room server.
 - [~] Native Windows SMTC metadata/artwork session, playback timeline, taskbar/lock-screen transport and seek-event routing implemented through a packaged WinRT bridge; behaviour needs verification on Windows 10/11 devices.
-- [ ] Opus, ALAC and other remaining codec coverage; verify every included Java Sound decoder with real sample files and Windows playback devices.
+- [~] Added Java Sound Opus and ALAC decoder dependencies (ALAC supports 16/24-bit); real sample-file playback and the remaining less-common codec coverage still need verification.
 - [ ] Full artwork extraction / display throughout every UI surface and tag editing for every supported container.
 - [~] Added automated Windows tests for Android offline-download manifest migration, AI lyric translation parsing/sync alignment, Explore browse/continuation parsing, bounded local-room protocol framing, waveform analysis, metadata failure handling, LRC parsing, M3U round trips and PCM downmix/resampling. Playback, media-key, microphone hardware and full UI automation remain to be added.
 - [ ] Verify native installers and playback on real Windows 10 / 11 devices.

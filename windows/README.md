@@ -36,7 +36,7 @@ The current Windows workflow therefore does not claim to Authenticode-sign the E
 ## Implemented Windows features
 
 - Compose Desktop UI with Explore, Library, Queue, Lyrics, Playlists, Liked Songs, Listening History, Song Recognition and Settings.
-- Local audio file and recursive folder import; title / artist search across the local library. Java Sound decoders cover MP3, WAV, AIFF, AU, FLAC, AAC/M4A, Ogg Vorbis and APE.
+- Local audio file and recursive folder import; title / artist search across the local library. Java Sound decoders cover MP3, WAV, AIFF, AU, FLAC, AAC/M4A, Ogg Vorbis, APE, ALAC and Opus. ALAC and Opus use pure-Java Java Sound SPI decoders; sample-file verification is still required.
 - Local playback controls, queue reorder, shuffle, repeat, seek and volume.
 - Persistent library, queue, liked tracks, listening history, playlists and a dedicated offline Downloads collection.
 - Import Android Room databases: migrate playlist titles / metadata, YouTube-backed playlist songs and listening history; Android-local MediaStore IDs are reported as unavailable because they do not identify Windows files.
@@ -80,6 +80,6 @@ These are Windows-native behaviour equivalents, not Android APIs running on Wind
 
 ## Remaining work
 
-This is an incremental port, not yet full Android feature parity. Remaining gaps include videos for which YouTube's current BotGuard challenge cannot be completed by JavaFX WebView, signed-in account login/cookie/session-expiry verification on Windows, external deletion reconciliation for linked playlists, Android-equivalent player URL refresh / telemetry metadata, remaining karaoke formats and AI lyric translation, artist/album/genre navigation and continuation pagination, download scheduling, Opus/ALAC and less-common codecs, and real-device verification of playback, SMTC, LAN discovery/firewall behaviour and Windows upgrades. The Windows release workflow is implemented but has not yet been exercised by publishing a real release.
+This is an incremental port, not yet full Android feature parity. Remaining gaps include videos for which YouTube's current BotGuard challenge cannot be completed by JavaFX WebView, signed-in account login/cookie/session-expiry verification on Windows, external deletion reconciliation for linked playlists, Android-equivalent player URL refresh / telemetry metadata, remaining karaoke formats and AI lyric translation, artist/album/genre navigation and continuation pagination, download scheduling, additional less-common codecs, real-file verification of Opus/ALAC playback, and real-device verification of playback, SMTC, LAN discovery/firewall behaviour and Windows upgrades. The Windows release workflow is implemented but has not yet been exercised by publishing a real release.
 
 See PORTING_STATUS.md for the tracked list. Android-only services and resources are deliberately not copied into the Windows source set.
