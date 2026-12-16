@@ -72,12 +72,12 @@ Last updated: 2026-12-14
 - [x] Listen Together internet rooms: create / join, host approval, listener list, synchronized YouTube Music tracks / queue, host playback and seek, guest play / pause requests, chat, server time-sync and reconnect.
 - [~] Listen Together local-Wi-Fi rooms: mDNS discovery, manual host address, six-digit PIN entry, join approval, chat and synchronized playback/queue. LAN framing now enforces bounded protocol lines, socket read timeouts and a 12-peer limit; cross-device/firewall verification remains.
 - [~] Local audio file sharing over a room-token-protected HTTP range server and bounded guest download cache. Cross-device Windows/Android and firewall/mDNS behaviour still needs end-to-end testing.
-- [ ] Song recognition verified against real microphone hardware on Windows 10 / 11.
+- [~] Song recognition capture now negotiates 44.1/48 kHz mono or stereo Windows input and normalizes it to 16 kHz mono; real microphone/Shazam matching still needs Windows hardware verification.
 - [ ] Listen Together verified end-to-end with Android and Windows devices against the deployed room server.
 - [~] Native Windows SMTC metadata/artwork session, playback timeline, taskbar/lock-screen transport and seek-event routing implemented through a packaged WinRT bridge; behaviour needs verification on Windows 10/11 devices.
 - [ ] Opus, ALAC and other remaining codec coverage; verify every included Java Sound decoder with real sample files and Windows playback devices.
 - [ ] Full artwork extraction / display throughout every UI surface and tag editing for every supported container.
-- [~] Added automated Windows tests for Android offline-download manifest migration, AI lyric translation parsing/sync alignment, Explore browse/continuation parsing, bounded local-room protocol framing, waveform analysis, metadata failure handling, LRC parsing and M3U round trips. Playback, media-key, microphone and full UI automation remain to be added.
+- [~] Added automated Windows tests for Android offline-download manifest migration, AI lyric translation parsing/sync alignment, Explore browse/continuation parsing, bounded local-room protocol framing, waveform analysis, metadata failure handling, LRC parsing, M3U round trips and PCM downmix/resampling. Playback, media-key, microphone hardware and full UI automation remain to be added.
 - [ ] Verify native installers and playback on real Windows 10 / 11 devices.
 
 ## Platform mapping

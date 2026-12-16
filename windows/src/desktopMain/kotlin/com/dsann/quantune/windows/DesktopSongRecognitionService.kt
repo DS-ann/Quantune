@@ -7,8 +7,6 @@ import com.google.gson.JsonParser
 import java.io.ByteArrayOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
@@ -43,7 +41,7 @@ data class RecognizedSong(
  */
 class DesktopSongRecognitionService {
     companion object {
-        private const val CAPTURE_RATE = 44_100
+        private const val PREFERRED_CAPTURE_RATE = 44_100
         private const val FINGERPRINT_RATE = 16_000
         private const val CAPTURE_SECONDS = 12
         private const val MIN_CAPTURE_SECONDS = 6
@@ -54,90 +52,96 @@ class DesktopSongRecognitionService {
     private val cache = ConcurrentHashMap<String, RecognizedSong>()
     @Volatile private var lastRequestAt = 0L
 
+    private data class CapturedAudio(
+        val pcm: ByteArray,
+        val sampleRate: Int,
+        val channels: Int
+    )
+
     fun recognize(onStage: (String) -> Unit = {}): RecognizedSong {
         onStage("Listening through the default Windows microphone…")
-        val capturedPcm = captureMicrophone()
+        val captured = captureMicrophone()
+        onStage("Preparing microphone audio…")
+        val monoPcm = DesktopPcmAudio.downmixToMono(captured.pcm, captured.channels)
         onStage("Building an audio fingerprint…")
-        val mono16k = resamplePcm(capturedPcm, CAPTURE_RATE, FINGERPRINT_RATE)
+        val mono16k = DesktopPcmAudio.resampleMono16Le(
+            monoPcm,
+            captured.sampleRate,
+            FINGERPRINT_RATE
+        )
         val signature = ShazamCompatibleFingerprint.create(mono16k)
-        val durationMs = capturedPcm.size.toLong() * 1000L / (CAPTURE_RATE * 2L)
+        val durationMs = (monoPcm.size.toLong() / 2L) * 1000L / captured.sampleRate
         onStage("Searching for a match…")
         return lookup(signature, durationMs)
     }
 
-    private fun captureMicrophone(): ByteArray {
-        val format = AudioFormat(
-            AudioFormat.Encoding.PCM_SIGNED,
-            CAPTURE_RATE.toFloat(),
-            16,
-            1,
-            2,
-            CAPTURE_RATE.toFloat(),
-            false
-        )
-        val info = DataLine.Info(TargetDataLine::class.java, format)
-        require(AudioSystem.isLineSupported(info)) {
-            "No Windows microphone supports 44.1 kHz mono PCM input. Check the Windows sound input settings."
-        }
-
-        val line = AudioSystem.getLine(info) as? TargetDataLine
-            ?: throw IllegalStateException("The selected microphone is not available.")
-        val expectedBytes = CAPTURE_RATE * 2 * CAPTURE_SECONDS
-        val buffer = ByteArray(8192)
-        val output = ByteArrayOutputStream(expectedBytes)
-
-        try {
-            line.open(format, max(buffer.size * 2, 16_384))
-            line.start()
-            while (output.size() < expectedBytes) {
-                val remaining = expectedBytes - output.size()
-                val count = line.read(buffer, 0, minOf(buffer.size, remaining))
-                if (count < 0) throw IllegalStateException("The microphone stopped before capture completed.")
-                if (count > 0) output.write(buffer, 0, count)
-            }
-        } catch (error: Exception) {
-            if (error is IllegalStateException) throw error
-            throw IllegalStateException(
-                "Quantune could not access the Windows microphone. Check Windows microphone privacy and input-device settings.",
-                error
+    private fun captureMicrophone(): CapturedAudio {
+        val candidateFormats = listOf(
+            PREFERRED_CAPTURE_RATE to 1,
+            48_000 to 1,
+            PREFERRED_CAPTURE_RATE to 2,
+            48_000 to 2
+        ).map { (sampleRate, channels) ->
+            AudioFormat(
+                AudioFormat.Encoding.PCM_SIGNED,
+                sampleRate.toFloat(),
+                16,
+                channels,
+                channels * 2,
+                sampleRate.toFloat(),
+                false
             )
-        } finally {
-            runCatching { if (line.isRunning) line.stop() }
-            runCatching { line.flush() }
-            runCatching { line.close() }
+        }
+        var lastFailure: Throwable? = null
+
+        for (format in candidateFormats) {
+            val info = DataLine.Info(TargetDataLine::class.java, format)
+            if (!AudioSystem.isLineSupported(info)) continue
+
+            val line = runCatching { AudioSystem.getLine(info) as TargetDataLine }
+                .getOrElse {
+                    lastFailure = it
+                    continue
+                }
+            val frameSize = format.frameSize
+            val expectedBytes = format.sampleRate.toInt() * frameSize * CAPTURE_SECONDS
+            val minimumBytes = format.sampleRate.toInt() * frameSize * MIN_CAPTURE_SECONDS
+            val buffer = ByteArray(8192)
+            val output = ByteArrayOutputStream(expectedBytes)
+
+            try {
+                line.open(format, max(buffer.size * 2, 16_384))
+                line.start()
+                while (output.size() < expectedBytes) {
+                    val remaining = expectedBytes - output.size()
+                    val count = line.read(buffer, 0, minOf(buffer.size, remaining))
+                    if (count < 0) {
+                        throw IllegalStateException("The microphone stopped before capture completed.")
+                    }
+                    if (count > 0) output.write(buffer, 0, count)
+                }
+                val pcm = output.toByteArray()
+                require(pcm.size >= minimumBytes) {
+                    "Not enough microphone audio was captured. Please try again."
+                }
+                return CapturedAudio(pcm, format.sampleRate.toInt(), format.channels)
+            } catch (error: Exception) {
+                lastFailure = error
+            } finally {
+                runCatching { if (line.isRunning) line.stop() }
+                runCatching { line.flush() }
+                runCatching { line.close() }
+            }
         }
 
-        val pcm = output.toByteArray()
-        require(pcm.size >= CAPTURE_RATE * 2 * MIN_CAPTURE_SECONDS) {
-            "Not enough microphone audio was captured. Please try again."
-        }
-        return pcm
+        throw IllegalStateException(
+            "Quantune could not capture audio from the default Windows microphone. " +
+                "It tried 44.1 kHz and 48 kHz mono/stereo PCM. Check Windows microphone privacy " +
+                "and select an available input device.",
+            lastFailure
+        )
     }
 
-    private fun resamplePcm(input: ByteArray, inputRate: Int, outputRate: Int): ByteArray {
-        require(input.size >= 2 && input.size % 2 == 0) { "The microphone returned invalid PCM audio." }
-        val source = ShortArray(input.size / 2)
-        ByteBuffer.wrap(input).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(source)
-
-        val ratio = outputRate.toDouble() / inputRate
-        val outputCount = (source.size * ratio).toInt()
-        val output = ByteArray(outputCount * 2)
-        val target = ByteBuffer.wrap(output).order(ByteOrder.LITTLE_ENDIAN)
-
-        for (index in 0 until outputCount) {
-            val sourcePosition = index / ratio
-            val left = sourcePosition.toInt().coerceIn(0, source.lastIndex)
-            val right = (left + 1).coerceAtMost(source.lastIndex)
-            val fraction = sourcePosition - left
-            val sample = (
-                source[left] * (1.0 - fraction) + source[right] * fraction
-            ).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            target.putShort(sample.toShort())
-        }
-        return output
-    }
-
-    @Synchronized
     private fun lookup(signature: String, durationMs: Long): RecognizedSong {
         val cacheKey = sha256(signature)
         cache[cacheKey]?.let { return it }
