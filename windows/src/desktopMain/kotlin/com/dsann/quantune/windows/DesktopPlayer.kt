@@ -86,6 +86,7 @@ class DesktopPlayer {
             ?: File(System.getProperty("user.home"), "Quantune/Downloads").path
     )
     @Volatile private var remoteStreamPlayer = DesktopRemoteStreamPlayer()
+    @Volatile private var localRoomExpectedHostAddress: String? = null
     @Volatile private var audioStreamProxy: DesktopAudioStreamProxy? = null
     @Volatile private var activeProxySessionId: String? = null
     @Volatile private var isRemoteStreaming = false
@@ -1697,6 +1698,10 @@ class DesktopPlayer {
         room.sendHostPlayback(isPlaying, current, positionMs)
     }
 
+    fun setLocalRoomExpectedHostAddress(address: String?) {
+        localRoomExpectedHostAddress = address?.trim()?.takeIf { it.isNotBlank() }
+    }
+
     fun applyRemoteRoomPlayback(state: DesktopRemotePlaybackState) {
         if (state.sequence <= lastAppliedRoomSequence || state.track == null) return
         lastAppliedRoomSequence = state.sequence
@@ -1709,7 +1714,7 @@ class DesktopPlayer {
                 val failures = mutableListOf<String>()
                 localFiles.forEach { shared ->
                     runCatching {
-                        val downloaded = localRoomFileServer.download(shared)
+                        val downloaded = localRoomFileServer.download(shared, localRoomExpectedHostAddress)
                         Track(
                             file = downloaded,
                             title = shared.title.ifBlank { downloaded.nameWithoutExtension },

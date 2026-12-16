@@ -231,6 +231,9 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
     LaunchedEffect(roomClient.role, roomClient.isInRoom) {
         player.isRoomGuest = roomClient.isInRoom && roomClient.role == "GUEST"
     }
+    LaunchedEffect(roomClient.localRoomHostAddress) {
+        player.setLocalRoomExpectedHostAddress(roomClient.localRoomHostAddress)
+    }
     LaunchedEffect(roomClient.remotePlayback?.sequence, roomClient.role) {
         val remote = roomClient.remotePlayback
         if (roomClient.role == "GUEST" && remote != null) {

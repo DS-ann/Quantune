@@ -127,6 +127,8 @@ class DesktopListenTogetherClient : AutoCloseable {
         private set
     var localAddress by mutableStateOf<String?>(null)
         private set
+    var localRoomHostAddress by mutableStateOf<String?>(null)
+        private set
     var localDiscoveryStatus by mutableStateOf("Nearby room discovery has not started.")
         private set
     var onLocalPlaybackControl: ((Boolean) -> Unit)? = null
@@ -223,6 +225,7 @@ class DesktopListenTogetherClient : AutoCloseable {
         val room = localTransport.host(clean)
         localMode = true
         localUserName = clean
+        localRoomHostAddress = null
         currentUserId = java.util.UUID.randomUUID().toString()
         roomCode = room.pin
         role = "HOST"
@@ -254,6 +257,7 @@ class DesktopListenTogetherClient : AutoCloseable {
         leaveRoom(updateMessage = false)
         localMode = true
         localUserName = clean
+        localRoomHostAddress = room.hostAddress
         joinPending = true
         connectionState = "Connecting"
         statusMessage = "Connecting directly to " + room.serviceName + "…"
@@ -496,6 +500,7 @@ class DesktopListenTogetherClient : AutoCloseable {
         if (localMode) {
             val previousRole = role
             localMode = false
+            localRoomHostAddress = null
             localTransport.stop()
             localAddress = null
             clearRoomState()
@@ -537,6 +542,7 @@ class DesktopListenTogetherClient : AutoCloseable {
     }
 
     private fun clearRoomState() {
+        localRoomHostAddress = null
         roomCode = null
         role = "NONE"
         currentUserId = null

@@ -5,6 +5,7 @@ import com.sun.net.httpserver.HttpServer
 import java.io.File
 import java.io.FileOutputStream
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.URI
@@ -170,9 +171,10 @@ internal class DesktopRoomFileServer : AutoCloseable {
         }
     }
 
-    fun download(shared: DesktopSharedTrack): File {
-        val remoteUrl = shared.localFileUrl?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+    fun download(shared: DesktopSharedTrack, expectedHostAddress: String?): File {
+        val remoteUrl = shared.localFileUrl
             ?: throw IllegalArgumentException("The shared local-file URL is missing.")
+        validateLocalRoomDownloadUrl(remoteUrl, expectedHostAddress)
         val id = sha256(shared.id).take(32)
         val extension = File(shared.localFileName.orEmpty()).extension
             .lowercase()
@@ -304,4 +306,40 @@ internal class DesktopRoomFileServer : AutoCloseable {
         files.clear()
         pathToId.clear()
     }
+}
+
+
+/** Validate peer-provided URLs before opening any socket. */
+internal fun validateLocalRoomDownloadUrl(value: String, expectedHostAddress: String?): URI {
+    val expected = expectedHostAddress?.trim()
+        ?: throw IllegalArgumentException("The local room host address is unavailable.")
+    fun isPrivateIpv4(raw: String): Boolean {
+        val parts = raw.split('.')
+        if (parts.size != 4 || parts.any { it.isEmpty() || it.length > 3 || !it.all(Char::isDigit) }) return false
+        val octets = parts.map { it.toIntOrNull() ?: return false }
+        if (octets.any { it !in 0..255 }) return false
+        val address = runCatching { InetAddress.getByAddress(octets.map { it.toByte() }.toByteArray()) }.getOrNull()
+            ?: return false
+        return address is Inet4Address && address.isSiteLocalAddress &&
+            !address.isLoopbackAddress && !address.isLinkLocalAddress && !address.isMulticastAddress
+    }
+    require(isPrivateIpv4(expected)) { "The joined local room host address is not a private IPv4 address." }
+    val uri = runCatching { URI(value) }.getOrNull()
+        ?: throw IllegalArgumentException("The shared local-file URL is invalid.")
+    require(uri.scheme.equals("http", true)) { "Local room files must use the room's HTTP transfer endpoint." }
+    require(uri.userInfo == null && uri.query == null && uri.fragment == null) {
+        "The shared local-file URL contains unsupported URL fields."
+    }
+    val host = uri.host ?: throw IllegalArgumentException("The shared local-file URL has no host.")
+    require(host.equals(expected, true) && isPrivateIpv4(host)) {
+        "The shared local-file URL does not belong to the connected room host."
+    }
+    require(uri.port in 1..65535) { "The shared local-file URL has an invalid port." }
+    val segments = uri.path.split('/').filter { it.isNotEmpty() }
+    require(segments.size == 3) { "The shared local-file URL path is invalid." }
+    require(segments[0].matches(Regex("[A-Za-z0-9_-]{24,64}")) &&
+        segments[1].matches(Regex("[A-Fa-f0-9]{32}"))) {
+        "The shared local-file URL does not match a Quantune room file endpoint."
+    }
+    return uri
 }
