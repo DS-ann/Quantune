@@ -10,6 +10,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.assertNull
+import kotlin.test.assertEquals
 
 class DesktopMediaMetadataServiceTest {
     @Test
@@ -55,6 +56,24 @@ class DesktopMediaMetadataServiceTest {
     fun rejectsMalformedAndOversizedArtworkPayloads() {
         assertFalse(DesktopMediaMetadataService.isSupportedImage(byteArrayOf(1, 2, 3, 4)))
         assertFalse(DesktopMediaMetadataService.isSupportedImage(ByteArray(8 * 1024 * 1024 + 1)))
+    }
+
+    @Test
+    fun trackModelRetainsEmbeddedGenreMetadata() {
+        val file = File.createTempFile("quantune-genre-track-", ".mp3")
+        try {
+            val track = Track(
+                file = file,
+                title = "Night Drive",
+                artist = "Sample Artist",
+                album = "City Lights",
+                genre = "Electronic"
+            )
+            assertEquals("Electronic", track.genre)
+            assertEquals("Electronic", track.copy(title = "Night Drive (Edit)").genre)
+        } finally {
+            file.delete()
+        }
     }
 
 }

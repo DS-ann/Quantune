@@ -24,7 +24,7 @@ Last updated: 2026-12-14
 - [x] Import / export M3U and M3U8 playlists, including relative paths, Windows drive-letter paths and file URIs; exports preserve playlist metadata and repeated entries.
 - [x] Read embedded audio title, artist, album, duration and cover-art tags through jaudiotagger.
 - [x] Display embedded artwork in library rows, queue/playlist track rows, the mini-player and floating mini-player; the shared cache also feeds tray and SMTC artwork.
-- [x] Edit title, artist and album tags directly in local files; embed validated JPG / PNG cover artwork.
+- [x] Edit title, artist, album and genre tags directly in local files; embed validated image artwork.
 - [x] Local LRC sidecar parsing and synchronized-line timeline.
 - [~] Multi-provider lyrics lookup in the Windows chain: official YouTube Music, Better Lyrics / Apple Music TTML, LyricsPlus, QQ Music QRC, KuGou KRC, Bini, SyncLRC, NetEase, LiriQo, Unison, Genius and LRCLIB. Provider endpoints and returned payloads require live-track verification.
 - [x] LyricsPlus syllable timing, Bini TTML word spans, NetEase YRC word timing, LiriQo timed-word parsing, and QRC/KRC word-token parsing where the source returns usable timing.

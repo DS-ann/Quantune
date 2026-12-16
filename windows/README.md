@@ -36,7 +36,7 @@ The current Windows workflow therefore does not claim to Authenticode-sign the E
 ## Implemented Windows features
 
 - Compose Desktop UI with Explore, Library, Queue, Lyrics, Playlists, Liked Songs, Listening History, Song Recognition and Settings.
-- Local audio file and recursive folder import; title / artist search across the local library. Java Sound decoders cover MP3, WAV, AIFF, AU, FLAC, AAC/M4A, Ogg Vorbis, APE, ALAC and Opus. ALAC and Opus use pure-Java Java Sound SPI decoders; sample-file verification is still required.
+- Local audio file and recursive folder import; Tracks / Artists / Albums / Genres library views, group drill-down, and title / artist / album / genre search. Java Sound decoders cover MP3, WAV, AIFF, AU, FLAC, AAC/M4A, Ogg Vorbis, APE, ALAC and Opus. ALAC and Opus use pure-Java Java Sound SPI decoders; sample-file verification is still required.
 - Local playback controls, queue reorder, shuffle, repeat, seek and volume.
 - Persistent library, queue, liked tracks, listening history, playlists and a dedicated offline Downloads collection.
 - Import Android Room databases: migrate playlist titles / metadata, YouTube-backed playlist songs and listening history; Android-local MediaStore IDs are reported as unavailable because they do not identify Windows files.
@@ -49,7 +49,7 @@ The current Windows workflow therefore does not claim to Authenticode-sign the E
 - Playlist search and persistent sorting, upload of eligible device playlists to YouTube Music, stored remote playlist links, and deletion of the linked online copy without deleting the local playlist.
 - Queue-to-playlist creation with an explicit This device / YouTube Music destination; device playlists preserve queue order and repeated entries.
 - Add / remove tracks from playlists, remove library entries and import / export M3U / M3U8 playlists with relative paths.
-- Read embedded title, artist, album, duration and cover-art tags; display embedded artwork in track rows and player windows; validate image payloads through Java ImageIO with size/pixel limits before embedding.
+- Read embedded title, artist, album, genre, duration and cover-art tags; display embedded artwork in track rows and player windows; edit title, artist, album and genre; validate image payloads through Java ImageIO with size/pixel limits before embedding.
 - Listen Together internet rooms: create / join by room code, host approval, room member list, synchronized YouTube Music playback and queue, chat, server time-sync and automatic reconnect.
 - Listen Together local-Wi-Fi rooms: mDNS discovery, manual IP:port joining, six-digit host PIN, join approval, local chat and synchronized playback/queue. PINs are not published in discovery records and per-address join attempts are rate-limited.
 - Host-to-guest local audio sharing over a room-token-protected HTTP endpoint with Range support; guests download shared tracks into a bounded local cache before playback.
