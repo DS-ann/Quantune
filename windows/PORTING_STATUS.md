@@ -20,7 +20,7 @@ Last updated: 2026-12-14
 - [x] Upload eligible device playlists to a connected YouTube Music account, persist the remote link, and remove the linked local offline mirror when the online playlist is deleted.
 - [x] Reconcile the complete YouTube Music playlist library and remove linked local offline mirrors for playlists deleted externally; incomplete/failed pagination never triggers deletion reconciliation.
 - [x] Add / remove playlist entries and remove tracks from the local library.
-- [x] Import / export M3U and M3U8 playlists, including relative file paths.
+- [x] Import / export M3U and M3U8 playlists, including relative paths, Windows drive-letter paths and file URIs; exports preserve playlist metadata and repeated entries.
 - [x] Read embedded audio title, artist, album, duration and cover-art tags through jaudiotagger.
 - [x] Display embedded artwork in library rows, the mini-player and floating mini-player.
 - [x] Edit title, artist and album tags directly in local files; embed validated JPG / PNG cover artwork.
