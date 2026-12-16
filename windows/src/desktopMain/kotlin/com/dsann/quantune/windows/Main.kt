@@ -1926,6 +1926,8 @@ private fun SettingsPage(player: DesktopPlayer) {
         var updateStatus by remember { mutableStateOf("Check whether a newer Windows release is available.") }
         var updateResult by remember { mutableStateOf<DesktopWindowsUpdateResult?>(null) }
         var isCheckingUpdates by remember { mutableStateOf(false) }
+        var isDownloadingUpdate by remember { mutableStateOf(false) }
+        var downloadedUpdateInstaller by remember { mutableStateOf<File?>(null) }
         val updateScope = rememberCoroutineScope()
         SettingRow(
             "Quantune for Windows updates",
@@ -1963,10 +1965,50 @@ private fun SettingsPage(player: DesktopPlayer) {
             lineHeight = 16.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
         )
-        updateResult?.releaseUrl?.let { releaseUrl ->
-            if (updateResult?.updateAvailable == true) {
-                OutlinedButton(onClick = { openExternalUrl(releaseUrl) }) {
-                    Text("View Windows release")
+        updateResult?.let { availableUpdate ->
+            if (availableUpdate.updateAvailable) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        enabled = !isDownloadingUpdate && availableUpdate.installerUrl != null &&
+                            availableUpdate.checksumUrl != null,
+                        onClick = {
+                            updateScope.launch {
+                                isDownloadingUpdate = true
+                                downloadedUpdateInstaller = null
+                                updateStatus = "Downloading and verifying the Windows installer…"
+                                val result = withContext(Dispatchers.IO) {
+                                    runCatching { DesktopWindowsUpdateService.downloadAndVerifyInstaller(availableUpdate) }
+                                }
+                                result.onSuccess { installer ->
+                                    downloadedUpdateInstaller = installer
+                                    updateStatus = "Installer downloaded and SHA-256 verified: " + installer.name
+                                }.onFailure { error ->
+                                    updateStatus = error.message ?: "Could not download the Windows installer."
+                                }
+                                isDownloadingUpdate = false
+                            }
+                        }
+                    ) {
+                        Text(if (isDownloadingUpdate) "Downloading…" else "Download and verify installer")
+                    }
+                    availableUpdate.releaseUrl?.let { url ->
+                        OutlinedButton(onClick = { openExternalUrl(url) }) { Text("Release page") }
+                    }
+                }
+                downloadedUpdateInstaller?.let { installer ->
+                    OutlinedButton(
+                        onClick = {
+                            runCatching { java.awt.Desktop.getDesktop().open(installer) }
+                                .onFailure { error ->
+                                    updateStatus = error.message ?: "Windows could not open the downloaded installer."
+                                }
+                        }
+                    ) { Text("Open installer to update") }
+                    Text(
+                        "The installer opens only after you press this button. Windows controls the installation prompt.",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f)
+                    )
                 }
             }
         }
