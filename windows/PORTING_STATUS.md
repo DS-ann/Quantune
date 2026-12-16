@@ -56,7 +56,7 @@ Last updated: 2026-12-14
 - [x] HTTP Range resume for each resolver's own partial stream file; route-specific partial files prevent mixing bytes from different signed URLs.
 - [x] Windows-local BotGuard challenge execution in JavaFX WebView; player-request and streaming/GVS PO tokens are generated on-device and attached to their respective requests.
 - [~] Some challenges may still fail under JavaFX WebView or require additional current browser signals; those tracks fall through to the next resolver.
-- [~] Signed-in YouTube Music route: embedded Windows sign-in flow, per-user DPAPI-protected session storage, and signed-in InnerTube client fallbacks are implemented. Actual Google sign-in acceptance, cookie retrieval, session expiry/refresh and playback still require verification on physical Windows 10 / 11 devices.
+- [~] Signed-in YouTube Music route: embedded Windows sign-in flow, per-user DPAPI-protected session storage, signed-in InnerTube client fallbacks and HTTP-401 session invalidation are implemented. Actual Google sign-in acceptance, cookie retrieval, expiry behaviour and authenticated playback still require verification on physical Windows 10 / 11 devices.
 - [x] Official YouTube Music lyrics tab lookup on Windows, ahead of community fallbacks, with LRC and TTML parsing when available.
 - [x] AI lyrics translation / pronunciation transcription with OpenRouter, OpenAI-compatible providers, Claude, DeepL and custom HTTPS endpoints; provider keys use Windows DPAPI and translated lines retain source timestamps.
 - [~] Better Lyrics / Apple Music, QQ, KuGou, Unison and Genius provider adapters are implemented; live endpoint availability and sample-song timing need testing.

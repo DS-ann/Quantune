@@ -220,6 +220,14 @@ internal class DesktopInnerTubePlaybackResolver {
                     videoId
                 ).copy(extractor = "Signed-in clients · ${candidate.label}")
             } catch (error: Exception) {
+                val detail = error.message.orEmpty()
+                if (detail.contains("HTTP 401")) {
+                    DesktopAccountSession.markSessionExpired()
+                    throw IllegalStateException(
+                        "Your YouTube Music session has expired. Reconnect the account in Settings; anonymous playback fallback remains available.",
+                        error
+                    )
+                }
                 failures += candidate.label + ": " + (error.message ?: error.javaClass.simpleName).take(150)
             }
         }

@@ -21,6 +21,9 @@ import java.nio.charset.StandardCharsets
 import java.util.Base64
 import java.util.Locale
 import java.util.prefs.Preferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.swing.SwingUtilities
 
@@ -48,6 +51,9 @@ object DesktopAccountSession {
 
     @Volatile private var cookieHeader: String? = restoreProtectedCookie()
     @Volatile private var signInStage: Stage? = null
+    private var revisionState by mutableIntStateOf(0)
+
+    val sessionVersion: Int get() = revisionState
 
     val isConnected: Boolean
         get() = !cookieHeader.isNullOrBlank()
@@ -62,6 +68,16 @@ object DesktopAccountSession {
     fun disconnect() {
         cookieHeader = null
         runCatching { preferences.remove(PREF_KEY); preferences.flush() }
+        revisionState += 1
+    }
+
+    /** Invalidates credentials only after an authoritative HTTP 401 from YouTube. */
+    @Synchronized
+    internal fun markSessionExpired() {
+        if (cookieHeader == null) return
+        cookieHeader = null
+        runCatching { preferences.remove(PREF_KEY); preferences.flush() }
+        revisionState += 1
     }
 
     fun openSignInWindow(onConnected: (Boolean) -> Unit = {}) {
@@ -241,6 +257,7 @@ object DesktopAccountSession {
             preferences.put(PREF_KEY, Base64.getEncoder().encodeToString(protected))
             preferences.flush()
             cookieHeader = value
+            revisionState += 1
             protected.fill(0)
         } finally {
             plain.fill(0)

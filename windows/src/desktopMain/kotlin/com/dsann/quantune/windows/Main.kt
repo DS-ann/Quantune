@@ -1839,7 +1839,7 @@ private fun openExternalUrl(value: String) {
 
 @Composable
 private fun SettingsPage(player: DesktopPlayer) {
-    var accountConnected by remember { mutableStateOf(DesktopAccountSession.isConnected) }
+    var accountConnected by remember(DesktopAccountSession.sessionVersion) { mutableStateOf(DesktopAccountSession.isConnected) }
     var translationSettings by remember { mutableStateOf(player.lyricsTranslationSettings) }
     var showTranslationConfiguration by remember { mutableStateOf(false) }
     var translationProviderMenuOpen by remember { mutableStateOf(false) }
@@ -1893,13 +1893,13 @@ private fun SettingsPage(player: DesktopPlayer) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (accountConnected) "Connected" else "Not connected",
+                    if (DesktopAccountSession.isConnected && accountConnected) "Connected" else "Sign in required",
                     fontSize = 11.sp,
                     color = if (accountConnected) Color(0xFF57B88A)
                     else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                 )
                 Spacer(Modifier.width(8.dp))
-                if (accountConnected) {
+                if (DesktopAccountSession.isConnected && accountConnected) {
                     OutlinedButton(onClick = {
                         DesktopAccountSession.disconnect()
                         accountConnected = false
