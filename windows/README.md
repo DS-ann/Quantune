@@ -7,15 +7,12 @@ This folder contains the independent Windows desktop application target. The And
 Use JDK 21 or newer and the repository Gradle wrapper:
 
 ~~~powershell
-.\gradlew.bat -p windows --no-daemon clean desktopTest packageWindowsZip packageDistributionForCurrentOS
+.\gradlew.bat -p windows --no-daemon clean desktopTest packageWindowsInstallersZip
 ~~~
 
 Build outputs:
 
-- `windows/build/distributions/Quantune-Windows.zip` — self-contained app image.
-- `windows/build/compose/binaries/main/exe/Quantune-VERSION.exe` — Windows installer.
-- `windows/build/compose/binaries/main/msi/Quantune-VERSION.msi` — MSI installer.
-- `windows/build/distributions/Quantune-Windows-SHA256SUMS.txt` — SHA-256 checksums for the generated packages in CI.
+- `windows/build/distributions/Quantune-Windows-Installers.zip` — the only distributable ZIP, containing exactly one `Quantune-Windows-VERSION.exe` setup installer and one `Quantune-Windows-VERSION.msi` installer. The EXE is the simplest standard setup option; the MSI is available for Windows installer-management workflows.
 
 The installer version is read from the Windows branch's `windows/version.properties` (`VERSION_NAME`). Windows MSI/EXE packages require a numeric `MAJOR.MINOR.BUILD` version; the Gradle build validates the Windows version limits before packaging.
 
@@ -23,9 +20,9 @@ The installer version is read from the Windows branch's `windows/version.propert
 
 The Windows MSI and EXE installers use a fixed Quantune `upgradeUuid` in `windows/build.gradle.kts`. Keep this UUID unchanged for every future release. When the package version increases, running the newer MSI or EXE installer upgrades the existing Quantune installation instead of registering it as a separate application.
 
-To publish an upgrade, increase `VERSION_NAME` in `windows/version.properties`, build the Windows packages, and distribute the newer MSI or EXE. The GitHub Actions workflow also runs when `windows/version.properties` changes and verifies that both versioned installers were generated.
+To publish an upgrade, increase `VERSION_NAME` in `windows/version.properties`, build the Windows packages, and distribute the newer installer bundle ZIP. The GitHub Actions workflow verifies that the archive contains exactly the two versioned installer files.
 
-Quantune for Windows includes a Settings → Windows app updates check that reads only stable `windows-vMAJOR.MINOR.BUILD` releases, downloads the MSI/EXE plus its SHA-256 sidecar, verifies the file, and then asks the user to open the installer. It does not execute installers automatically. Users of the ZIP build must close Quantune and replace the extracted application folder manually.
+Quantune for Windows includes a Settings → Windows app updates check that reads only stable `windows-vMAJOR.MINOR.BUILD` releases, downloads the single installer ZIP, verifies it against GitHub's SHA-256 asset digest, and safely extracts the MSI and EXE into the user's Downloads folder. The MSI is offered as the default update action; the EXE remains available as an alternative. Quantune never starts an installer automatically.
 
 ## Windows signing
 
@@ -69,8 +66,8 @@ The current Windows workflow therefore does not claim to Authenticode-sign the E
 - Native Windows System Media Transport Controls session with title, artist, album, artwork, timeline position, play/pause/next/previous/stop and seek-event routing; this uses a packaged WinRT/.NET bridge.
 - Windows global play / pause, previous and next multimedia key registrations.
 - Close-to-tray playback, plus separate always-on-top mini-player and lyrics windows.
-- Self-contained Windows runtime, ZIP package, EXE installer and MSI installer.
-- Independent Windows version file and versioned release workflow that advances/reuses the assigned version safely, keeps a stable MSI/EXE upgrade identity, generates SHA-256 checksums and provides a Windows-only Settings update check.
+- Self-contained Windows runtime and one published ZIP containing exactly one EXE installer and one MSI installer.
+- Independent Windows version file and versioned release workflow that advances/reuses the assigned version safely, keeps a stable MSI/EXE upgrade identity, publishes one verified installer ZIP and provides a Windows-only Settings update check.
 
 ## Windows-specific replacements
 

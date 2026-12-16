@@ -56,7 +56,6 @@ kotlin {
                 implementation("org.xerial:sqlite-jdbc:3.47.1.0")
                 implementation("org.openjfx:javafx-base:21.0.13.1:win")
                 implementation("org.openjfx:javafx-graphics:21.0.13.1:win")
-                implementation("org.openjfx:javafx-controls:21.0.13.1:win")
                 implementation("org.openjfx:javafx-media:21.0.13.1:win")
                 implementation("org.openjfx:javafx-swing:21.0.13.1:win")
                 implementation("org.openjfx:javafx-web:21.0.13.1:win")
@@ -88,12 +87,15 @@ val buildWindowsSmtcBridge = tasks.register<Exec>("buildWindowsSmtcBridge") {
         "--runtime", "win-x64",
         "--self-contained", "true",
         "-p:PublishSingleFile=true",
-        "-p:IncludeNativeLibrariesForSelfExtract=true",
+        "-p:PublishAot=true",
+        "-p:OptimizationPreference=Size",
+        "-p:StripSymbols=true",
         "-o", smtcPublishDirectory.get().asFile.absolutePath
     )
     doLast {
         val executable = smtcPublishDirectory.get().file("QuantuneSmtc.exe").asFile
         check(executable.isFile) { "The Windows media-session bridge was not published." }
+        logger.lifecycle("Native Windows media bridge size: ${executable.length()} bytes")
         copy {
             from(executable)
             into(smtcResourceDirectory)
@@ -141,11 +143,33 @@ compose.desktop {
     }
 }
 
-tasks.register<Zip>("packageWindowsZip") {
+
+tasks.register<Zip>("packageWindowsInstallersZip") {
     group = "distribution"
-    description = "Build a self-contained Windows application image and package it as a ZIP."
-    dependsOn("createDistributable")
-    archiveFileName.set("Quantune-Windows.zip")
+    description = "Package exactly one EXE installer and one MSI installer into a single download."
+    dependsOn("packageDistributionForCurrentOS")
+    archiveFileName.set("Quantune-Windows-Installers.zip")
     destinationDirectory.set(layout.buildDirectory.dir("distributions"))
-    from(layout.buildDirectory.dir("compose/binaries/main/app/Quantune"))
+    isReproducibleFileOrder = true
+    isPreserveFileTimestamps = false
+
+    from(layout.buildDirectory.dir("compose/binaries/main/exe")) {
+        include("Quantune-${windowsPackageVersion}.exe")
+        rename { "Quantune-Windows-${windowsPackageVersion}.exe" }
+    }
+    from(layout.buildDirectory.dir("compose/binaries/main/msi")) {
+        include("Quantune-${windowsPackageVersion}.msi")
+        rename { "Quantune-Windows-${windowsPackageVersion}.msi" }
+    }
+
+    doFirst {
+        val exe = layout.buildDirectory.file(
+            "compose/binaries/main/exe/Quantune-${windowsPackageVersion}.exe"
+        ).get().asFile
+        val msi = layout.buildDirectory.file(
+            "compose/binaries/main/msi/Quantune-${windowsPackageVersion}.msi"
+        ).get().asFile
+        check(exe.isFile && exe.length() > 0L) { "The Windows EXE installer was not generated." }
+        check(msi.isFile && msi.length() > 0L) { "The Windows MSI installer was not generated." }
+    }
 }

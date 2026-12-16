@@ -3,14 +3,16 @@ package com.dsann.quantune.windows
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonParser
+import java.io.BufferedInputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
-import java.io.File
-import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 
 data class DesktopWindowsUpdateResult(
     val currentVersion: String,
@@ -18,7 +20,7 @@ data class DesktopWindowsUpdateResult(
     val releaseUrl: String? = null,
     val installerAssetName: String? = null,
     val installerUrl: String? = null,
-    val checksumUrl: String? = null,
+    val installerSha256: String? = null,
     val message: String,
     val updateAvailable: Boolean = false
 )
@@ -28,7 +30,9 @@ internal object DesktopWindowsUpdateService {
     private const val RELEASES_URL =
         "https://api.github.com/repos/DS-ann/Quantune/releases?per_page=100"
     private const val MAX_RESPONSE_BYTES = 1_000_000
-    private const val MAX_INSTALLER_BYTES = 650L * 1024L * 1024L
+    private const val MAX_INSTALLER_BYTES = 600L * 1024L * 1024L
+    private const val MAX_EXTRACTED_FILE_BYTES = 300L * 1024L * 1024L
+    private const val MAX_EXTRACTED_TOTAL_BYTES = 600L * 1024L * 1024L
     private val trustedAssetHosts = setOf("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com")
 
     fun check(currentVersion: String): DesktopWindowsUpdateResult {
@@ -78,7 +82,7 @@ internal object DesktopWindowsUpdateService {
         if (latest == null) {
             return DesktopWindowsUpdateResult(
                 currentVersion = currentVersion,
-                message = "No stable Windows release has been published yet."
+                message = "No stable Windows installer bundle has been published yet."
             )
         }
         if (compareVersions(latest.versionParts, current) <= 0) {
@@ -88,7 +92,7 @@ internal object DesktopWindowsUpdateService {
                 releaseUrl = latest.url,
                 installerAssetName = latest.installerAssetName,
                 installerUrl = latest.installerUrl,
-                checksumUrl = latest.checksumUrl,
+                installerSha256 = latest.installerSha256,
                 message = "Quantune for Windows is up to date (version " + currentVersion + ")."
             )
         }
@@ -98,7 +102,7 @@ internal object DesktopWindowsUpdateService {
             releaseUrl = latest.url,
             installerAssetName = latest.installerAssetName,
             installerUrl = latest.installerUrl,
-            checksumUrl = latest.checksumUrl,
+            installerSha256 = latest.installerSha256,
             message = "Quantune for Windows " + latest.version + " is available. Your installed version is " + currentVersion + ".",
             updateAvailable = true
         )
@@ -108,9 +112,15 @@ internal object DesktopWindowsUpdateService {
         val version: String,
         val versionParts: List<Int>,
         val url: String,
-        val installerAssetName: String?,
-        val installerUrl: String?,
-        val checksumUrl: String?
+        val installerAssetName: String,
+        val installerUrl: String,
+        val installerSha256: String
+    )
+
+    private data class ReleaseAsset(
+        val name: String,
+        val url: String,
+        val sha256: String?
     )
 
     private fun parseWindowsRelease(element: JsonElement): WindowsRelease? {
@@ -124,101 +134,158 @@ internal object DesktopWindowsUpdateService {
         val url = objectValue.get("html_url")?.takeIf { it.isJsonPrimitive }?.asString ?: return null
         val uri = runCatching { URI(url) }.getOrNull() ?: return null
         if (uri.scheme != "https" || !uri.host.equals("github.com", true) ||
+            uri.userInfo != null || uri.query != null || uri.fragment != null ||
             uri.path != "/DS-ann/Quantune/releases/tag/" + tag
         ) return null
 
-        val parsedAssets = objectValue.get("assets")?.takeIf { it.isJsonArray }?.asJsonArray
+        val bundleName = "Quantune-Windows-" + version + "-Installers.zip"
+        val assets = objectValue.get("assets")?.takeIf { it.isJsonArray }?.asJsonArray
             ?.mapNotNull { element ->
                 val asset = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@mapNotNull null
                 val name = asset.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
-                val downloadUrl = asset.get("browser_download_url")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
+                val downloadUrl = asset.get("browser_download_url")?.takeIf { it.isJsonPrimitive }?.asString
+                    ?: return@mapNotNull null
                 val downloadUri = runCatching { URI(downloadUrl) }.getOrNull() ?: return@mapNotNull null
                 if (downloadUri.scheme != "https" || !downloadUri.host.equals("github.com", true) ||
-                    !downloadUri.path.startsWith("/DS-ann/Quantune/releases/download/" + tag + "/")
+                    downloadUri.userInfo != null || downloadUri.query != null || downloadUri.fragment != null ||
+                    downloadUri.path != "/DS-ann/Quantune/releases/download/" + tag + "/" + bundleName
                 ) return@mapNotNull null
-                name to downloadUri.toASCIIString()
+                val digestValue = asset.get("digest")?.takeIf { it.isJsonPrimitive }?.asString
+                val digest = digestValue?.removePrefix("sha256:")
+                    ?.takeIf { it.matches(Regex("""[A-Fa-f0-9]{64}""")) }
+                    ?.lowercase()
+                ReleaseAsset(name, downloadUri.toASCIIString(), digest)
             }.orEmpty()
-        val msiName = "Quantune-Windows-" + version + ".msi"
-        val exeName = "Quantune-Windows-" + version + ".exe"
-        val selected = parsedAssets.firstOrNull { it.first == msiName }
-            ?: parsedAssets.firstOrNull { it.first == exeName }
-        val checksum = selected?.let { candidate ->
-            parsedAssets.firstOrNull { it.first == candidate.first + ".sha256" }
-        }
+        val selected = assets.firstOrNull { it.name == bundleName && it.sha256 != null } ?: return null
         return WindowsRelease(
-            version,
-            parts,
-            uri.toASCIIString(),
-            selected?.first,
-            selected?.second,
-            checksum?.second
+            version = version,
+            versionParts = parts,
+            url = uri.toASCIIString(),
+            installerAssetName = selected.name,
+            installerUrl = selected.url,
+            installerSha256 = selected.sha256!!
         )
     }
 
-
-
     /**
-     * Downloads the official Windows release installer and SHA-256 sidecar,
-     * verifies the digest and atomically exposes the installer to the user.
-     * It never starts an installer process itself.
+     * Downloads the single official installer bundle, validates GitHub's SHA-256
+     * asset digest, and extracts exactly one EXE and one MSI. It never starts an installer.
+     * The MSI is returned as the default update action; the EXE remains beside it.
      */
     fun downloadAndVerifyInstaller(
         update: DesktopWindowsUpdateResult,
         destinationDirectory: File = File(System.getProperty("user.home"), "Downloads/Quantune Updates")
     ): File {
         require(update.updateAvailable) { "There is no newer Windows release to install." }
+        val version = update.latestVersion
+            ?: throw IllegalStateException("The Windows release version is missing.")
         val assetName = update.installerAssetName
-            ?: throw IllegalStateException("The Windows release does not contain an MSI or EXE installer.")
+            ?: throw IllegalStateException("The Windows release does not contain an installer ZIP.")
         val installerUrl = update.installerUrl
-            ?: throw IllegalStateException("The Windows release installer link is missing.")
-        val checksumUrl = update.checksumUrl
-            ?: throw IllegalStateException("The Windows release checksum is missing.")
-        require(assetName.matches(Regex("""Quantune-Windows-\d+\.\d+\.\d+\.(msi|exe)"""))) {
-            "The Windows release installer filename is invalid."
+            ?: throw IllegalStateException("The Windows installer ZIP link is missing.")
+        val expectedSha256 = update.installerSha256
+            ?: throw IllegalStateException("GitHub did not provide a SHA-256 digest for the installer ZIP.")
+        require(parseVersion(version) != null) { "The Windows release version is invalid." }
+        require(assetName == "Quantune-Windows-" + version + "-Installers.zip") {
+            "The Windows installer ZIP filename is invalid."
+        }
+        require(expectedSha256.matches(Regex("""[A-Fa-f0-9]{64}"""))) {
+            "The Windows installer ZIP digest is invalid."
         }
         validateReleaseAssetUrl(installerUrl)
-        validateReleaseAssetUrl(checksumUrl)
         require(destinationDirectory.exists() || destinationDirectory.mkdirs()) {
             "Could not create the Quantune update download folder."
         }
 
-        val installerTemp = File.createTempFile("quantune-update-", ".part", destinationDirectory)
-        val checksumTemp = File.createTempFile("quantune-checksum-", ".part", destinationDirectory)
+        val archiveTemp = File.createTempFile("quantune-update-", ".zip.part", destinationDirectory)
         try {
-            downloadBounded(installerUrl, installerTemp, MAX_INSTALLER_BYTES)
-            downloadBounded(checksumUrl, checksumTemp, 4096L)
-            val checksumLine = checksumTemp.readText(Charsets.UTF_8).trim()
-            val match = Regex("""^([A-Fa-f0-9]{64})\s+\*?(.+)$""").matchEntire(checksumLine)
-                ?: throw IllegalStateException("The Windows installer checksum file is malformed.")
-            require(match.groupValues[2].trim() == assetName) {
-                "The Windows checksum does not name the selected installer."
+            downloadBounded(installerUrl, archiveTemp, MAX_INSTALLER_BYTES)
+            val actual = sha256(archiveTemp)
+            require(MessageDigest.isEqual(expectedSha256.lowercase().toByteArray(), actual.toByteArray())) {
+                "The downloaded Windows installer ZIP failed SHA-256 verification."
             }
-            val expected = match.groupValues[1].lowercase()
-            val actual = sha256(installerTemp)
-            require(MessageDigest.isEqual(expected.toByteArray(), actual.toByteArray())) {
-                "The downloaded Windows installer failed SHA-256 verification."
-            }
-
-            val finalFile = File(destinationDirectory, assetName)
-            try {
-                Files.move(
-                    installerTemp.toPath(),
-                    finalFile.toPath(),
-                    StandardCopyOption.REPLACE_EXISTING,
-                    StandardCopyOption.ATOMIC_MOVE
-                )
-            } catch (_: Exception) {
-                Files.move(installerTemp.toPath(), finalFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
-            }
-            return finalFile
+            return extractInstallerBundle(archiveTemp, version, destinationDirectory)
         } catch (error: Exception) {
             throw IllegalStateException(
-                error.message ?: "Could not download and verify the Windows installer.",
+                error.message ?: "Could not download and verify the Windows installer bundle.",
                 error
             )
         } finally {
-            runCatching { installerTemp.delete() }
-            runCatching { checksumTemp.delete() }
+            runCatching { archiveTemp.delete() }
+        }
+    }
+
+    internal fun extractInstallerBundle(archive: File, version: String, destinationDirectory: File): File {
+        require(parseVersion(version) != null) { "The Windows installer version is invalid." }
+        require(archive.isFile && archive.length() in 1..MAX_INSTALLER_BYTES) {
+            "The Windows installer ZIP is missing or exceeds the allowed size."
+        }
+        require(destinationDirectory.exists() || destinationDirectory.mkdirs()) {
+            "Could not create the Quantune update download folder."
+        }
+
+        val exeName = "Quantune-Windows-" + version + ".exe"
+        val msiName = "Quantune-Windows-" + version + ".msi"
+        val expectedNames = setOf(exeName, msiName)
+        val foundNames = linkedSetOf<String>()
+        var totalExtractedBytes = 0L
+        val stagingDirectory = Files.createTempDirectory(destinationDirectory.toPath(), "quantune-installer-staging-").toFile()
+        try {
+            ZipInputStream(BufferedInputStream(archive.inputStream())).use { zip ->
+                var entry = zip.nextEntry
+                while (entry != null) {
+                    require(!entry.isDirectory) { "The Windows installer ZIP contains an unexpected directory." }
+                    val name = entry.name
+                    require(name in expectedNames && '/' !in name && '\\' !in name) {
+                        "The Windows installer ZIP contains an unexpected file: " + name.take(120)
+                    }
+                    require(foundNames.add(name)) { "The Windows installer ZIP contains a duplicate file." }
+
+                    val outputFile = File(stagingDirectory, name)
+                    FileOutputStream(outputFile).use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        var entryBytes = 0L
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            entryBytes += count
+                            totalExtractedBytes += count
+                            require(entryBytes <= MAX_EXTRACTED_FILE_BYTES &&
+                                totalExtractedBytes <= MAX_EXTRACTED_TOTAL_BYTES
+                            ) { "The Windows installer ZIP expands beyond the allowed size." }
+                            output.write(buffer, 0, count)
+                        }
+                        output.fd.sync()
+                    }
+                    require(outputFile.length() > 0L) { "The Windows installer ZIP contains an empty installer." }
+                    zip.closeEntry()
+                    entry = zip.nextEntry
+                }
+            }
+            require(foundNames == expectedNames) {
+                "The Windows installer ZIP must contain exactly one versioned EXE and one versioned MSI."
+            }
+
+            val finalExe = File(destinationDirectory, exeName)
+            val finalMsi = File(destinationDirectory, msiName)
+            moveIntoPlace(File(stagingDirectory, exeName), finalExe)
+            moveIntoPlace(File(stagingDirectory, msiName), finalMsi)
+            return finalMsi
+        } finally {
+            runCatching { stagingDirectory.deleteRecursively() }
+        }
+    }
+
+    private fun moveIntoPlace(source: File, destination: File) {
+        try {
+            Files.move(
+                source.toPath(),
+                destination.toPath(),
+                StandardCopyOption.REPLACE_EXISTING,
+                StandardCopyOption.ATOMIC_MOVE
+            )
+        } catch (_: Exception) {
+            Files.move(source.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }
     }
 
@@ -266,6 +333,7 @@ internal object DesktopWindowsUpdateService {
         val uri = runCatching { URI(value) }.getOrNull()
             ?: throw IllegalArgumentException("The Windows release asset URL is invalid.")
         require(uri.scheme == "https" && uri.host.equals("github.com", true) &&
+            uri.userInfo == null && uri.query == null && uri.fragment == null &&
             uri.path.startsWith("/DS-ann/Quantune/releases/download/windows-v")
         ) { "The Windows release asset URL is not an official Quantune GitHub download." }
     }

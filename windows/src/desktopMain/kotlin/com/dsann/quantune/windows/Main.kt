@@ -2059,18 +2059,18 @@ private fun SettingsPage(player: DesktopPlayer) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedButton(
                         enabled = !isDownloadingUpdate && availableUpdate.installerUrl != null &&
-                            availableUpdate.checksumUrl != null,
+                            availableUpdate.installerSha256 != null,
                         onClick = {
                             updateScope.launch {
                                 isDownloadingUpdate = true
                                 downloadedUpdateInstaller = null
-                                updateStatus = "Downloading and verifying the Windows installer…"
+                                updateStatus = "Downloading and verifying the Windows installer ZIP…"
                                 val result = withContext(Dispatchers.IO) {
                                     runCatching { DesktopWindowsUpdateService.downloadAndVerifyInstaller(availableUpdate) }
                                 }
                                 result.onSuccess { installer ->
                                     downloadedUpdateInstaller = installer
-                                    updateStatus = "Installer downloaded and SHA-256 verified: " + installer.name
+                                    updateStatus = "Installer ZIP verified. MSI is ready: " + installer.name + " (EXE alternative is in the same folder)."
                                 }.onFailure { error ->
                                     updateStatus = error.message ?: "Could not download the Windows installer."
                                 }
@@ -2078,7 +2078,7 @@ private fun SettingsPage(player: DesktopPlayer) {
                             }
                         }
                     ) {
-                        Text(if (isDownloadingUpdate) "Downloading…" else "Download and verify installer")
+                        Text(if (isDownloadingUpdate) "Downloading…" else "Download and verify installer ZIP")
                     }
                     availableUpdate.releaseUrl?.let { url ->
                         OutlinedButton(onClick = { openExternalUrl(url) }) { Text("Release page") }
@@ -2092,7 +2092,7 @@ private fun SettingsPage(player: DesktopPlayer) {
                                     updateStatus = error.message ?: "Windows could not open the downloaded installer."
                                 }
                         }
-                    ) { Text("Open installer to update") }
+                    ) { Text("Open MSI installer to update") }
                     Text(
                         "The installer opens only after you press this button. Windows controls the installation prompt.",
                         fontSize = 10.sp,

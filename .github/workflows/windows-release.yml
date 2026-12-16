@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   release:
-    name: Build and publish Windows ZIP, EXE and MSI
+    name: Build and publish one ZIP containing the EXE and MSI installers
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -119,27 +119,33 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Windows app image and native installers
+      - name: Build the single Windows installer bundle
         shell: pwsh
         run: |
           Set-Location release-source
-          .\gradlew.bat -p windows --no-daemon clean desktopTest packageWindowsZip packageDistributionForCurrentOS
+          .\gradlew.bat -p windows --no-daemon clean desktopTest packageWindowsInstallersZip
           $assets = Join-Path $PWD "release-assets"
           New-Item -ItemType Directory -Force -Path $assets | Out-Null
 
           $version = "${{ steps.release-version.outputs.version_name }}"
-          Copy-Item "windows/build/distributions/Quantune-Windows.zip" "$assets/Quantune-Windows-$version.zip" -ErrorAction Stop
+          $bundle = "windows/build/distributions/Quantune-Windows-Installers.zip"
+          if (-not (Test-Path $bundle -PathType Leaf)) { throw "The Windows installer ZIP was not generated." }
 
-          $exe = Get-ChildItem "windows/build/compose/binaries/main/exe" -Filter "*.exe" | Select-Object -First 1
-          $msi = Get-ChildItem "windows/build/compose/binaries/main/msi" -Filter "*.msi" | Select-Object -First 1
-          if ($null -eq $exe -or $null -eq $msi) { throw "The Windows EXE/MSI installers were not produced." }
-          Copy-Item $exe.FullName "$assets/Quantune-Windows-$version.exe"
-          Copy-Item $msi.FullName "$assets/Quantune-Windows-$version.msi"
-
-          Get-ChildItem $assets -File | ForEach-Object {
-            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
-            Set-Content -NoNewline -Path ($_.FullName + ".sha256") -Value "$hash  $($_.Name)"
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $bundle).Path)
+          try {
+            $expected = @("Quantune-Windows-$version.exe", "Quantune-Windows-$version.msi")
+            $entries = @($archive.Entries | ForEach-Object { $_.FullName })
+            if ($entries.Count -ne 2 -or @($expected | Where-Object { $_ -notin $entries }).Count -gt 0) {
+              throw "The installer ZIP does not contain exactly the expected EXE and MSI."
+            }
+          } finally {
+            $archive.Dispose()
           }
+
+          Copy-Item $bundle "$assets/Quantune-Windows-$version-Installers.zip" -ErrorAction Stop
+          $hash = (Get-FileHash "$assets/Quantune-Windows-$version-Installers.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Write-Host "Installer ZIP SHA-256: $hash"
 
       - name: Write Windows release description
         shell: pwsh
@@ -166,13 +172,11 @@ jobs:
 
           | File | Purpose |
           |---|---|
-          | Quantune-Windows-$($env:RELEASE_VERSION).exe | Standard Windows installer |
-          | Quantune-Windows-$($env:RELEASE_VERSION).msi | MSI installer |
-          | Quantune-Windows-$($env:RELEASE_VERSION).zip | Portable self-contained application image |
+          | Quantune-Windows-$($env:RELEASE_VERSION)-Installers.zip | One ZIP containing the setup EXE and MSI |
 
           **Compatibility:** Windows 10/11 x64. The installer includes the application runtime.
 
-          SHA-256 checksum files accompany each download. Windows releases are independent from the Android APK release track.
+          The ZIP contains exactly the versioned EXE and MSI installers. GitHub provides the ZIP's SHA-256 asset digest for the in-app updater. Windows releases are independent from the Android APK release track.
 
           [Source code](https://github.com/DS-ann/Quantune/tree/windows-Quantune) · [Report an issue](https://github.com/DS-ann/Quantune/issues)
           "@ | Set-Content -Encoding UTF8 release-source/release-description.md
@@ -190,9 +194,4 @@ jobs:
           overwrite_files: true
           fail_on_unmatched_files: true
           files: |
-            release-source/release-assets/Quantune-Windows-${{ steps.release-version.outputs.version_name }}.exe
-            release-source/release-assets/Quantune-Windows-${{ steps.release-version.outputs.version_name }}.exe.sha256
-            release-source/release-assets/Quantune-Windows-${{ steps.release-version.outputs.version_name }}.msi
-            release-source/release-assets/Quantune-Windows-${{ steps.release-version.outputs.version_name }}.msi.sha256
-            release-source/release-assets/Quantune-Windows-${{ steps.release-version.outputs.version_name }}.zip
-            release-source/release-assets/Quantune-Windows-${{ steps.release-version.outputs.version_name }}.zip.sha256
+            release-source/release-assets/Quantune-Windows-${{ steps.release-version.outputs.version_name }}-Installers.zip
