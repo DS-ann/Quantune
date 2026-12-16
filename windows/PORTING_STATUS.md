@@ -22,7 +22,7 @@ Last updated: 2026-12-14
 - [x] Add / remove playlist entries and remove tracks from the local library.
 - [x] Import / export M3U and M3U8 playlists, including relative paths, Windows drive-letter paths and file URIs; exports preserve playlist metadata and repeated entries.
 - [x] Read embedded audio title, artist, album, duration and cover-art tags through jaudiotagger.
-- [x] Display embedded artwork in library rows, the mini-player and floating mini-player.
+- [x] Display embedded artwork in library rows, queue/playlist track rows, the mini-player and floating mini-player; the shared cache also feeds tray and SMTC artwork.
 - [x] Edit title, artist and album tags directly in local files; embed validated JPG / PNG cover artwork.
 - [x] Local LRC sidecar parsing and synchronized-line timeline.
 - [~] Multi-provider lyrics lookup in the Windows chain: official YouTube Music, Better Lyrics / Apple Music TTML, LyricsPlus, QQ Music QRC, KuGou KRC, Bini, SyncLRC, NetEase, LiriQo, Unison, Genius and LRCLIB. Provider endpoints and returned payloads require live-track verification.
@@ -76,7 +76,7 @@ Last updated: 2026-12-14
 - [ ] Listen Together verified end-to-end with Android and Windows devices against the deployed room server.
 - [~] Native Windows SMTC metadata/artwork session, playback timeline, taskbar/lock-screen transport and seek-event routing implemented through a packaged WinRT bridge; behaviour needs verification on Windows 10/11 devices.
 - [~] Added Java Sound Opus and ALAC decoder dependencies (ALAC supports 16/24-bit); real sample-file playback and the remaining less-common codec coverage still need verification.
-- [ ] Full artwork extraction / display throughout every UI surface and tag editing for every supported container.
+- [~] Embedded artwork validation now uses installed ImageIO readers with an 8 MB / 40-megapixel bound and rejects malformed payloads before tag writes. Full coverage across every supported container and every UI surface still needs sample-file/device verification.
 - [~] Added automated Windows tests for Android offline-download manifest migration, AI lyric translation parsing/sync alignment, Explore browse/continuation parsing, bounded local-room protocol framing, waveform analysis, metadata failure handling, LRC parsing, M3U round trips and PCM downmix/resampling. Playback, media-key, microphone hardware and full UI automation remain to be added.
 - [ ] Verify native installers and playback on real Windows 10 / 11 devices.
 

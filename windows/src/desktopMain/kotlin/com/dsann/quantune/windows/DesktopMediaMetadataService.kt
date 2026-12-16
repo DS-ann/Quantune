@@ -4,6 +4,7 @@ import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import org.jaudiotagger.tag.images.StandardArtwork
 import java.io.File
+import javax.imageio.ImageIO
 
 data class DesktopAudioMetadata(
     val title: String?,
@@ -56,11 +57,24 @@ object DesktopMediaMetadataService {
     }
 
     private const val MAX_ARTWORK_BYTES = 8 * 1024 * 1024
+    private const val MAX_ARTWORK_PIXELS = 40_000_000L
 
-    private fun isSupportedImage(bytes: ByteArray): Boolean =
-        (bytes.size >= 3 && bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) ||
-            (bytes.size >= 8 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() &&
-                bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte())
+    internal fun isSupportedImage(bytes: ByteArray): Boolean = runCatching {
+        if (bytes.isEmpty() || bytes.size > MAX_ARTWORK_BYTES) return false
+        ImageIO.createImageInputStream(bytes.inputStream()).use { stream ->
+            val readers = ImageIO.getImageReaders(stream)
+            if (!readers.hasNext()) return false
+            val reader = readers.next()
+            try {
+                reader.input = stream
+                val width = reader.getWidth(0)
+                val height = reader.getHeight(0)
+                width > 0 && height > 0 && width.toLong() * height.toLong() <= MAX_ARTWORK_PIXELS
+            } finally {
+                reader.dispose()
+            }
+        }
+    }.getOrDefault(false)
 
     fun write(
         file: File,
@@ -83,7 +97,10 @@ object DesktopMediaMetadataService {
             runCatching { tag.deleteField(FieldKey.ALBUM) }
         }
 
-        if (coverArtBytes != null && coverArtBytes.isNotEmpty()) {
+        if (coverArtBytes != null) {
+            require(isSupportedImage(coverArtBytes)) {
+                "Cover artwork must be a supported image no larger than 8 MB and 40 megapixels."
+            }
             val artwork = StandardArtwork().apply {
                 binaryData = coverArtBytes
             }

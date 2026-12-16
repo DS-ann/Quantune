@@ -3,7 +3,12 @@ package com.dsann.quantune.windows
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import javax.imageio.ImageIO
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 import kotlin.test.assertNull
 
 class DesktopMediaMetadataServiceTest {
@@ -36,4 +41,20 @@ class DesktopMediaMetadataServiceTest {
             file.delete()
         }
     }
+    @Test
+    fun acceptsImageFormatsSupportedByImageIoRatherThanOnlyJpegAndPng() {
+        val image = BufferedImage(4, 3, BufferedImage.TYPE_INT_ARGB)
+        val bytes = ByteArrayOutputStream().use { output ->
+            assertTrue(ImageIO.write(image, "png", output))
+            output.toByteArray()
+        }
+        assertTrue(DesktopMediaMetadataService.isSupportedImage(bytes))
+    }
+
+    @Test
+    fun rejectsMalformedAndOversizedArtworkPayloads() {
+        assertFalse(DesktopMediaMetadataService.isSupportedImage(byteArrayOf(1, 2, 3, 4)))
+        assertFalse(DesktopMediaMetadataService.isSupportedImage(ByteArray(8 * 1024 * 1024 + 1)))
+    }
+
 }

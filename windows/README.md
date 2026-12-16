@@ -49,7 +49,7 @@ The current Windows workflow therefore does not claim to Authenticode-sign the E
 - Playlist search and persistent sorting, upload of eligible device playlists to YouTube Music, stored remote playlist links, and deletion of the linked online copy without deleting the local playlist.
 - Queue-to-playlist creation with an explicit This device / YouTube Music destination; device playlists preserve queue order and repeated entries.
 - Add / remove tracks from playlists, remove library entries and import / export M3U / M3U8 playlists with relative paths.
-- Read embedded title, artist, album, duration and cover-art tags; display embedded artwork in track rows and player windows; edit tags and embed JPG / PNG cover art.
+- Read embedded title, artist, album, duration and cover-art tags; display embedded artwork in track rows and player windows; validate image payloads through Java ImageIO with size/pixel limits before embedding.
 - Listen Together internet rooms: create / join by room code, host approval, room member list, synchronized YouTube Music playback and queue, chat, server time-sync and automatic reconnect.
 - Listen Together local-Wi-Fi rooms: mDNS discovery, manual IP:port joining, six-digit host PIN, join approval, local chat and synchronized playback/queue. PINs are not published in discovery records and per-address join attempts are rate-limited.
 - Host-to-guest local audio sharing over a room-token-protected HTTP endpoint with Range support; guests download shared tracks into a bounded local cache before playback.
@@ -70,7 +70,7 @@ The current Windows workflow therefore does not claim to Authenticode-sign the E
 - Windows global play / pause, previous and next multimedia key registrations.
 - Close-to-tray playback, plus separate always-on-top mini-player and lyrics windows.
 - Self-contained Windows runtime, ZIP package, EXE installer and MSI installer.
-- Independent Windows version file and versioned release workflow that advances/reuses the assigned version safely, keeps a stable MSI/EXE upgrade identity and generates SHA-256 checksums.
+- Independent Windows version file and versioned release workflow that advances/reuses the assigned version safely, keeps a stable MSI/EXE upgrade identity, generates SHA-256 checksums and provides a Windows-only Settings update check.
 
 ## Windows-specific replacements
 
@@ -80,6 +80,6 @@ These are Windows-native behaviour equivalents, not Android APIs running on Wind
 
 ## Remaining work
 
-This is an incremental port, not yet full Android feature parity. Remaining gaps include videos for which YouTube's current BotGuard challenge cannot be completed by JavaFX WebView, signed-in account login/cookie/session-expiry verification on Windows, external deletion reconciliation for linked playlists, Android-equivalent player URL refresh / telemetry metadata, remaining karaoke formats and AI lyric translation, artist/album/genre navigation and continuation pagination, download scheduling, additional less-common codecs, real-file verification of Opus/ALAC playback, and real-device verification of playback, SMTC, LAN discovery/firewall behaviour and Windows upgrades. The Windows release workflow is implemented but has not yet been exercised by publishing a real release.
+This is an incremental port, not yet fully verified Android feature parity. Remaining work is concentrated in live Google sign-in/cookie/session refresh, current BotGuard challenge compatibility, live verification of community lyric providers and timing, page-specific responsive layouts/desktop interaction polish, cross-device Listen Together and local-network/firewall behaviour, visualizer and playback quality on real Windows audio devices, real-file Opus/ALAC and less-common codec coverage, full tag/artwork coverage across all supported containers, and installer/SMTC validation on Windows 10/11. The Windows release workflow and in-app release check are implemented, but the release workflow still needs a real published Windows release test.
 
 See PORTING_STATUS.md for the tracked list. Android-only services and resources are deliberately not copied into the Windows source set.
