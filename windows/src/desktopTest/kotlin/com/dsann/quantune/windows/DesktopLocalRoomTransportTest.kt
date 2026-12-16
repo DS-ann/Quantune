@@ -35,4 +35,43 @@ class DesktopLocalRoomTransportTest {
         assertEquals("final-message", readBoundedProtocolLine(reader, 20))
         assertNull(readBoundedProtocolLine(reader, 20))
     }
+    @Test
+    fun advertisesTheAndroidCompatibleDnsSdServiceType() {
+        assertEquals("_dsmusic-listen._tcp.local.", DesktopLocalRoomTransport.SERVICE_TYPE)
+    }
+
+    @Test
+    fun approvalEnvelopeIncludesAndroidExpectedIdentityStateAndChatHistory() {
+        val state = JsonObject().apply {
+            addProperty("type", "playback")
+            addProperty("action", "play")
+            addProperty("positionMs", 4200L)
+            addProperty("isPlaying", true)
+        }
+        val historyEntry = JsonObject().apply {
+            addProperty("type", "chat_message")
+            addProperty("id", "chat-1")
+            addProperty("senderId", "host-1")
+            addProperty("senderName", "Host")
+            addProperty("text", "Welcome")
+            addProperty("timestampMs", 1234L)
+        }
+        val approval = buildLocalRoomApprovalMessage(
+            pin = "123456",
+            hostName = "Host",
+            userId = "guest-1",
+            users = listOf("Host (host)", "Guest"),
+            state = state,
+            chatHistory = listOf(historyEntry)
+        )
+        assertEquals("approved", approval.get("type").asString)
+        assertEquals("123456", approval.get("pin").asString)
+        assertEquals("Host", approval.get("hostName").asString)
+        assertEquals("guest-1", approval.get("userId").asString)
+        assertEquals(2, approval.getAsJsonArray("users").size())
+        assertEquals(1, approval.getAsJsonArray("chatHistory").size())
+        assertEquals("chat-1", approval.getAsJsonArray("chatHistory")[0].asJsonObject.get("id").asString)
+        assertEquals("play", approval.getAsJsonObject("state").get("action").asString)
+    }
+
 }

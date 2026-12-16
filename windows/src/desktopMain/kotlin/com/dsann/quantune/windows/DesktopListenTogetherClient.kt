@@ -153,7 +153,7 @@ class DesktopListenTogetherClient : AutoCloseable {
         localTransport.onPeerMessage = { id, name, message ->
             onUi { if (localMode && role == "HOST") handleLocalPeerMessage(id, name, message) }
         }
-        localTransport.onClientApproved = { pin, hostName, userId, users, state ->
+        localTransport.onClientApproved = { pin, hostName, userId, users, state, history ->
             onUi {
                 if (localMode) {
                     roomCode = pin
@@ -162,6 +162,9 @@ class DesktopListenTogetherClient : AutoCloseable {
                     joinPending = false
                     roomUsers.clear()
                     roomUsers.addAll(users)
+                    chatMessages.clear()
+                    chatMessages.addAll(history.mapNotNull(::parseLocalChatMessage).takeLast(MAX_CHAT_MESSAGES))
+                    unreadChatCount = 0
                     connectionState = "Connected"
                     statusMessage = "Connected directly to $hostName on your local network."
                     state?.let(::handleLocalMessage)
@@ -451,7 +454,12 @@ class DesktopListenTogetherClient : AutoCloseable {
         if (localMode) {
             val request = joinRequests.firstOrNull { it.userId == userId } ?: return
             val users = roomUsers.toList() + request.username
-            localTransport.approve(userId, users, localCurrentPlaybackSnapshot())
+            localTransport.approve(
+                peerId = userId,
+                users = users,
+                state = localCurrentPlaybackSnapshot(),
+                chatHistory = chatMessages.takeLast(MAX_CHAT_MESSAGES).map(::localChatJson)
+            )
             roomUsers.add(request.username)
             joinRequests.removeAll { it.userId == userId }
             statusMessage = request.username + " joined your local room."
@@ -998,6 +1006,20 @@ class DesktopListenTogetherClient : AutoCloseable {
         if (countAsUnread && chat.senderId != currentUserId) unreadChatCount = (unreadChatCount + 1).coerceAtMost(99)
     }
 
+    private fun parseLocalChatMessage(message: JsonObject): DesktopRoomChatMessage? {
+        val id = message.localString("id")?.takeIf { it.isNotBlank() } ?: return null
+        val senderId = message.localString("senderId")?.takeIf { it.isNotBlank() } ?: return null
+        val text = message.localString("text").orEmpty().trim().take(MAX_CHAT_LENGTH)
+        if (text.isBlank()) return null
+        return DesktopRoomChatMessage(
+            id = id,
+            senderId = senderId,
+            senderName = message.localString("senderName")?.take(32)?.ifBlank { "Listener" } ?: "Listener",
+            text = text,
+            timestampMs = message.localLong("timestampMs").takeIf { it > 0L } ?: System.currentTimeMillis()
+        )
+    }
+
     private fun handleLocalPeerMessage(peerId: String, peerName: String, message: JsonObject) {
         when (message.localString("type")) {
             "chat_send" -> {
@@ -1047,21 +1069,8 @@ class DesktopListenTogetherClient : AutoCloseable {
                     message.localString("queueTitle")
                 )
             }
-            "chat_message" -> {
-                val id = message.localString("id")?.takeIf { it.isNotBlank() } ?: return
-                val senderId = message.localString("senderId")?.takeIf { it.isNotBlank() } ?: return
-                val clean = message.localString("text").orEmpty().trim().take(MAX_CHAT_LENGTH)
-                if (clean.isBlank()) return
-                appendLocalChat(
-                    DesktopRoomChatMessage(
-                        id = id,
-                        senderId = senderId,
-                        senderName = message.localString("senderName")?.take(32)?.ifBlank { "Listener" } ?: "Listener",
-                        text = clean,
-                        timestampMs = message.localLong("timestampMs").takeIf { it > 0L } ?: System.currentTimeMillis()
-                    ),
-                    countAsUnread = senderId != currentUserId
-                )
+            "chat_message" -> parseLocalChatMessage(message)?.let { chat ->
+                appendLocalChat(chat, countAsUnread = chat.senderId != currentUserId)
             }
             "user_joined" -> {
                 val name = message.localString("name")?.take(32)?.ifBlank { "Listener" } ?: "Listener"

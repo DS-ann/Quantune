@@ -70,7 +70,7 @@ Last updated: 2026-12-14
 - [x] Direct online stream gapless handoff and equal-power crossfade with next-stream resolution/proxy preloading.
 - [~] Local waveform visualization and JavaFX live-spectrum visualization for direct online playback, with Bars/Mirror/Line styles; performance/output still needs Windows audio-device verification. Ten-band software EQ remains available.
 - [x] Listen Together internet rooms: create / join, host approval, listener list, synchronized YouTube Music tracks / queue, host playback and seek, guest play / pause requests, chat, server time-sync and reconnect.
-- [~] Listen Together local-Wi-Fi rooms: mDNS discovery, manual host address, six-digit PIN entry, join approval, chat and synchronized playback/queue. LAN framing now enforces bounded protocol lines, socket read timeouts and a 12-peer limit; cross-device/firewall verification remains.
+- [~] Listen Together local-Wi-Fi rooms now advertise the same DNS-SD service type as Android and include initial chat history/playback state in Android-compatible approval messages. LAN framing enforces bounded protocol lines, socket read timeouts and a 12-peer limit; cross-device/firewall verification remains.
 - [~] Local audio file sharing over a room-token-protected HTTP range server and bounded guest download cache. Cross-device Windows/Android and firewall/mDNS behaviour still needs end-to-end testing.
 - [~] Song recognition capture now negotiates 44.1/48 kHz mono or stereo Windows input and normalizes it to 16 kHz mono; real microphone/Shazam matching still needs Windows hardware verification.
 - [ ] Listen Together verified end-to-end with Android and Windows devices against the deployed room server.

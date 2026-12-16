@@ -38,7 +38,7 @@ data class DesktopDiscoveredLocalRoom(
  */
 internal class DesktopLocalRoomTransport : AutoCloseable {
     companion object {
-        private const val SERVICE_TYPE = "_quantune-listen._tcp.local."
+        internal const val SERVICE_TYPE = "_dsmusic-listen._tcp.local."
         private const val MAX_LINE_CHARS = 128 * 1024
         private const val MAX_ROOM_PEERS = 12
         private const val SOCKET_READ_TIMEOUT_MS = 120_000
@@ -77,7 +77,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
     var onJoinRequest: ((id: String, name: String) -> Unit)? = null
     var onPeerMessage: ((id: String, name: String, message: JsonObject) -> Unit)? = null
     var onClientMessage: ((JsonObject) -> Unit)? = null
-    var onClientApproved: ((pin: String, hostName: String, userId: String, users: List<String>, initialState: JsonObject?) -> Unit)? = null
+    var onClientApproved: ((pin: String, hostName: String, userId: String, users: List<String>, initialState: JsonObject?, chatHistory: List<JsonObject>) -> Unit)? = null
     var onClientDisconnected: (() -> Unit)? = null
     var onDiscoveryChanged: ((List<DesktopDiscoveredLocalRoom>) -> Unit)? = null
     var onDiscoveryStatus: ((String) -> Unit)? = null
@@ -101,7 +101,7 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
                     val properties = mapOf("protocol" to "1")
                     val serviceInfo = ServiceInfo.create(
                         SERVICE_TYPE,
-                        "Quantune-${pin.takeLast(4)}",
+                        "Quantune ${pin.takeLast(4)}",
                         listen.localPort,
                         0,
                         0,
@@ -208,18 +208,26 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
         }
     }
 
-    fun approve(peerId: String, users: List<String>, state: JsonObject?) {
+    fun approve(
+        peerId: String,
+        users: List<String>,
+        state: JsonObject?,
+        chatHistory: List<JsonObject> = emptyList()
+    ) {
         val peer = pendingPeers.remove(peerId) ?: return
         peer.approved = true
         peers[peerId] = peer
-        write(peer.writer, JsonObject().apply {
-            addProperty("type", "approved")
-            addProperty("pin", expectedPin.orEmpty())
-            addProperty("hostName", localHostName)
-            addProperty("userId", peer.id)
-            add("users", com.google.gson.JsonArray().apply { users.forEach { add(it) } })
-            state?.let { add("state", it) }
-        })
+        write(
+            peer.writer,
+            buildLocalRoomApprovalMessage(
+                pin = expectedPin.orEmpty(),
+                hostName = localHostName,
+                userId = peer.id,
+                users = users,
+                state = state,
+                chatHistory = chatHistory
+            )
+        )
         broadcast(JsonObject().apply {
             addProperty("type", "user_joined")
             addProperty("name", peer.name)
@@ -267,12 +275,16 @@ internal class DesktopLocalRoomTransport : AutoCloseable {
                             approved = true
                             val usersJson = message.getAsJsonArray("users")
                             val users = usersJson?.mapNotNull { runCatching { it.asString }.getOrNull() }.orEmpty()
+                            val chatHistory = message.getAsJsonArray("chatHistory")
+                                ?.mapNotNull { runCatching { it.asJsonObject }.getOrNull() }
+                                .orEmpty()
                             onClientApproved?.invoke(
                                 message.string("pin") ?: room.pin,
                                 message.string("hostName") ?: "Host",
                                 message.string("userId") ?: "",
                                 users,
-                                message.getAsJsonObject("state")
+                                message.getAsJsonObject("state"),
+                                chatHistory
                             )
                         }
                         "rejected" -> {
@@ -453,4 +465,23 @@ internal fun readBoundedProtocolLine(
         }
         line.append(next.toChar())
     }
+}
+
+
+/** JSON approval envelope shared with the Android direct-LAN room implementation. */
+internal fun buildLocalRoomApprovalMessage(
+    pin: String,
+    hostName: String,
+    userId: String,
+    users: List<String>,
+    state: JsonObject?,
+    chatHistory: List<JsonObject>
+): JsonObject = JsonObject().apply {
+    addProperty("type", "approved")
+    addProperty("pin", pin)
+    addProperty("hostName", hostName)
+    addProperty("userId", userId)
+    add("users", com.google.gson.JsonArray().apply { users.forEach { add(it) } })
+    add("chatHistory", com.google.gson.JsonArray().apply { chatHistory.forEach { add(it.deepCopy()) } })
+    state?.let { add("state", it.deepCopy()) }
 }
