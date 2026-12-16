@@ -61,6 +61,8 @@ private object DesktopBuildMetadata {
     }
 }
 
+private val LocalDesktopContentGutter = compositionLocalOf { 28.dp }
+
 enum class DesktopPage(val title: String, val glyph: String) {
     EXPLORE("Explore", "⌂"),
     LIBRARY("Library", "♫"),
@@ -248,19 +250,23 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
         Column(Modifier.weight(1f).fillMaxHeight()) {
             TopBar(player, compactNavigation)
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (player.page) {
-                    DesktopPage.EXPLORE -> ExplorePage(player)
-                    DesktopPage.LIBRARY -> LibraryPage(player)
-                    DesktopPage.QUEUE -> QueuePage(player)
-                    DesktopPage.LYRICS -> LyricsPage(player)
-                    DesktopPage.PLAYLISTS -> PlaylistsPage(player)
-                    DesktopPage.LIKED -> TrackCollectionPage(player, "Liked songs", player.tracksForPaths(player.likedPaths))
-                    DesktopPage.HISTORY -> TrackCollectionPage(player, "Listening history", player.tracksForPaths(player.historyPaths))
-                    DesktopPage.DOWNLOADS -> DownloadsPage(player)
-                    DesktopPage.PLAYLIST_DETAIL -> PlaylistDetailPage(player)
-                    DesktopPage.RECOGNITION -> SongRecognitionPage(player)
-                    DesktopPage.LISTEN_TOGETHER -> ListenTogetherPage(player, roomClient)
-                    DesktopPage.SETTINGS -> SettingsPage(player)
+                CompositionLocalProvider(
+                    LocalDesktopContentGutter provides if (maxWidth < 920.dp) 14.dp else if (maxWidth < 1200.dp) 20.dp else 28.dp
+                ) {
+                    when (player.page) {
+                        DesktopPage.EXPLORE -> ExplorePage(player)
+                        DesktopPage.LIBRARY -> LibraryPage(player)
+                        DesktopPage.QUEUE -> QueuePage(player)
+                        DesktopPage.LYRICS -> LyricsPage(player)
+                        DesktopPage.PLAYLISTS -> PlaylistsPage(player)
+                        DesktopPage.LIKED -> TrackCollectionPage(player, "Liked songs", player.tracksForPaths(player.likedPaths))
+                        DesktopPage.HISTORY -> TrackCollectionPage(player, "Listening history", player.tracksForPaths(player.historyPaths))
+                        DesktopPage.DOWNLOADS -> DownloadsPage(player)
+                        DesktopPage.PLAYLIST_DETAIL -> PlaylistDetailPage(player)
+                        DesktopPage.RECOGNITION -> SongRecognitionPage(player)
+                        DesktopPage.LISTEN_TOGETHER -> ListenTogetherPage(player, roomClient)
+                        DesktopPage.SETTINGS -> SettingsPage(player)
+                    }
                 }
             }
             MiniPlayer(player, compactPlayer)
@@ -407,7 +413,7 @@ private fun TopBar(player: DesktopPlayer, compact: Boolean) {
                 player.searchQuery = it
                 if (it.isNotBlank()) player.page = DesktopPage.LIBRARY
             },
-            modifier = Modifier.width(if (compact) 190.dp else 310.dp).height(56.dp),
+            modifier = Modifier.width(if (compact) 150.dp else 310.dp).height(56.dp),
             singleLine = true,
             placeholder = { Text("Search your library") },
             leadingIcon = { Text("⌕", fontSize = 22.sp) },
@@ -424,7 +430,7 @@ private fun ExplorePage(player: DesktopPlayer) {
     }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 12.dp)
+            .padding(horizontal = LocalDesktopContentGutter.current, vertical = 12.dp)
     ) {
         Card(
             modifier = Modifier.fillMaxWidth().height(270.dp),
@@ -640,7 +646,7 @@ private fun ExploreDetailPage(player: DesktopPlayer) {
     val page = player.exploreDetailPage
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 12.dp)
+            .padding(horizontal = LocalDesktopContentGutter.current, vertical = 12.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = player::closeExploreDestination) { Text("← Back to Explore") }
@@ -757,7 +763,7 @@ private fun LibraryPage(player: DesktopPlayer) {
             it.artist.contains(player.searchQuery, ignoreCase = true) ||
             it.file.name.contains(player.searchQuery, ignoreCase = true)
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 player.library.size.toString() + " tracks in library",
@@ -791,7 +797,7 @@ private fun QueuePage(player: DesktopPlayer) {
     var showYouTubePlaylistPicker by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("Queue playlist") }
     var destination by remember { mutableStateOf("DEVICE") }
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 12.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Playing queue", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
@@ -984,7 +990,7 @@ private fun LyricsPage(player: DesktopPlayer) {
     }
     val activeIndex = LineSyncedLyricTimeline.activeLineIndexAtStart(timeline, player.positionMs, player.durationMs)
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp),
+        Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("NOW PLAYING", fontSize = 10.sp, letterSpacing = 2.sp, color = Accent)
@@ -1046,7 +1052,7 @@ private fun LyricsPage(player: DesktopPlayer) {
                     }
                     Text(
                         rendered,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 13.dp),
+                        modifier = Modifier.padding(horizontal = LocalDesktopContentGutter.current, vertical = 13.dp),
                         fontSize = if (lineIsActive) 23.sp else 17.sp,
                         lineHeight = if (lineIsActive) 31.sp else 25.sp,
                         fontWeight = if (lineIsActive) FontWeight.Bold else FontWeight.Medium,
@@ -1098,7 +1104,7 @@ private fun buildTimedLyricText(
 private fun PlaylistsPage(player: DesktopPlayer) {
     var showCreate by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Your playlists", fontSize = 20.sp, fontWeight = FontWeight.Bold)
@@ -1218,7 +1224,7 @@ private fun PlaylistDetailPage(player: DesktopPlayer) {
         }
         if (ascending) sorted else sorted.asReversed()
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             TrackArtwork(tracks.firstOrNull(), 76.dp)
             Spacer(Modifier.width(14.dp))
@@ -1345,7 +1351,7 @@ private fun DownloadsPage(player: DesktopPlayer) {
         }
         if (ascending) sorted else sorted.asReversed()
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Downloads", fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -1427,7 +1433,7 @@ private fun DownloadsPage(player: DesktopPlayer) {
 
 @Composable
 private fun TrackCollectionPage(player: DesktopPlayer, title: String, tracks: List<Track>) {
-    Column(Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 18.dp)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 18.dp)) {
         Text(title, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Text(tracks.size.toString() + " tracks", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
         Spacer(Modifier.height(12.dp))
@@ -1452,7 +1458,7 @@ private fun ListenTogetherPage(player: DesktopPlayer, room: DesktopListenTogethe
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 20.dp),
+            .padding(horizontal = LocalDesktopContentGutter.current, vertical = 20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1758,7 +1764,7 @@ private fun ListenTogetherPage(player: DesktopPlayer, room: DesktopListenTogethe
 private fun SongRecognitionPage(player: DesktopPlayer) {
     val song = player.recognizedSong
     Column(
-        Modifier.fillMaxSize().padding(horizontal = 28.dp, vertical = 24.dp),
+        Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text("SONG RECOGNITION", fontSize = 10.sp, letterSpacing = 2.sp, color = Accent)
@@ -1872,7 +1878,7 @@ private fun SettingsPage(player: DesktopPlayer) {
     }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = 28.dp, vertical = 18.dp)
+            .padding(horizontal = LocalDesktopContentGutter.current, vertical = 18.dp)
     ) {
         Text("Appearance", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
