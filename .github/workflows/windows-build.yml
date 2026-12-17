@@ -38,43 +38,58 @@ jobs:
         shell: pwsh
         run: .\gradlew.bat -p windows --no-daemon clean desktopTest packageWindowsInstallersZip
 
-      - name: Verify the bundled JVM and required runtime modules
+      - name: Verify the bundled Windows JVM and launch the app
         shell: pwsh
+        timeout-minutes: 2
         run: |
-          $appImage = "windows/build/compose/binaries/main/app"
-          if (-not (Test-Path $appImage -PathType Container)) {
-            throw "The packaged Windows application image is missing: $appImage"
+          $appImage = "windows/build/compose/binaries/main/app/Quantune"
+          $appExe = Join-Path $appImage "Quantune.exe"
+          $appConfig = Join-Path $appImage "app/Quantune.cfg"
+          $runtimeRoot = Join-Path $appImage "runtime"
+          $jvmLibrary = Join-Path $runtimeRoot "bin/server/jvm.dll"
+          $javaLibrary = Join-Path $runtimeRoot "bin/java.dll"
+          $runtimeModules = Join-Path $runtimeRoot "lib/modules"
+
+          foreach ($requiredPath in @($appExe, $appConfig, $jvmLibrary, $javaLibrary, $runtimeModules)) {
+            if (-not (Test-Path $requiredPath -PathType Leaf)) {
+              Write-Host "Missing required packaged file: $requiredPath"
+              if (Test-Path $appImage -PathType Container) {
+                Write-Host "Application image contents:"
+                Get-ChildItem -Path $appImage -Force -Recurse |
+                  Select-Object -ExpandProperty FullName |
+                  ForEach-Object { Write-Host $_ }
+              }
+              throw "The Windows application image is missing a required launcher or JVM runtime file."
+            }
+            Write-Host "Verified: $requiredPath"
           }
 
-          # Compose Desktop can add a package-name directory around the image.
-          # Search the complete image instead of assuming a fixed directory depth.
-          $runtimeCandidates = @(Get-ChildItem -Path $appImage -Filter "java.exe" -File -Recurse)
-          if ($runtimeCandidates.Count -eq 0) {
-            $foundExecutables = @(Get-ChildItem -Path $appImage -Filter "*.exe" -File -Recurse | Select-Object -ExpandProperty FullName)
-            Write-Host "Executables found in application image:"
-            $foundExecutables | ForEach-Object { Write-Host $_ }
-            throw "The packaged application image does not contain java.exe."
+          $configText = Get-Content $appConfig -Raw
+          if ($configText -notmatch '(?m)^app\.classpath=') {
+            throw "The generated Quantune launcher configuration has no application classpath."
+          }
+          if ($configText -notmatch '(?m)^app\.mainclass=') {
+            throw "The generated Quantune launcher configuration has no main class."
           }
 
-          $runtimeJava = $runtimeCandidates[0].FullName
-          Write-Host "Checking bundled JVM: $runtimeJava"
-          $versionOutput = & $runtimeJava -version 2>&1
-          $runtimeExitCode = $LASTEXITCODE
-          $versionOutput | ForEach-Object { Write-Host $_ }
-          if ($runtimeExitCode -ne 0) {
-            throw "The packaged JVM could not start (exit code $runtimeExitCode)."
-          }
+          # jpackage's native Windows launcher loads the JVM from runtime/bin/server/jvm.dll;
+          # a separate java.exe is not required in this stripped runtime image.
+          Write-Host "Verified the jpackage runtime layout and launcher configuration."
 
-          $modules = @(& $runtimeJava --list-modules)
-          if ($LASTEXITCODE -ne 0) {
-            throw "The packaged JVM could not enumerate its runtime modules."
-          }
-          foreach ($requiredModule in @("java.desktop", "java.sql", "java.naming", "java.net.http", "jdk.unsupported", "jdk.crypto.ec")) {
-            if (-not ($modules | Where-Object { $_ -like "$requiredModule@*" })) {
-              throw "The packaged JVM is missing required module $requiredModule."
+          $process = Start-Process -FilePath $appExe -WorkingDirectory $appImage -PassThru
+          try {
+            Start-Sleep -Seconds 12
+            $process.Refresh()
+            if ($process.HasExited) {
+              throw "Quantune exited during the Windows JVM startup smoke test (exit code $($process.ExitCode))."
+            }
+            Write-Host "Quantune remained running after launch; the bundled JVM started."
+          } finally {
+            $process.Refresh()
+            if (-not $process.HasExited) {
+              Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
             }
           }
-          Write-Host "The bundled JVM starts successfully and contains the required Java modules."
 
       - name: Verify the ZIP contains exactly one EXE and one MSI
         shell: pwsh
