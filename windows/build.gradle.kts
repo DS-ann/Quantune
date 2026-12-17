@@ -1,6 +1,13 @@
 import org.gradle.api.tasks.bundling.Zip
 import org.gradle.api.tasks.Exec
+import java.awt.AlphaComposite
+import java.awt.RenderingHints
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Properties
+import javax.imageio.ImageIO
 
 plugins {
     kotlin("multiplatform") version "2.5.0"
@@ -18,6 +25,93 @@ val versionProperties = Properties().apply {
 
 val windowsPackageVersion = versionProperties.getProperty("VERSION_NAME")?.trim()
     ?: error("VERSION_NAME is missing from windows/version.properties")
+
+val windowsIconSource = rootProject.projectDir.parentFile.resolve("assets/Quantune-logo.png")
+val windowsIconFile = layout.buildDirectory.file("generated/windows-resources/Quantune.ico")
+val generateWindowsIcon = tasks.register("generateWindowsIcon") {
+    group = "build"
+    description = "Generate a multi-resolution Windows icon from the shared Quantune launcher artwork."
+    inputs.file(windowsIconSource)
+    outputs.file(windowsIconFile)
+
+    doLast {
+        check(windowsIconSource.isFile) {
+            "The shared Quantune launcher artwork is missing: $windowsIconSource"
+        }
+        val source = ImageIO.read(windowsIconSource)
+            ?: error("The Quantune launcher artwork is not a readable image.")
+
+        val sizes = intArrayOf(16, 24, 32, 48, 64, 128, 256)
+        val pngFrames = sizes.map { size ->
+            val frame = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
+            val graphics = frame.createGraphics()
+            try {
+                graphics.composite = AlphaComposite.Src
+                graphics.setRenderingHint(
+                    RenderingHints.KEY_INTERPOLATION,
+                    RenderingHints.VALUE_INTERPOLATION_BICUBIC
+                )
+                graphics.setRenderingHint(
+                    RenderingHints.KEY_RENDERING,
+                    RenderingHints.VALUE_RENDER_QUALITY
+                )
+
+                val scale = minOf(
+                    size.toDouble() / source.width,
+                    size.toDouble() / source.height
+                )
+                val width = (source.width * scale).toInt().coerceAtLeast(1)
+                val height = (source.height * scale).toInt().coerceAtLeast(1)
+                val left = (size - width) / 2
+                val top = (size - height) / 2
+                graphics.drawImage(source, left, top, width, height, null)
+            } finally {
+                graphics.dispose()
+            }
+
+            ByteArrayOutputStream().use { buffer ->
+                check(ImageIO.write(frame, "png", buffer)) {
+                    "Could not encode the $size px Windows icon frame."
+                }
+                buffer.toByteArray()
+            }
+        }
+
+        val directorySize = 6 + sizes.size * 16
+        val directory = ByteBuffer.allocate(directorySize).order(ByteOrder.LITTLE_ENDIAN)
+        directory.putShort(0.toShort())
+        directory.putShort(1.toShort())
+        directory.putShort(sizes.size.toShort())
+
+        var nextImageOffset = directorySize
+        pngFrames.forEachIndexed { index, png ->
+            val size = sizes[index]
+            val dimension = if (size == 256) 0.toByte() else size.toByte()
+            directory.put(dimension)
+            directory.put(dimension)
+            directory.put(0.toByte())
+            directory.put(0.toByte())
+            directory.putShort(1.toShort())
+            directory.putShort(32.toShort())
+            directory.putInt(png.size)
+            directory.putInt(nextImageOffset)
+            nextImageOffset += png.size
+        }
+
+        val target = windowsIconFile.get().asFile
+        target.parentFile.mkdirs()
+        ByteArrayOutputStream().use { output ->
+            output.write(directory.array())
+            pngFrames.forEach(output::write)
+            target.writeBytes(output.toByteArray())
+        }
+        val signature = target.readBytes().take(4).toByteArray()
+        check(signature.contentEquals(byteArrayOf(0, 0, 1, 0))) {
+            "The generated Windows icon does not have a valid ICO header."
+        }
+        logger.lifecycle("Generated Quantune Windows icon: ${target.absolutePath}")
+    }
+}
 
 val windowsVersionParts = windowsPackageVersion.split(".").map {
     it.toIntOrNull() ?: error("Windows package version must be MAJOR.MINOR.BUILD: $windowsPackageVersion")
@@ -131,7 +225,11 @@ compose.desktop {
             packageVersion = windowsPackageVersion
             description = "Quantune music player for Windows"
             vendor = "DS-ann"
+            // Use a complete JDK runtime image: jlink's minimal module inference is
+            // incomplete for this app's JavaFX, networking, SQL and audio dependencies.
+            includeAllModules = true
             windows {
+                iconFile.set(windowsIconFile.get().asFile)
                 // Keep this GUID unchanged across releases so newer installers upgrade
                 // the existing Quantune installation instead of creating a separate app.
                 upgradeUuid = "2354b055-9b62-4899-81c3-f9d5260f8c9e"
@@ -143,6 +241,9 @@ compose.desktop {
     }
 }
 
+tasks.matching { it.name == "createDistributable" }.configureEach {
+    dependsOn(generateWindowsIcon)
+}
 
 tasks.register<Zip>("packageWindowsInstallersZip") {
     group = "distribution"

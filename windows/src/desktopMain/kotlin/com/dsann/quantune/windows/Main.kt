@@ -166,6 +166,7 @@ fun main() = application {
             }
         },
         title = "Quantune",
+        icon = painterResource("quantune-logo.png"),
         state = windowState,
         resizable = true
     ) {
@@ -178,6 +179,7 @@ fun main() = application {
         Window(
             onCloseRequest = { player.showMiniPlayerWindow = false },
             title = "Quantune Mini Player",
+            icon = painterResource("quantune-logo.png"),
             alwaysOnTop = true,
             resizable = false,
             state = rememberWindowState(size = DpSize(510.dp, 150.dp))
@@ -192,6 +194,7 @@ fun main() = application {
         Window(
             onCloseRequest = { player.showLyricsOverlay = false },
             title = "Quantune Floating Lyrics",
+            icon = painterResource("quantune-logo.png"),
             alwaysOnTop = true,
             resizable = true,
             state = rememberWindowState(size = DpSize(500.dp, 560.dp))

@@ -38,6 +38,32 @@ jobs:
         shell: pwsh
         run: .\gradlew.bat -p windows --no-daemon clean desktopTest packageWindowsInstallersZip
 
+      - name: Verify the bundled JVM and required runtime modules
+        shell: pwsh
+        run: |
+          $runtimeJava = "windows/build/compose/binaries/main/app/runtime/bin/java.exe"
+          if (-not (Test-Path $runtimeJava -PathType Leaf)) {
+            throw "The packaged Windows runtime is missing runtime/bin/java.exe."
+          }
+
+          $versionOutput = & $runtimeJava -version 2>&1
+          $runtimeExitCode = $LASTEXITCODE
+          $versionOutput | ForEach-Object { Write-Host $_ }
+          if ($runtimeExitCode -ne 0) {
+            throw "The packaged JVM could not start (exit code $runtimeExitCode)."
+          }
+
+          $modules = @(& $runtimeJava --list-modules)
+          if ($LASTEXITCODE -ne 0) {
+            throw "The packaged JVM could not enumerate its runtime modules."
+          }
+          foreach ($requiredModule in @("java.desktop", "java.sql", "java.naming", "java.net.http", "jdk.unsupported", "jdk.crypto.ec")) {
+            if (-not ($modules | Where-Object { $_ -match "^$([regex]::Escape($requiredModule))@" })) {
+              throw "The packaged JVM is missing required module $requiredModule."
+            }
+          }
+          Write-Host "The bundled JVM starts successfully and contains the required Java modules."
+
       - name: Verify the ZIP contains exactly one EXE and one MSI
         shell: pwsh
         run: |
