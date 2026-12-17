@@ -241,7 +241,7 @@ compose.desktop {
     }
 }
 
-tasks.matching { it.name == "createDistributable" }.configureEach {
+tasks.matching { it.name == "createDistributableImpl" }.configureEach {
     dependsOn(generateWindowsIcon)
 }
 
