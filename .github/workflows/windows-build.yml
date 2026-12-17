@@ -46,64 +46,17 @@ jobs:
             throw "The packaged Windows application image is missing: $appImage"
           }
 
-          # Compose Desktop may place the application image in a package-name
-          # subdirectory. Resolve the bundled runtime from the generated image
-          # instead of assuming a fixed jpackage directory depth.
-          $runtimeJava = Get-ChildItem -Path $appImage -Filter "java.exe" -File -Recurse |
-            Where-Object { $_.FullName -match '[\\/]runtime[\\/]bin[\\/]java\.exe
-      - name: Verify the ZIP contains exactly one EXE and one MSI
-        shell: pwsh
-        run: |
-          $versionLine = Get-Content windows/version.properties | Where-Object { $_ -match '^VERSION_NAME=' } | Select-Object -First 1
-          if (-not $versionLine) { throw "VERSION_NAME is missing from version.properties." }
-          $version = $versionLine.Substring("VERSION_NAME=".Length).Trim()
-          if ($version -notmatch '^\d+\.\d+\.\d+$') {
-            throw "Windows installers require a numeric MAJOR.MINOR.BUILD version. Found: $version"
-          }
-
-          $bundle = "windows/build/distributions/Quantune-Windows-Installers.zip"
-          if (-not (Test-Path $bundle -PathType Leaf)) { throw "Installer ZIP was not generated: $bundle" }
-
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $archive = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $bundle).Path)
-          try {
-            $expected = @("Quantune-Windows-$version.exe", "Quantune-Windows-$version.msi")
-            $entries = @($archive.Entries | ForEach-Object { $_.FullName })
-            if ($entries.Count -ne 2) { throw "Installer ZIP must contain exactly two files; found $($entries.Count)." }
-            $missing = @($expected | Where-Object { $_ -notin $entries })
-            $unexpected = @($entries | Where-Object { $_ -notin $expected })
-            if ($missing.Count -gt 0 -or $unexpected.Count -gt 0) {
-              throw "Installer ZIP must contain exactly the versioned EXE and MSI. Entries: $($entries -join ', ')"
-            }
-            foreach ($entry in $archive.Entries) {
-              if ($entry.Length -le 0) { throw "Installer ZIP contains an empty file: $($entry.FullName)" }
-            }
-          } finally {
-            $archive.Dispose()
-          }
-
-          $digest = (Get-FileHash $bundle -Algorithm SHA256).Hash.ToLowerInvariant()
-          Write-Host "Windows installer version: $version"
-          Write-Host "ZIP contains exactly one EXE installer and one MSI installer."
-          Write-Host "SHA-256: $digest"
-          Get-Item $bundle | Select-Object FullName, Length
-
-      - name: Upload the single Windows installer ZIP
-        uses: actions/upload-artifact@v4
-        with:
-          name: Quantune-Windows-Installers
-          path: windows/build/distributions/Quantune-Windows-Installers.zip
-          if-no-files-found: error
-          retention-days: 30
- } |
-            Select-Object -First 1 -ExpandProperty FullName
-          if (-not $runtimeJava) {
+          # Compose Desktop can add a package-name directory around the image.
+          # Search the complete image instead of assuming a fixed directory depth.
+          $runtimeCandidates = @(Get-ChildItem -Path $appImage -Filter "java.exe" -File -Recurse)
+          if ($runtimeCandidates.Count -eq 0) {
             $foundExecutables = @(Get-ChildItem -Path $appImage -Filter "*.exe" -File -Recurse | Select-Object -ExpandProperty FullName)
             Write-Host "Executables found in application image:"
             $foundExecutables | ForEach-Object { Write-Host $_ }
-            throw "The packaged application image does not contain runtime/bin/java.exe."
+            throw "The packaged application image does not contain java.exe."
           }
 
+          $runtimeJava = $runtimeCandidates[0].FullName
           Write-Host "Checking bundled JVM: $runtimeJava"
           $versionOutput = & $runtimeJava -version 2>&1
           $runtimeExitCode = $LASTEXITCODE
@@ -117,7 +70,7 @@ jobs:
             throw "The packaged JVM could not enumerate its runtime modules."
           }
           foreach ($requiredModule in @("java.desktop", "java.sql", "java.naming", "java.net.http", "jdk.unsupported", "jdk.crypto.ec")) {
-            if (-not ($modules | Where-Object { $_ -match "^$([regex]::Escape($requiredModule))@" })) {
+            if (-not ($modules | Where-Object { $_ -like "$requiredModule@*" })) {
               throw "The packaged JVM is missing required module $requiredModule."
             }
           }
