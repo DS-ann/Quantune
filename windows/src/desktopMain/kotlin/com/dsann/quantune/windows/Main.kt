@@ -4273,59 +4273,129 @@ private fun FullPlayerPage(player: DesktopPlayer) {
 
 @Composable
 private fun MiniPlayer(player: DesktopPlayer, compact: Boolean) {
+    val miniHeight = when (player.miniPlayerStyle) {
+        "Compact" -> if (compact) 72.dp else 82.dp
+        "Pill" -> if (compact) 82.dp else 92.dp
+        "Flat" -> if (compact) 80.dp else 92.dp
+        else -> if (compact) 88.dp else 100.dp
+    }
+    val miniShape = when (player.miniPlayerStyle) {
+        "Flat" -> RoundedCornerShape(0.dp)
+        "Compact" -> desktopRoundedShape(14.dp)
+        "Pill" -> RoundedCornerShape(50)
+        else -> desktopRoundedShape(18.dp)
+    }
+    val controlShape = when (player.miniPlayerControlShape) {
+        "Circle" -> androidx.compose.foundation.shape.CircleShape
+        "Pill" -> RoundedCornerShape(50)
+        "None" -> RoundedCornerShape(0.dp)
+        else -> desktopRoundedShape(12.dp)
+    }
     Surface(
-        modifier = Modifier.fillMaxWidth().height(if (compact) 88.dp else 100.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = 10.dp
+        modifier = Modifier.fillMaxWidth().height(miniHeight),
+        shape = miniShape,
+        color = if (player.miniPlayerStyle == "Flat") MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surface,
+        shadowElevation = if (player.miniPlayerStyle == "Flat") 0.dp else 10.dp
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(
-                horizontal = if (compact) 10.dp else 23.dp,
-                vertical = if (compact) 8.dp else 12.dp
-            ),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TrackArtwork(player.currentTrack, if (compact) 42.dp else 54.dp)
-            Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
-            Column(Modifier.width(if (compact) 118.dp else 190.dp)) {
-                Text(
-                    player.currentTrack?.title ?: "Choose something to play",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
+        Box(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxSize().padding(
+                    horizontal = if (compact) 10.dp else 23.dp,
+                    vertical = if (compact) 8.dp else 12.dp
+                ),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TrackArtwork(
+                    player.currentTrack,
+                    if (compact) 42.dp else 54.dp,
+                    shapeName = player.playerArtworkShape
                 )
-                Text(
-                    player.currentTrack?.artist ?: "Your Quantune player is ready",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.54f),
-                    maxLines = 1
+                Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
+                Column(Modifier.width(if (compact) 118.dp else 190.dp)) {
+                    Text(
+                        player.currentTrack?.title ?: "Choose something to play",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                    Text(
+                        player.currentTrack?.artist ?: "Your Quantune player is ready",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.54f),
+                        maxLines = 1
+                    )
+                    if (player.showSyncedLyricsInPlayer && player.lyricsAreSynced && player.displayedLyrics.isNotEmpty()) {
+                        val timeline = remember(player.currentTrack?.identity, player.displayedLyrics.size) {
+                            LineSyncedLyricTimeline.build(player.displayedLyrics)
+                        }
+                        val activeLine = LineSyncedLyricTimeline.activeLineIndexAtStart(timeline, player.positionMs, player.durationMs)
+                        if (activeLine in player.displayedLyrics.indices) {
+                            Text(
+                                player.displayedLyrics[activeLine].content,
+                                fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.92f),
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = player::openFullPlayer, enabled = player.currentTrack != null, modifier = Modifier.size(if (compact) 34.dp else 48.dp)) {
+                        Text("⤢", fontSize = 17.sp)
+                    }
+                    IconButton(onClick = player::previous, enabled = player.queue.isNotEmpty(), modifier = Modifier.size(if (compact) 34.dp else 48.dp)) {
+                        Text(if (player.miniPlayerControlIcons == "Chevron") "‹" else if (player.miniPlayerControlIcons == "Seek") "⏮" else "|◀")
+                    }
+                    FilledIconButton(
+                        onClick = player::togglePlayPause,
+                        enabled = player.currentTrack != null,
+                        modifier = Modifier.size(if (compact) 36.dp else 48.dp),
+                        shape = controlShape
+                    ) {
+                        Text(if (player.isPlaying) "Ⅱ" else "▶", fontSize = 17.sp)
+                    }
+                    IconButton(onClick = player::next, enabled = player.queue.isNotEmpty(), modifier = Modifier.size(if (compact) 34.dp else 48.dp)) {
+                        Text(if (player.miniPlayerControlIcons == "Chevron") "›" else if (player.miniPlayerControlIcons == "Seek") "⏭" else "▶|")
+                    }
+                }
+                Spacer(Modifier.width(if (compact) 8.dp else 18.dp))
+                Column(Modifier.weight(1f)) {
+                    if (!compact) TrackVisualizer(player, 12.dp)
+                    if (player.miniPlayerProgressStyle != "None") {
+                        TrackSeekSlider(player, Modifier.fillMaxWidth().height(22.dp))
+                    }
+                    if (player.playerTimes != "None") {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            if (player.playerTimes == "Both" || player.playerTimes == "Elapsed") {
+                                Text(formatTime(player.positionMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                            }
+                            Spacer(Modifier.weight(1f))
+                            if (player.playerTimes == "Both" || player.playerTimes == "Time left") {
+                                Text(
+                                    if (player.playerTimes == "Time left") "-" + formatTime((player.durationMs - player.positionMs).coerceAtLeast(0L)) else formatTime(player.durationMs),
+                                    fontSize = 10.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                                )
+                            }
+                        }
+                    }
+                }
+                if (!compact) {
+                    Spacer(Modifier.width(20.dp))
+                    Column(Modifier.width(105.dp)) {
+                        Text("VOLUME", fontSize = 9.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f))
+                        Slider(value = player.volumeLevel, onValueChange = player::updateVolume, modifier = Modifier.fillMaxWidth().height(22.dp))
+                    }
+                }
+            }
+            if (player.miniPlayerProgressStyle == "Fill" && player.durationMs > 0L) {
+                LinearProgressIndicator(
+                    progress = { (player.positionMs.toFloat() / player.durationMs.toFloat()).coerceIn(0f, 1f) },
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = Color.Transparent
                 )
-            }
-            Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = player::openFullPlayer, enabled = player.currentTrack != null, modifier = Modifier.size(if (compact) 34.dp else 48.dp)) {
-                    Text("⤢", fontSize = 17.sp)
-                }
-                IconButton(onClick = player::previous, enabled = player.queue.isNotEmpty(), modifier = Modifier.size(if (compact) 34.dp else 48.dp)) { Text("|◀") }
-                FilledIconButton(onClick = player::togglePlayPause, enabled = player.currentTrack != null, modifier = Modifier.size(if (compact) 36.dp else 48.dp)) { Text(if (player.isPlaying) "Ⅱ" else "▶", fontSize = 17.sp) }
-                IconButton(onClick = player::next, enabled = player.queue.isNotEmpty(), modifier = Modifier.size(if (compact) 34.dp else 48.dp)) { Text("▶|") }
-            }
-            Spacer(Modifier.width(if (compact) 8.dp else 18.dp))
-            Column(Modifier.weight(1f)) {
-                if (!compact) TrackVisualizer(player, 12.dp)
-                TrackSeekSlider(player, Modifier.fillMaxWidth().height(22.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(formatTime(player.positionMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-                    Spacer(Modifier.weight(1f))
-                    Text(formatTime(player.durationMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
-                }
-            }
-            if (!compact) {
-                Spacer(Modifier.width(20.dp))
-                Column(Modifier.width(105.dp)) {
-                    Text("VOLUME", fontSize = 9.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f))
-                    Slider(value = player.volumeLevel, onValueChange = player::updateVolume, modifier = Modifier.fillMaxWidth().height(22.dp))
-                }
             }
         }
     }
@@ -4374,28 +4444,120 @@ private fun TrackSeekSlider(player: DesktopPlayer, modifier: Modifier = Modifier
         }
     }
 
-    Slider(
-        value = preview.coerceIn(0f, 1f),
-        onValueChange = { value ->
-            dragging = true
-            preview = value.coerceIn(0f, 1f)
-        },
-        onValueChangeFinished = {
-            val targetIdentity = trackIdentity
-            val targetDuration = durationSnapshot
-            val targetFraction = preview
-            dragging = false
-            if (
-                targetIdentity != null &&
-                targetDuration > 0L &&
-                player.currentTrack?.identity == targetIdentity
-            ) {
-                player.seek((targetFraction * targetDuration.toFloat()).toLong())
+    val progress = preview.coerceIn(0f, 1f)
+    val activeColor = when (player.scrubberColor) {
+        "White" -> Color.White
+        else -> MaterialTheme.colorScheme.primary
+    }
+    val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)
+    Box(modifier) {
+        Canvas(Modifier.matchParentSize()) {
+            val centreY = size.height / 2f
+            val progressX = size.width * progress
+            val thicknessDp = player.scrubberThickness.coerceIn(0.5f, 2f)
+            val thickness = when (player.scrubberStyle) {
+                "Hairline" -> 1.dp.toPx()
+                "Line" -> 2.dp.toPx() * thicknessDp
+                "Segmented Block" -> 5.dp.toPx() * thicknessDp
+                else -> 4.dp.toPx() * thicknessDp
+            }.coerceIn(1f, size.height.coerceAtLeast(1f))
+            val radius = CornerRadius(thickness / 2f, thickness / 2f)
+
+            when (player.scrubberStyle) {
+                "Segmented Block" -> {
+                    val count = 48
+                    val gap = 2.dp.toPx()
+                    val segmentWidth = ((size.width - gap * (count - 1)) / count).coerceAtLeast(1f)
+                    repeat(count) { index ->
+                        val left = index * (segmentWidth + gap)
+                        val isActive = (index + 1).toFloat() / count <= progress + 0.0001f
+                        drawRoundRect(
+                            color = if (isActive) activeColor else inactiveColor,
+                            topLeft = Offset(left, centreY - thickness / 2f),
+                            size = Size(segmentWidth, thickness),
+                            cornerRadius = radius
+                        )
+                    }
+                }
+                "Waveform" -> {
+                    val values = player.visualizerBars
+                    val bars = if (values.isNotEmpty()) values else List(48) { 0.12f }
+                    val gap = 2.dp.toPx()
+                    val barWidth = ((size.width - gap * (bars.size - 1)) / bars.size).coerceAtLeast(1f)
+                    bars.forEachIndexed { index, raw ->
+                        val barHeight = (0.18f + raw.coerceIn(0f, 1f) * 0.82f) * size.height * 0.82f
+                        val left = index * (barWidth + gap)
+                        drawRoundRect(
+                            color = if (index.toFloat() / bars.size < progress) activeColor else inactiveColor,
+                            topLeft = Offset(left, centreY - barHeight / 2f),
+                            size = Size(barWidth, barHeight.coerceAtLeast(1f)),
+                            cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+                        )
+                    }
+                }
+                else -> {
+                    drawRoundRect(
+                        color = inactiveColor,
+                        topLeft = Offset(0f, centreY - thickness / 2f),
+                        size = Size(size.width, thickness),
+                        cornerRadius = radius
+                    )
+                    if (progressX > 0f) {
+                        drawRoundRect(
+                            color = activeColor,
+                            topLeft = Offset(0f, centreY - thickness / 2f),
+                            size = Size(progressX.coerceAtMost(size.width), thickness),
+                            cornerRadius = radius
+                        )
+                    }
+                }
             }
-        },
-        enabled = trackIdentity != null && durationSnapshot > 0L,
-        modifier = modifier
-    )
+
+            val markerX = progressX.coerceIn(0f, size.width)
+            when (player.scrubberThumbStyle) {
+                "Dot" -> drawCircle(activeColor, radius = 4.dp.toPx(), center = Offset(markerX, centreY))
+                "Ring" -> {
+                    drawCircle(Color.Transparent, radius = 5.dp.toPx(), center = Offset(markerX, centreY), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), color = activeColor))
+                }
+                "Line" -> drawLine(
+                    color = activeColor,
+                    start = Offset(markerX, centreY - 8.dp.toPx()),
+                    end = Offset(markerX, centreY + 8.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                )
+            }
+        }
+        Slider(
+            value = progress,
+            onValueChange = { value ->
+                dragging = true
+                preview = value.coerceIn(0f, 1f)
+            },
+            onValueChangeFinished = {
+                val targetIdentity = trackIdentity
+                val targetDuration = durationSnapshot
+                val targetFraction = preview
+                dragging = false
+                if (
+                    targetIdentity != null &&
+                    targetDuration > 0L &&
+                    player.currentTrack?.identity == targetIdentity
+                ) {
+                    player.seek((targetFraction * targetDuration.toFloat()).toLong())
+                }
+            },
+            enabled = trackIdentity != null && durationSnapshot > 0L,
+            modifier = Modifier.matchParentSize(),
+            colors = SliderDefaults.colors(
+                thumbColor = Color.Transparent,
+                activeTrackColor = Color.Transparent,
+                inactiveTrackColor = Color.Transparent,
+                activeTickColor = Color.Transparent,
+                inactiveTickColor = Color.Transparent
+            )
+        )
+    }
 }
 
 @Composable
