@@ -27,10 +27,8 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.pointer.awaitEachGesture
-import androidx.compose.ui.input.pointer.awaitFirstDown
-import androidx.compose.ui.input.pointer.awaitPointerEvent
-import androidx.compose.ui.input.pointer.consume
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -225,8 +223,7 @@ private fun Modifier.desktopCoverGestures(player: DesktopPlayer): Modifier = poi
             if (total.getDistance() > viewConfiguration.touchSlop) {
                 moved = true
                 lastTapUpTime = 0L
-                change.consume()
-            }
+                }
             if (!change.pressed) up = change
         }
 
@@ -269,7 +266,7 @@ private fun Modifier.desktopMiniPlayerGestures(player: DesktopPlayer): Modifier 
             val event = awaitPointerEvent()
             val change = event.changes.firstOrNull { it.id == down.id } ?: break
             total = change.position - down.position
-            if (total.getDistance() > viewConfiguration.touchSlop) change.consume()
+            if (total.getDistance() > viewConfiguration.touchSlop) Unit
             if (!change.pressed) up = change
         }
         if (total.getDistance() > viewConfiguration.touchSlop) {
@@ -3394,15 +3391,6 @@ private fun SettingsPage(player: DesktopPlayer) {
                             player.updatePlayerButtons(listOf("plain_lyrics", "video", "queue", "share", "download", "listen_together", "repeat", "visualizer"))
                         }
                     )
-                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
-                    SettingRow("Space", "Play or pause the current track.") { Text("Space") }
-                    SettingRow("Left / Right", "Seek backward or forward by five seconds.") { Text("Left / Right") }
-                    SettingRow("Ctrl + Left / Right", "Play the previous or next track.") { Text("Ctrl + arrows") }
-                    SettingRow("Esc", "Close the full-screen player.") { Text("Esc") }
-                }
-                    SettingRow("Enable keyboard shortcuts", "Use keyboard controls while the full player is open.") {
-                        Switch(checked = player.keyboardShortcutsEnabled, onCheckedChange = { player.keyboardShortcutsEnabled = it; player.persistSettings() })
-                    }
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     SettingRow("Space", "Play or pause the current track.") { Text("Space") }
                     SettingRow("Left / Right", "Seek backward or forward by five seconds.") { Text("Left / Right") }
