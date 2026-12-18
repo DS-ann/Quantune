@@ -11,6 +11,8 @@ import androidx.compose.runtime.setValue
 import com.dsann.music.data.lyrics.LyricLine
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Locale
 import java.util.Timer
 import java.util.TimerTask
@@ -95,7 +97,12 @@ class DesktopPlayer {
 
     private fun onlineAudioCacheLimitBytes(): Long =
         onlineAudioCacheLimitGb.coerceIn(1, 10).toLong() * 1024L * 1024L * 1024L
-    @Volatile private var downloadsDirectory = File(downloadFolderPath)
+    private val defaultDownloadsDirectoryPath =
+        System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Downloads").path }
+            ?: File(System.getProperty("user.home"), "Quantune/Downloads").path
+    @Volatile private var downloadsDirectory = File(
+        preferences.get("download_folder", defaultDownloadsDirectoryPath)
+    )
     @Volatile private var remoteStreamPlayer = DesktopRemoteStreamPlayer()
     @Volatile private var localRoomExpectedHostAddress: String? = null
     @Volatile private var audioStreamProxy: DesktopAudioStreamProxy? = null
@@ -143,10 +150,7 @@ class DesktopPlayer {
     val libraryFolderPaths = mutableStateListOf<String>()
     val hiddenLibraryFolderPaths = mutableStateListOf<String>()
     var ignoreHiddenLibraryFolders by mutableStateOf(preferences.getBoolean("ignore_hidden_library_folders", true))
-    var downloadFolderPath by mutableStateOf(
-        preferences.get("download_folder", System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Downloads").path }
-            ?: File(System.getProperty("user.home"), "Quantune/Downloads").path)
-    )
+    var downloadFolderPath by mutableStateOf(downloadsDirectory.absolutePath)
     var ignoreShortAudio by mutableStateOf(preferences.getBoolean("ignore_short_audio", false))
     var minimumAudioDurationSeconds by mutableIntStateOf(preferences.getInt("minimum_audio_duration_seconds", 30).coerceIn(1, 300))
     var isScanningLibraryFolders by mutableStateOf(false)
@@ -635,6 +639,7 @@ class DesktopPlayer {
         val skipHidden = ignoreHiddenLibraryFolders
         val skipShort = ignoreShortAudio
         val minimumDuration = minimumAudioDurationSeconds * 1000L
+        val excludedFolders = hiddenLibraryFolderPaths.toList().map(::File)
         libraryFolderScanExecutor.execute {
             val scans = folders.mapNotNull { folder ->
                 runCatching {
@@ -643,7 +648,7 @@ class DesktopPlayer {
                         ignoreHidden = skipHidden,
                         ignoreShortAudio = skipShort,
                         minimumDurationMs = minimumDuration,
-                        excludedFolders = hiddenLibraryFolderPaths.toList().map(::File),
+                        excludedFolders = excludedFolders,
                         maxFiles = 5_000,
                         maxVisited = 100_000
                     )
