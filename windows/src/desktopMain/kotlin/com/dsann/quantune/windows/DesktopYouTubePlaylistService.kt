@@ -24,6 +24,16 @@ data class DesktopYouTubePlaylistOption(
     val songCount: String? = null
 )
 
+/** A saved YouTube Music collection that can be opened in the browse-detail view. */
+data class DesktopYouTubeLibraryCollection(
+    val browseId: String,
+    val title: String,
+    val thumbnailUrl: String? = null,
+    val subtitle: String = "",
+    val kind: String,
+    val isCircle: Boolean = false
+)
+
 internal class DesktopYouTubePlaylistService {
     companion object {
         private const val BASE_URL = "https://music.youtube.com/youtubei/v1"
@@ -127,6 +137,104 @@ internal class DesktopYouTubePlaylistService {
             "The YouTube Music playlist library exceeded the safe pagination limit; deletion reconciliation was skipped."
         }
         return result.values.toList()
+    }
+
+
+    /**
+     * Loads the authenticated account's saved albums, artists or podcasts.
+     * Uses the same WEB_REMIX browse ids as the Android library and follows
+     * continuation tokens with a hard page limit.
+     */
+    fun listLibraryCollections(category: String): List<DesktopYouTubeLibraryCollection> {
+        val kind = category.trim().uppercase(Locale.ROOT)
+        val browseId = when (kind) {
+            "ALBUMS" -> "FEmusic_library_corpus_albums"
+            "ARTISTS" -> "FEmusic_library_corpus_artists"
+            "PODCASTS" -> "FEmusic_library_corpus_podcasts"
+            else -> throw IllegalArgumentException("Unsupported library collection: \${category}")
+        }
+        val first = post("browse", JsonObject().apply {
+            add("context", webRemixContext())
+            addProperty("browseId", browseId)
+        })
+        val output = LinkedHashMap<String, DesktopYouTubeLibraryCollection>()
+
+        fun collect(items: JsonArray?) {
+            items?.forEach { element ->
+                val root = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                val twoRow = root.obj("musicTwoRowItemRenderer")
+                val responsive = root.obj("musicResponsiveListItemRenderer")
+                val title: String
+                val itemBrowseId: String
+                val thumbnail: String?
+                val subtitle: String
+                if (twoRow != null) {
+                    title = twoRow.pathString("title.runs.0.text") ?: return@forEach
+                    itemBrowseId = twoRow.pathString("navigationEndpoint.browseEndpoint.browseId")
+                        ?: return@forEach
+                    thumbnail = twoRow.pathArray("thumbnailRenderer.musicThumbnailRenderer.thumbnail.thumbnails")
+                        ?.lastOrNull()?.asJsonObjectOrNull()?.string("url")
+                    subtitle = twoRow.pathArray("subtitle.runs")?.joinToString("") { run ->
+                        run.asJsonObjectOrNull()?.string("text").orEmpty()
+                    }.orEmpty()
+                } else if (responsive != null) {
+                    title = responsive.pathString("flexColumns.0.musicResponsiveListItemFlexColumnRenderer.text.runs.0.text")
+                        ?: return@forEach
+                    itemBrowseId = responsive.pathString("navigationEndpoint.browseEndpoint.browseId")
+                        ?: responsive.pathString("flexColumns.0.musicResponsiveListItemFlexColumnRenderer.text.runs.0.navigationEndpoint.browseEndpoint.browseId")
+                        ?: return@forEach
+                    thumbnail = responsive.pathArray("thumbnail.musicThumbnailRenderer.thumbnail.thumbnails")
+                        ?.lastOrNull()?.asJsonObjectOrNull()?.string("url")
+                    subtitle = responsive.pathArray("flexColumns.1.musicResponsiveListItemFlexColumnRenderer.text.runs")
+                        ?.joinToString("") { run -> run.asJsonObjectOrNull()?.string("text").orEmpty() }
+                        .orEmpty()
+                } else {
+                    return@forEach
+                }
+                if (itemBrowseId.isBlank() || itemBrowseId == "LM") return@forEach
+                output[itemBrowseId] = DesktopYouTubeLibraryCollection(
+                    browseId = itemBrowseId,
+                    title = title,
+                    thumbnailUrl = thumbnail,
+                    subtitle = subtitle,
+                    kind = kind,
+                    isCircle = kind == "ARTISTS"
+                )
+            }
+        }
+
+        collect(firstArray(
+            first,
+            "contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.gridRenderer.items",
+            "contents.twoColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.gridRenderer.items",
+            "contents.sectionListRenderer.contents.0.gridRenderer.items",
+            "contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.musicGridRenderer.items",
+            "contents.sectionListRenderer.contents.0.musicGridRenderer.items",
+            "contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.musicShelfRenderer.contents",
+            "contents.sectionListRenderer.contents.0.musicShelfRenderer.contents"
+        ))
+
+        var continuation = extractPlaylistContinuation(first)
+        val seen = HashSet<String>()
+        var pages = 0
+        while (!continuation.isNullOrBlank() && pages < 25 && seen.add(continuation)) {
+            pages++
+            val next = post("browse", JsonObject().apply {
+                add("context", webRemixContext())
+                addProperty("continuation", continuation)
+            })
+            collect(firstArray(
+                next,
+                "continuationContents.gridContinuation.items",
+                "continuationContents.musicGridContinuation.items",
+                "continuationContents.musicShelfContinuation.contents"
+            ))
+            continuation = extractContinuation(next)
+        }
+        check(continuation.isNullOrBlank()) {
+            "The YouTube Music library exceeded the safe pagination limit."
+        }
+        return output.values.toList()
     }
 
     private fun collectPlaylistItems(
