@@ -225,9 +225,23 @@ compose.desktop {
             packageVersion = windowsPackageVersion
             description = "Quantune music player for Windows"
             vendor = "DS-ann"
-            // Use a complete JDK runtime image: jlink's minimal module inference is
-            // incomplete for this app's JavaFX, networking, SQL and audio dependencies.
-            includeAllModules = true
+            // Keep the self-contained Windows runtime compact without dropping the
+            // Java SE APIs used by Compose, JavaFX, networking, SQL and audio playback.
+            // JavaFX WebView and platform integrations additionally require the JDK modules below.
+            // The CI launch smoke test guards this list against missing runtime components.
+            includeAllModules = false
+            modules(
+                "java.se",
+                "jdk.accessibility",
+                "jdk.charsets",
+                "jdk.crypto.ec",
+                "jdk.jsobject",
+                "jdk.localedata",
+                "jdk.management",
+                "jdk.unsupported",
+                "jdk.unsupported.desktop",
+                "jdk.xml.dom"
+            )
             windows {
                 iconFile.set(windowsIconFile.get().asFile)
                 // Keep this GUID unchanged across releases so newer installers upgrade
