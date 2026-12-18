@@ -440,180 +440,93 @@ private fun ExplorePage(player: DesktopPlayer) {
     }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = LocalDesktopContentGutter.current, vertical = 12.dp)
+            .padding(horizontal = LocalDesktopContentGutter.current, vertical = 16.dp)
     ) {
-        Card(
-            modifier = Modifier.fillMaxWidth().height(270.dp),
-            shape = RoundedCornerShape(28.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF29203D))
-        ) {
-            Box(
-                Modifier.fillMaxSize().background(
-                    Brush.linearGradient(listOf(Color(0xFF382852), Color(0xFF211B31), Color(0xFF17151E)))
-                ).padding(30.dp)
-            ) {
-                Column(Modifier.align(Alignment.CenterStart)) {
-                    Text(
-                        "YOUR SOUND. YOUR WORLD.",
-                        color = Color(0xFFD7C8FF),
-                        fontSize = 11.sp,
-                        letterSpacing = 2.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "Music, without\nlimits.",
-                        color = Color.White,
-                        fontSize = 38.sp,
-                        lineHeight = 43.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(9.dp))
-                    Text(
-                        "Discover music online or bring your local library into Quantune.",
-                        color = Color.White.copy(alpha = 0.76f),
-                        fontSize = 13.sp
-                    )
-                    Spacer(Modifier.height(20.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(onClick = { chooseMusicFiles(player::addFiles) }) { Text("＋  Add music") }
-                        OutlinedButton(
-                            onClick = { chooseMusicFolder(player::addFiles) },
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
-                        ) { Text("Open music folder") }
-                    }
-                }
-                Text(
-                    "Q",
-                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 40.dp),
-                    fontSize = 150.sp,
-                    fontWeight = FontWeight.Black,
-                    color = Color.White.copy(alpha = 0.055f)
-                )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("QUANTUNE", fontSize = 10.sp, letterSpacing = 1.7.sp, color = Accent, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text("Explore", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Find your next favourite.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
+            }
+            TextButton(onClick = player::refreshExplore, enabled = !player.isExploreLoading) {
+                Text(if (player.isExploreLoading) "Refreshing…" else "Refresh")
             }
         }
-
         if (player.exploreCategories.isNotEmpty()) {
-            Spacer(Modifier.height(18.dp))
-            Text("Moods and genres", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(20.dp))
+            Text("Moods and genres", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 player.exploreCategories.forEach { category ->
-                    OutlinedButton(
-                        onClick = {
-                            player.openExploreDestination(category.browseId, category.title, category.params)
-                        }
-                    ) { Text(category.title, maxLines = 1) }
+                    FilterChip(
+                        selected = false,
+                        onClick = { player.openExploreDestination(category.browseId, category.title, category.params) },
+                        label = { Text(category.title, maxLines = 1) }
+                    )
                 }
             }
         }
-
-        Spacer(Modifier.height(24.dp))
-        Text("Discover on YouTube Music", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text(
-            "Search songs, then play them through the Windows audio engine.",
-            fontSize = 12.sp,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-        )
-        Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(
-                value = player.onlineSearchQuery,
-                onValueChange = { player.onlineSearchQuery = it },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                placeholder = { Text("Search songs or artists") },
-                shape = RoundedCornerShape(14.dp)
-            )
-            Spacer(Modifier.width(9.dp))
-            Button(
-                onClick = { player.searchOnlineSongs() },
-                enabled = !player.isOnlineSearching && player.onlineSearchQuery.isNotBlank()
-            ) { Text(if (player.isOnlineSearching) "Searching…" else "Search") }
-        }
-        Spacer(Modifier.height(6.dp))
-        Text(
-            player.onlineSearchStatus,
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-        )
-        if (player.onlineResults.isNotEmpty()) {
-            Spacer(Modifier.height(8.dp))
-            player.onlineResults.forEach { track -> TrackRow(player, track) }
-        }
-
-        Spacer(Modifier.height(26.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Recommended for you", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    player.exploreStatus,
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                )
+        if (player.exploreSections.isEmpty() && player.isExploreLoading) {
+            Spacer(Modifier.height(44.dp))
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator()
+                    Spacer(Modifier.height(12.dp))
+                    Text(player.exploreStatus, fontSize = 12.sp)
+                }
             }
-            TextButton(onClick = { player.refreshExplore() }, enabled = !player.isExploreLoading) {
-                Text(if (player.isExploreLoading) "Refreshing…" else "Refresh")
-            }
-        }
-        if (player.exploreSections.isEmpty() && !player.isExploreLoading) {
-            Text(
-                "Recommendations are unavailable right now. Online search remains available above.",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+        } else if (player.exploreSections.isEmpty()) {
+            Spacer(Modifier.height(22.dp))
+            EmptyPanel(
+                title = "Explore is unavailable",
+                subtitle = player.exploreStatus.ifBlank { "YouTube Music did not return recommendations." },
+                action = "Try again",
+                onAction = player::refreshExplore
             )
         }
         player.exploreSections.forEach { section ->
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(22.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    section.title,
-                    modifier = Modifier.weight(1f),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
+                Text(section.title, modifier = Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 section.browseId?.let { browseId ->
-                    TextButton(
-                        onClick = { player.openExploreDestination(browseId, section.title, section.params) }
-                    ) { Text("See all") }
+                    TextButton(onClick = { player.openExploreDestination(browseId, section.title, section.params) }) {
+                        Text("See all")
+                    }
                 }
             }
             if (section.links.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     section.links.forEach { link ->
-                        OutlinedButton(
-                            onClick = { player.openExploreDestination(link.browseId, link.title, link.params) },
-                            shape = RoundedCornerShape(13.dp)
-                        ) {
-                            Column(Modifier.widthIn(max = 155.dp)) {
-                                Text(link.title, maxLines = 1, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                if (link.subtitle.isNotBlank()) {
-                                    Text(
-                                        link.subtitle,
-                                        maxLines = 1,
-                                        fontSize = 9.sp,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                                    )
-                                }
-                            }
+                        ExploreLinkCard(link.title, link.subtitle) {
+                            player.openExploreDestination(link.browseId, link.title, link.params)
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(5.dp))
-            section.tracks.take(8).forEach { online ->
-                TrackRow(player, player.trackForExplore(online))
+            if (section.tracks.isNotEmpty()) {
+                Spacer(Modifier.height(9.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    section.tracks.take(12).forEach { online ->
+                        ExploreTrackCard(player, player.trackForExplore(online))
+                    }
+                }
             }
             if (!section.continuationToken.isNullOrBlank()) {
                 TextButton(
                     onClick = { player.loadMoreExploreSection(section.title) },
                     enabled = !player.isExploreLoadingMore
-                ) { Text(if (player.isExploreLoadingMore) "Loading…" else "Load more tracks") }
+                ) { Text(if (player.isExploreLoadingMore) "Loading…" else "Load more") }
             }
         }
         if (!player.exploreContinuationToken.isNullOrBlank()) {
@@ -621,33 +534,57 @@ private fun ExplorePage(player: DesktopPlayer) {
             OutlinedButton(
                 onClick = player::loadMoreExplore,
                 enabled = !player.isExploreLoadingMore && !player.isExploreLoading
-            ) { Text(if (player.isExploreLoadingMore) "Loading more recommendations…" else "Load more recommendations") }
+            ) { Text(if (player.isExploreLoadingMore) "Loading…" else "More recommendations") }
         }
-
-        Spacer(Modifier.height(26.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Recently added", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    "Music imported from this computer",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
-                )
+        if (player.library.isNotEmpty()) {
+            Spacer(Modifier.height(24.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Recently added to Local Music", modifier = Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { player.page = DesktopPage.LOCAL_MUSIC }) { Text("View all") }
             }
-            TextButton(onClick = { player.page = DesktopPage.LIBRARY }) { Text("View library") }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                player.library.take(8).forEach { ExploreTrackCard(player, it) }
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        if (player.library.isEmpty()) {
-            EmptyPanel(
-                title = "Your library starts here",
-                subtitle = "Add MP3, WAV, AIFF, AU, FLAC, M4A, AAC, Ogg Vorbis or APE files to begin listening.",
-                action = "Choose music",
-                onAction = { chooseMusicFiles(player::addFiles) }
-            )
-        } else {
-            player.library.take(5).forEach { TrackRow(player, it) }
+        Spacer(Modifier.height(26.dp))
+    }
+}
+
+@Composable
+private fun ExploreLinkCard(title: String, subtitle: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.68f)
+    ) {
+        Column(Modifier.widthIn(min = 128.dp, max = 180.dp).padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (subtitle.isNotBlank()) {
+                Spacer(Modifier.height(3.dp))
+                Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f), maxLines = 1)
+            }
         }
-        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun ExploreTrackCard(player: DesktopPlayer, track: Track) {
+    Surface(
+        onClick = { player.play(track) },
+        shape = RoundedCornerShape(17.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(Modifier.width(154.dp).padding(10.dp)) {
+            TrackArtwork(track, 134.dp, player.currentTrack?.identity == track.identity)
+            Spacer(Modifier.height(9.dp))
+            Text(track.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, lineHeight = 16.sp)
+            Spacer(Modifier.height(3.dp))
+            Text(track.artist, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f), maxLines = 1)
+        }
     }
 }
 
@@ -762,6 +699,188 @@ private fun ExploreDetailPage(player: DesktopPlayer) {
             )
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun SearchPage(player: DesktopPlayer) {
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 17.dp)
+    ) {
+        Text("FIND YOUR SOUND", fontSize = 10.sp, letterSpacing = 1.7.sp, color = Accent, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text("Search", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Search YouTube Music and play results in Quantune.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = player.onlineSearchQuery,
+                onValueChange = { player.onlineSearchQuery = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                placeholder = { Text("Songs, artists or albums") },
+                leadingIcon = { Text("⌕", fontSize = 23.sp) },
+                shape = RoundedCornerShape(16.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Button(
+                onClick = { player.searchOnlineSongs() },
+                enabled = !player.isOnlineSearching && player.onlineSearchQuery.isNotBlank()
+            ) { Text(if (player.isOnlineSearching) "Searching…" else "Search") }
+        }
+        if (player.isOnlineSearching) {
+            Spacer(Modifier.height(9.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        if (player.onlineSearchQuery.isBlank()) {
+            if (player.recentOnlineSearches.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Recent searches", modifier = Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = player::clearOnlineSearchHistory) { Text("Clear") }
+                }
+                player.recentOnlineSearches.forEach { query ->
+                    Surface(
+                        onClick = { player.onlineSearchQuery = query; player.searchOnlineSongs(query) },
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface
+                    ) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("◷", color = Accent, fontSize = 17.sp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(query, modifier = Modifier.weight(1f), fontSize = 13.sp, maxLines = 1)
+                            Text("↗", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                        }
+                    }
+                }
+            }
+            if (player.exploreCategories.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                Text("Browse moods and genres", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    player.exploreCategories.forEach { category ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                player.page = DesktopPage.EXPLORE
+                                player.openExploreDestination(category.browseId, category.title, category.params)
+                            },
+                            label = { Text(category.title, maxLines = 1) }
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(22.dp))
+            EmptyPanel(
+                title = "What would you like to hear?",
+                subtitle = "Search for a song or artist, or browse a mood or genre.",
+                action = null,
+                onAction = {}
+            )
+        } else {
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Songs", modifier = Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(player.onlineSearchStatus, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f))
+            }
+            if (player.onlineResults.isEmpty() && !player.isOnlineSearching) {
+                Spacer(Modifier.height(14.dp))
+                EmptyPanel(
+                    title = if (player.onlineSearchStatus.contains("No music results", true)) "No results found" else "Search music",
+                    subtitle = player.onlineSearchStatus,
+                    action = "Search again",
+                    onAction = { player.searchOnlineSongs() }
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
+                    items(player.onlineResults, key = { it.identity }) { track -> TrackRow(player, track) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LibraryHomePage(player: DesktopPlayer) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = LocalDesktopContentGutter.current, vertical = 17.dp)
+    ) {
+        Text("YOUR COLLECTION", fontSize = 10.sp, letterSpacing = 1.7.sp, color = Accent, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text("Library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Your music, playlists and listening activity in one place.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
+        Spacer(Modifier.height(18.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LibraryDestinationTile("Local Music", player.library.size.toString() + " tracks on this PC", "♫", Modifier.weight(1f)) {
+                player.page = DesktopPage.LOCAL_MUSIC
+            }
+            LibraryDestinationTile("Playlists", player.playlists.size.toString() + " saved playlists", "▦", Modifier.weight(1f)) {
+                player.page = DesktopPage.PLAYLISTS
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LibraryDestinationTile("Liked songs", player.likedPaths.size.toString() + " favourites", "♥", Modifier.weight(1f)) {
+                player.page = DesktopPage.LIKED
+            }
+            LibraryDestinationTile("Downloads", player.downloadedTracks.size.toString() + " offline tracks", "↓", Modifier.weight(1f)) {
+                player.page = DesktopPage.DOWNLOADS
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LibraryDestinationTile("Listening history", player.historyPaths.size.toString() + " recently played", "◷", Modifier.weight(1f)) {
+                player.page = DesktopPage.HISTORY
+            }
+            LibraryDestinationTile("Play queue", player.queue.size.toString() + " queued tracks", "≡", Modifier.weight(1f)) {
+                player.page = DesktopPage.QUEUE
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Recently played", modifier = Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+            TextButton(onClick = { player.page = DesktopPage.HISTORY }) { Text("History") }
+        }
+        val recentTracks = player.tracksForPaths(player.historyPaths).take(6)
+        if (recentTracks.isEmpty()) {
+            EmptyPanel("Nothing played yet", "Tracks you play will appear in your listening history.", null) {}
+        } else {
+            recentTracks.forEach { TrackRow(player, it) }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun LibraryDestinationTile(
+    title: String,
+    subtitle: String,
+    glyph: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 116.dp),
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(Modifier.fillMaxSize().padding(15.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(glyph, fontSize = 23.sp, color = Accent)
+                Spacer(Modifier.weight(1f))
+                Text("›", fontSize = 23.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
+            }
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(subtitle, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f), maxLines = 2)
+        }
     }
 }
 
@@ -3018,6 +3137,134 @@ private fun EmptyPanel(title: String, subtitle: String, action: String?, onActio
 }
 
 @Composable
+private fun FullPlayerPage(player: DesktopPlayer) {
+    val track = player.currentTrack
+    val displayedLyrics = player.displayedLyrics
+    val timeline = remember(track?.identity, displayedLyrics.size, player.showTranslatedLyrics) {
+        LineSyncedLyricTimeline.build(displayedLyrics)
+    }
+    val activeIndex = LineSyncedLyricTimeline.activeLineIndexAtStart(timeline, player.positionMs, player.durationMs)
+    Row(
+        Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Column(Modifier.weight(0.92f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = player::closeFullPlayer) { Text("← Back") }
+                Spacer(Modifier.weight(1f))
+                Text("NOW PLAYING", fontSize = 10.sp, letterSpacing = 1.6.sp, color = Accent, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { player.page = DesktopPage.QUEUE }) { Text("Queue") }
+            }
+            Spacer(Modifier.weight(0.15f))
+            if (track != null) {
+                TrackArtwork(track, 250.dp, true)
+                Spacer(Modifier.height(14.dp))
+                Text(track.title, modifier = Modifier.fillMaxWidth(), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(track.artist, modifier = Modifier.fillMaxWidth(), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f), maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Spacer(Modifier.height(10.dp))
+                if (player.visualizerEnabled) TrackVisualizer(player, 20.dp)
+                TrackSeekSlider(player, Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(28.dp))
+                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(formatTime(player.positionMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f))
+                    Spacer(Modifier.weight(1f))
+                    Text(formatTime(player.durationMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f))
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { player.shuffle = !player.shuffle; player.persistSettings() }) {
+                        Text("⇄", fontSize = 22.sp, color = if (player.shuffle) Accent else MaterialTheme.colorScheme.onSurface)
+                    }
+                    IconButton(onClick = player::previous, enabled = player.queue.isNotEmpty()) { Text("|◀", fontSize = 24.sp) }
+                    FilledIconButton(onClick = player::togglePlayPause, modifier = Modifier.size(62.dp)) {
+                        Text(if (player.isPlaying) "Ⅱ" else "▶", fontSize = 25.sp)
+                    }
+                    IconButton(onClick = player::next, enabled = player.queue.isNotEmpty()) { Text("▶|", fontSize = 24.sp) }
+                    IconButton(onClick = { player.repeatOne = !player.repeatOne; player.persistSettings() }) {
+                        Text("↻", fontSize = 22.sp, color = if (player.repeatOne) Accent else MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { player.toggleLiked(track) }) { Text(if (player.isLiked(track)) "♥ Liked" else "♡ Like") }
+                    TextButton(onClick = { player.showLyricsOverlay = true }) { Text("Floating lyrics") }
+                }
+                Spacer(Modifier.weight(0.1f))
+            } else {
+                EmptyPanel(
+                    title = "Nothing is playing",
+                    subtitle = "Choose a song from Explore, Search or Local Music.",
+                    action = "Search music",
+                    onAction = { player.page = DesktopPage.SEARCH }
+                )
+                Spacer(Modifier.weight(1f))
+            }
+        }
+        Surface(
+            modifier = Modifier.weight(1.08f).fillMaxHeight(),
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surface
+        ) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 15.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("LYRICS", fontSize = 10.sp, letterSpacing = 1.6.sp, color = Accent, fontWeight = FontWeight.Bold)
+                        Text(track?.artist ?: "Waiting for a track", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), maxLines = 1)
+                    }
+                    TextButton(onClick = player::reloadLyrics, enabled = track != null && !player.isLyricsLoading) {
+                        Text(if (player.isLyricsLoading) "Searching…" else "Refresh")
+                    }
+                    TextButton(
+                        onClick = player::translateLyrics,
+                        enabled = player.lyrics.isNotEmpty() && player.lyricsTranslationSettings.enabled && !player.isLyricsTranslating
+                    ) { Text(if (player.isLyricsTranslating) "…" else "Translate") }
+                    if (player.hasTranslatedLyricsForCurrentTrack) {
+                        TextButton(onClick = { player.showTranslatedLyrics = !player.showTranslatedLyrics }) {
+                            Text(if (player.showTranslatedLyrics) "Original" else "Translation")
+                        }
+                    }
+                }
+                Text(player.lyricsStatus, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f), maxLines = 2)
+                Spacer(Modifier.height(10.dp))
+                if (displayedLyrics.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        EmptyPanel(
+                            title = if (player.isLyricsLoading) "Looking for lyrics…" else "No lyrics found",
+                            subtitle = "Quantune checks local lyrics and available synced and plain online providers.",
+                            action = if (track == null) "Search music" else "Try again",
+                            onAction = { if (track == null) player.page = DesktopPage.SEARCH else player.reloadLyrics() }
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        itemsIndexed(displayedLyrics) { index, line ->
+                            val active = index == activeIndex && player.lyricsAreSynced
+                            Text(
+                                buildTimedLyricText(
+                                    line.content, line.words, player.positionMs, active,
+                                    MaterialTheme.colorScheme.onSurface,
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                ),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                                fontSize = if (active) 22.sp else 16.sp,
+                                lineHeight = if (active) 30.sp else 23.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun MiniPlayer(player: DesktopPlayer, compact: Boolean) {
     Surface(
         modifier = Modifier.fillMaxWidth().height(if (compact) 88.dp else 100.dp),
@@ -3049,6 +3296,9 @@ private fun MiniPlayer(player: DesktopPlayer, compact: Boolean) {
             }
             Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = player::openFullPlayer, enabled = player.currentTrack != null, modifier = Modifier.size(if (compact) 34.dp else 48.dp)) {
+                    Text("⤢", fontSize = 17.sp)
+                }
                 IconButton(onClick = player::previous, enabled = player.queue.isNotEmpty(), modifier = Modifier.size(if (compact) 34.dp else 48.dp)) { Text("|◀") }
                 FilledIconButton(onClick = player::togglePlayPause, enabled = player.currentTrack != null, modifier = Modifier.size(if (compact) 36.dp else 48.dp)) { Text(if (player.isPlaying) "Ⅱ" else "▶", fontSize = 17.sp) }
                 IconButton(onClick = player::next, enabled = player.queue.isNotEmpty(), modifier = Modifier.size(if (compact) 34.dp else 48.dp)) { Text("▶|") }
