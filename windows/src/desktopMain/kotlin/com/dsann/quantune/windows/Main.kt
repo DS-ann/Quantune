@@ -395,6 +395,12 @@ fun main() = application {
         )
     }
 
+    LaunchedEffect(DesktopAccountSession.sessionVersion) {
+        if (!DesktopAccountSession.isConnected) {
+            player.clearYouTubeMusicLibraryData()
+        }
+    }
+
     DisposableEffect(player, integration, roomClient) {
         player.onTrackChanged = integration::notifyTrackChanged
         player.onRoomTrackChanged = { track ->
