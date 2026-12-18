@@ -307,6 +307,7 @@ class AudioPlaybackService : MediaSessionService() {
                     }.getOrNull()
                 },
                 onResourcesEvicted = { evictedCache, removedKeys, trackMetadata ->
+                    notifyMediaCacheChanged()
                     cleanupAutomaticallyEvictedCacheEntries(
                         appContext,
                         evictedCache,
