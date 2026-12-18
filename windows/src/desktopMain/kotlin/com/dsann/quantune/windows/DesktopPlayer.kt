@@ -152,6 +152,7 @@ class DesktopPlayer {
     var durationMs by mutableLongStateOf(0L)
     var volumeLevel by mutableStateOf(0.72f)
     var isDark by mutableStateOf(preferences.getBoolean("darkTheme", true))
+    var keyboardShortcutsEnabled by mutableStateOf(preferences.getBoolean("keyboardShortcutsEnabled", true))
     var repeatOne by mutableStateOf(preferences.getBoolean("repeatOne", false))
     var shuffle by mutableStateOf(preferences.getBoolean("shuffle", false))
     var equalizerEnabled by mutableStateOf(preferences.getBoolean("equalizerEnabled", false))
@@ -2673,6 +2674,7 @@ class DesktopPlayer {
 
     fun persistSettings() {
         preferences.putBoolean("darkTheme", isDark)
+        preferences.putBoolean("keyboardShortcutsEnabled", keyboardShortcutsEnabled)
         preferences.putBoolean("repeatOne", repeatOne)
         preferences.putBoolean("shuffle", shuffle)
         preferences.putBoolean("equalizerEnabled", equalizerEnabled)
