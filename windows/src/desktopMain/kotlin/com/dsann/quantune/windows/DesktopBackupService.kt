@@ -43,7 +43,7 @@ internal object DesktopBackupService {
         require(destination.extension.equals("qbackup", ignoreCase = true)) {
             "Choose a .qbackup file name."
         }
-        val snapshot = snapshot(preferences, includeHistory)
+        val snapshot = snapshot(preferences, includeHistory, PREFERENCES_PATH)
         val root = JsonObject().apply {
             addProperty("format", "Quantune Windows Backup")
             addProperty("formatVersion", FORMAT_VERSION)
@@ -114,9 +114,8 @@ internal object DesktopBackupService {
         val historyIncluded = root.get("includeHistory")?.asBoolean ?: false
         val nodeJson = root.getAsJsonObject("preferences")
             ?: throw IllegalArgumentException("The backup has no preference data.")
-        val expectedPath = preferences.absolutePath()
-        val snapshot = decodeNode(nodeJson, expectedPath, depth = 0)
-        require(snapshot.path == expectedPath) {
+        val snapshot = decodeNode(nodeJson, PREFERENCES_PATH, depth = 0)
+        require(snapshot.path == PREFERENCES_PATH) {
             "The backup belongs to an unexpected preference namespace."
         }
 
@@ -130,7 +129,7 @@ internal object DesktopBackupService {
         return RestoreReport(counts.first, counts.second, historyIncluded)
     }
 
-    private fun snapshot(node: Preferences, includeHistory: Boolean): NodeSnapshot {
+    private fun snapshot(node: Preferences, includeHistory: Boolean, logicalPath: String): NodeSnapshot {
         val values = node.keys().associateWith { key ->
             node.get(key, "").take(16_384)
         }.toMutableMap()
@@ -149,9 +148,9 @@ internal object DesktopBackupService {
         }
 
         val children = node.childrenNames().associateWith { childName ->
-            snapshot(node.node(childName), includeHistory)
+            snapshot(node.node(childName), includeHistory, logicalPath + "/" + childName)
         }
-        return NodeSnapshot(node.absolutePath(), values, children)
+        return NodeSnapshot(logicalPath, values, children)
     }
 
     private fun encodeNode(node: NodeSnapshot): JsonObject = JsonObject().apply {
