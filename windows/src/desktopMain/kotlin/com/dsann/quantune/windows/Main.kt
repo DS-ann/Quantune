@@ -850,6 +850,15 @@ private fun LibraryHomePage(player: DesktopPlayer) {
                 player.page = DesktopPage.QUEUE
             }
         }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LibraryDestinationTile("Song recognition", "Identify music playing nearby", "Search", Modifier.weight(1f)) {
+                player.page = DesktopPage.RECOGNITION
+            }
+            LibraryDestinationTile("Listen Together", "Listen in sync with friends", "Sync", Modifier.weight(1f)) {
+                player.page = DesktopPage.LISTEN_TOGETHER
+            }
+        }
         Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Recently played", modifier = Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
@@ -2122,14 +2131,19 @@ private fun SettingsPage(player: DesktopPlayer) {
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 LibraryDestinationTile("Audio", "Equalizer and visualizer", "▥", Modifier.weight(1f)) { settingsDestination = "AUDIO" }
+                LibraryDestinationTile("Controls", "Keyboard shortcuts and player actions", "Controls", Modifier.weight(1f)) { settingsDestination = "CONTROLS" }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 LibraryDestinationTile("Account & Windows", "YouTube Music login and desktop integration", "◉", Modifier.weight(1f)) { settingsDestination = "ACCOUNT" }
+                LibraryDestinationTile("Storage & migration", "Cache, Android import and saved data", "▣", Modifier.weight(1f)) { settingsDestination = "STORAGE" }
             }
             Spacer(Modifier.height(14.dp))
             Text("LIBRARY & SUPPORT", fontSize = 10.sp, letterSpacing = 1.4.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f), fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(9.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                LibraryDestinationTile("Storage & migration", "Cache, Android import and saved data", "▣", Modifier.weight(1f)) { settingsDestination = "STORAGE" }
                 LibraryDestinationTile("About Quantune", "Version and Windows capabilities", "ⓘ", Modifier.weight(1f)) { settingsDestination = "ABOUT" }
+                Spacer(Modifier.weight(1f))
             }
             Spacer(Modifier.height(24.dp))
         }
@@ -2148,6 +2162,7 @@ private fun SettingsPage(player: DesktopPlayer) {
                         "PLAYBACK" -> "Playback"
                         "LYRICS" -> "Lyrics"
                         "AUDIO" -> "Audio"
+                        "CONTROLS" -> "Controls"
                         "STORAGE" -> "Storage & migration"
                         else -> "About Quantune"
                     },
@@ -2695,6 +2710,17 @@ private fun SettingsPage(player: DesktopPlayer) {
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+                }
+                "CONTROLS" -> {
+                    Text("Keyboard shortcuts", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    SettingRow("Enable keyboard shortcuts", "Use keyboard controls while the full player is open.") {
+                        Switch(checked = player.keyboardShortcutsEnabled, onCheckedChange = { player.keyboardShortcutsEnabled = it; player.persistSettings() })
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                    SettingRow("Space", "Play or pause the current track.") { Text("Space") }
+                    SettingRow("Left / Right", "Seek backward or forward by five seconds.") { Text("Left / Right") }
+                    SettingRow("Ctrl + Left / Right", "Play the previous or next track.") { Text("Ctrl + arrows") }
+                    SettingRow("Esc", "Close the full-screen player.") { Text("Esc") }
                 }
                 "STORAGE" -> {
         Text("Android data migration", fontSize = 19.sp, fontWeight = FontWeight.Bold)
