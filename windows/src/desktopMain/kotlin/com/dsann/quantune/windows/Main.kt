@@ -2516,6 +2516,8 @@ private fun SettingsPage(player: DesktopPlayer) {
                 }
                 "PLAYBACK" -> {
         var resolverMenuExpanded by remember { mutableStateOf(false) }
+        var sleepTimerDialogVisible by remember { mutableStateOf(false) }
+        var sleepTimerMinutes by remember { mutableIntStateOf(60) }
         Text("Playback", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         SettingRow(
@@ -2612,6 +2614,20 @@ private fun SettingsPage(player: DesktopPlayer) {
             }
         }
         Text("Playback behaviour", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        SettingRow(
+            "Sleep timer",
+            when (player.sleepTimerMode) {
+                "END_OF_SONG" -> "Active · stop at the end of the current track"
+                "END_OF_QUEUE" -> "Active · stop at the end of the queue"
+                "CUSTOM" -> {
+                    val remaining = ((player.sleepTimerEndTime - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L)
+                    "Active · " + remaining + " min remaining"
+                }
+                else -> "Stop after a chosen time, current track or queue"
+            }
+        ) {
+            Button(onClick = { sleepTimerDialogVisible = true }) { Text("Configure") }
+        }
         SettingRow("Autoplay", "Continue with recommended music when the current queue ends.") {
             Switch(checked = player.autoplayEnabled, onCheckedChange = { player.autoplayEnabled = it; player.persistSettings() })
         }
@@ -2668,6 +2684,68 @@ private fun SettingsPage(player: DesktopPlayer) {
             valueRange = 0.5f..1.5f,
             steps = 3
         )
+        if (sleepTimerDialogVisible) {
+            AlertDialog(
+                onDismissRequest = { sleepTimerDialogVisible = false },
+                title = { Text("Sleep Timer") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            when (player.sleepTimerMode) {
+                                "END_OF_SONG" -> "Currently set to stop at the end of the current track."
+                                "END_OF_QUEUE" -> "Currently set to stop when the queue finishes."
+                                "CUSTOM" -> {
+                                    val remaining = ((player.sleepTimerEndTime - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L)
+                                    "Custom countdown · " + remaining + " minutes remaining."
+                                }
+                                else -> "Set a countdown or stop at the end of a track or queue."
+                            },
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            "Custom timer · " + sleepTimerMinutes + " minutes",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Slider(
+                            value = sleepTimerMinutes.toFloat(),
+                            onValueChange = { sleepTimerMinutes = it.toInt().coerceIn(60, 300) },
+                            valueRange = 60f..300f,
+                            steps = 3
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("1 hour", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                            Text("5 hours", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                        }
+                    }
+                },
+                confirmButton = {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Button(onClick = {
+                            player.startCustomSleepTimer(sleepTimerMinutes)
+                            sleepTimerDialogVisible = false
+                        }) { Text("Start countdown") }
+                        TextButton(onClick = {
+                            player.setSleepTimerMode("END_OF_SONG")
+                            sleepTimerDialogVisible = false
+                        }) { Text("Stop at end of current track") }
+                        TextButton(onClick = {
+                            player.setSleepTimerMode("END_OF_QUEUE")
+                            sleepTimerDialogVisible = false
+                        }) { Text("Stop at end of queue") }
+                    }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = {
+                            player.setSleepTimerMode("OFF")
+                            sleepTimerDialogVisible = false
+                        }) { Text("Cancel timer") }
+                        TextButton(onClick = { sleepTimerDialogVisible = false }) { Text("Close") }
+                    }
+                }
+            )
+        }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
                 }
                 "LYRICS" -> {
