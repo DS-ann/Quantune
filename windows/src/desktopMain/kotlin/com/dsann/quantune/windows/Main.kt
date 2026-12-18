@@ -353,7 +353,15 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
                         else -> if (contentWindowWidth < 920.dp) 14.dp else if (contentWindowWidth < 1200.dp) 20.dp else 28.dp
                     }
                 ) {
-                    when (player.page) {
+                    Crossfade(
+                        targetState = player.page,
+                        animationSpec = tween(
+                            durationMillis = (220f / player.pageTransitionSpeed.coerceIn(0.5f, 1.5f)).toInt(),
+                            easing = FastOutSlowInEasing
+                        ),
+                        label = "quantune-page-transition"
+                    ) { destination ->
+                        when (destination) {
                         DesktopPage.EXPLORE -> ExplorePage(player)
                         DesktopPage.SEARCH -> SearchPage(player)
                         DesktopPage.LIBRARY -> LibraryHomePage(player)
@@ -369,6 +377,7 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
                         DesktopPage.RECOGNITION -> SongRecognitionPage(player)
                         DesktopPage.LISTEN_TOGETHER -> ListenTogetherPage(player, roomClient)
                         DesktopPage.SETTINGS -> SettingsPage(player)
+                        }
                     }
                 }
             }
