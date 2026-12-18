@@ -19,6 +19,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -69,6 +71,7 @@ private object DesktopBuildMetadata {
 }
 
 private val LocalDesktopContentGutter = compositionLocalOf { 28.dp }
+private val LocalDesktopCornerStyle = compositionLocalOf { "Soft" }
 
 enum class DesktopPage(val title: String, val glyph: String) {
     EXPLORE("Explore", "⌂"),
@@ -180,7 +183,7 @@ fun main() = application {
         state = windowState,
         resizable = true
     ) {
-        MaterialTheme(colorScheme = desktopColorScheme(player.isDark)) {
+        MaterialTheme(colorScheme = desktopColorScheme(player)) {
             QuantuneApp(player, roomClient)
         }
     }
@@ -194,7 +197,7 @@ fun main() = application {
             resizable = false,
             state = rememberWindowState(size = DpSize(510.dp, 150.dp))
         ) {
-            MaterialTheme(colorScheme = desktopColorScheme(player.isDark)) {
+            MaterialTheme(colorScheme = desktopColorScheme(player)) {
                 FloatingMiniPlayer(player)
             }
         }
@@ -209,37 +212,93 @@ fun main() = application {
             resizable = true,
             state = rememberWindowState(size = DpSize(500.dp, 560.dp))
         ) {
-            MaterialTheme(colorScheme = desktopColorScheme(player.isDark)) {
+            MaterialTheme(colorScheme = desktopColorScheme(player)) {
                 FloatingLyricsWindow(player)
             }
         }
     }
 }
 
-private fun desktopColorScheme(isDark: Boolean): ColorScheme =
-    if (isDark) {
+private fun desktopHexColor(value: String, fallback: Color): Color = runCatching {
+    val cleaned = value.trim().removePrefix("#")
+    require(cleaned.matches(Regex("[0-9A-Fa-f]{6}")))
+    Color(0xFF000000L or cleaned.toLong(16))
+}.getOrDefault(fallback)
+
+private fun desktopAccent(player: DesktopPlayer): Color = when (player.appearancePreset) {
+    "Ocean" -> Color(0xFF579BFF)
+    "Violet" -> Color(0xFF9B83FF)
+    "Emerald" -> Color(0xFF43B987)
+    "Amber" -> Color(0xFFD7A13E)
+    "Rose" -> Color(0xFFE279A0)
+    "Monochrome" -> Color(0xFF9B9BA5)
+    "Crimson" -> Color(0xFFE05B69)
+    "Teal" -> Color(0xFF31ADA9)
+    "Cyan" -> Color(0xFF37B9D5)
+    "Indigo" -> Color(0xFF7582E8)
+    "Lime" -> Color(0xFF9DBE43)
+    "Graphite" -> Color(0xFF828A9B)
+    "Custom" -> desktopHexColor(player.customAccentColor, AccentDeep)
+    else -> AccentDeep
+}
+
+private fun desktopColorScheme(player: DesktopPlayer): ColorScheme {
+    val accent = desktopAccent(player)
+    val background = when {
+        player.isDark && player.amoledBlack -> Color.Black
+        player.isDark -> Color(0xFF111015)
+        else -> Color(0xFFF7F5FA)
+    }
+    val surface = when {
+        player.isDark && player.amoledBlack -> Color(0xFF080808)
+        player.isDark -> Color(0xFF19171F)
+        else -> Color.White
+    }
+    val surfaceVariant = when {
+        player.isDark && player.amoledBlack -> Color(0xFF151515)
+        player.isDark -> Color(0xFF25222D)
+        else -> Color(0xFFEDE9F4)
+    }
+    return if (player.isDark) {
         darkColorScheme(
-            primary = Accent,
-            onPrimary = Color(0xFF20172F),
-            secondary = Color(0xFFCFBFFF),
-            background = Color(0xFF111015),
-            surface = Color(0xFF19171F),
-            surfaceVariant = Color(0xFF25222D),
+            primary = accent,
+            onPrimary = Color(0xFF17131F),
+            secondary = accent.copy(alpha = 0.82f),
+            background = background,
+            surface = surface,
+            surfaceVariant = surfaceVariant,
             onBackground = Color(0xFFF4F0FA),
             onSurface = Color(0xFFF4F0FA)
         )
     } else {
         lightColorScheme(
-            primary = AccentDeep,
+            primary = accent,
             onPrimary = Color.White,
-            secondary = Color(0xFF7555C8),
-            background = Color(0xFFF7F5FA),
-            surface = Color.White,
-            surfaceVariant = Color(0xFFEDE9F4),
+            secondary = accent.copy(alpha = 0.9f),
+            background = background,
+            surface = surface,
+            surfaceVariant = surfaceVariant,
             onBackground = Color(0xFF211D2A),
             onSurface = Color(0xFF211D2A)
         )
     }
+}
+
+@Composable
+private fun desktopRoundedShape(radius: Dp = 18.dp): RoundedCornerShape = when (LocalDesktopCornerStyle.current) {
+    "Tight" -> RoundedCornerShape(radius * 0.55f)
+    "Round" -> RoundedCornerShape(radius * 1.55f)
+    else -> RoundedCornerShape(radius)
+}
+
+@Composable
+private fun desktopFontFamily(name: String): FontFamily = when (name) {
+    "Cursive" -> FontFamily.Cursive
+    "Sans" -> FontFamily.SansSerif
+    "Serif" -> FontFamily.Serif
+    "Monospace" -> FontFamily.Monospace
+    else -> FontFamily.Default
+}
 
 @Composable
 private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogetherClient) {
@@ -255,6 +314,26 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
             player.applyRemoteRoomPlayback(remote)
         }
     }
+    val currentDensity = LocalDensity.current
+    val configuredFontScale = (currentDensity.fontScale * player.uiFontScale).coerceIn(0.75f, 1.6f)
+    val configuredLetterSpacing = when (player.uiLetterSpacing) {
+        "Tight" -> (-0.2f).sp
+        "Wide" -> 0.4f.sp
+        else -> 0.sp
+    }
+    CompositionLocalProvider(
+        LocalDensity provides androidx.compose.ui.unit.Density(currentDensity.density, configuredFontScale),
+        LocalTextStyle provides LocalTextStyle.current.copy(
+            fontFamily = desktopFontFamily(player.uiFontFamily),
+            letterSpacing = configuredLetterSpacing,
+            fontWeight = when (player.uiFontWeight) {
+                "Lighter" -> FontWeight.Light
+                "Bolder" -> FontWeight.SemiBold
+                else -> FontWeight.Normal
+            }
+        ),
+        LocalDesktopCornerStyle provides player.uiCornerStyle
+    ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val contentWindowWidth = maxWidth
         val compactNavigation = contentWindowWidth < 1120.dp
@@ -290,6 +369,7 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
         }
         }
     }
+    }
     if (player.errorMessage != null) {
         AlertDialog(
             onDismissRequest = { player.errorMessage = null },
@@ -306,7 +386,13 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
 private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
     Column(
         Modifier.width(if (compact) 76.dp else 244.dp).fillMaxHeight()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(
+                when (player.navBarStyle) {
+                    "Minimal" -> Color.Transparent
+                    "Docked" -> MaterialTheme.colorScheme.surface
+                    else -> MaterialTheme.colorScheme.surface.copy(alpha = 0.96f)
+                }
+            )
             .then(if (compact) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .padding(horizontal = if (compact) 8.dp else 16.dp, vertical = if (compact) 14.dp else 22.dp)
     ) {
@@ -346,6 +432,7 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
         )
         listOf(DesktopPage.EXPLORE, DesktopPage.SEARCH, DesktopPage.LIBRARY, DesktopPage.LOCAL_MUSIC, DesktopPage.SETTINGS).forEach { page ->
             val selected = player.page == page
+            val showLabel = player.navLabelsMode == "Always" || (player.navLabelsMode == "Selected" && selected)
             Surface(
                 onClick = { player.page = page },
                 modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
@@ -353,8 +440,13 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
                 color = if (selected) Accent.copy(alpha = 0.17f) else Color.Transparent
             ) {
                 Row(
-                    Modifier.fillMaxWidth().height(if (compact) 44.dp else 46.dp)
-                        .padding(horizontal = if (compact) 0.dp else 13.dp),
+                    Modifier.fillMaxWidth().height(
+                        when (player.navBarSize) {
+                            "Compact" -> if (compact) 40.dp else 42.dp
+                            "Tall" -> if (compact) 52.dp else 56.dp
+                            else -> if (compact) 44.dp else 48.dp
+                        }
+                    ).padding(horizontal = if (compact) 0.dp else 13.dp),
                     horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -363,7 +455,7 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
                         fontSize = 20.sp,
                         color = if (selected) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                     )
-                    if (!compact) {
+                    if (showLabel && !compact) {
                         Spacer(Modifier.width(14.dp))
                         Text(
                             page.title,
