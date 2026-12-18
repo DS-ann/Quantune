@@ -5068,9 +5068,10 @@ private fun MiniPlayer(player: DesktopPlayer, compact: Boolean) {
                         shapeName = player.playerArtworkShape
                     )
                     if (player.miniPlayerProgressStyle == "Matching cover" && player.durationMs > 0L) {
+                        val matchingCoverProgressColor = MaterialTheme.colorScheme.primary
                         Canvas(Modifier.fillMaxSize().padding(1.dp)) {
                             drawArc(
-                                color = MaterialTheme.colorScheme.primary,
+                                color = matchingCoverProgressColor,
                                 startAngle = -90f,
                                 sweepAngle = 360f * (player.positionMs.toFloat() / player.durationMs.toFloat()).coerceIn(0f, 1f),
                                 useCenter = false,
