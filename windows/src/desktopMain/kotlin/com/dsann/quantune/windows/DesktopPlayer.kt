@@ -826,6 +826,8 @@ class DesktopPlayer {
                     cacheDirectory = onlineCacheDirectory,
                     resolverPreference = playbackResolverPreference,
                     preferredResolver = lastSuccessfulPlaybackResolver,
+                    preferredAudioQuality = audioQuality,
+                    preferredAudioFormat = "m4a",
                     onResolverStatus = { message ->
                         SwingUtilities.invokeLater {
                             if (activeOnlineRequestId == requestId) {
@@ -879,7 +881,9 @@ class DesktopPlayer {
                 val resolved = youtubeService.resolveAudio(
                     track = online,
                     resolverPreference = playbackResolverPreference,
-                    preferredResolver = lastSuccessfulPlaybackResolver
+                    preferredResolver = lastSuccessfulPlaybackResolver,
+                    preferredAudioQuality = audioQuality,
+                    preferredAudioFormat = "m4a"
                 ) { message ->
                     SwingUtilities.invokeLater {
                         if (activeOnlineRequestId == requestId) {
@@ -1045,7 +1049,9 @@ class DesktopPlayer {
                 val resolved = youtubeService.resolveAudio(
                     track = online,
                     resolverPreference = playbackResolverPreference,
-                    preferredResolver = lastSuccessfulPlaybackResolver
+                    preferredResolver = lastSuccessfulPlaybackResolver,
+                    preferredAudioQuality = audioQuality,
+                    preferredAudioFormat = "m4a"
                 ) { message ->
                     SwingUtilities.invokeLater {
                         if (remotePreloadGeneration == generation && currentTrack?.identity == track.identity) {
@@ -2243,6 +2249,8 @@ class DesktopPlayer {
                     shouldCancel = { cancelFlag.get() },
                     resolverPreference = playbackResolverPreference,
                     preferredResolver = lastSuccessfulPlaybackResolver,
+                    preferredAudioQuality = downloadBitrate,
+                    preferredAudioFormat = downloadAudioFormat,
                     onResolverStatus = { message ->
                         SwingUtilities.invokeLater {
                             if (!cancelFlag.get()) downloadStatusMessage = message
