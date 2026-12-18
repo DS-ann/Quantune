@@ -6,6 +6,8 @@ import org.schabi.newpipe.extractor.downloader.Downloader
 import org.schabi.newpipe.extractor.downloader.Request
 import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.search.SearchInfo
+import org.schabi.newpipe.extractor.channel.ChannelInfoItem
+import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
 import org.schabi.newpipe.extractor.stream.AudioStream
@@ -39,6 +41,16 @@ data class OnlineTrack(
     val durationMs: Long,
     val thumbnailUrl: String?,
     val album: String? = null
+)
+
+data class DesktopOnlineSearchItem(
+    val kind: String,
+    val title: String,
+    val subtitle: String,
+    val thumbnailUrl: String?,
+    val url: String,
+    val browseId: String? = null,
+    val track: OnlineTrack? = null
 )
 
 data class ResolvedOnlineAudio(
@@ -111,6 +123,108 @@ class DesktopYouTubeService {
             .distinctBy { it.id }
             .take(limit.coerceIn(1, 100))
             .toList()
+    }
+
+    fun searchBrowseItems(query: String, category: String, limit: Int = 35): List<DesktopOnlineSearchItem> {
+        val cleanQuery = query.trim()
+        require(cleanQuery.isNotEmpty()) { "Enter a song, artist or album to search." }
+        ensureInitialized()
+        val filter = when (category.uppercase(Locale.ROOT)) {
+            "VIDEOS" -> YoutubeSearchQueryHandlerFactory.MUSIC_VIDEOS
+            "ALBUMS" -> YoutubeSearchQueryHandlerFactory.MUSIC_ALBUMS
+            "ARTISTS" -> YoutubeSearchQueryHandlerFactory.MUSIC_ARTISTS
+            "PLAYLISTS" -> YoutubeSearchQueryHandlerFactory.MUSIC_PLAYLISTS
+            else -> YoutubeSearchQueryHandlerFactory.MUSIC_SONGS
+        }
+        val service = ServiceList.YouTube
+        val handler = service.searchQHFactory.fromQuery(cleanQuery, listOf(filter), "")
+        val result = SearchInfo.getInfo(service, handler)
+
+        return result.relatedItems.asSequence().mapNotNull { item ->
+            val title = item.name?.trim()?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val url = item.url?.trim()?.takeIf { it.startsWith("https://") || it.startsWith("http://") }
+                ?: return@mapNotNull null
+            val thumbnail = item.thumbnails.lastOrNull()?.url
+            when (item) {
+                is StreamInfoItem -> {
+                    val id = extractVideoId(url) ?: return@mapNotNull null
+                    val online = OnlineTrack(
+                        id = id,
+                        title = title,
+                        artist = item.uploaderName?.trim()?.takeIf { it.isNotEmpty() } ?: "Unknown artist",
+                        url = url,
+                        durationMs = item.duration.coerceAtLeast(0L) * 1000L,
+                        thumbnailUrl = thumbnail
+                    )
+                    DesktopOnlineSearchItem(
+                        kind = if (category.equals("VIDEOS", true)) "VIDEO" else "SONG",
+                        title = title,
+                        subtitle = online.artist,
+                        thumbnailUrl = thumbnail,
+                        url = url,
+                        track = online
+                    )
+                }
+                is ChannelInfoItem -> {
+                    val description = item.description?.trim().orEmpty()
+                    val parts = mutableListOf<String>()
+                    if (item.subscriberCount > 0L) parts += compactCount(item.subscriberCount) + " subscribers"
+                    if (description.isNotBlank()) parts += description.take(100)
+                    if (item.isVerified) parts += "Verified artist"
+                    DesktopOnlineSearchItem(
+                        kind = "ARTIST",
+                        title = title,
+                        subtitle = parts.joinToString(" · "),
+                        thumbnailUrl = thumbnail,
+                        url = url,
+                        browseId = browseIdFromSearchUrl(url)
+                    )
+                }
+                is PlaylistInfoItem -> {
+                    val owner = item.uploaderName?.trim().orEmpty()
+                    val count = if (item.streamCount > 0L) item.streamCount.toString() + " tracks" else ""
+                    DesktopOnlineSearchItem(
+                        kind = if (category.equals("ALBUMS", true)) "ALBUM" else "PLAYLIST",
+                        title = title,
+                        subtitle = listOf(owner, count).filter { it.isNotBlank() }.joinToString(" · "),
+                        thumbnailUrl = thumbnail,
+                        url = url,
+                        browseId = browseIdFromSearchUrl(url)
+                    )
+                }
+                else -> null
+            }
+        }.distinctBy { it.track?.id ?: it.browseId ?: it.url }
+            .take(limit.coerceIn(1, 100))
+            .toList()
+    }
+
+    private fun browseIdFromSearchUrl(rawUrl: String): String? = runCatching {
+        val uri = URI(rawUrl)
+        val path = uri.path.orEmpty().trim('/').split('/').filter { it.isNotBlank() }
+        val browseIndex = path.indexOf("browse")
+        if (browseIndex >= 0 && browseIndex + 1 < path.size) {
+            return@runCatching path[browseIndex + 1].takeIf { it.length <= 200 }
+        }
+        val channelIndex = path.indexOf("channel")
+        if (channelIndex >= 0 && channelIndex + 1 < path.size) {
+            return@runCatching path[channelIndex + 1].takeIf { it.startsWith("UC") }
+        }
+        val playlistId = uri.rawQuery.orEmpty().split('&')
+            .firstOrNull { it.startsWith("list=") }
+            ?.substringAfter("list=")
+        playlistId?.takeIf { it.isNotBlank() && it.length <= 200 }?.let { id ->
+            if (id.startsWith("VL") || id.startsWith("MPRE") || id.startsWith("FEmusic")) id else "VL" + id
+        }
+    }.getOrNull()
+
+    private fun compactCount(value: Long): String {
+        return when {
+            value >= 1_000_000_000L -> String.format(Locale.US, "%.1fB", value / 1_000_000_000.0)
+            value >= 1_000_000L -> String.format(Locale.US, "%.1fM", value / 1_000_000.0)
+            value >= 1_000L -> String.format(Locale.US, "%.1fK", value / 1_000.0)
+            else -> value.toString()
+        }
     }
 
     private val innerTubePlaybackResolver = DesktopInnerTubePlaybackResolver()
