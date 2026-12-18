@@ -2999,7 +2999,7 @@ class DesktopPlayer {
 
     fun loadYouTubeMusicPlaylists() {
         if (!DesktopAccountSession.isConnected) {
-            errorMessage = "Connect your YouTube Music account in Settings first."
+            youtubePlaylistChoices.clear()
             return
         }
         if (isLoadingYouTubePlaylists) return
