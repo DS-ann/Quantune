@@ -4781,9 +4781,12 @@ private fun FullPlayerPage(player: DesktopPlayer) {
     }
     val activeIndex = LineSyncedLyricTimeline.activeLineIndexAtStart(timeline, player.positionMs, player.durationMs)
     val lyricsListState = rememberLazyListState()
-    LaunchedEffect(activeIndex, displayedLyrics.size) {
-        if (activeIndex >= 0 && activeIndex < displayedLyrics.size) lyricsListState.animateScrollToItem(activeIndex)
+    LaunchedEffect(track?.identity, activeIndex, displayedLyrics.size) {
+        if (activeIndex >= 0 && activeIndex < displayedLyrics.size) {
+            lyricsListState.animateScrollToItem(activeIndex)
+        }
     }
+
     Row(
         Modifier.fillMaxSize().onPreviewKeyEvent { event ->
             if (!player.keyboardShortcutsEnabled || event.type != KeyEventType.KeyDown) false
@@ -4796,102 +4799,184 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                 event.key == Key.DirectionRight -> { player.seek((player.positionMs + 5000L).coerceAtMost(player.durationMs)); true }
                 else -> false
             }
-        }.padding(horizontal = 22.dp, vertical = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(18.dp)
+        }.padding(horizontal = 18.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(Modifier.weight(0.92f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = player::closeFullPlayer) { Text("← Back") }
-                Spacer(Modifier.weight(1f))
-                Text("NOW PLAYING", fontSize = 10.sp, letterSpacing = 1.6.sp, color = Accent, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { player.page = DesktopPage.QUEUE }) { Text("Queue") }
+        // Match Android landscape: equal playback and lyrics panes.
+        Column(
+            Modifier.weight(1f).fillMaxHeight(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                Modifier.fillMaxWidth().height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Surface(
+                    onClick = player::closeFullPlayer,
+                    modifier = Modifier.size(42.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.075f)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text("⌄", fontSize = 25.sp, color = MaterialTheme.colorScheme.onSurface)
+                    }
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "NOW PLAYING",
+                        fontSize = 10.sp,
+                        letterSpacing = 1.7.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                    )
+                    Text(
+                        track?.album?.takeIf { it.isNotBlank() } ?: "Random",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f),
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.size(42.dp))
             }
-            Spacer(Modifier.weight(0.15f))
+
+            BoxWithConstraints(
+                Modifier.fillMaxWidth().weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                if (track != null) {
+                    val availableArtwork = minOf(maxWidth - 20.dp, maxHeight - 12.dp, 270.dp)
+                        .coerceAtLeast(72.dp)
+                    val artworkSize = (availableArtwork * player.playerArtworkScale).coerceAtLeast(72.dp)
+                    TrackArtwork(
+                        track = track,
+                        size = artworkSize,
+                        selected = true,
+                        shapeName = when (player.playerLayout) {
+                            "Vinyl" -> "Circle"
+                            "Cassette" -> "Square"
+                            else -> player.playerArtworkShape
+                        },
+                        gestureModifier = Modifier.desktopCoverGestures(player)
+                    )
+                } else {
+                    EmptyPanel(
+                        title = "Nothing is playing",
+                        subtitle = "Choose a song from Explore, Search or Local Music.",
+                        action = "Search music",
+                        onAction = { player.page = DesktopPage.SEARCH }
+                    )
+                }
+            }
+
             if (track != null) {
-                TrackArtwork(
-                    track,
-                    250.dp * player.playerArtworkScale,
-                    true,
-                    shapeName = when (player.playerLayout) {
-                        "Vinyl" -> "Circle"
-                        "Cassette" -> "Square"
-                        else -> player.playerArtworkShape
-                    },
-                    gestureModifier = Modifier.desktopCoverGestures(player)
-                )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    track.title,
-                    modifier = Modifier.fillMaxWidth(),
-                    fontSize = when (player.playerTitleSize) {
-                        "Small" -> 18.sp
-                        "Large" -> 25.sp
-                        else -> 22.sp
-                    },
-                    fontWeight = when (player.playerTitleWeight) {
-                        "Light" -> FontWeight.Light
-                        "Regular" -> FontWeight.Normal
-                        else -> FontWeight.Bold
-                    },
-                    maxLines = 1,
-                    textAlign = if (player.playerTitleAlign == "Left") androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center
-                )
-                Text(
-                    track.artist,
-                    modifier = Modifier.fillMaxWidth(),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
-                    maxLines = 1,
-                    textAlign = if (player.playerTitleAlign == "Left") androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center
-                )
-                Spacer(Modifier.height(10.dp))
-                if (player.visualizerEnabled && player.nowPlayingCoverAnimation != "None") TrackVisualizer(player, 20.dp)
-                TrackSeekSlider(player, Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(28.dp))
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        track.title,
+                        modifier = Modifier.fillMaxWidth(),
+                        fontSize = 18.sp,
+                        fontWeight = when (player.playerTitleWeight) {
+                            "Light" -> FontWeight.Light
+                            "Regular" -> FontWeight.Normal
+                            else -> FontWeight.Bold
+                        },
+                        maxLines = 1,
+                        textAlign = if (player.playerTitleAlign == "Left") {
+                            androidx.compose.ui.text.style.TextAlign.Start
+                        } else {
+                            androidx.compose.ui.text.style.TextAlign.Center
+                        }
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        track.artist,
+                        modifier = Modifier.fillMaxWidth(),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
+                        maxLines = 1,
+                        textAlign = if (player.playerTitleAlign == "Left") {
+                            androidx.compose.ui.text.style.TextAlign.Start
+                        } else {
+                            androidx.compose.ui.text.style.TextAlign.Center
+                        }
+                    )
+                }
+
+                if (player.visualizerEnabled && player.nowPlayingCoverAnimation != "None") {
+                    Spacer(Modifier.height(5.dp))
+                    TrackVisualizer(player, 16.dp)
+                }
+
+                Spacer(Modifier.height(7.dp))
+                TrackSeekSlider(player, Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(26.dp))
+
                 if (player.playerTimes != "None") {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         if (player.playerTimes == "Both" || player.playerTimes == "Elapsed") {
-                            Text(formatTime(player.positionMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f))
+                            Text(
+                                formatTime(player.positionMs),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
+                            )
                         }
                         Spacer(Modifier.weight(1f))
                         if (player.playerTimes == "Both" || player.playerTimes == "Time left") {
                             val remaining = (player.durationMs - player.positionMs).coerceAtLeast(0L)
                             Text(
-                                if (player.playerTimes == "Time left") "-" + formatTime(remaining) else formatTime(player.durationMs),
+                                if (player.playerTimes == "Time left") "−" + formatTime(remaining) else formatTime(player.durationMs),
                                 fontSize = 10.sp,
                                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
                             )
                         }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(15.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     if ("shuffle" in player.playerButtons) {
                         IconButton(onClick = { player.shuffle = !player.shuffle; player.persistSettings() }) {
-                            Text("⇄", fontSize = 22.sp, color = if (player.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            Text("⇄", fontSize = 21.sp, color = if (player.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                         }
                     }
-                    IconButton(onClick = player::previous, enabled = player.queue.isNotEmpty()) { Text("|◀", fontSize = 24.sp) }
+                    IconButton(onClick = player::previous, enabled = player.queue.isNotEmpty()) {
+                        Text("|◀", fontSize = 23.sp)
+                    }
                     FilledIconButton(
                         onClick = player::togglePlayPause,
-                        modifier = Modifier.size(62.dp),
+                        modifier = Modifier.size(58.dp),
                         shape = when (player.playerButtonStyle) {
-                            "Round" -> RoundedCornerShape(50)
+                            "Round" -> CircleShape
                             "Square" -> RoundedCornerShape(5.dp)
                             "None" -> RoundedCornerShape(0.dp)
                             else -> RoundedCornerShape(18.dp)
                         }
-                    ) { Text(if (player.isPlaying) "Ⅱ" else "▶", fontSize = 25.sp) }
-                    IconButton(onClick = player::next, enabled = player.queue.isNotEmpty()) { Text("▶|", fontSize = 24.sp) }
+                    ) {
+                        Text(if (player.isPlaying) "Ⅱ" else "▶", fontSize = 24.sp)
+                    }
+                    IconButton(onClick = player::next, enabled = player.queue.isNotEmpty()) {
+                        Text("▶|", fontSize = 23.sp)
+                    }
                     if ("repeat" in player.playerButtons) {
                         IconButton(onClick = { player.repeatOne = !player.repeatOne; player.persistSettings() }) {
-                            Text("↻", fontSize = 22.sp, color = if (player.repeatOne) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                            Text("↻", fontSize = 21.sp, color = if (player.repeatOne) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
                         }
                     }
                 }
+
+                TextButton(
+                    onClick = { player.page = DesktopPage.QUEUE },
+                    modifier = Modifier.height(28.dp)
+                ) { Text("⌄  Up next", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)) }
+
                 val playerActions = player.playerButtons
-                val sessionActions = player.sessionButtons
-                val actionsSurface = @Composable {
+                val actionsSurface: @Composable () -> Unit = {
                     Row(
                         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.Center,
@@ -4914,15 +4999,16 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                                 }
                                 "plain_lyrics" -> TextButton(onClick = { player.page = DesktopPage.LYRICS }) { Text("Lyrics") }
                                 "queue" -> TextButton(onClick = { player.page = DesktopPage.QUEUE }) { Text("Queue") }
-                                "download" -> TextButton(onClick = { player.downloadTrack(track) }, enabled = !player.isDownloaded(track) && !player.isDownloading(track)) {
-                                    Text(if (player.isDownloaded(track)) "Downloaded" else "Download")
-                                }
+                                "download" -> TextButton(
+                                    onClick = { player.downloadTrack(track) },
+                                    enabled = !player.isDownloaded(track) && !player.isDownloading(track)
+                                ) { Text(if (player.isDownloaded(track)) "Downloaded" else "Download") }
                                 "video" -> TextButton(onClick = {
-                                    val url = track.sourceUrl ?: track.remoteId?.let { "https://www.youtube.com/watch?v=" + it }
+                                    val url = track.sourceUrl ?: track.remoteId?.let { "https://www.youtube.com/watch?v=$it" }
                                     if (url != null) openExternalUrl(url) else player.errorMessage = "This track has no online video."
                                 }, enabled = track.remoteId != null || track.sourceUrl != null) { Text("Video") }
                                 "share" -> TextButton(onClick = {
-                                    val value = track.sourceUrl ?: track.remoteId?.let { "https://music.youtube.com/watch?v=" + it } ?: track.file.toURI().toString()
+                                    val value = track.sourceUrl ?: track.remoteId?.let { "https://music.youtube.com/watch?v=$it" } ?: track.file.toURI().toString()
                                     runCatching {
                                         java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
                                             java.awt.datatransfer.StringSelection(value), null
@@ -4942,10 +5028,8 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    ) {
-                        Box(Modifier.padding(horizontal = 5.dp, vertical = 1.dp)) { actionsSurface() }
-                    }
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f)
+                    ) { Box(Modifier.padding(horizontal = 5.dp, vertical = 0.dp)) { actionsSurface() } }
                 } else {
                     actionsSurface()
                 }
@@ -4957,122 +5041,110 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                         maxLines = 1
                     )
                 }
-                if (showSleepTimerDialog) {
-                    AlertDialog(
-                        onDismissRequest = { showSleepTimerDialog = false },
-                        title = { Text("Sleep Timer") },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    when (player.sleepTimerMode) {
-                                        "END_OF_SONG" -> "Stop at the end of the current track."
-                                        "END_OF_QUEUE" -> "Stop when the queue finishes."
-                                        "CUSTOM" -> "A custom countdown is active."
-                                        else -> "Choose when playback should stop."
-                                    },
-                                    fontSize = 12.sp
-                                )
-                                Text("Custom timer · " + customSleepTimerMinutes + " minutes", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                                Slider(
-                                    value = customSleepTimerMinutes.toFloat(),
-                                    onValueChange = { customSleepTimerMinutes = it.toInt().coerceIn(1, 300) },
-                                    valueRange = 1f..300f,
-                                    steps = 58
-                                )
-                            }
-                        },
-                        confirmButton = {
-                            Column(horizontalAlignment = Alignment.End) {
-                                Button(onClick = {
-                                    player.startCustomSleepTimer(customSleepTimerMinutes)
-                                    showSleepTimerDialog = false
-                                }) { Text("Start countdown") }
-                                TextButton(onClick = {
-                                    player.updateSleepTimerMode("END_OF_SONG")
-                                    showSleepTimerDialog = false
-                                }) { Text("Stop at end of current track") }
-                                TextButton(onClick = {
-                                    player.updateSleepTimerMode("END_OF_QUEUE")
-                                    showSleepTimerDialog = false
-                                }) { Text("Stop at end of queue") }
-                            }
-                        },
-                        dismissButton = {
-                            Row {
-                                TextButton(onClick = {
-                                    player.updateSleepTimerMode("OFF")
-                                    showSleepTimerDialog = false
-                                }) { Text("Cancel timer") }
-                                TextButton(onClick = { showSleepTimerDialog = false }) { Text("Close") }
-                            }
-                        }
-                    )
-                }
-                Spacer(Modifier.weight(0.1f))
-            } else {
-                EmptyPanel(
-                    title = "Nothing is playing",
-                    subtitle = "Choose a song from Explore, Search or Local Music.",
-                    action = "Search music",
-                    onAction = { player.page = DesktopPage.SEARCH }
-                )
-                Spacer(Modifier.weight(1f))
             }
         }
+
         Surface(
-            modifier = Modifier.weight(1.08f).fillMaxHeight(),
+            modifier = Modifier.weight(1f).fillMaxHeight(),
             shape = desktopRoundedShape(24.dp),
-            color = if (player.playerBackgroundStyle == "Theme") MaterialTheme.colorScheme.surface
-            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.035f)
         ) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 15.dp)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 14.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("LYRICS", fontSize = 10.sp, letterSpacing = 1.6.sp, color = Accent, fontWeight = FontWeight.Bold)
-                        Text(track?.artist ?: "Waiting for a track", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), maxLines = 1)
+                        Text("LYRICS", fontSize = 10.sp, letterSpacing = 1.7.sp, color = Accent, fontWeight = FontWeight.ExtraBold)
+                        Text(
+                            player.lyricsStatus,
+                            fontSize = 10.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                            maxLines = 1
+                        )
                     }
-                    TextButton(onClick = player::reloadLyrics, enabled = track != null && !player.isLyricsLoading) {
-                        Text(if (player.isLyricsLoading) "Searching…" else "Refresh")
-                    }
+                    TextButton(
+                        onClick = player::reloadLyrics,
+                        enabled = track != null && !player.isLyricsLoading
+                    ) { Text(if (player.isLyricsLoading) "↻" else "Refresh", fontSize = 11.sp) }
                     TextButton(
                         onClick = player::translateLyrics,
                         enabled = player.lyrics.isNotEmpty() && player.lyricsTranslationSettings.enabled && !player.isLyricsTranslating
-                    ) { Text(if (player.isLyricsTranslating) "…" else "Translate") }
+                    ) { Text(if (player.isLyricsTranslating) "…" else "Translate", fontSize = 11.sp) }
                     if (player.hasTranslatedLyricsForCurrentTrack) {
                         TextButton(onClick = { player.showTranslatedLyrics = !player.showTranslatedLyrics }) {
-                            Text(if (player.showTranslatedLyrics) "Original" else "Translation")
+                            Text(if (player.showTranslatedLyrics) "Original" else "Translation", fontSize = 11.sp)
                         }
                     }
                 }
-                Text(player.lyricsStatus, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f), maxLines = 2)
-                Spacer(Modifier.height(10.dp))
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(top = 7.dp, bottom = 8.dp),
+                    shape = RoundedCornerShape(17.dp),
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        TrackArtwork(track = track, size = 46.dp, shapeName = player.playerArtworkShape)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(track?.title ?: "Nothing is playing", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(
+                                track?.artist ?: "Choose a track to see its lyrics",
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
+                                maxLines = 1
+                            )
+                            if (player.lyricsTranslationStatus.isNotBlank() && player.showTranslatedLyrics) {
+                                Text(player.lyricsTranslationStatus, fontSize = 9.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), maxLines = 1)
+                            }
+                        }
+                        IconButton(onClick = player::previous, enabled = player.queue.isNotEmpty()) { Text("|◀", fontSize = 16.sp) }
+                        FilledIconButton(onClick = player::togglePlayPause, modifier = Modifier.size(34.dp), shape = CircleShape) {
+                            Text(if (player.isPlaying) "Ⅱ" else "▶", fontSize = 15.sp)
+                        }
+                        IconButton(onClick = player::next, enabled = player.queue.isNotEmpty()) { Text("▶|", fontSize = 16.sp) }
+                    }
+                }
+
                 if (displayedLyrics.isEmpty()) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         EmptyPanel(
                             title = if (player.isLyricsLoading) "Looking for lyrics…" else "No lyrics found",
-                            subtitle = "Quantune checks local lyrics and available synced and plain online providers.",
+                            subtitle = "Quantune checks local lyrics and available synced and plain lyrics providers.",
                             action = if (track == null) "Search music" else "Try again",
                             onAction = { if (track == null) player.page = DesktopPage.SEARCH else player.reloadLyrics() }
                         )
                     }
                 } else {
+                    Text(
+                        displayedLyrics.size.toString() + " lines · " + if (player.lyricsAreSynced) "Synced" else "Plain lyrics",
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 5.dp, vertical = 2.dp),
+                        fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f)
+                    )
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
                         state = lyricsListState,
-                        contentPadding = PaddingValues(vertical = 20.dp),
+                        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 30.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         itemsIndexed(displayedLyrics) { index, line ->
                             val active = index == activeIndex && player.lyricsAreSynced
                             Text(
                                 buildTimedLyricText(
-                                    line.content, line.words, player.positionMs, active,
+                                    line.content,
+                                    line.words,
+                                    player.positionMs,
+                                    active,
                                     MaterialTheme.colorScheme.onSurface,
                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                                     cadenceEnabled = player.lyricsCadenceEnabled
                                 ),
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = player.lyricsAreSynced) { player.seek(line.startTimeMs) }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp),
                                 fontSize = if (active) {
                                     when (player.lyricsTextSize) {
                                         "Smaller" -> 18.sp
@@ -5098,10 +5170,10 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                                     "Sans" -> FontFamily.SansSerif
                                     else -> FontFamily.SansSerif
                                 },
-                                textAlign = when (player.lyricsAlignment) {
-                                    "Left" -> androidx.compose.ui.text.style.TextAlign.Start
-                                    "Original" -> androidx.compose.ui.text.style.TextAlign.Start
-                                    else -> androidx.compose.ui.text.style.TextAlign.Center
+                                textAlign = when {
+                                    player.lyricsAlignment == "Center" -> androidx.compose.ui.text.style.TextAlign.Center
+                                    player.lyricsAlignment == "Original" && line.isRightAligned -> androidx.compose.ui.text.style.TextAlign.End
+                                    else -> androidx.compose.ui.text.style.TextAlign.Start
                                 },
                                 color = when {
                                     player.lyricsColorStyle == "White" -> Color.White.copy(alpha = if (active) 1f else 0.48f)
@@ -5116,8 +5188,59 @@ private fun FullPlayerPage(player: DesktopPlayer) {
             }
         }
     }
-}
 
+    if (showSleepTimerDialog) {
+        AlertDialog(
+            onDismissRequest = { showSleepTimerDialog = false },
+            title = { Text("Sleep Timer") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        when (player.sleepTimerMode) {
+                            "END_OF_SONG" -> "Stop at the end of the current track."
+                            "END_OF_QUEUE" -> "Stop when the queue finishes."
+                            "CUSTOM" -> "A custom countdown is active."
+                            else -> "Choose when playback should stop."
+                        },
+                        fontSize = 12.sp
+                    )
+                    Text("Custom timer · " + customSleepTimerMinutes + " minutes", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Slider(
+                        value = customSleepTimerMinutes.toFloat(),
+                        onValueChange = { customSleepTimerMinutes = it.toInt().coerceIn(1, 300) },
+                        valueRange = 1f..300f,
+                        steps = 58
+                    )
+                }
+            },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    Button(onClick = {
+                        player.startCustomSleepTimer(customSleepTimerMinutes)
+                        showSleepTimerDialog = false
+                    }) { Text("Start countdown") }
+                    TextButton(onClick = {
+                        player.updateSleepTimerMode("END_OF_SONG")
+                        showSleepTimerDialog = false
+                    }) { Text("Stop at end of current track") }
+                    TextButton(onClick = {
+                        player.updateSleepTimerMode("END_OF_QUEUE")
+                        showSleepTimerDialog = false
+                    }) { Text("Stop at end of queue") }
+                }
+            },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = {
+                        player.updateSleepTimerMode("OFF")
+                        showSleepTimerDialog = false
+                    }) { Text("Cancel timer") }
+                    TextButton(onClick = { showSleepTimerDialog = false }) { Text("Close") }
+                }
+            }
+        )
+    }
+}
 @Composable
 private fun MiniPlayer(player: DesktopPlayer, compact: Boolean) {
     val miniHeight = when (player.miniPlayerStyle) {
