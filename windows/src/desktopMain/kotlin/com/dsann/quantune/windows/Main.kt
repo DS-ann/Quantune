@@ -3006,6 +3006,15 @@ private fun SettingsPage(player: DesktopPlayer) {
             }
         }
         var visualizerStyleMenu by remember { mutableStateOf(false) }
+        SettingChoiceRow(
+            "Visualizer colour",
+            "Choose gradient, system-matching or white visualizer colours.",
+            player.visualizerColorStyle,
+            listOf("Gradient (Horizontal)", "Gradient (Vertical)", "UI Matching", "White", "Cover")
+        ) {
+            player.visualizerColorStyle = it
+            player.persistSettings()
+        }
         SettingRow("Player visualizer", "Show a local waveform or live online spectrum. Choose the visual treatment.") {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Switch(
@@ -4736,8 +4745,18 @@ private fun TrackSeekSlider(player: DesktopPlayer, modifier: Modifier = Modifier
 private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
     if (!player.visualizerEnabled) return
     val values = player.visualizerBars
-    val activeColor = MaterialTheme.colorScheme.primary
+    val activeColor = when (player.visualizerColorStyle) {
+        "White" -> Color.White
+        "UI Matching" -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.primary
+    }
     val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.24f)
+    val gradientEnd = when (player.visualizerColorStyle) {
+        "Gradient (Vertical)" -> MaterialTheme.colorScheme.secondary
+        "Gradient (Horizontal)" -> MaterialTheme.colorScheme.tertiary
+        "Cover" -> MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
+        else -> activeColor
+    }
     Canvas(Modifier.fillMaxWidth().height(height)) {
         if (values.isEmpty()) return@Canvas
         val gap = 1.dp.toPx()
@@ -4747,6 +4766,16 @@ private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
             (player.positionMs.toFloat() / player.durationMs.toFloat()).coerceIn(0f, 1f)
         } else 0f
         val activeCount = (progress * count).toInt()
+        fun activeTint(index: Int): Color {
+            if (!player.visualizerColorStyle.startsWith("Gradient")) return activeColor
+            val fraction = if (count <= 1) 0f else index.toFloat() / (count - 1)
+            return Color(
+                red = activeColor.red + (gradientEnd.red - activeColor.red) * fraction,
+                green = activeColor.green + (gradientEnd.green - activeColor.green) * fraction,
+                blue = activeColor.blue + (gradientEnd.blue - activeColor.blue) * fraction,
+                alpha = activeColor.alpha + (gradientEnd.alpha - activeColor.alpha) * fraction
+            )
+        }
         when (player.visualizerStyle) {
             "LINE" -> {
                 if (values.size > 1) {
@@ -4756,7 +4785,7 @@ private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
                         val y1 = size.height * (1f - values[index].coerceIn(0f, 1f))
                         val y2 = size.height * (1f - values[index + 1].coerceIn(0f, 1f))
                         drawLine(
-                            color = if (index < activeCount) activeColor else inactiveColor,
+                            color = if (index < activeCount) activeTint(index) else inactiveColor,
                             start = Offset(x1, y1),
                             end = Offset(x2, y2),
                             strokeWidth = 1.8.dp.toPx()
@@ -4768,7 +4797,7 @@ private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
                 val barHeight = (raw.coerceIn(0f, 1f) * size.height * 0.46f).coerceAtLeast(1.5.dp.toPx())
                 val left = index * (barWidth + gap)
                 drawRoundRect(
-                    color = if (index < activeCount) activeColor else inactiveColor,
+                    color = if (index < activeCount) activeTint(index) else inactiveColor,
                     topLeft = Offset(left, size.height / 2f - barHeight),
                     size = Size(barWidth, barHeight * 2f),
                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
@@ -4778,7 +4807,7 @@ private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
                 val barHeight = (raw.coerceIn(0f, 1f) * size.height).coerceAtLeast(1.5.dp.toPx())
                 val left = index * (barWidth + gap)
                 drawRoundRect(
-                    color = if (index < activeCount) activeColor else inactiveColor,
+                    color = if (index < activeCount) activeTint(index) else inactiveColor,
                     topLeft = Offset(left, (size.height - barHeight) / 2f),
                     size = Size(barWidth, barHeight),
                     cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
@@ -4787,6 +4816,7 @@ private fun TrackVisualizer(player: DesktopPlayer, height: Dp) {
         }
     }
 }
+
 
 @Composable
 private fun FloatingLyricsWindow(player: DesktopPlayer) {

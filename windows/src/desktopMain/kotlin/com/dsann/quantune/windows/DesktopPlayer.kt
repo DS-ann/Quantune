@@ -249,6 +249,7 @@ class DesktopPlayer {
     var visualizerEnabled by mutableStateOf(preferences.getBoolean("visualizerEnabled", true))
     var visualizerStyle by mutableStateOf(preferences.get("visualizerStyle", "BARS"))
     var visualizerColorStyle by mutableStateOf(preferences.get("player_visualizer_color_style", "Gradient (Horizontal)"))
+    var visualizerColorStyle by mutableStateOf(preferences.get("player_visualizer_color_style", "Gradient (Horizontal)"))
     var visualizerBars by mutableStateOf(List(48) { 0f })
     val equalizerBands = mutableStateListOf<Float>().apply {
         repeat(DesktopEqualizer.BAND_FREQUENCIES_HZ.size) { index ->
@@ -3015,6 +3016,7 @@ class DesktopPlayer {
         preferences.putBoolean("visualizerEnabled", visualizerEnabled)
         preferences.put("visualizerStyle", visualizerStyle)
         preferences.put("player_visualizer_color_style", visualizerColorStyle)
+        preferences.put("player_visualizer_color_style", visualizerColorStyle)
         equalizerBands.forEachIndexed { index, gain ->
             preferences.putFloat("equalizerBand.$index", gain.coerceIn(-12f, 12f))
         }
@@ -3381,7 +3383,13 @@ class DesktopPlayer {
                         }
                     }
                 }
-            }, 0L, 100L)
+            }, 0L, when (playerFrameRate) {
+                20 -> 50L
+                30 -> 33L
+                40 -> 25L
+                60 -> 16L
+                else -> 33L
+            })
         }
     }
 
