@@ -3220,6 +3220,16 @@ class DesktopPlayer {
         ignoreHiddenLibraryFolders = preferences.getBoolean("ignore_hidden_library_folders", true)
         ignoreShortAudio = preferences.getBoolean("ignore_short_audio", false)
         minimumAudioDurationSeconds = preferences.getInt("minimum_audio_duration_seconds", 30).coerceIn(1, 300)
+        libraryFolderPaths.clear()
+        val restoredFolderCount = preferences.getInt("libraryFolder.count", 0).coerceIn(0, 100)
+        libraryFolderPaths.addAll((0 until restoredFolderCount).mapNotNull { index ->
+            preferences.get("libraryFolder.$index", null)
+                ?.let { runCatching { File(it).canonicalPath }.getOrNull() }
+                ?.takeIf { File(it).isDirectory }
+        }.distinct())
+        ignoreHiddenLibraryFolders = preferences.getBoolean("ignore_hidden_library_folders", true)
+        ignoreShortAudio = preferences.getBoolean("ignore_short_audio", false)
+        minimumAudioDurationSeconds = preferences.getInt("minimum_audio_duration_seconds", 30).coerceIn(1, 300)
         library.clear()
         library.addAll(readTrackPaths("library"))
         queue.clear()
