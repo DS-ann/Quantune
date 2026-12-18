@@ -1597,9 +1597,11 @@ private fun LibraryHomePage(player: DesktopPlayer) {
                         player.loadYouTubeMusicLibraryCollections(forceRefresh = true)
                         player.loadYouTubeMusicPlaylists()
                     },
-                    enabled = !player.isLoadingYouTubeLibraryCollections && !player.isLoadingYouTubePlaylists
+                    enabled = !player.isLoadingYouTubeLibraryCollections && !player.isLoadingYouTubePlaylists &&
+                        !player.isLoadingYouTubeLikedTracks && !player.isLoadingYouTubeAccountHistory
                 ) {
-                    Text(if (player.isLoadingYouTubeLibraryCollections || player.isLoadingYouTubePlaylists) "Syncing…" else "↻  Sync")
+                    Text(if (player.isLoadingYouTubeLibraryCollections || player.isLoadingYouTubePlaylists ||
+                        player.isLoadingYouTubeLikedTracks || player.isLoadingYouTubeAccountHistory) "Syncing…" else "↻  Sync")
                 }
             } else {
                 Button(onClick = {
@@ -1745,6 +1747,8 @@ private fun LibraryHomePage(player: DesktopPlayer) {
                 onAction = {
                     player.loadYouTubeMusicLibraryCollections(forceRefresh = true)
                     player.loadYouTubeMusicPlaylists()
+                    player.loadYouTubeMusicLikedSongs(forceRefresh = true)
+                    player.loadYouTubeMusicHistory(forceRefresh = true)
                 }
             )
         }
