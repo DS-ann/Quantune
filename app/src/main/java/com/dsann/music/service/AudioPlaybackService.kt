@@ -728,7 +728,7 @@ class AudioPlaybackService : MediaSessionService() {
                         metadata.videoId.isNotBlank() -> "video:${metadata.videoId}"
                         else -> null
                     }
-                    if (identity in fullyEvictedIdentities) {
+                    if (identity != null && identity in fullyEvictedIdentities) {
                         metadataEditor.remove(preferenceKey)
                     }
                 }
@@ -740,7 +740,7 @@ class AudioPlaybackService : MediaSessionService() {
                             metadata.videoId.isNotBlank() -> "video:${metadata.videoId}"
                             else -> null
                         }
-                        identity in fullyEvictedIdentities
+                        identity != null && identity in fullyEvictedIdentities
                     }
                     .map { it.songId }
                     .filter { it.isNotBlank() }
