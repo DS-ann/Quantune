@@ -344,7 +344,11 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
             if (player.page != DesktopPage.PLAYER) TopBar(player, compactNavigation)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 CompositionLocalProvider(
-                    LocalDesktopContentGutter provides if (contentWindowWidth < 920.dp) 14.dp else if (contentWindowWidth < 1200.dp) 20.dp else 28.dp
+                    LocalDesktopContentGutter provides when (player.uiDensity) {
+                        "Compact" -> if (contentWindowWidth < 920.dp) 10.dp else if (contentWindowWidth < 1200.dp) 16.dp else 22.dp
+                        "Large" -> if (contentWindowWidth < 920.dp) 18.dp else if (contentWindowWidth < 1200.dp) 25.dp else 34.dp
+                        else -> if (contentWindowWidth < 920.dp) 14.dp else if (contentWindowWidth < 1200.dp) 20.dp else 28.dp
+                    }
                 ) {
                     when (player.page) {
                         DesktopPage.EXPLORE -> ExplorePage(player)
@@ -4105,7 +4109,7 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                     textAlign = if (player.playerTitleAlign == "Left") androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center
                 )
                 Spacer(Modifier.height(10.dp))
-                if (player.visualizerEnabled) TrackVisualizer(player, 20.dp)
+                if (player.visualizerEnabled && player.nowPlayingCoverAnimation != "None") TrackVisualizer(player, 20.dp)
                 TrackSeekSlider(player, Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(28.dp))
                 if (player.playerTimes != "None") {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -4249,7 +4253,7 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                                     "Serif" -> FontFamily.Serif
                                     "Mono" -> FontFamily.Monospace
                                     "Sans" -> FontFamily.SansSerif
-                                    else -> FontFamily.Rounded
+                                    else -> FontFamily.SansSerif
                                 },
                                 textAlign = when (player.lyricsAlignment) {
                                     "Left" -> androidx.compose.ui.text.style.TextAlign.Start
@@ -4404,12 +4408,17 @@ private fun MiniPlayer(player: DesktopPlayer, compact: Boolean) {
 @Composable
 private fun FloatingMiniPlayer(player: DesktopPlayer) {
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxSize().background(
+            if (player.minimizerBackgroundStyle == "Artwork") MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
+        ).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            TrackArtwork(player.currentTrack, 48.dp)
+            TrackArtwork(
+                player.currentTrack,
+                player.minimizerCompactArtworkSize.dp,
+                shapeName = player.playerArtworkShape
+            )
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Text(player.currentTrack?.title ?: "Quantune", fontWeight = FontWeight.SemiBold, maxLines = 1)
@@ -4419,7 +4428,7 @@ private fun FloatingMiniPlayer(player: DesktopPlayer) {
             FilledIconButton(onClick = player::togglePlayPause) { Text(if (player.isPlaying) "Ⅱ" else "▶") }
             IconButton(onClick = player::next) { Text("▶|") }
         }
-        TrackVisualizer(player, 12.dp)
+        if (player.nowPlayingCoverAnimation != "None") TrackVisualizer(player, 12.dp)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(formatTime(player.positionMs), fontSize = 10.sp)
             TrackSeekSlider(player, Modifier.weight(1f).padding(horizontal = 8.dp))
@@ -4517,7 +4526,7 @@ private fun TrackSeekSlider(player: DesktopPlayer, modifier: Modifier = Modifier
             when (player.scrubberThumbStyle) {
                 "Dot" -> drawCircle(activeColor, radius = 4.dp.toPx(), center = Offset(markerX, centreY))
                 "Ring" -> {
-                    drawCircle(Color.Transparent, radius = 5.dp.toPx(), center = Offset(markerX, centreY), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx(), color = activeColor))
+                    drawCircle(activeColor, radius = 5.dp.toPx(), center = Offset(markerX, centreY), style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()))
                 }
                 "Line" -> drawLine(
                     color = activeColor,
