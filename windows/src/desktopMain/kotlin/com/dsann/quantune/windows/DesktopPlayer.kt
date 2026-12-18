@@ -3200,6 +3200,16 @@ class DesktopPlayer {
         visualizerEnabled = preferences.getBoolean("visualizerEnabled", true)
         visualizerStyle = preferences.get("visualizerStyle", "BARS")
         visualizerColorStyle = preferences.get("player_visualizer_color_style", "Gradient (Horizontal)")
+        libraryFolderPaths.clear()
+        val savedFolderCount = preferences.getInt("libraryFolder.count", 0).coerceIn(0, 100)
+        libraryFolderPaths.addAll((0 until savedFolderCount).mapNotNull { index ->
+            preferences.get("libraryFolder.$index", null)
+                ?.let { runCatching { File(it).canonicalPath }.getOrNull() }
+                ?.takeIf { File(it).isDirectory }
+        }.distinct())
+        ignoreHiddenLibraryFolders = preferences.getBoolean("ignore_hidden_library_folders", true)
+        ignoreShortAudio = preferences.getBoolean("ignore_short_audio", false)
+        minimumAudioDurationSeconds = preferences.getInt("minimum_audio_duration_seconds", 30).coerceIn(1, 300)
         library.clear()
         library.addAll(readTrackPaths("library"))
         queue.clear()
@@ -3603,6 +3613,7 @@ class DesktopPlayer {
     }
 
     private fun persistAll() {
+        persistLibraryFolderPaths()
         persistTracks("library", library)
         persistTracks("queue", queue)
         persistPaths("liked", likedPaths)
@@ -3725,6 +3736,7 @@ class DesktopPlayer {
         sleepTimerFuture?.cancel(false)
         sleepTimerFuture = null
         downloadScheduleExecutor.shutdownNow()
+        libraryFolderScanExecutor.shutdownNow()
         downloadExecutor.shutdownNow()
         playbackPreparationExecutor.shutdownNow()
         waveformExecutor.shutdownNow()
