@@ -32,8 +32,18 @@ internal data class DesktopStreamSource(
  */
 internal class DesktopAudioStreamProxy(
     private val cacheDirectory: File,
+    cacheEnabled: Boolean = true,
+    cacheLimitBytes: Long = 2L * 1024L * 1024L * 1024L,
     private val onCacheCompleted: (String, File) -> Unit
 ) : Closeable {
+    @Volatile private var cacheEnabled = cacheEnabled
+    @Volatile private var cacheLimitBytes =
+        cacheLimitBytes.coerceIn(1L * 1024L * 1024L, 10L * 1024L * 1024L * 1024L)
+
+    fun updateCachePolicy(enabled: Boolean, limitBytes: Long) {
+        cacheEnabled = enabled
+        cacheLimitBytes = limitBytes.coerceIn(1L * 1024L * 1024L, 10L * 1024L * 1024L * 1024L)
+    }
     private val sessions = ConcurrentHashMap<String, CacheSession>()
     private val executor = Executors.newCachedThreadPool { runnable ->
         Thread(runnable, "Quantune Windows audio proxy").apply { isDaemon = true }
@@ -62,6 +72,8 @@ internal class DesktopAudioStreamProxy(
             mimeType = resolved.mimeType,
             temporary = File(cacheDirectory, safeId + "." + route + "." + extension + ".stream.part"),
             target = File(cacheDirectory, safeId + "." + extension),
+            cacheEnabled = cacheEnabled,
+            cacheLimitBytes = cacheLimitBytes,
             onCacheCompleted = onCacheCompleted
         )
         sessions[sessionId] = session
@@ -228,6 +240,8 @@ internal class DesktopAudioStreamProxy(
         val mimeType: String,
         val temporary: File,
         val target: File,
+        private val cacheEnabled: Boolean,
+        private val cacheLimitBytes: Long,
         private val onCacheCompleted: (String, File) -> Unit
     ) {
         private val lock = Any()
@@ -236,7 +250,7 @@ internal class DesktopAudioStreamProxy(
         private val promoted = AtomicBoolean(false)
 
         fun resetCacheForFullResponse(total: Long) {
-            if (total <= 0L || total > MAX_TRACK_BYTES || promoted.get()) return
+            if (!cacheEnabled || total <= 0L || total > MAX_TRACK_BYTES || promoted.get()) return
             synchronized(lock) {
                 expectedTotal = total
                 intervals.clear()
@@ -265,7 +279,7 @@ internal class DesktopAudioStreamProxy(
         }
 
         fun openCacheWriter(start: Long, total: Long?): RangeCacheWriter? = runCatching {
-            if (total == null || total <= 0L || total > MAX_TRACK_BYTES || promoted.get()) return null
+            if (!cacheEnabled || total == null || total <= 0L || total > MAX_TRACK_BYTES || promoted.get()) return null
             synchronized(lock) {
                 expectedTotal = total
                 temporary.parentFile?.mkdirs()
@@ -276,7 +290,7 @@ internal class DesktopAudioStreamProxy(
         }.getOrNull()
 
         fun recordRange(start: Long, length: Long, total: Long) {
-            if (length <= 0L || total <= 0L || total > MAX_TRACK_BYTES || promoted.get()) return
+            if (!cacheEnabled || length <= 0L || total <= 0L || total > MAX_TRACK_BYTES || promoted.get()) return
             val complete = synchronized(lock) {
                 expectedTotal = total
                 intervals += start..(start + length - 1L)
@@ -305,10 +319,27 @@ internal class DesktopAudioStreamProxy(
                         Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                     }
                     target.setLastModified(System.currentTimeMillis())
+                    trimCompletedCache(target, cacheLimitBytes)
                     onCacheCompleted(trackId, target)
                 } else {
                     promoted.set(false)
                 }
+            }
+        }
+
+        private fun trimCompletedCache(protected: File, limitBytes: Long) {
+            val directory = protected.parentFile ?: return
+            val files = directory.listFiles()
+                ?.filter { it.isFile && it != protected && !it.name.endsWith(".part", true) }
+                ?.sortedBy { it.lastModified() }
+                .orEmpty()
+            var total = directory.listFiles()
+                ?.filter { it.isFile && !it.name.endsWith(".part", true) }
+                ?.sumOf { it.length() } ?: 0L
+            for (file in files) {
+                if (total <= limitBytes) break
+                val size = file.length()
+                if (runCatching { file.delete() }.getOrDefault(false)) total -= size
             }
         }
 

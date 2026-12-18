@@ -86,6 +86,15 @@ class DesktopPlayer {
         System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Cache/YouTube").path }
             ?: File(System.getProperty("user.home"), ".cache/Quantune/YouTube").path
     )
+    private val temporaryPlaybackDirectory = File(
+        System.getProperty("java.io.tmpdir"),
+        "Quantune/Playback-" + java.util.UUID.randomUUID().toString().replace("-", "")
+    )
+    private fun onlinePlaybackCacheDirectory(): File =
+        if (onlineAudioCacheEnabled) onlineCacheDirectory else temporaryPlaybackDirectory
+
+    private fun onlineAudioCacheLimitBytes(): Long =
+        onlineAudioCacheLimitGb.coerceIn(1, 10).toLong() * 1024L * 1024L * 1024L
     @Volatile private var downloadsDirectory = File(downloadFolderPath)
     @Volatile private var remoteStreamPlayer = DesktopRemoteStreamPlayer()
     @Volatile private var localRoomExpectedHostAddress: String? = null
@@ -245,6 +254,8 @@ class DesktopPlayer {
     var downloadAudioFormat by mutableStateOf(preferences.get("download_audio_format", "m4a").lowercase(Locale.ROOT).takeIf { it in setOf("m4a", "mp3", "opus", "flac") } ?: "m4a")
     var downloadBitrate by mutableStateOf(preferences.get("download_bitrate", "128 kbps").takeIf { it in setOf("64 kbps", "96 kbps", "128 kbps", "160 kbps", "192 kbps", "256 kbps", "320 kbps") } ?: "128 kbps")
     var includeListeningHistoryInBackup by mutableStateOf(preferences.getBoolean("backup_include_history", true))
+    var onlineAudioCacheEnabled by mutableStateOf(preferences.getBoolean("onlineAudioCacheEnabled", true))
+    var onlineAudioCacheLimitGb by mutableIntStateOf(preferences.getInt("onlineAudioCacheLimitGb", 2).coerceIn(1, 10))
     var isBackupInProgress by mutableStateOf(false)
     var backupStatus by mutableStateOf("Export settings and library data to a portable Quantune backup.")
     var backupDirectory by mutableStateOf<File?>(null)
@@ -537,6 +548,27 @@ class DesktopPlayer {
         persistTracks("downloads", downloadedTracks)
         persistLibraryFolderPaths()
         downloadStatusMessage = "Download folder changed to " + target.absolutePath
+    }
+
+    fun updateOnlineAudioCacheEnabled(enabled: Boolean) {
+        onlineAudioCacheEnabled = enabled
+        preferences.putBoolean("onlineAudioCacheEnabled", enabled)
+        runCatching { preferences.flush() }
+        audioStreamProxy?.updateCachePolicy(enabled, onlineAudioCacheLimitBytes())
+        onlineSearchStatus = if (enabled) {
+            "Online audio caching is enabled. Cached tracks are reused for faster playback."
+        } else {
+            "Online audio will stream without saving a reusable cache copy."
+        }
+    }
+
+    fun updateOnlineAudioCacheLimit(gigabytes: Int) {
+        onlineAudioCacheLimitGb = gigabytes.coerceIn(1, 10)
+        preferences.putInt("onlineAudioCacheLimitGb", onlineAudioCacheLimitGb)
+        runCatching { preferences.flush() }
+        val limit = onlineAudioCacheLimitBytes()
+        audioStreamProxy?.updateCachePolicy(onlineAudioCacheEnabled, limit)
+        youtubeService.applyOnlineCacheLimit(onlineCacheDirectory, limit)
     }
 
     fun updateIgnoreHiddenLibraryFolders(enabled: Boolean) {
@@ -1029,13 +1061,17 @@ class DesktopPlayer {
         audioStreamProxy?.let { return it }
         return synchronized(this) {
             audioStreamProxy ?: runCatching {
-                DesktopAudioStreamProxy(onlineCacheDirectory) { trackId, file ->
+                DesktopAudioStreamProxy(
+                    cacheDirectory = onlineCacheDirectory,
+                    cacheEnabled = onlineAudioCacheEnabled,
+                    cacheLimitBytes = onlineAudioCacheLimitBytes()
+                ) { trackId, file ->
                     SwingUtilities.invokeLater {
                         val existing = currentTrack?.takeIf { it.remoteId == trackId }
                             ?: queue.firstOrNull { it.remoteId == trackId }
                             ?: library.firstOrNull { it.remoteId == trackId }
                         if (existing != null) {
-                            youtubeService.onStreamCacheCompleted(file)
+                            youtubeService.onStreamCacheCompleted(file, onlineAudioCacheLimitBytes())
                             replaceTrackReferences(existing.identity, existing.copy(file = file))
                         }
                     }
@@ -1074,11 +1110,12 @@ class DesktopPlayer {
             val result = runCatching {
                 youtubeService.downloadAudio(
                     track = online,
-                    cacheDirectory = onlineCacheDirectory,
+                    cacheDirectory = onlinePlaybackCacheDirectory(),
                     resolverPreference = playbackResolverPreference,
                     preferredResolver = lastSuccessfulPlaybackResolver,
                     preferredAudioQuality = audioQuality,
                     preferredAudioFormat = "m4a",
+                    cacheLimitBytes = onlineAudioCacheLimitBytes(),
                     onResolverStatus = { message ->
                         SwingUtilities.invokeLater {
                             if (activeOnlineRequestId == requestId) {
@@ -3302,6 +3339,10 @@ class DesktopPlayer {
         downloadAudioFormat = preferences.get("download_audio_format", "m4a")
         downloadBitrate = preferences.get("download_bitrate", "128 kbps")
         includeListeningHistoryInBackup = preferences.getBoolean("backup_include_history", true)
+        onlineAudioCacheEnabled = preferences.getBoolean("onlineAudioCacheEnabled", true)
+        onlineAudioCacheLimitGb = preferences.getInt("onlineAudioCacheLimitGb", 2).coerceIn(1, 10)
+        audioStreamProxy?.updateCachePolicy(onlineAudioCacheEnabled, onlineAudioCacheLimitBytes())
+        youtubeService.applyOnlineCacheLimit(onlineCacheDirectory, onlineAudioCacheLimitBytes())
         visualizerEnabled = preferences.getBoolean("visualizerEnabled", true)
         visualizerStyle = preferences.get("visualizerStyle", "BARS")
         visualizerColorStyle = preferences.get("player_visualizer_color_style", "Gradient (Horizontal)")
@@ -3402,6 +3443,8 @@ class DesktopPlayer {
         preferences.put("download_audio_format", downloadAudioFormat)
         preferences.put("download_bitrate", downloadBitrate)
         preferences.putBoolean("backup_include_history", includeListeningHistoryInBackup)
+        preferences.putBoolean("onlineAudioCacheEnabled", onlineAudioCacheEnabled)
+        preferences.putInt("onlineAudioCacheLimitGb", onlineAudioCacheLimitGb.coerceIn(1, 10))
         preferences.putBoolean("repeatOne", repeatOne)
         preferences.putBoolean("shuffle", shuffle)
         preferences.putBoolean("equalizerEnabled", equalizerEnabled)
@@ -3854,6 +3897,7 @@ class DesktopPlayer {
         sleepTimerFuture = null
         downloadScheduleExecutor.shutdownNow()
         libraryFolderScanExecutor.shutdownNow()
+        runCatching { temporaryPlaybackDirectory.deleteRecursively() }
         downloadExecutor.shutdownNow()
         playbackPreparationExecutor.shutdownNow()
         waveformExecutor.shutdownNow()

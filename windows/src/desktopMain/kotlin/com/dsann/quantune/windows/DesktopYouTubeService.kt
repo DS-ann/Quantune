@@ -411,7 +411,8 @@ class DesktopYouTubeService {
         onResolverStatus: (String) -> Unit = { },
         preferredResolver: String? = null,
         preferredAudioQuality: String = "Auto",
-        preferredAudioFormat: String = "m4a"
+        preferredAudioFormat: String = "m4a",
+        cacheLimitBytes: Long = CACHE_LIMIT_BYTES
     ): File {
         ensureInitialized()
         val id = track.id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
@@ -450,7 +451,8 @@ class DesktopYouTubeService {
                     cacheDirectory = cacheDirectory,
                     persistent = persistent,
                     shouldCancel = shouldCancel,
-                    onProgress = onProgress
+                    onProgress = onProgress,
+                    cacheLimitBytes = cacheLimitBytes.coerceIn(1L * 1024L * 1024L, 10L * 1024L * 1024L * 1024L)
                 )
                 lastResolvedResolvers[id] = route
                 onResolverStatus("Using " + resolverLabel(route) + ".")
@@ -476,7 +478,8 @@ class DesktopYouTubeService {
         cacheDirectory: File,
         persistent: Boolean,
         shouldCancel: () -> Boolean,
-        onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit
+        onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit,
+        cacheLimitBytes: Long
     ): File {
         val extension = when {
             resolved.mimeType.contains("audio/mp4", ignoreCase = true) ||
@@ -535,7 +538,7 @@ class DesktopYouTubeService {
                         Files.move(temporary.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                     }
                     target.setLastModified(System.currentTimeMillis())
-                    if (!persistent) trimCache(cacheDirectory, target)
+                    if (!persistent) trimCache(cacheDirectory, target, cacheLimitBytes)
                     return target
                 }
                 runCatching { temporary.delete() }
@@ -648,13 +651,22 @@ class DesktopYouTubeService {
         }
     }.getOrDefault(false)
 
-    fun onStreamCacheCompleted(file: File) {
+    fun onStreamCacheCompleted(file: File, cacheLimitBytes: Long = CACHE_LIMIT_BYTES) {
         if (!file.isFile) return
         file.setLastModified(System.currentTimeMillis())
-        file.parentFile?.let { trimCache(it, file) }
+        file.parentFile?.let { trimCache(it, file, cacheLimitBytes) }
     }
 
-    private fun trimCache(directory: File, protected: File) {
+    fun applyOnlineCacheLimit(directory: File, cacheLimitBytes: Long) {
+        if (!directory.isDirectory) return
+        trimCache(directory, File(directory, ".quantune-cache-limit-protection"), cacheLimitBytes)
+    }
+
+    private fun trimCache(
+        directory: File,
+        protected: File,
+        limitBytes: Long = CACHE_LIMIT_BYTES
+    ) {
         val files = directory.listFiles()
             ?.filter { it.isFile && it != protected && !it.name.endsWith(".part", true) }
             .orEmpty()
@@ -663,7 +675,7 @@ class DesktopYouTubeService {
             ?.filter { it.isFile && !it.name.endsWith(".part", true) }
             ?.sumOf { it.length() } ?: 0L
         for (file in files) {
-            if (total <= CACHE_LIMIT_BYTES) break
+            if (total <= limitBytes.coerceAtLeast(1L * 1024L * 1024L)) break
             val size = file.length()
             if (runCatching { file.delete() }.getOrDefault(false)) total -= size
         }
