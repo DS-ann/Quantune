@@ -360,6 +360,10 @@ class DesktopPlayer {
     var playlistActionMessage by mutableStateOf<String?>(null)
     var isLoadingYouTubePlaylists by mutableStateOf(false)
     val youtubePlaylistChoices = mutableStateListOf<DesktopYouTubePlaylistOption>()
+    val youtubeLibraryCollections = mutableStateListOf<DesktopYouTubeLibraryCollection>()
+    var isLoadingYouTubeLibraryCollections by mutableStateOf(false)
+    var youtubeLibraryCollectionsStatus by mutableStateOf("Connect YouTube Music to load saved albums, artists and podcasts.")
+    private var youtubeLibraryCollectionsLoaded = false
     var showMiniPlayerWindow by mutableStateOf(false)
     var showLyricsOverlay by mutableStateOf(false)
     var isHiddenToTray by mutableStateOf(false)
@@ -3017,6 +3021,44 @@ class DesktopPlayer {
                 }
             }
         }, "Quantune YouTube playlist library").apply { isDaemon = true; start() }
+    }
+
+
+    fun loadYouTubeMusicLibraryCollections(forceRefresh: Boolean = false) {
+        if (!DesktopAccountSession.isConnected) {
+            youtubeLibraryCollections.clear()
+            youtubeLibraryCollectionsLoaded = false
+            youtubeLibraryCollectionsStatus = "Connect YouTube Music to load saved albums, artists and podcasts."
+            return
+        }
+        if (isLoadingYouTubeLibraryCollections || (youtubeLibraryCollectionsLoaded && !forceRefresh)) return
+        isLoadingYouTubeLibraryCollections = true
+        youtubeLibraryCollectionsStatus = "Loading saved albums, artists and podcasts…"
+        Thread({
+            val loaded = mutableListOf<DesktopYouTubeLibraryCollection>()
+            val failures = mutableListOf<String>()
+            listOf("ALBUMS", "ARTISTS", "PODCASTS").forEach { category ->
+                runCatching { youtubePlaylistService.listLibraryCollections(category) }
+                    .onSuccess { loaded.addAll(it) }
+                    .onFailure { failures.add("\${category}: " + (it.message ?: "request failed")) }
+            }
+            SwingUtilities.invokeLater {
+                isLoadingYouTubeLibraryCollections = false
+                youtubeLibraryCollections.clear()
+                youtubeLibraryCollections.addAll(loaded.distinctBy { it.kind + ":" + it.browseId })
+                youtubeLibraryCollectionsLoaded = loaded.isNotEmpty() || failures.isEmpty()
+                youtubeLibraryCollectionsStatus = when {
+                    loaded.isNotEmpty() && failures.isEmpty() ->
+                        "Synced \${loaded.size} saved YouTube Music collections."
+                    loaded.isNotEmpty() ->
+                        "Loaded \${loaded.size} saved items. Some categories could not be refreshed."
+                    failures.isNotEmpty() ->
+                        failures.first().take(220)
+                    else ->
+                        "No saved albums, artists or podcasts were found."
+                }
+            }
+        }, "Quantune YouTube Music saved library").apply { isDaemon = true; start() }
     }
 
     fun addQueueToYouTubePlaylist(remotePlaylistId: String, remotePlaylistTitle: String) {
