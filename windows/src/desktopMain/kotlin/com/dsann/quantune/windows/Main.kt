@@ -1048,7 +1048,7 @@ private fun ExplorePage(player: DesktopPlayer) {
                             explorePreferences.putBoolean("showMoodChips", showExploreMoodChips)
                         }) { Text(if (showExploreMoodChips) "Shown" else "Hidden") }
                     }
-                    Divider()
+                    HorizontalDivider()
                     Text("Home sections", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     availableExploreTitles.forEach { title ->
                         val hidden = title in hiddenExploreSections
