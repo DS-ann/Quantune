@@ -258,6 +258,8 @@ class DesktopPlayer {
     var searchQuery by mutableStateOf("")
     var onlineSearchQuery by mutableStateOf("")
     var onlineSearchCategory by mutableStateOf(preferences.get("onlineSearchCategory", "SONGS").takeIf { it in setOf("SONGS", "VIDEOS", "ALBUMS", "ARTISTS", "PLAYLISTS") } ?: "SONGS")
+    var sleepTimerMode by mutableStateOf("OFF")
+    var sleepTimerEndTime by mutableLongStateOf(0L)
     var onlineSearchStatus by mutableStateOf("Search YouTube Music to discover tracks.")
     var playbackResolverPreference by mutableStateOf(
         preferences.get("playbackResolverPreference", "AUTO").uppercase(Locale.ROOT)
@@ -329,6 +331,7 @@ class DesktopPlayer {
     private var clip: Clip? = null
     private var progressTimer: Timer? = null
     private var completionHandled = AtomicBoolean(false)
+    private var sleepTimerFuture: java.util.concurrent.ScheduledFuture<*>? = null
     private val supportedExtensions = setOf(
         "mp3", "wav", "aiff", "aif", "au",
         "flac", "m4a", "aac", "ogg", "ape"
@@ -1430,6 +1433,60 @@ class DesktopPlayer {
                 (error.message ?: error.javaClass.simpleName) +
                 "\n\nThis build supports MP3, WAV, AIFF, AU, FLAC, AAC/M4A, Ogg Vorbis and APE where a compatible Java Sound decoder is available."
         }
+    }
+
+    fun setSleepTimerMode(mode: String) {
+        val normalized = mode.uppercase(Locale.ROOT).takeIf {
+            it in setOf("OFF", "END_OF_SONG", "END_OF_QUEUE", "CUSTOM")
+        } ?: "OFF"
+        sleepTimerMode = normalized
+        if (normalized != "CUSTOM") {
+            sleepTimerFuture?.cancel(false)
+            sleepTimerFuture = null
+            sleepTimerEndTime = 0L
+        }
+    }
+
+    fun startCustomSleepTimer(minutes: Int) {
+        val boundedMinutes = minutes.coerceIn(1, 300)
+        sleepTimerFuture?.cancel(false)
+        val endAt = System.currentTimeMillis() + boundedMinutes * 60_000L
+        sleepTimerMode = "CUSTOM"
+        sleepTimerEndTime = endAt
+        sleepTimerFuture = downloadScheduleExecutor.schedule({
+            SwingUtilities.invokeLater {
+                if (sleepTimerMode == "CUSTOM" && sleepTimerEndTime == endAt) {
+                    pauseForSleepTimer()
+                    setSleepTimerMode("OFF")
+                }
+            }
+        }, boundedMinutes.toLong(), TimeUnit.MINUTES)
+    }
+
+    private fun pauseForSleepTimer() {
+        if (isRemoteStreaming) {
+            remoteStreamPlayer.pause()
+            remoteCrossfadePreviousPlayer?.pause()
+        } else {
+            runCatching { clip?.stop() }
+        }
+        isPlaying = false
+        if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(false, positionMs)
+    }
+
+    private fun nextAutoplayRecommendation(current: Track): Track? {
+        val recentlyPlayed = historyPaths.toHashSet()
+        val currentId = current.identity
+        val candidate = exploreSections.asSequence()
+            .flatMap { it.tracks.asSequence() }
+            .distinctBy { it.id }
+            .firstOrNull { item ->
+                val identity = "youtube:" + item.id
+                identity != currentId && identity !in recentlyPlayed
+            }
+            ?: exploreSections.asSequence().flatMap { it.tracks.asSequence() }
+                .firstOrNull { it.id != current.remoteId }
+        return candidate?.let(::toDesktopTrack)
     }
 
     fun togglePlayPause() {
@@ -3321,7 +3378,40 @@ class DesktopPlayer {
     }
 
     private fun onTrackCompleted(track: Track) {
-        if (repeatOne) play(track) else next()
+        val queueIndex = queue.indexOfFirst { it.identity == track.identity }
+        val atQueueEnd = queue.isEmpty() || queueIndex < 0 || queueIndex >= queue.lastIndex
+
+        if (sleepTimerMode == "END_OF_SONG") {
+            isPlaying = false
+            if (isRemoteStreaming) remoteStreamPlayer.pause()
+            setSleepTimerMode("OFF")
+            if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(false, positionMs)
+            return
+        }
+        if (sleepTimerMode == "END_OF_QUEUE" && atQueueEnd) {
+            isPlaying = false
+            if (isRemoteStreaming) remoteStreamPlayer.pause()
+            setSleepTimerMode("OFF")
+            if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(false, positionMs)
+            return
+        }
+        if (repeatOne) {
+            play(track)
+            return
+        }
+        if (!atQueueEnd) {
+            next()
+            return
+        }
+        if (autoplayEnabled) {
+            nextAutoplayRecommendation(track)?.let {
+                play(it)
+                return
+            }
+        }
+        isPlaying = false
+        if (isRemoteStreaming) remoteStreamPlayer.pause()
+        if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(false, positionMs)
     }
 
     private fun stopAndRelease() {
@@ -3348,6 +3438,8 @@ class DesktopPlayer {
         activeOnlineRequestId++
         isOnlineLoading = false
         downloadCancelFlags.values.forEach { it.set(true) }
+        sleepTimerFuture?.cancel(false)
+        sleepTimerFuture = null
         downloadScheduleExecutor.shutdownNow()
         downloadExecutor.shutdownNow()
         playbackPreparationExecutor.shutdownNow()
