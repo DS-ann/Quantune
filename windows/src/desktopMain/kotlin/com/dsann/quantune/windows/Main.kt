@@ -979,9 +979,9 @@ private fun DesktopOnlineSearchResultRow(player: DesktopPlayer, item: DesktopOnl
         val artworkTrack = remember(item.url) { player.artworkTrackForSearchResult(item) }
         var artwork by remember(item.url) { mutableStateOf<ImageBitmap?>(null) }
         LaunchedEffect(item.url) {
-            artwork = withContext(Dispatchers.IO) {
-                DesktopArtworkCache.readBytes(artworkTrack)?.let { bytes ->
-                    runCatching { ImageIO.read(ByteArrayInputStream(bytes))?.toComposeImageBitmap() }.getOrNull()
+            DesktopArtworkCache.loadAsync(artworkTrack) { bytes ->
+                artwork = bytes?.let {
+                    runCatching { ImageIO.read(ByteArrayInputStream(it))?.toComposeImageBitmap() }.getOrNull()
                 }
             }
         }
