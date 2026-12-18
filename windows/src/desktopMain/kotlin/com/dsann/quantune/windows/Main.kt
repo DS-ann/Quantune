@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -136,6 +137,79 @@ private fun OrderedActionSettings(
     }
 }
 
+
+private val desktopSquareArtworkShape = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    moveTo(0f, 0f)
+    lineTo(size.width, 0f)
+    lineTo(size.width, size.height)
+    lineTo(0f, size.height)
+    close()
+}
+
+private val desktopSquircleArtworkShape = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    val centreX = size.width / 2f
+    val centreY = size.height / 2f
+    val steps = 64
+    for (index in 0 until steps) {
+        val angle = 2.0 * Math.PI * index / steps
+        val x = kotlin.math.cos(angle)
+        val y = kotlin.math.sin(angle)
+        val px = centreX + centreX * kotlin.math.sign(x).toFloat() * kotlin.math.abs(x).pow(0.5).toFloat()
+        val py = centreY + centreY * kotlin.math.sign(y).toFloat() * kotlin.math.abs(y).pow(0.5).toFloat()
+        if (index == 0) moveTo(px, py) else lineTo(px, py)
+    }
+    close()
+}
+
+private fun desktopScallopedArtworkShape(lobes: Int, depth: Float) =
+    androidx.compose.foundation.shape.GenericShape { size, _ ->
+        val centreX = size.width / 2f
+        val centreY = size.height / 2f
+        val steps = lobes * 16
+        for (index in 0 until steps) {
+            val angle = 2.0 * Math.PI * index / steps
+            val radius = 1f - depth + depth * kotlin.math.cos(lobes * angle).toFloat()
+            val x = centreX + centreX * radius * kotlin.math.cos(angle).toFloat()
+            val y = centreY + centreY * radius * kotlin.math.sin(angle).toFloat()
+            if (index == 0) moveTo(x, y) else lineTo(x, y)
+        }
+        close()
+    }
+
+private val desktopFlowerArtworkShape = desktopScallopedArtworkShape(lobes = 8, depth = 0.11f)
+private val desktopCookieArtworkShape = desktopScallopedArtworkShape(lobes = 12, depth = 0.045f)
+
+private val desktopArchArtworkShape = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    val width = size.width
+    val height = size.height
+    val radius = width / 2f
+    moveTo(0f, height)
+    lineTo(0f, radius)
+    cubicTo(0f, radius * 0.45f, radius * 0.45f, 0f, radius, 0f)
+    cubicTo(radius * 1.55f, 0f, width, radius * 0.45f, width, radius)
+    lineTo(width, height)
+    close()
+}
+
+private val desktopSlantedArtworkShape = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    val lean = size.width * 0.10f
+    moveTo(lean, 0f)
+    lineTo(size.width, 0f)
+    lineTo(size.width - lean, size.height)
+    lineTo(0f, size.height)
+    close()
+}
+
+private fun desktopArtworkShape(name: String, rounded: Dp = 24.dp): Shape = when (name) {
+    "Square" -> desktopSquareArtworkShape
+    "Circle" -> androidx.compose.foundation.shape.CircleShape
+    "Squircle" -> desktopSquircleArtworkShape
+    "Flower" -> desktopFlowerArtworkShape
+    "Cookie" -> desktopCookieArtworkShape
+    "Arch" -> desktopArchArtworkShape
+    "Slanted" -> desktopSlantedArtworkShape
+    else -> RoundedCornerShape(rounded)
+}
 
 private val Accent = Color(0xFFB69BFF)
 private val AccentDeep = Color(0xFF8D6AE6)
@@ -1700,8 +1774,16 @@ private fun LyricsPage(player: DesktopPlayer) {
                     val lineIsActive = index == activeIndex && player.lyricsAreSynced
                     val activeColor = MaterialTheme.colorScheme.onSurface
                     val inactiveColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
-                    val rendered = remember(line, player.positionMs, lineIsActive, activeColor, inactiveColor) {
-                        buildTimedLyricText(line.content, line.words, player.positionMs, lineIsActive, activeColor, inactiveColor)
+                    val rendered = remember(line, player.positionMs, lineIsActive, activeColor, inactiveColor, player.lyricsCadenceEnabled) {
+                        buildTimedLyricText(
+                            line.content,
+                            line.words,
+                            player.positionMs,
+                            lineIsActive,
+                            activeColor,
+                            inactiveColor,
+                            cadenceEnabled = player.lyricsCadenceEnabled
+                        )
                     }
                     Text(
                         rendered,
@@ -1723,35 +1805,55 @@ private fun buildTimedLyricText(
     positionMs: Long,
     lineIsActive: Boolean,
     activeColor: Color,
-    inactiveColor: Color
+    inactiveColor: Color,
+    cadenceEnabled: Boolean = false
 ) = buildAnnotatedString {
-    if (words.isEmpty()) {
+    val spans = buildDesktopKaraokeWordSpans(lineText, words)
+    if (spans.isEmpty()) {
         append(lineText)
         return@buildAnnotatedString
     }
+
+    val baseColor = if (lineIsActive) activeColor else inactiveColor
+    val sungOffset = if (lineIsActive) calculateDesktopKaraokeOffset(spans, positionMs) else 0f
+    val sungBoundary = kotlin.math.floor(sungOffset + 0.5f).toInt().coerceIn(0, lineText.length)
     var cursor = 0
-    val sortedWords = words.sortedBy { it.charRange.first }
-    sortedWords.forEach { word ->
-        val start = word.charRange.first.coerceIn(cursor, lineText.length)
-        val endExclusive = (word.charRange.last + 1).coerceIn(start, lineText.length)
-        if (start > cursor) append(lineText.substring(cursor, start))
-        if (endExclusive > start) {
-            val wordIsActive = lineIsActive &&
-                positionMs >= word.absoluteStartTimeMs &&
-                positionMs < word.absoluteStartTimeMs + word.durationMs.coerceAtLeast(1L)
-            withStyle(
-                SpanStyle(
-                    color = if (wordIsActive) Accent else if (lineIsActive) activeColor else inactiveColor,
-                    fontWeight = if (wordIsActive) FontWeight.ExtraBold else if (lineIsActive) FontWeight.Bold else FontWeight.Medium
-                )
-            ) {
-                append(lineText.substring(start, endExclusive))
+
+    spans.forEach { span ->
+        val start = span.startOffset.coerceIn(cursor, lineText.length)
+        val end = span.endOffsetExclusive.coerceIn(start, lineText.length)
+        if (start > cursor) {
+            withStyle(SpanStyle(color = baseColor)) { append(lineText.substring(cursor, start)) }
+        }
+        if (end > start) {
+            val highlightedEnd = sungBoundary.coerceIn(start, end)
+            val isCurrentTimedWord = lineIsActive &&
+                positionMs >= span.startTimeMs &&
+                positionMs < span.startTimeMs + span.durationMs.coerceAtLeast(1L)
+            if (highlightedEnd > start) {
+                withStyle(
+                    SpanStyle(
+                        color = Accent,
+                        fontWeight = if (cadenceEnabled && isCurrentTimedWord) FontWeight.ExtraBold else FontWeight.Bold
+                    )
+                ) { append(lineText.substring(start, highlightedEnd)) }
             }
-            cursor = endExclusive
+            if (end > highlightedEnd) {
+                withStyle(
+                    SpanStyle(
+                        color = baseColor,
+                        fontWeight = if (cadenceEnabled && isCurrentTimedWord) FontWeight.ExtraBold else FontWeight.Medium
+                    )
+                ) { append(lineText.substring(highlightedEnd, end)) }
+            }
+            cursor = end
         }
     }
-    if (cursor < lineText.length) append(lineText.substring(cursor))
+    if (cursor < lineText.length) {
+        withStyle(SpanStyle(color = baseColor)) { append(lineText.substring(cursor)) }
+    }
 }
+
 
 @Composable
 private fun PlaylistsPage(player: DesktopPlayer) {
@@ -4351,20 +4453,7 @@ private fun TrackArtwork(
         }
     }
 
-    val artworkShape = when (shapeName) {
-        "Square" -> RoundedCornerShape(2.dp)
-        "Circle", "Vinyl" -> androidx.compose.foundation.shape.CircleShape
-        "Squircle" -> RoundedCornerShape(size * 0.30f)
-        "Flower", "Cookie" -> RoundedCornerShape(size * 0.36f)
-        "Arch" -> RoundedCornerShape(
-            topStart = androidx.compose.foundation.shape.CornerSize(50),
-            topEnd = androidx.compose.foundation.shape.CornerSize(50),
-            bottomStart = androidx.compose.foundation.shape.CornerSize(9.dp),
-            bottomEnd = androidx.compose.foundation.shape.CornerSize(9.dp)
-        )
-        "Slanted" -> androidx.compose.foundation.shape.CutCornerShape(16.dp)
-        else -> RoundedCornerShape(11.dp)
-    }
+    val artworkShape = desktopArtworkShape(shapeName)
     Surface(
         shape = artworkShape,
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
@@ -4979,7 +5068,8 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                                 buildTimedLyricText(
                                     line.content, line.words, player.positionMs, active,
                                     MaterialTheme.colorScheme.onSurface,
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                    cadenceEnabled = player.lyricsCadenceEnabled
                                 ),
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
                                 fontSize = if (active) {
