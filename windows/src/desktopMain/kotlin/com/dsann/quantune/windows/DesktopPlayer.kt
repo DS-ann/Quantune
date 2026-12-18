@@ -138,6 +138,7 @@ class DesktopPlayer {
     val historyPaths = mutableStateListOf<String>()
     val playlists = mutableStateListOf<DesktopPlaylist>()
     val onlineResults = mutableStateListOf<Track>()
+    val onlineBrowseResults = mutableStateListOf<DesktopOnlineSearchItem>()
     val recentOnlineSearches = mutableStateListOf<String>()
     val exploreSections = mutableStateListOf<DesktopExploreSection>()
     val exploreCategories = mutableStateListOf<DesktopExploreCategory>()
@@ -256,6 +257,7 @@ class DesktopPlayer {
     }
     var searchQuery by mutableStateOf("")
     var onlineSearchQuery by mutableStateOf("")
+    var onlineSearchCategory by mutableStateOf(preferences.get("onlineSearchCategory", "SONGS").takeIf { it in setOf("SONGS", "VIDEOS", "ALBUMS", "ARTISTS", "PLAYLISTS") } ?: "SONGS")
     var onlineSearchStatus by mutableStateOf("Search YouTube Music to discover tracks.")
     var playbackResolverPreference by mutableStateOf(
         preferences.get("playbackResolverPreference", "AUTO").uppercase(Locale.ROOT)
@@ -595,7 +597,7 @@ class DesktopPlayer {
     fun searchOnlineSongs(query: String = onlineSearchQuery) {
         val cleanQuery = query.trim()
         if (cleanQuery.isEmpty()) {
-            onlineSearchStatus = "Enter a song, artist or album to search."
+            onlineSearchStatus = "Enter a song, artist, album or playlist to search."
             return
         }
         onlineSearchQuery = cleanQuery
@@ -603,36 +605,73 @@ class DesktopPlayer {
         recentOnlineSearches.add(0, cleanQuery.take(160))
         while (recentOnlineSearches.size > 12) recentOnlineSearches.removeAt(recentOnlineSearches.lastIndex)
         preferences.putInt("onlineSearchHistory.count", recentOnlineSearches.size)
-        recentOnlineSearches.forEachIndexed { index, value -> preferences.put("onlineSearchHistory." + index, value) }
+        recentOnlineSearches.forEachIndexed { index, value ->
+            preferences.put("onlineSearchHistory." + index, value)
+        }
+        preferences.put("onlineSearchCategory", onlineSearchCategory)
         runCatching { preferences.flush() }
         if (!onlineSearchGeneration.compareAndSet(false, true)) return
+
+        val category = onlineSearchCategory
         isOnlineSearching = true
-        onlineSearchStatus = "Searching YouTube Music…"
+        onlineSearchStatus = "Searching YouTube Music " + category.lowercase(Locale.ROOT) + "…"
+        onlineResults.clear()
+        onlineBrowseResults.clear()
+
         Thread({
             val result = runCatching {
-                val innerTubeItems = innerTubeService.searchSongs(cleanQuery, 35)
-                if (innerTubeItems.isNotEmpty()) {
-                    innerTubeItems to "YouTube Music"
+                if (category == "SONGS") {
+                    val innerTubeItems = innerTubeService.searchSongs(cleanQuery, 35)
+                    if (innerTubeItems.isNotEmpty()) {
+                        Triple(innerTubeItems, emptyList<DesktopOnlineSearchItem>(), "YouTube Music")
+                    } else {
+                        Triple(youtubeService.searchSongs(cleanQuery, 35), emptyList(), "NewPipe fallback")
+                    }
                 } else {
-                    youtubeService.searchSongs(cleanQuery, 35) to "NewPipe fallback"
+                    val browseItems = youtubeService.searchBrowseItems(cleanQuery, category, 35)
+                    Triple(browseItems.mapNotNull { it.track }, browseItems, "YouTube Music")
                 }
             }
             SwingUtilities.invokeLater {
                 isOnlineSearching = false
                 onlineSearchGeneration.set(false)
-                result.onSuccess { (items, source) ->
+                result.onSuccess { (tracks, browseItems, source) ->
                     onlineResults.clear()
-                    onlineResults.addAll(items.map(::toDesktopTrack))
-                    onlineSearchStatus = if (items.isEmpty()) {
-                        "No music results were found."
+                    onlineResults.addAll(tracks.map(::toDesktopTrack))
+                    onlineBrowseResults.clear()
+                    onlineBrowseResults.addAll(browseItems)
+                    val count = if (category == "SONGS") tracks.size else browseItems.size
+                    onlineSearchStatus = if (count == 0) {
+                        "No " + category.lowercase(Locale.ROOT) + " results were found."
                     } else {
-                        items.size.toString() + " results from " + source + "."
+                        count.toString() + " results from " + source + "."
                     }
                 }.onFailure { error ->
                     onlineSearchStatus = error.message ?: "YouTube Music search failed."
                 }
             }
         }, "Quantune Windows online search").apply { isDaemon = true; start() }
+    }
+
+    fun openOnlineBrowseResult(item: DesktopOnlineSearchItem) {
+        val track = item.track
+        if (track != null) {
+            play(toDesktopTrack(track))
+            return
+        }
+        val browseId = item.browseId?.takeIf { it.isNotBlank() }
+        if (browseId != null) {
+            page = DesktopPage.EXPLORE
+            openExploreDestination(browseId, item.title)
+            return
+        }
+        runCatching {
+            val uri = java.net.URI(item.url)
+            require(uri.scheme == "https" || uri.scheme == "http")
+            if (java.awt.Desktop.isDesktopSupported()) java.awt.Desktop.getDesktop().browse(uri)
+        }.onFailure { error ->
+            errorMessage = error.message ?: "Could not open this YouTube Music result."
+        }
     }
 
     fun clearOnlineSearchHistory() {
