@@ -296,7 +296,25 @@ class AudioPlaybackService : MediaSessionService() {
             val enabled = prefs.getBoolean(KEY_MEDIA_CACHE_ENABLED, true)
             val limitBytes = prefs.getInt(KEY_MEDIA_CACHE_LIMIT_GB, DEFAULT_MEDIA_CACHE_LIMIT_GB)
                 .coerceIn(1, 10).toLong() * BYTES_PER_GB
-            val evictor = AdjustableCacheEvictor(enabled, limitBytes)
+            val evictor = AdjustableCacheEvictor(
+                initialEnabled = enabled,
+                initialMaxBytes = limitBytes,
+                metadataLookup = { key -> getCachedMediaMetadata(appContext, key) },
+                activeCacheKeyProvider = {
+                    runCatching {
+                        activeService?.takeIf { it.isPlayerInitialized }
+                            ?.player?.currentMediaItem?.localConfiguration?.uri?.toString()
+                    }.getOrNull()
+                },
+                onResourcesEvicted = { evictedCache, removedKeys, trackMetadata ->
+                    cleanupAutomaticallyEvictedCacheEntries(
+                        appContext,
+                        evictedCache,
+                        removedKeys,
+                        trackMetadata
+                    )
+                }
+            )
             val cacheDirectory = getPersistentMediaDirectory(appContext, "media_cache")
             val createdCache = SimpleCache(
                 cacheDirectory,
@@ -652,6 +670,85 @@ class AudioPlaybackService : MediaSessionService() {
                 out.append(hex[unsigned ushr 4]).append(hex[unsigned and 0x0f])
             }
             return CACHE_METADATA_ENTRY_PREFIX + out.toString()
+        }
+
+        /**
+         * Remove metadata and artwork only after a complete track group has left the audio cache.
+         * This keeps the offline Cache playlist and the files shown in Storage Breakdown in sync.
+         */
+        private fun cleanupAutomaticallyEvictedCacheEntries(
+            context: Context,
+            currentCache: Cache,
+            removedCacheKeys: Set<String>,
+            trackMetadata: List<CachedMediaMetadata>
+        ) {
+            if (removedCacheKeys.isEmpty()) return
+
+            val remainingCacheKeys = currentCache.keys
+            val actuallyRemovedKeys = removedCacheKeys.filterNot { it in remainingCacheKeys }
+            if (actuallyRemovedKeys.isEmpty()) return
+
+            val trackIdentities = trackMetadata.mapNotNull { metadata ->
+                when {
+                    metadata.songId.isNotBlank() -> "song:${metadata.songId}"
+                    metadata.videoId.isNotBlank() -> "video:${metadata.videoId}"
+                    else -> null
+                }
+            }.toSet()
+
+            val remainingTrackIdentities = if (trackIdentities.isEmpty()) {
+                emptySet()
+            } else {
+                remainingCacheKeys.mapNotNull { key ->
+                    val metadata = getCachedMediaMetadata(context, key) ?: return@mapNotNull null
+                    when {
+                        metadata.songId.isNotBlank() -> "song:${metadata.songId}"
+                        metadata.videoId.isNotBlank() -> "video:${metadata.videoId}"
+                        else -> null
+                    }
+                }.filter { it in trackIdentities }.toSet()
+            }
+
+            val metadataPrefs = context.getSharedPreferences(
+                PREF_MEDIA_CACHE_METADATA,
+                Context.MODE_PRIVATE
+            )
+            val metadataEditor = metadataPrefs.edit()
+            actuallyRemovedKeys.forEach { key ->
+                metadataEditor.remove(cacheMetadataEntryKey(key))
+            }
+
+            val fullyEvictedIdentities = trackIdentities - remainingTrackIdentities
+            if (fullyEvictedIdentities.isNotEmpty()) {
+                metadataPrefs.all.forEach { (preferenceKey, rawValue) ->
+                    val metadata = parseCachedMediaMetadata(rawValue as? String) ?: return@forEach
+                    val identity = when {
+                        metadata.songId.isNotBlank() -> "song:${metadata.songId}"
+                        metadata.videoId.isNotBlank() -> "video:${metadata.videoId}"
+                        else -> null
+                    }
+                    if (identity in fullyEvictedIdentities) {
+                        metadataEditor.remove(preferenceKey)
+                    }
+                }
+
+                trackMetadata.asSequence()
+                    .filter { metadata ->
+                        val identity = when {
+                            metadata.songId.isNotBlank() -> "song:${metadata.songId}"
+                            metadata.videoId.isNotBlank() -> "video:${metadata.videoId}"
+                            else -> null
+                        }
+                        identity in fullyEvictedIdentities
+                    }
+                    .map { it.songId }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .forEach { songId ->
+                        getCachedMediaArtworkFile(context, songId).delete()
+                    }
+            }
+            metadataEditor.apply()
         }
 
         /**
@@ -5798,8 +5895,32 @@ class AudioPlaybackService : MediaSessionService() {
 }
 
 
+private fun cacheTrackGroupIdentity(cacheKey: String, metadata: CachedMediaMetadata?): String =
+    when {
+        metadata?.songId?.isNotBlank() == true -> "song:${metadata.songId}"
+        metadata?.videoId?.isNotBlank() == true -> "video:${metadata.videoId}"
+        else -> "key:$cacheKey"
+    }
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: Long) : CacheEvictor {
+private class AdjustableCacheEvictor(
+    initialEnabled: Boolean,
+    initialMaxBytes: Long,
+    private val metadataLookup: (String) -> CachedMediaMetadata?,
+    private val activeCacheKeyProvider: () -> String?,
+    private val onResourcesEvicted: (
+        Cache,
+        Set<String>,
+        List<CachedMediaMetadata>
+    ) -> Unit
+) : CacheEvictor {
+    private data class TrackGroup(
+        val identity: String,
+        val cacheKeys: MutableSet<String> = linkedSetOf(),
+        val metadata: MutableList<CachedMediaMetadata> = mutableListOf(),
+        var lastAccessTimestamp: Long = Long.MIN_VALUE
+    )
+
     private val lock = Any()
     private val spans = TreeSet<CacheSpan>(Comparator { a, b ->
         val touched = a.lastTouchTimestamp.compareTo(b.lastTouchTimestamp)
@@ -5818,14 +5939,17 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
     @Volatile private var activeCache: Cache? = null
 
     override fun requiresCacheSpanTouches(): Boolean = true
+
     override fun onCacheInitialized() {
         initialized = true
         activeCache?.let { evictIfNeeded(it) }
     }
+
     override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
         activeCache = cache
         if (initialized) evictIfNeeded(cache, length.coerceAtLeast(0L))
     }
+
     override fun onSpanAdded(cache: Cache, span: CacheSpan) {
         activeCache = cache
         val blocked = synchronized(lock) {
@@ -5841,12 +5965,13 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
             try {
                 cache.removeSpan(span)
             } catch (error: Exception) {
-                android.util.Log.w("DsmusicCache", "Unable to discard a removed cache span", error)
+                android.util.Log.w("DsmusicCache", "Unable to discard a blocked cache span", error)
             }
             return
         }
         if (initialized) evictIfNeeded(cache)
     }
+
     fun blockKeys(cache: Cache, keys: Set<String>) {
         if (keys.isEmpty()) return
         synchronized(lock) {
@@ -5862,6 +5987,7 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
             }
         }
     }
+
     override fun onSpanRemoved(cache: Cache, span: CacheSpan) {
         activeCache = cache
         synchronized(lock) {
@@ -5869,6 +5995,7 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
             spans.remove(span)
         }
     }
+
     override fun onSpanTouched(cache: Cache, oldSpan: CacheSpan, newSpan: CacheSpan) {
         activeCache = cache
         val blocked = synchronized(lock) {
@@ -5889,6 +6016,7 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
         }
         if (initialized) evictIfNeeded(cache)
     }
+
     fun configure(
         cache: Cache,
         enabled: Boolean,
@@ -5900,13 +6028,12 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
         activeCache = cache
         if (rebuildIndex) {
             // SimpleCache does not guarantee onSpanAdded callbacks for spans restored from disk.
-            // Build the LRU index once during initialization; later slider changes can use the
-            // live callback-maintained index without scanning storage on the UI thread.
             refresh(cache)
         } else if (initialized) {
             evictIfNeeded(cache)
         }
     }
+
     fun refresh(cache: Cache) {
         activeCache = cache
         repeat(4) {
@@ -5946,6 +6073,65 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
         }
         if (initialized) evictIfNeeded(cache)
     }
+
+    /**
+     * Treats all stream variants for one logical track as an eviction unit.
+     * A track is considered recently used when its newest cached span was touched.
+     */
+    private fun findLeastRecentlyUsedTrack(cache: Cache): TrackGroup? {
+        val cacheKeys = cache.keys
+        val blockedSnapshot = synchronized(lock) { blockedKeys.toSet() }
+        var indexedSpans = synchronized(lock) { spans.toList() }
+            .filter { it.key in cacheKeys && it.key !in blockedSnapshot }
+
+        if (indexedSpans.isEmpty() && cacheKeys.isNotEmpty()) {
+            indexedSpans = cacheKeys.asSequence()
+                .filterNot { it in blockedSnapshot }
+                .flatMap { key -> cache.getCachedSpans(key).asSequence() }
+                .toList()
+            synchronized(lock) {
+                indexedSpans.forEach { span ->
+                    if (span.key !in blockedKeys) spans.add(span)
+                }
+            }
+        }
+
+        if (indexedSpans.isEmpty()) return null
+
+        val metadataByKey = HashMap<String, CachedMediaMetadata?>()
+        val groups = LinkedHashMap<String, TrackGroup>()
+        indexedSpans.forEach { span ->
+            val metadata = if (metadataByKey.containsKey(span.key)) {
+                metadataByKey[span.key]
+            } else {
+                metadataLookup(span.key).also { metadataByKey[span.key] = it }
+            }
+            val identity = cacheTrackGroupIdentity(span.key, metadata)
+            val group = groups.getOrPut(identity) { TrackGroup(identity) }
+            group.cacheKeys.add(span.key)
+            if (metadata != null && group.metadata.none {
+                    it.songId == metadata.songId && it.videoId == metadata.videoId
+                }) {
+                group.metadata.add(metadata)
+            }
+            group.lastAccessTimestamp = maxOf(
+                group.lastAccessTimestamp,
+                span.lastTouchTimestamp
+            )
+        }
+
+        if (groups.isEmpty()) return null
+        val orderedGroups = groups.values.sortedWith(
+            compareBy<TrackGroup> { it.lastAccessTimestamp }.thenBy { it.identity }
+        )
+        val activeKey = activeCacheKeyProvider()
+        // Do not interrupt the active stream while another complete or partial track can be
+        // evicted. If it alone exceeds the cap, it remains eligible so the limit is enforced.
+        return orderedGroups.firstOrNull { group ->
+            activeKey.isNullOrBlank() || activeKey !in group.cacheKeys
+        } ?: orderedGroups.first()
+    }
+
     private fun evictIfNeeded(cache: Cache, incomingBytes: Long = 0L) {
         while (true) {
             // Read SimpleCache state before taking the evictor lock. Cache callbacks can
@@ -5953,39 +6139,66 @@ private class AdjustableCacheEvictor(initialEnabled: Boolean, initialMaxBytes: L
             // deadlock playback and the cache writer on slower devices.
             val currentBytes = cache.cacheSpace
             val limitBytes = maxBytes
-            val shouldEvict = !enabled || currentBytes + incomingBytes.coerceAtLeast(0L) > limitBytes
+            val remainingCapacity = (limitBytes - currentBytes).coerceAtLeast(0L)
+            val incomingExceedsCapacity = incomingBytes.coerceAtLeast(0L) > remainingCapacity
+            val shouldEvict = !enabled || currentBytes > limitBytes || incomingExceedsCapacity
             if (!shouldEvict) return
 
-            // Peek instead of polling: a failed/stale remove must not silently discard
-            // the only LRU reference to a still-present span.
-            var oldest = synchronized(lock) { spans.firstOrNull() }
-            if (oldest == null) {
-                // Recover the LRU index from disk if callbacks/index restoration left it
-                // empty while SimpleCache still owns data. This also makes a newly lowered
-                // limit effective even when the in-memory index is incomplete.
-                oldest = try {
-                    cache.keys.asSequence()
-                        .flatMap { key -> cache.getCachedSpans(key).asSequence() }
-                        .minWithOrNull(compareBy<CacheSpan> { it.lastTouchTimestamp }
-                            .thenBy { it.key }
-                            .thenBy { it.position })
-                } catch (error: Exception) {
-                    android.util.Log.w("DsmusicCache", "Unable to rebuild cache eviction index", error)
-                    null
-                } ?: return
-                synchronized(lock) { spans.add(oldest) }
+            val oldestTrack = try {
+                findLeastRecentlyUsedTrack(cache)
+            } catch (error: Exception) {
+                android.util.Log.w("DsmusicCache", "Unable to select an LRU cache track", error)
+                null
+            } ?: return
+
+            val keysBeforeRemoval = cache.keys
+            val keysToRemove = oldestTrack.cacheKeys.filter { it in keysBeforeRemoval }.toSet()
+            if (keysToRemove.isEmpty()) {
+                synchronized(lock) {
+                    spans.removeAll { it.key in oldestTrack.cacheKeys }
+                }
+                return
             }
 
-            try {
-                cache.removeSpan(oldest)
-                // onSpanRemoved normally removes it through the callback. Remove it here
-                // as well for implementations that do not synchronously dispatch callbacks.
-                synchronized(lock) { spans.remove(oldest) }
-            } catch (error: Exception) {
-                // Discard only the stale index entry, then let the next iteration rebuild
-                // from SimpleCache rather than repeatedly retrying an unremovable span.
-                synchronized(lock) { spans.remove(oldest) }
-                android.util.Log.w("DsmusicCache", "Unable to evict cached audio span", error)
+            keysToRemove.forEach { key ->
+                try {
+                    // Remove the complete resource rather than one span. This prevents a
+                    // partially cached song from being mistaken for an offline-ready track.
+                    cache.removeResource(key)
+                } catch (error: Exception) {
+                    android.util.Log.w(
+                        "DsmusicCache",
+                        "Unable to evict cached stream resource",
+                        error
+                    )
+                }
+            }
+
+            val remainingKeys = cache.keys
+            val removedKeys = keysToRemove.filterNot { it in remainingKeys }.toSet()
+            if (removedKeys.isNotEmpty()) {
+                synchronized(lock) {
+                    spans.removeAll { it.key in removedKeys }
+                }
+                try {
+                    onResourcesEvicted(cache, removedKeys, oldestTrack.metadata)
+                } catch (error: Exception) {
+                    android.util.Log.w(
+                        "DsmusicCache",
+                        "Unable to clean metadata for an evicted track",
+                        error
+                    )
+                }
+            }
+
+            val bytesAfterRemoval = cache.cacheSpace
+            if (bytesAfterRemoval >= currentBytes) {
+                // A failed removal must not spin indefinitely inside a cache callback.
+                android.util.Log.w(
+                    "DsmusicCache",
+                    "Cache eviction made no progress; will retry on the next cache event"
+                )
+                return
             }
         }
     }
