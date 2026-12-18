@@ -274,8 +274,8 @@ class DesktopYouTubeService {
 
     fun lastResolvedResolver(videoId: String): String? = lastResolvedResolvers[videoId]
 
-    private val anonymousResolverOrder = listOf(
-        "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "COMPATIBLE"
+    private val defaultResolverOrder = listOf(
+        "NEWPIPE", "INNERTUBE", "VISIONOS", "WEB_REMIX", "ACCOUNT", "COMPATIBLE"
     )
 
     fun resolverOrder(
@@ -283,10 +283,8 @@ class DesktopYouTubeService {
         preferredResolver: String? = null
     ): List<String> {
         val selected = preference.uppercase(Locale.ROOT)
-        val available = if (DesktopAccountSession.isConnected) {
-            listOf("ACCOUNT") + anonymousResolverOrder
-        } else {
-            anonymousResolverOrder
+        val available = defaultResolverOrder.filterNot {
+            it == "ACCOUNT" && !DesktopAccountSession.isConnected && selected != "ACCOUNT"
         }
         val remembered = preferredResolver?.uppercase(Locale.ROOT)
             ?.takeIf { it in available }
