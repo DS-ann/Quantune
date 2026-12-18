@@ -136,6 +136,7 @@ class DesktopPlayer {
     val historyPaths = mutableStateListOf<String>()
     val playlists = mutableStateListOf<DesktopPlaylist>()
     val onlineResults = mutableStateListOf<Track>()
+    val recentOnlineSearches = mutableStateListOf<String>()
     val exploreSections = mutableStateListOf<DesktopExploreSection>()
     val exploreCategories = mutableStateListOf<DesktopExploreCategory>()
     val downloadedTracks = mutableStateListOf<Track>()
@@ -144,6 +145,7 @@ class DesktopPlayer {
     val downloadProgress = mutableStateMapOf<String, Float>()
 
     var page by mutableStateOf(DesktopPage.EXPLORE)
+    var pageBeforePlayer by mutableStateOf(DesktopPage.EXPLORE)
     var currentTrack by mutableStateOf<Track?>(null)
     var isPlaying by mutableStateOf(false)
     var positionMs by mutableLongStateOf(0L)
@@ -252,6 +254,10 @@ class DesktopPlayer {
         historyPaths.addAll(readPaths("history").filter { it.startsWith("youtube:") || File(it).isFile })
         downloadedTracks.addAll(readTrackPaths("downloads"))
         restorePlaylists()
+        val searchHistoryCount = preferences.getInt("onlineSearchHistory.count", 0).coerceIn(0, 12)
+        recentOnlineSearches.addAll((0 until searchHistoryCount).mapNotNull { index ->
+            preferences.get("onlineSearchHistory." + index, null)?.trim()?.takeIf { it.isNotEmpty() }
+        }.distinctBy { it.lowercase(Locale.ROOT) })
         restorePendingDownloads()
         currentTrack = preferences.get("lastTrack", null)?.let(::trackFromPath) ?: queue.firstOrNull()
         currentTrack?.let { loadLyrics(it, fetchOnline = true) }
@@ -507,6 +513,12 @@ class DesktopPlayer {
             return
         }
         onlineSearchQuery = cleanQuery
+        recentOnlineSearches.removeAll { it.equals(cleanQuery, ignoreCase = true) }
+        recentOnlineSearches.add(0, cleanQuery.take(160))
+        while (recentOnlineSearches.size > 12) recentOnlineSearches.removeAt(recentOnlineSearches.lastIndex)
+        preferences.putInt("onlineSearchHistory.count", recentOnlineSearches.size)
+        recentOnlineSearches.forEachIndexed { index, value -> preferences.put("onlineSearchHistory." + index, value) }
+        runCatching { preferences.flush() }
         if (!onlineSearchGeneration.compareAndSet(false, true)) return
         isOnlineSearching = true
         onlineSearchStatus = "Searching YouTube Music…"
@@ -535,6 +547,23 @@ class DesktopPlayer {
                 }
             }
         }, "Quantune Windows online search").apply { isDaemon = true; start() }
+    }
+
+    fun clearOnlineSearchHistory() {
+        recentOnlineSearches.clear()
+        val oldCount = preferences.getInt("onlineSearchHistory.count", 0).coerceIn(0, 100)
+        repeat(oldCount) { index -> preferences.remove("onlineSearchHistory." + index) }
+        preferences.putInt("onlineSearchHistory.count", 0)
+        runCatching { preferences.flush() }
+    }
+
+    fun openFullPlayer() {
+        if (page != DesktopPage.PLAYER) pageBeforePlayer = page
+        page = DesktopPage.PLAYER
+    }
+
+    fun closeFullPlayer() {
+        page = pageBeforePlayer.takeIf { it != DesktopPage.PLAYER } ?: DesktopPage.EXPLORE
     }
 
     private fun toDesktopTrack(item: OnlineTrack): Track {

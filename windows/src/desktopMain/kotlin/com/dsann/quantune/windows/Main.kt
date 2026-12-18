@@ -65,7 +65,10 @@ private val LocalDesktopContentGutter = compositionLocalOf { 28.dp }
 
 enum class DesktopPage(val title: String, val glyph: String) {
     EXPLORE("Explore", "⌂"),
-    LIBRARY("Library", "♫"),
+    SEARCH("Search", "⌕"),
+    LIBRARY("Library", "▦"),
+    LOCAL_MUSIC("Local Music", "♫"),
+    PLAYER("Now Playing", "♪"),
     QUEUE("Queue", "≡"),
     LYRICS("Lyrics", "♪"),
     PLAYLISTS("Playlists", "▦"),
@@ -252,14 +255,17 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
         Row(Modifier.fillMaxSize()) {
         Sidebar(player, compactNavigation)
         Column(Modifier.weight(1f).fillMaxHeight()) {
-            TopBar(player, compactNavigation)
+            if (player.page != DesktopPage.PLAYER) TopBar(player, compactNavigation)
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 CompositionLocalProvider(
                     LocalDesktopContentGutter provides if (contentWindowWidth < 920.dp) 14.dp else if (contentWindowWidth < 1200.dp) 20.dp else 28.dp
                 ) {
                     when (player.page) {
                         DesktopPage.EXPLORE -> ExplorePage(player)
-                        DesktopPage.LIBRARY -> LibraryPage(player)
+                        DesktopPage.SEARCH -> SearchPage(player)
+                        DesktopPage.LIBRARY -> LibraryHomePage(player)
+                        DesktopPage.LOCAL_MUSIC -> LibraryPage(player)
+                        DesktopPage.PLAYER -> FullPlayerPage(player)
                         DesktopPage.QUEUE -> QueuePage(player)
                         DesktopPage.LYRICS -> LyricsPage(player)
                         DesktopPage.PLAYLISTS -> PlaylistsPage(player)
@@ -273,7 +279,7 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
                     }
                 }
             }
-            MiniPlayer(player, compactPlayer)
+            if (player.page != DesktopPage.PLAYER) MiniPlayer(player, compactPlayer)
         }
         }
     }
@@ -331,7 +337,7 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
             fontWeight = FontWeight.SemiBold
         )
-        DesktopPage.entries.filter { it != DesktopPage.PLAYLIST_DETAIL }.forEach { page ->
+        listOf(DesktopPage.EXPLORE, DesktopPage.SEARCH, DesktopPage.LIBRARY, DesktopPage.LOCAL_MUSIC, DesktopPage.SETTINGS).forEach { page ->
             val selected = player.page == page
             Surface(
                 onClick = { player.page = page },
@@ -393,8 +399,11 @@ private fun TopBar(player: DesktopPlayer, compact: Boolean) {
             Text(player.page.title, fontSize = if (compact) 20.sp else 24.sp, fontWeight = FontWeight.Bold)
             if (!compact) Text(
                 when (player.page) {
-                    DesktopPage.EXPLORE -> "A listening space that feels like yours"
-                    DesktopPage.LIBRARY -> "Your music collection on this PC"
+                    DesktopPage.EXPLORE -> "Discover music, moods and recommendations"
+                    DesktopPage.SEARCH -> "Find songs and artists"
+                    DesktopPage.LIBRARY -> "Your playlists, favourites and listening history"
+                    DesktopPage.LOCAL_MUSIC -> "Music stored on this computer"
+                    DesktopPage.PLAYER -> "Now playing"
                     DesktopPage.QUEUE -> "Up next"
                     DesktopPage.LYRICS -> "Follow the words as the music plays"
                     DesktopPage.PLAYLISTS -> "Your listening collections"
@@ -411,18 +420,15 @@ private fun TopBar(player: DesktopPlayer, compact: Boolean) {
             )
         }
         Spacer(Modifier.weight(1f))
-        OutlinedTextField(
-            value = player.searchQuery,
-            onValueChange = {
-                player.searchQuery = it
-                if (it.isNotBlank()) player.page = DesktopPage.LIBRARY
-            },
-            modifier = Modifier.width(if (compact) 150.dp else 310.dp).height(56.dp),
-            singleLine = true,
-            placeholder = { Text("Search your library") },
-            leadingIcon = { Text("⌕", fontSize = 22.sp) },
-            shape = RoundedCornerShape(16.dp)
-        )
+        OutlinedButton(
+            onClick = { player.page = DesktopPage.SEARCH },
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.height(48.dp)
+        ) {
+            Text("⌕", fontSize = 21.sp)
+            Spacer(Modifier.width(8.dp))
+            Text("Search music")
+        }
     }
 }
 
