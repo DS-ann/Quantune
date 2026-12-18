@@ -368,7 +368,8 @@ enum class DesktopPage(val title: String, val glyph: String) {
     QUEUE("Queue", "≡"),
     LYRICS("Lyrics", "♪"),
     PLAYLISTS("Playlists", "▦"),
-    LIKED("Liked songs", "♥"),
+    LIKED("Device favourites", "♥"),
+    ONLINE_LIKED("YouTube Music likes", "♥"),
     HISTORY("Listening history", "◷"),
     DOWNLOADS("Downloads", "↓"),
     PLAYLIST_DETAIL("Playlist", "♫"),
@@ -656,7 +657,8 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
                         DesktopPage.QUEUE -> QueuePage(player)
                         DesktopPage.LYRICS -> LyricsPage(player)
                         DesktopPage.PLAYLISTS -> PlaylistsPage(player)
-                        DesktopPage.LIKED -> TrackCollectionPage(player, "Liked songs", player.tracksForPaths(player.likedPaths))
+                        DesktopPage.LIKED -> TrackCollectionPage(player, "Device favourites", player.tracksForPaths(player.likedPaths))
+                        DesktopPage.ONLINE_LIKED -> OnlineLikedSongsPage(player)
                         DesktopPage.HISTORY -> TrackCollectionPage(player, "Listening history", player.tracksForPaths(player.historyPaths))
                         DesktopPage.DOWNLOADS -> DownloadsPage(player)
                         DesktopPage.PLAYLIST_DETAIL -> PlaylistDetailPage(player)
@@ -733,7 +735,12 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
             fontWeight = FontWeight.SemiBold
         )
         listOf(DesktopPage.EXPLORE, DesktopPage.SEARCH, DesktopPage.LIBRARY, DesktopPage.SETTINGS).forEach { page ->
-            val selected = player.page == page
+            val librarySubpages = setOf(
+                DesktopPage.LOCAL_MUSIC, DesktopPage.QUEUE, DesktopPage.LYRICS,
+                DesktopPage.PLAYLISTS, DesktopPage.LIKED, DesktopPage.ONLINE_LIKED,
+                DesktopPage.HISTORY, DesktopPage.DOWNLOADS, DesktopPage.PLAYLIST_DETAIL
+            )
+            val selected = player.page == page || (page == DesktopPage.LIBRARY && player.page in librarySubpages)
             val showLabel = player.navLabelsMode == "Always" || (player.navLabelsMode == "Selected" && selected)
             Surface(
                 onClick = { player.page = page },
@@ -833,7 +840,8 @@ private fun TopBar(player: DesktopPlayer, compact: Boolean) {
                     DesktopPage.QUEUE -> "Up next"
                     DesktopPage.LYRICS -> "Follow the words as the music plays"
                     DesktopPage.PLAYLISTS -> "Your listening collections"
-                    DesktopPage.LIKED -> "Your favourite tracks"
+                    DesktopPage.LIKED -> "Your favourite local tracks"
+                    DesktopPage.ONLINE_LIKED -> "Your YouTube Music liked songs"
                     DesktopPage.HISTORY -> "Recently played on this PC"
                     DesktopPage.DOWNLOADS -> "Music saved for offline playback"
                     DesktopPage.PLAYLIST_DETAIL -> "A saved listening collection"
@@ -1546,6 +1554,15 @@ private fun LibraryHomePage(player: DesktopPlayer) {
                 player.page = DesktopPage.LISTEN_TOGETHER
             }
         }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            LibraryDestinationTile("YouTube Music likes", player.youtubeLikedTracks.size.toString() + " account favourites", "♥", Modifier.weight(1f)) {
+                player.page = DesktopPage.ONLINE_LIKED
+            }
+            LibraryDestinationTile("Device favourites", player.likedPaths.size.toString() + " local favourites", "♡", Modifier.weight(1f)) {
+                player.page = DesktopPage.LIKED
+            }
+        }
 
         Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1648,6 +1665,91 @@ private fun LibraryHomePage(player: DesktopPlayer) {
             recentTracks.forEach { TrackRow(player, it) }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun OnlineLikedSongsPage(player: DesktopPlayer) {
+    LaunchedEffect(DesktopAccountSession.sessionVersion) {
+        player.loadYouTubeMusicLikedSongs()
+    }
+    var query by rememberSaveable { mutableStateOf("") }
+    val visibleTracks = player.youtubeLikedTracks.filter { track ->
+        query.isBlank() || track.title.contains(query, true) ||
+            track.artist.contains(query, true) || track.album.orEmpty().contains(query, true)
+    }
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 15.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("YOUTUBE MUSIC LIBRARY", fontSize = 10.sp, letterSpacing = 1.6.sp, color = Accent, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(3.dp))
+                Text("Liked songs", fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                Text(player.youtubeLikedTracksStatus, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
+            }
+            if (DesktopAccountSession.isConnected) {
+                OutlinedButton(
+                    onClick = { player.loadYouTubeMusicLikedSongs(forceRefresh = true) },
+                    enabled = !player.isLoadingYouTubeLikedTracks
+                ) { Text(if (player.isLoadingYouTubeLikedTracks) "Loading…" else "↻  Refresh") }
+            } else {
+                Button(onClick = {
+                    DesktopAccountSession.openSignInWindow { connected ->
+                        if (connected) player.loadYouTubeMusicLikedSongs(forceRefresh = true)
+                    }
+                }) { Text("Connect account") }
+            }
+        }
+        if (player.isLoadingYouTubeLikedTracks) {
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        if (player.youtubeLikedTracks.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Search liked songs") },
+                leadingIcon = { Text("⌕", fontSize = 20.sp) },
+                shape = RoundedCornerShape(15.dp)
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        when {
+            !DesktopAccountSession.isConnected -> EmptyPanel(
+                "Connect YouTube Music",
+                "Sign in to view and play songs saved to your account.",
+                "Connect account",
+                onAction = {
+                    DesktopAccountSession.openSignInWindow { connected ->
+                        if (connected) player.loadYouTubeMusicLikedSongs(forceRefresh = true)
+                    }
+                }
+            )
+            player.youtubeLikedTracks.isEmpty() && player.isLoadingYouTubeLikedTracks -> {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            }
+            player.youtubeLikedTracks.isEmpty() -> EmptyPanel(
+                "No liked songs loaded",
+                player.youtubeLikedTracksStatus,
+                "Try again",
+                onAction = { player.loadYouTubeMusicLikedSongs(forceRefresh = true) }
+            )
+            visibleTracks.isEmpty() -> EmptyPanel("No matches", "Try a different song or artist name.", null) {}
+            else -> LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(visibleTracks, key = { it.identity }) { track ->
+                    TrackRow(player, track)
+                }
+            }
+        }
     }
 }
 
