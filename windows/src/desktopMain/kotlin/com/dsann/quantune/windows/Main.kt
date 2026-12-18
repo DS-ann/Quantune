@@ -370,6 +370,7 @@ enum class DesktopPage(val title: String, val glyph: String) {
     PLAYLISTS("Playlists", "▦"),
     LIKED("Device favourites", "♥"),
     ONLINE_LIKED("YouTube Music likes", "♥"),
+    RECAP("Listening Recap", "▤"),
     HISTORY("Listening history", "◷"),
     DOWNLOADS("Downloads", "↓"),
     PLAYLIST_DETAIL("Playlist", "♫"),
@@ -665,6 +666,7 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
                         DesktopPage.PLAYLISTS -> PlaylistsPage(player)
                         DesktopPage.LIKED -> TrackCollectionPage(player, "Device favourites", player.tracksForPaths(player.likedPaths))
                         DesktopPage.ONLINE_LIKED -> OnlineLikedSongsPage(player)
+                        DesktopPage.RECAP -> RecapPage(player)
                         DesktopPage.HISTORY -> TrackCollectionPage(player, "Listening history", player.tracksForPaths(player.historyPaths))
                         DesktopPage.DOWNLOADS -> DownloadsPage(player)
                         DesktopPage.PLAYLIST_DETAIL -> PlaylistDetailPage(player)
@@ -744,7 +746,7 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
             val librarySubpages = setOf(
                 DesktopPage.LOCAL_MUSIC, DesktopPage.QUEUE, DesktopPage.LYRICS,
                 DesktopPage.PLAYLISTS, DesktopPage.LIKED, DesktopPage.ONLINE_LIKED,
-                DesktopPage.HISTORY, DesktopPage.DOWNLOADS, DesktopPage.PLAYLIST_DETAIL,
+                DesktopPage.HISTORY, DesktopPage.RECAP, DesktopPage.DOWNLOADS, DesktopPage.PLAYLIST_DETAIL,
                 DesktopPage.RECOGNITION, DesktopPage.LISTEN_TOGETHER
             )
             val selected = player.page == page || (page == DesktopPage.LIBRARY && player.page in librarySubpages)
@@ -849,6 +851,7 @@ private fun TopBar(player: DesktopPlayer, compact: Boolean) {
                     DesktopPage.PLAYLISTS -> "Your listening collections"
                     DesktopPage.LIKED -> "Your favourite local tracks"
                     DesktopPage.ONLINE_LIKED -> "Your YouTube Music liked songs"
+                    DesktopPage.RECAP -> "Play starts and listening patterns recorded on this PC"
                     DesktopPage.HISTORY -> "Recently played on this PC"
                     DesktopPage.DOWNLOADS -> "Music saved for offline playback"
                     DesktopPage.PLAYLIST_DETAIL -> "A saved listening collection"
@@ -1565,7 +1568,9 @@ private fun LibraryHomePage(player: DesktopPlayer) {
             LibraryDestinationTile("Device favourites", player.likedPaths.size.toString() + " local favourites", "♡", Modifier.weight(1f)) {
                 player.page = DesktopPage.LIKED
             }
-            Spacer(Modifier.weight(1f))
+            LibraryDestinationTile("Listening Recap", player.listeningHistoryEvents.size.toString() + " recorded play starts", "▤", Modifier.weight(1f)) {
+                player.page = DesktopPage.RECAP
+            }
         }
 
         Spacer(Modifier.height(22.dp))
@@ -1670,6 +1675,212 @@ private fun LibraryHomePage(player: DesktopPlayer) {
             recentTracks.forEach { TrackRow(player, it) }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun RecapPage(player: DesktopPlayer) {
+    var selectedPeriod by remember { mutableStateOf("This month") }
+    val events = player.listeningHistoryEvents.toList()
+    val now = System.currentTimeMillis()
+    val startTime = remember(selectedPeriod) {
+        when (selectedPeriod) {
+            "This month" -> java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.DAY_OF_MONTH, 1)
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            "Last 30 days" -> now - 30L * 24L * 60L * 60L * 1000L
+            "This year" -> java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.MONTH, java.util.Calendar.JANUARY)
+                set(java.util.Calendar.DAY_OF_MONTH, 1)
+                set(java.util.Calendar.HOUR_OF_DAY, 0)
+                set(java.util.Calendar.MINUTE, 0)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            else -> Long.MIN_VALUE
+        }
+    }
+    val filteredEvents = remember(events, selectedPeriod) {
+        events.filter { it.timestamp >= startTime && it.timestamp <= now }
+    }
+    val topSongs = remember(filteredEvents) {
+        filteredEvents.groupBy { it.identity }
+            .mapNotNull { (_, plays) ->
+                val latest = plays.maxByOrNull { it.timestamp } ?: return@mapNotNull null
+                latest to plays.size
+            }
+            .sortedByDescending { it.second }
+            .take(10)
+    }
+    val topArtists = remember(filteredEvents) {
+        filteredEvents.groupBy { it.artist.ifBlank { "Unknown artist" }.trim().lowercase(Locale.ROOT) }
+            .map { (_, plays) ->
+                (plays.firstOrNull()?.artist?.ifBlank { "Unknown artist" } ?: "Unknown artist") to plays.size
+            }
+            .sortedByDescending { it.second }
+            .take(8)
+    }
+    val activeDays = remember(filteredEvents) {
+        filteredEvents.map { event ->
+            java.text.SimpleDateFormat("yyyy-MM-dd", Locale.ROOT).format(java.util.Date(event.timestamp))
+        }.distinct().size
+    }
+    val peakHour = remember(filteredEvents) {
+        filteredEvents.groupBy { event ->
+            java.util.Calendar.getInstance().apply { timeInMillis = event.timestamp }
+                .get(java.util.Calendar.HOUR_OF_DAY)
+        }.maxByOrNull { it.value.size }?.key
+    }
+    val peakHabit = when (peakHour ?: -1) {
+        in 5..11 -> "Morning"
+        in 12..16 -> "Afternoon"
+        in 17..21 -> "Evening"
+        -1 -> "Not enough data"
+        else -> "Late night"
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = LocalDesktopContentGutter.current, vertical = 17.dp)
+    ) {
+        Text("YOUR LISTENING, RECAP", fontSize = 10.sp, letterSpacing = 1.6.sp, color = Accent, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Listening Recap", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "A summary of play starts recorded by Quantune on this PC.",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+                )
+            }
+            TextButton(onClick = { player.page = DesktopPage.LIBRARY }) { Text("← Library") }
+        }
+        Spacer(Modifier.height(17.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            listOf("This month", "Last 30 days", "This year", "All time").forEach { period ->
+                FilterChip(
+                    selected = selectedPeriod == period,
+                    onClick = { selectedPeriod = period },
+                    label = { Text(period) }
+                )
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text(
+            "This recap counts when a track starts playing. It does not estimate how long you listened, and older imported history without timestamps is excluded.",
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
+        )
+
+        if (filteredEvents.isEmpty()) {
+            Spacer(Modifier.height(22.dp))
+            EmptyPanel(
+                title = "Your recap is building",
+                subtitle = "Play some music on this PC and Quantune will record play starts for future recaps.",
+                action = null,
+                onAction = {}
+            )
+        } else {
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                RecapMetricCard("PLAY STARTS", filteredEvents.size.toString(), Modifier.weight(1f))
+                RecapMetricCard("ACTIVE DAYS", activeDays.toString(), Modifier.weight(1f))
+                RecapMetricCard("PEAK TIME", peakHabit, Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(22.dp))
+            Text("Most played songs", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(9.dp))
+            topSongs.forEachIndexed { index, (event, plays) ->
+                val remoteId = event.identity.takeIf { it.startsWith("youtube:") }?.substringAfter("youtube:")
+                val track = remember(event.identity, event.title, event.artist) {
+                    Track(
+                        file = if (remoteId == null) File(event.identity) else File(""),
+                        title = event.title,
+                        artist = event.artist,
+                        remoteId = remoteId,
+                        sourceUrl = remoteId?.let { "https://www.youtube.com/watch?v=" + it },
+                        thumbnailUrl = event.thumbnailUrl
+                    )
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text((index + 1).toString(), modifier = Modifier.width(22.dp), fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                    TrackArtwork(track, 46.dp, shapeName = player.playerArtworkShape)
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(event.title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(event.artist, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f), maxLines = 1)
+                    }
+                    Text(
+                        plays.toString() + if (plays == 1) " play" else " plays",
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+                    )
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+            Text("Top artists", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(9.dp))
+            topArtists.forEachIndexed { index, (artist, plays) ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text((index + 1).toString(), modifier = Modifier.width(24.dp), fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                    Column(Modifier.weight(1f)) {
+                        Text(artist, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    }
+                    Text(plays.toString() + if (plays == 1) " play" else " plays",
+                        fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
+                }
+                if (index != topArtists.lastIndex) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+            Spacer(Modifier.height(20.dp))
+            val dateFormatter = remember { java.text.SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
+            Text("Recent play starts", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            filteredEvents.take(30).forEach { event ->
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(event.title, fontSize = 11.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                        Text(event.artist, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f), maxLines = 1)
+                    }
+                    Text(dateFormatter.format(java.util.Date(event.timestamp)), fontSize = 9.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                }
+            }
+        }
+        Spacer(Modifier.height(25.dp))
+    }
+}
+
+@Composable
+private fun RecapMetricCard(label: String, value: String, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.heightIn(min = 82.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            Text(label, fontSize = 9.sp, letterSpacing = 1.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.54f))
+            Text(value, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
     }
 }
 
