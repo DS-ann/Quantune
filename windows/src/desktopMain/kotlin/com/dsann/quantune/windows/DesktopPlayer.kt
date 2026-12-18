@@ -55,6 +55,14 @@ data class Track(
         ?: file.absoluteFile.toPath().normalize().toString()
 }
 
+data class DesktopListeningHistoryEvent(
+    val timestamp: Long,
+    val identity: String,
+    val title: String,
+    val artist: String,
+    val thumbnailUrl: String? = null
+)
+
 data class DesktopPlaylist(
     val id: String,
     val name: String,
@@ -164,6 +172,12 @@ class DesktopPlayer {
     val likedPaths = mutableStateListOf<String>()
     val dislikedPaths = mutableStateListOf<String>()
     val historyPaths = mutableStateListOf<String>()
+    val listeningHistoryEvents = mutableStateListOf<DesktopListeningHistoryEvent>()
+    private val maxListeningHistoryEvents = 10_000
+    private var nextListeningHistorySlot = preferences.getInt("historyEvents.next", 0)
+        .coerceIn(0, maxListeningHistoryEvents - 1)
+    private var storedListeningHistoryCount = preferences.getInt("historyEvents.count", 0)
+        .coerceIn(0, maxListeningHistoryEvents)
     val playlists = mutableStateListOf<DesktopPlaylist>()
     val appearanceLooks = mutableStateListOf<DesktopAppearanceLook>()
     val onlineResults = mutableStateListOf<Track>()
@@ -416,6 +430,7 @@ class DesktopPlayer {
         likedPaths.addAll(readPaths("liked").filter { it.startsWith("youtube:") || File(it).isFile })
         dislikedPaths.addAll(readPaths("disliked").filter { it.startsWith("youtube:") || File(it).isFile })
         historyPaths.addAll(readPaths("history").filter { it.startsWith("youtube:") || File(it).isFile })
+        restoreListeningHistoryEvents()
         downloadedTracks.addAll(readTrackPaths("downloads"))
         restorePlaylists()
         appearanceLooks.addAll(appearanceLookStore.list())
@@ -4028,6 +4043,56 @@ class DesktopPlayer {
         historyPaths.add(0, track.identity)
         while (historyPaths.size > 500) historyPaths.removeAt(historyPaths.lastIndex)
         persistPaths("history", historyPaths)
+
+        val event = DesktopListeningHistoryEvent(
+            timestamp = System.currentTimeMillis(),
+            identity = track.identity,
+            title = track.title.take(300),
+            artist = track.artist.take(300),
+            thumbnailUrl = track.thumbnailUrl?.take(2_000)
+        )
+        listeningHistoryEvents.add(0, event)
+        if (listeningHistoryEvents.size > maxListeningHistoryEvents) {
+            listeningHistoryEvents.removeAt(listeningHistoryEvents.lastIndex)
+        }
+        persistNewListeningHistoryEvent(event)
+    }
+
+    private fun restoreListeningHistoryEvents() {
+        val count = storedListeningHistoryCount
+        if (count <= 0) return
+        val oldestSlot = if (count < maxListeningHistoryEvents) 0 else nextListeningHistorySlot
+        val restored = (0 until count).mapNotNull { offset ->
+            val slot = (oldestSlot + offset) % maxListeningHistoryEvents
+            val prefix = "historyEvents." + slot + "."
+            val timestamp = preferences.getLong(prefix + "timestamp", 0L)
+            val identity = preferences.get(prefix + "identity", null)
+            if (timestamp <= 0L || identity.isNullOrBlank()) return@mapNotNull null
+            DesktopListeningHistoryEvent(
+                timestamp = timestamp,
+                identity = identity,
+                title = preferences.get(prefix + "title", "Unknown title") ?: "Unknown title",
+                artist = preferences.get(prefix + "artist", "Unknown artist") ?: "Unknown artist",
+                thumbnailUrl = preferences.get(prefix + "thumbnail", null)
+            )
+        }
+        listeningHistoryEvents.addAll(restored.sortedByDescending { it.timestamp })
+    }
+
+    private fun persistNewListeningHistoryEvent(event: DesktopListeningHistoryEvent) {
+        val slot = nextListeningHistorySlot
+        val prefix = "historyEvents." + slot + "."
+        preferences.putLong(prefix + "timestamp", event.timestamp)
+        preferences.put(prefix + "identity", event.identity.take(7_000))
+        preferences.put(prefix + "title", event.title.take(300))
+        preferences.put(prefix + "artist", event.artist.take(300))
+        if (event.thumbnailUrl.isNullOrBlank()) preferences.remove(prefix + "thumbnail")
+        else preferences.put(prefix + "thumbnail", event.thumbnailUrl.take(2_000))
+        nextListeningHistorySlot = (slot + 1) % maxListeningHistoryEvents
+        storedListeningHistoryCount = (storedListeningHistoryCount + 1).coerceAtMost(maxListeningHistoryEvents)
+        preferences.putInt("historyEvents.next", nextListeningHistorySlot)
+        preferences.putInt("historyEvents.count", storedListeningHistoryCount)
+        runCatching { preferences.flush() }
     }
 
     private fun readPaths(key: String): List<String> {
