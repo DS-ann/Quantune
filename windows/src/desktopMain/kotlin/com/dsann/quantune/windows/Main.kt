@@ -625,7 +625,7 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
     ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val contentWindowWidth = maxWidth
-        val compactNavigation = contentWindowWidth < 1120.dp
+        val compactNavigation = true
         val compactPlayer = contentWindowWidth < 980.dp
         Row(Modifier.fillMaxSize()) {
         if (player.page != DesktopPage.PLAYER) Sidebar(player, compactNavigation)
@@ -732,7 +732,7 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
             fontWeight = FontWeight.SemiBold
         )
-        listOf(DesktopPage.EXPLORE, DesktopPage.SEARCH, DesktopPage.LIBRARY, DesktopPage.LOCAL_MUSIC, DesktopPage.SETTINGS).forEach { page ->
+        listOf(DesktopPage.EXPLORE, DesktopPage.SEARCH, DesktopPage.LIBRARY, DesktopPage.SETTINGS).forEach { page ->
             val selected = player.page == page
             val showLabel = player.navLabelsMode == "Always" || (player.navLabelsMode == "Selected" && selected)
             Surface(
@@ -744,9 +744,9 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
                 Row(
                     Modifier.fillMaxWidth().height(
                         when (player.navBarSize) {
-                            "Compact" -> if (compact) 40.dp else 42.dp
-                            "Tall" -> if (compact) 52.dp else 56.dp
-                            else -> if (compact) 44.dp else 48.dp
+                            "Compact" -> if (compact) 48.dp else 42.dp
+                            "Tall" -> if (compact) 62.dp else 56.dp
+                            else -> if (compact) 56.dp else 48.dp
                         }
                     ).padding(horizontal = if (compact) 0.dp else 13.dp),
                     horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
@@ -757,7 +757,29 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
                         fontSize = 20.sp,
                         color = if (selected) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                     )
-                    if (showLabel && !compact) {
+                    if (compact) {
+                        // Android landscape navigation rail: icon above its optional label.
+                        Column(
+                            Modifier.fillMaxWidth(),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                page.glyph,
+                                fontSize = 19.sp,
+                                color = if (selected) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+                            )
+                            if (showLabel) {
+                                Text(
+                                    page.title,
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    color = if (selected) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.74f),
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                )
+                            }
+                        }
+                    } else if (showLabel) {
                         Spacer(Modifier.width(14.dp))
                         Text(
                             page.title,
@@ -852,6 +874,28 @@ private fun ExplorePage(player: DesktopPlayer) {
             }
             TextButton(onClick = player::refreshExplore, enabled = !player.isExploreLoading) {
                 Text(if (player.isExploreLoading) "Refreshing…" else "Refresh")
+            }
+        }
+        Spacer(Modifier.height(15.dp))
+        Surface(
+            onClick = { player.page = DesktopPage.SEARCH },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(17.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("⌕", fontSize = 22.sp, color = Accent)
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    "Search songs, artists, albums or playlists",
+                    modifier = Modifier.weight(1f),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.66f)
+                )
+                Text("→", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f))
             }
         }
         if (player.exploreCategories.isNotEmpty()) {
@@ -1311,14 +1355,52 @@ private fun DesktopOnlineSearchResultRow(player: DesktopPlayer, item: DesktopOnl
 
 @Composable
 private fun LibraryHomePage(player: DesktopPlayer) {
+    LaunchedEffect(DesktopAccountSession.sessionVersion) {
+        if (DesktopAccountSession.isConnected) {
+            player.loadYouTubeMusicLibraryCollections()
+            player.loadYouTubeMusicPlaylists()
+        }
+    }
+
+    val onlinePlaylists = player.youtubePlaylistChoices
+    val onlineCollections = player.youtubeLibraryCollections
+    val albums = onlineCollections.filter { it.kind == "ALBUMS" }
+    val artists = onlineCollections.filter { it.kind == "ARTISTS" }
+    val podcasts = onlineCollections.filter { it.kind == "PODCASTS" }
+
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = LocalDesktopContentGutter.current, vertical = 17.dp)
     ) {
-        Text("YOUR COLLECTION", fontSize = 10.sp, letterSpacing = 1.7.sp, color = Accent, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(4.dp))
-        Text("Library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Your music, playlists and listening activity in one place.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("YOUR COLLECTION", fontSize = 10.sp, letterSpacing = 1.7.sp, color = Accent, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
+                Text("Library", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Your playlists, favourites and saved music in one place.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
+            }
+            if (DesktopAccountSession.isConnected) {
+                OutlinedButton(
+                    onClick = {
+                        player.loadYouTubeMusicLibraryCollections(forceRefresh = true)
+                        player.loadYouTubeMusicPlaylists()
+                    },
+                    enabled = !player.isLoadingYouTubeLibraryCollections && !player.isLoadingYouTubePlaylists
+                ) {
+                    Text(if (player.isLoadingYouTubeLibraryCollections || player.isLoadingYouTubePlaylists) "Syncing…" else "↻  Sync")
+                }
+            } else {
+                Button(onClick = {
+                    DesktopAccountSession.openSignInWindow { connected ->
+                        if (connected) {
+                            player.loadYouTubeMusicLibraryCollections(forceRefresh = true)
+                            player.loadYouTubeMusicPlaylists()
+                        }
+                    }
+                }) { Text("Connect account") }
+            }
+        }
+
         Spacer(Modifier.height(18.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             LibraryDestinationTile("Local Music", player.library.size.toString() + " tracks on this PC", "♫", Modifier.weight(1f)) {
@@ -1348,14 +1430,104 @@ private fun LibraryHomePage(player: DesktopPlayer) {
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LibraryDestinationTile("Song recognition", "Identify music playing nearby", "Search", Modifier.weight(1f)) {
+            LibraryDestinationTile("Song recognition", "Identify music playing nearby", "⌕", Modifier.weight(1f)) {
                 player.page = DesktopPage.RECOGNITION
             }
-            LibraryDestinationTile("Listen Together", "Listen in sync with friends", "Sync", Modifier.weight(1f)) {
+            LibraryDestinationTile("Listen Together", "Listen in sync with friends", "↔", Modifier.weight(1f)) {
                 player.page = DesktopPage.LISTEN_TOGETHER
             }
         }
-        Spacer(Modifier.height(20.dp))
+
+        Spacer(Modifier.height(22.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("YouTube Music library", modifier = Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Text(
+                if (DesktopAccountSession.isConnected) "Connected" else "Not connected",
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (DesktopAccountSession.isConnected) player.youtubeLibraryCollectionsStatus
+            else "Connect your YouTube Music account to show saved albums, artists, playlists and podcasts.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+        )
+        if (DesktopAccountSession.isConnected &&
+            (player.isLoadingYouTubeLibraryCollections || player.isLoadingYouTubePlaylists)
+        ) {
+            Spacer(Modifier.height(10.dp))
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+
+        if (onlinePlaylists.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Playlists", modifier = Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { player.page = DesktopPage.PLAYLISTS }) { Text("Device playlists") }
+            }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                onlinePlaylists.take(20).forEach { playlist ->
+                    val browseId = if (playlist.id.startsWith("VL")) playlist.id else "VL" + playlist.id
+                    LibraryOnlineCollectionCard(
+                        title = playlist.title,
+                        subtitle = listOfNotNull("Playlist", playlist.songCount?.takeIf { it.isNotBlank() }).joinToString(" · "),
+                        thumbnailUrl = playlist.thumbnailUrl,
+                        isCircle = false,
+                        onClick = { player.openExploreDestination(browseId, playlist.title) }
+                    )
+                }
+            }
+        }
+
+        val remoteGroups = listOf(
+            Triple("Albums", albums, false),
+            Triple("Artists", artists, true),
+            Triple("Podcasts", podcasts, false)
+        )
+        remoteGroups.forEach { (title, items, circular) ->
+            if (items.isNotEmpty()) {
+                Spacer(Modifier.height(18.dp))
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(9.dp))
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items.take(24).forEach { item ->
+                        LibraryOnlineCollectionCard(
+                            title = item.title,
+                            subtitle = item.subtitle.ifBlank { title.removeSuffix("s") },
+                            thumbnailUrl = item.thumbnailUrl,
+                            isCircle = circular || item.isCircle,
+                            onClick = { player.openExploreDestination(item.browseId, item.title) }
+                        )
+                    }
+                }
+            }
+        }
+
+        if (DesktopAccountSession.isConnected && onlinePlaylists.isEmpty() &&
+            onlineCollections.isEmpty() && !player.isLoadingYouTubeLibraryCollections &&
+            !player.isLoadingYouTubePlaylists
+        ) {
+            Spacer(Modifier.height(15.dp))
+            EmptyPanel(
+                title = "No saved online collections",
+                subtitle = player.youtubeLibraryCollectionsStatus,
+                action = "Sync library",
+                onAction = {
+                    player.loadYouTubeMusicLibraryCollections(forceRefresh = true)
+                    player.loadYouTubeMusicPlaylists()
+                }
+            )
+        }
+
+        Spacer(Modifier.height(22.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Recently played", modifier = Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             TextButton(onClick = { player.page = DesktopPage.HISTORY }) { Text("History") }
@@ -1367,6 +1539,43 @@ private fun LibraryHomePage(player: DesktopPlayer) {
             recentTracks.forEach { TrackRow(player, it) }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun LibraryOnlineCollectionCard(
+    title: String,
+    subtitle: String,
+    thumbnailUrl: String?,
+    isCircle: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(17.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Column(Modifier.width(142.dp).padding(10.dp)) {
+            val artworkTrack = Track(
+                file = File(""),
+                title = title,
+                artist = subtitle,
+                thumbnailUrl = thumbnailUrl
+            )
+            TrackArtwork(
+                track = artworkTrack,
+                size = 122.dp,
+                shapeName = if (isCircle) "Circle" else "Rounded"
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(title, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                subtitle,
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f),
+                maxLines = 1
+            )
+        }
     }
 }
 
