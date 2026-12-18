@@ -2084,16 +2084,81 @@ private fun SettingsPage(player: DesktopPlayer) {
         }
         if (cacheAscending) sorted else sorted.asReversed()
     }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-            .padding(horizontal = LocalDesktopContentGutter.current, vertical = 18.dp)
-    ) {
+    var settingsDestination by remember { mutableStateOf("OVERVIEW") }
+    if (settingsDestination == "OVERVIEW") {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = LocalDesktopContentGutter.current, vertical = 18.dp)
+        ) {
+            Text("YOUR LISTENING SPACE", fontSize = 10.sp, letterSpacing = 1.7.sp, color = Accent, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text("Settings", fontSize = 25.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Make Quantune look and sound the way you like.",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+            )
+            Spacer(Modifier.height(20.dp))
+            LibraryDestinationTile(
+                "Appearance",
+                "Theme and visual presentation",
+                "✦",
+                Modifier.fillMaxWidth().heightIn(min = 94.dp)
+            ) { settingsDestination = "APPEARANCE" }
+            Spacer(Modifier.height(14.dp))
+            Text("LISTENING & CONTROL", fontSize = 10.sp, letterSpacing = 1.4.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f), fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LibraryDestinationTile("Playback", "Playback behaviour and resolvers", "▶", Modifier.weight(1f)) { settingsDestination = "PLAYBACK" }
+                LibraryDestinationTile("Lyrics", "Lyrics and translation options", "♪", Modifier.weight(1f)) { settingsDestination = "LYRICS" }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LibraryDestinationTile("Audio", "Equalizer and visualizer", "▥", Modifier.weight(1f)) { settingsDestination = "AUDIO" }
+                LibraryDestinationTile("Account & Windows", "YouTube Music login and desktop integration", "◉", Modifier.weight(1f)) { settingsDestination = "ACCOUNT" }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("LIBRARY & SUPPORT", fontSize = 10.sp, letterSpacing = 1.4.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f), fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LibraryDestinationTile("Storage & migration", "Cache, Android import and saved data", "▣", Modifier.weight(1f)) { settingsDestination = "STORAGE" }
+                LibraryDestinationTile("About Quantune", "Version and Windows capabilities", "ⓘ", Modifier.weight(1f)) { settingsDestination = "ABOUT" }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    } else {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = LocalDesktopContentGutter.current, vertical = 18.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { settingsDestination = "OVERVIEW" }) { Text("← Settings") }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    when (settingsDestination) {
+                        "APPEARANCE" -> "Appearance"
+                        "ACCOUNT" -> "Account & Windows"
+                        "PLAYBACK" -> "Playback"
+                        "LYRICS" -> "Lyrics"
+                        "AUDIO" -> "Audio"
+                        "STORAGE" -> "Storage & migration"
+                        else -> "About Quantune"
+                    },
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            when (settingsDestination) {
+                "APPEARANCE" -> {
         Text("Appearance", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         SettingRow("Dark theme", "Use Quantune's dark desktop palette.") {
             Switch(checked = player.isDark, onCheckedChange = { player.isDark = it; player.persistSettings() })
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+                }
+                "ACCOUNT" -> {
         Text("Windows integration", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SettingRow(
             "YouTube Music account",
@@ -2231,6 +2296,8 @@ private fun SettingsPage(player: DesktopPlayer) {
         }
 
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+                }
+                "PLAYBACK" -> {
         var resolverMenuExpanded by remember { mutableStateOf(false) }
         Text("Playback", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
@@ -2328,6 +2395,8 @@ private fun SettingsPage(player: DesktopPlayer) {
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+                }
+                "LYRICS" -> {
         Text("AI lyrics translation", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SettingRow(
             "Enable AI lyrics translation",
@@ -2544,6 +2613,8 @@ private fun SettingsPage(player: DesktopPlayer) {
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
         )
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+                }
+                "AUDIO" -> {
         Text("Equalizer", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SettingRow("Enable 10-band equalizer", "Applies software EQ to the next track opened.") {
             Switch(
@@ -2617,6 +2688,8 @@ private fun SettingsPage(player: DesktopPlayer) {
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+                }
+                "STORAGE" -> {
         Text("Android data migration", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(
             "Import playlist metadata, YouTube-backed playlist tracks and listening history from a copied Quantune Android Room database. Android-local media IDs cannot be mapped to files on this PC.",
@@ -2772,6 +2845,8 @@ private fun SettingsPage(player: DesktopPlayer) {
             }
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+                }
+                "ABOUT" -> {
         Text("About", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
         Text("Quantune for Windows · Preview 0.2.0", fontSize = 14.sp)
@@ -2782,7 +2857,11 @@ private fun SettingsPage(player: DesktopPlayer) {
             lineHeight = 18.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
         )
+                }
+            }
+        }
     }
+
 }
 
 @Composable
