@@ -323,6 +323,78 @@ internal class DesktopYouTubePlaylistService {
         return output.values.take(maxItems.coerceIn(1, 2000)).toList()
     }
 
+
+    /**
+     * Loads the signed-in user's YouTube Music listening history.
+     * The Android client reads FEmusic_history and renders each music shelf.
+     */
+    fun listListeningHistory(maxItems: Int = 200): List<DesktopYouTubeLibraryTrack> {
+        val response = post("browse", JsonObject().apply {
+            add("context", webRemixContext())
+            addProperty("browseId", "FEmusic_history")
+        })
+        val output = LinkedHashMap<String, DesktopYouTubeLibraryTrack>()
+
+        fun collect(items: JsonArray?) {
+            items?.forEach { element ->
+                if (output.size >= maxItems.coerceIn(1, 1000)) return
+                val root = element.asJsonObjectOrNull() ?: return@forEach
+                val renderer = root.obj("musicResponsiveListItemRenderer") ?: return@forEach
+                val title = renderer.pathString(
+                    "flexColumns.0.musicResponsiveListItemFlexColumnRenderer.text.runs.0.text"
+                ) ?: return@forEach
+                val videoId = renderer.pathString(
+                    "overlay.musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint.watchEndpoint.videoId"
+                ) ?: renderer.pathString("navigationEndpoint.watchEndpoint.videoId")
+                    ?: renderer.pathString(
+                        "flexColumns.0.musicResponsiveListItemFlexColumnRenderer.text.runs.0.navigationEndpoint.watchEndpoint.videoId"
+                    ) ?: return@forEach
+                if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return@forEach
+                val artist = renderer.pathArray(
+                    "flexColumns.1.musicResponsiveListItemFlexColumnRenderer.text.runs"
+                )?.joinToString("") { run ->
+                    run.asJsonObjectOrNull()?.string("text").orEmpty()
+                }?.trim().orEmpty()
+                val duration = renderer.pathString(
+                    "fixedColumns.0.musicResponsiveListItemFixedColumnRenderer.text.runs.0.text"
+                ).orEmpty()
+                val thumbnail = renderer.pathArray(
+                    "thumbnail.musicThumbnailRenderer.thumbnail.thumbnails"
+                )?.lastOrNull()?.asJsonObjectOrNull()?.string("url")
+                output[videoId] = DesktopYouTubeLibraryTrack(
+                    videoId = videoId,
+                    title = title,
+                    artist = artist.ifBlank { "Unknown artist" },
+                    durationMs = parseDurationMillis(duration),
+                    thumbnailUrl = thumbnail
+                )
+            }
+        }
+
+        val sections = firstArray(
+            response,
+            "contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents",
+            "contents.twoColumnBrowseResultsRenderer.secondaryContents.sectionListRenderer.contents",
+            "contents.sectionListRenderer.contents"
+        )
+        if (sections != null) {
+            sections.forEach { element ->
+                val section = element.asJsonObjectOrNull() ?: return@forEach
+                val shelf = section.obj("musicShelfRenderer")
+                    ?: section.obj("musicPlaylistShelfRenderer")
+                collect(shelf?.getAsJsonArray("contents"))
+            }
+        } else {
+            collect(firstArray(
+                response,
+                "contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.musicShelfRenderer.contents",
+                "contents.twoColumnBrowseResultsRenderer.secondaryContents.sectionListRenderer.contents.0.musicShelfRenderer.contents",
+                "contents.sectionListRenderer.contents.0.musicShelfRenderer.contents"
+            ))
+        }
+        return output.values.take(maxItems.coerceIn(1, 1000)).toList()
+    }
+
     private fun parseDurationMillis(value: String): Long {
         val parts = value.trim().split(':')
         val seconds = runCatching {
