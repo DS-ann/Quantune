@@ -9,6 +9,7 @@ internal data class DesktopLibraryFolderScanResult(
     val files: List<File>,
     val skippedHiddenCount: Int,
     val skippedShortAudioCount: Int,
+    val skippedExcludedCount: Int,
     val visitedCount: Int
 )
 
@@ -23,6 +24,7 @@ internal object DesktopLibraryFolderScanner {
         ignoreHidden: Boolean = true,
         ignoreShortAudio: Boolean = false,
         minimumDurationMs: Long = 30_000L,
+        excludedFolders: List<File> = emptyList(),
         maxFiles: Int = 5_000,
         maxVisited: Int = 100_000
     ): DesktopLibraryFolderScanResult {
@@ -31,9 +33,13 @@ internal object DesktopLibraryFolderScanner {
             "The folder scan limits are invalid."
         }
         val root = folder.canonicalFile.toPath()
+        val excludedPaths = excludedFolders.mapNotNull { excluded ->
+            runCatching { excluded.canonicalFile.toPath() }.getOrNull()
+        }
         val files = ArrayList<File>()
         var skippedHidden = 0
         var skippedShort = 0
+        var skippedExcluded = 0
         var visited = 0
 
         Files.walk(root, 20).use { stream ->
@@ -42,6 +48,10 @@ internal object DesktopLibraryFolderScanner {
                 val path = iterator.next()
                 visited++
                 if (path == root || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) continue
+                if (excludedPaths.any { path.startsWith(it) }) {
+                    skippedExcluded++
+                    continue
+                }
                 if (ignoreHidden) {
                     val relative = root.relativize(path)
                     val hiddenSegment = relative.any { segment ->
@@ -69,6 +79,7 @@ internal object DesktopLibraryFolderScanner {
             files = files.sortedBy { it.absolutePath.lowercase(Locale.ROOT) },
             skippedHiddenCount = skippedHidden,
             skippedShortAudioCount = skippedShort,
+            skippedExcludedCount = skippedExcluded,
             visitedCount = visited
         )
     }

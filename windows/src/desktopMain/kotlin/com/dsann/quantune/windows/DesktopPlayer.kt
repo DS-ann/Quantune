@@ -86,10 +86,7 @@ class DesktopPlayer {
         System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Cache/YouTube").path }
             ?: File(System.getProperty("user.home"), ".cache/Quantune/YouTube").path
     )
-    private val downloadsDirectory = File(
-        System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Downloads").path }
-            ?: File(System.getProperty("user.home"), "Quantune/Downloads").path
-    )
+    @Volatile private var downloadsDirectory = File(downloadFolderPath)
     @Volatile private var remoteStreamPlayer = DesktopRemoteStreamPlayer()
     @Volatile private var localRoomExpectedHostAddress: String? = null
     @Volatile private var audioStreamProxy: DesktopAudioStreamProxy? = null
@@ -135,7 +132,12 @@ class DesktopPlayer {
 
     val library = mutableStateListOf<Track>()
     val libraryFolderPaths = mutableStateListOf<String>()
+    val hiddenLibraryFolderPaths = mutableStateListOf<String>()
     var ignoreHiddenLibraryFolders by mutableStateOf(preferences.getBoolean("ignore_hidden_library_folders", true))
+    var downloadFolderPath by mutableStateOf(
+        preferences.get("download_folder", System.getenv("LOCALAPPDATA")?.let { File(it, "Quantune/Downloads").path }
+            ?: File(System.getProperty("user.home"), "Quantune/Downloads").path)
+    )
     var ignoreShortAudio by mutableStateOf(preferences.getBoolean("ignore_short_audio", false))
     var minimumAudioDurationSeconds by mutableIntStateOf(preferences.getInt("minimum_audio_duration_seconds", 30).coerceIn(1, 300))
     var isScanningLibraryFolders by mutableStateOf(false)
@@ -360,6 +362,14 @@ class DesktopPlayer {
                 ?.let { runCatching { File(it).canonicalPath }.getOrNull() }
                 ?.takeIf { File(it).isDirectory }
         }.distinct())
+        val hiddenFolderCount = preferences.getInt("hiddenLibraryFolder.count", 0).coerceIn(0, 500)
+        hiddenLibraryFolderPaths.addAll((0 until hiddenFolderCount).mapNotNull { index ->
+            preferences.get("hiddenLibraryFolder.$index", null)
+                ?.let { runCatching { File(it).canonicalPath }.getOrNull() }
+                ?.takeIf { File(it).isDirectory }
+        }.distinct())
+        downloadFolderPath = runCatching { File(downloadFolderPath).canonicalPath }.getOrDefault(downloadFolderPath)
+        downloadsDirectory = File(downloadFolderPath).apply { mkdirs() }
         queue.addAll(readTrackPaths("queue"))
         if (queue.isEmpty()) queue.addAll(library)
         likedPaths.addAll(readPaths("liked").filter { it.startsWith("youtube:") || File(it).isFile })
@@ -415,6 +425,11 @@ class DesktopPlayer {
         preferences.putBoolean("ignore_hidden_library_folders", ignoreHiddenLibraryFolders)
         preferences.putBoolean("ignore_short_audio", ignoreShortAudio)
         preferences.putInt("minimum_audio_duration_seconds", minimumAudioDurationSeconds.coerceIn(1, 300))
+        preferences.putInt("hiddenLibraryFolder.count", hiddenLibraryFolderPaths.size.coerceAtMost(500))
+        hiddenLibraryFolderPaths.take(500).forEachIndexed { index, path ->
+            preferences.put("hiddenLibraryFolder.$index", path)
+        }
+        preferences.put("download_folder", downloadFolderPath)
         runCatching { preferences.flush() }
     }
 
@@ -433,6 +448,15 @@ class DesktopPlayer {
             errorMessage = "You can add up to 100 music folders."
             return
         }
+        if (hiddenLibraryFolderPaths.any { path ->
+                val hidden = runCatching { File(path).canonicalFile.toPath() }.getOrNull()
+                val candidate = runCatching { normalized.toPath() }.getOrNull()
+                hidden != null && candidate != null && candidate.startsWith(hidden)
+            }
+        ) {
+            errorMessage = "This folder is inside a hidden library folder. Remove that exclusion first."
+            return
+        }
         libraryFolderPaths.add(path)
         persistLibraryFolderPaths()
         scanLibraryFolders(listOf(path))
@@ -443,6 +467,76 @@ class DesktopPlayer {
             persistLibraryFolderPaths()
             libraryScanStatus = "Folder source removed. Tracks already in your library are kept."
         }
+    }
+
+    fun addHiddenLibraryFolder(folder: File) {
+        val normalized = runCatching { folder.canonicalFile }.getOrNull()
+        if (normalized == null || !normalized.isDirectory) {
+            errorMessage = "Choose an existing folder to hide."
+            return
+        }
+        val path = normalized.absolutePath
+        if (hiddenLibraryFolderPaths.any { it.equals(path, ignoreCase = true) }) return
+        if (hiddenLibraryFolderPaths.size >= 500) {
+            errorMessage = "You can hide up to 500 folders."
+            return
+        }
+        hiddenLibraryFolderPaths.add(path)
+        val hiddenPath = normalized.toPath()
+        val toRemove = library.filter { track ->
+            track.remoteId == null && runCatching { track.file.canonicalFile.toPath().startsWith(hiddenPath) }.getOrDefault(false)
+        }
+        library.removeAll(toRemove.toSet())
+        queue.removeAll(toRemove.toSet())
+        persistTracks("library", library)
+        persistTracks("queue", queue)
+        persistLibraryFolderPaths()
+        libraryScanStatus = "Hidden folder added. Local tracks from this folder were removed from the visible library."
+        rescanLibraryFolders()
+    }
+
+    fun removeHiddenLibraryFolder(path: String) {
+        if (hiddenLibraryFolderPaths.removeAll { it.equals(path, ignoreCase = true) }) {
+            persistLibraryFolderPaths()
+            libraryScanStatus = "Folder exclusion removed. Rescan the library to include its audio again."
+        }
+    }
+
+    fun updateDownloadFolder(folder: File) {
+        val target = runCatching { folder.canonicalFile }.getOrNull()
+        if (target == null || (!target.exists() && !target.mkdirs()) || !target.isDirectory) {
+            errorMessage = "Quantune could not use that download folder."
+            return
+        }
+        val previous = downloadsDirectory
+        if (runCatching { previous.canonicalPath.equals(target.canonicalPath, true) }.getOrDefault(false)) return
+
+        val updates = mutableListOf<Pair<Track, Track>>()
+        downloadedTracks.toList().forEach { track ->
+            val oldFile = track.file.takeIf { it.isFile }
+                ?: findDownloadedFile(track.remoteId.orEmpty())
+                ?: return@forEach
+            val newFile = File(target, oldFile.name)
+            val copied = runCatching {
+                if (oldFile.canonicalFile != newFile.canonicalFile && !newFile.exists()) {
+                    Files.copy(oldFile.toPath(), newFile.toPath(), StandardCopyOption.COPY_ATTRIBUTES)
+                }
+                newFile.isFile
+            }.getOrDefault(false)
+            if (copied) updates += track to track.copy(file = newFile)
+        }
+
+        downloadsDirectory = target
+        downloadFolderPath = target.absolutePath
+        updates.forEach { (oldTrack, newTrack) ->
+            downloadedTracks.removeAll { it.identity == oldTrack.identity }
+            downloadedTracks.add(newTrack)
+            replaceTrackReferences(oldTrack.identity, newTrack)
+            if (currentTrack?.identity == oldTrack.identity) currentTrack = newTrack
+        }
+        persistTracks("downloads", downloadedTracks)
+        persistLibraryFolderPaths()
+        downloadStatusMessage = "Download folder changed to " + target.absolutePath
     }
 
     fun updateIgnoreHiddenLibraryFolders(enabled: Boolean) {
@@ -495,6 +589,7 @@ class DesktopPlayer {
                         ignoreHidden = skipHidden,
                         ignoreShortAudio = skipShort,
                         minimumDurationMs = minimumDuration,
+                        excludedFolders = hiddenLibraryFolderPaths.toList().map(::File),
                         maxFiles = 5_000,
                         maxVisited = 100_000
                     )
@@ -3211,22 +3306,24 @@ class DesktopPlayer {
         visualizerStyle = preferences.get("visualizerStyle", "BARS")
         visualizerColorStyle = preferences.get("player_visualizer_color_style", "Gradient (Horizontal)")
         libraryFolderPaths.clear()
-        val savedFolderCount = preferences.getInt("libraryFolder.count", 0).coerceIn(0, 100)
-        libraryFolderPaths.addAll((0 until savedFolderCount).mapNotNull { index ->
-            preferences.get("libraryFolder.$index", null)
-                ?.let { runCatching { File(it).canonicalPath }.getOrNull() }
-                ?.takeIf { File(it).isDirectory }
-        }.distinct())
-        ignoreHiddenLibraryFolders = preferences.getBoolean("ignore_hidden_library_folders", true)
-        ignoreShortAudio = preferences.getBoolean("ignore_short_audio", false)
-        minimumAudioDurationSeconds = preferences.getInt("minimum_audio_duration_seconds", 30).coerceIn(1, 300)
-        libraryFolderPaths.clear()
         val restoredFolderCount = preferences.getInt("libraryFolder.count", 0).coerceIn(0, 100)
         libraryFolderPaths.addAll((0 until restoredFolderCount).mapNotNull { index ->
             preferences.get("libraryFolder.$index", null)
                 ?.let { runCatching { File(it).canonicalPath }.getOrNull() }
                 ?.takeIf { File(it).isDirectory }
         }.distinct())
+        hiddenLibraryFolderPaths.clear()
+        val restoredHiddenCount = preferences.getInt("hiddenLibraryFolder.count", 0).coerceIn(0, 500)
+        hiddenLibraryFolderPaths.addAll((0 until restoredHiddenCount).mapNotNull { index ->
+            preferences.get("hiddenLibraryFolder.$index", null)
+                ?.let { runCatching { File(it).canonicalPath }.getOrNull() }
+                ?.takeIf { File(it).isDirectory }
+        }.distinct())
+        downloadFolderPath = preferences.get("download_folder", downloadFolderPath)
+        downloadsDirectory = File(downloadFolderPath).apply { mkdirs() }
+        ignoreHiddenLibraryFolders = preferences.getBoolean("ignore_hidden_library_folders", true)
+        ignoreShortAudio = preferences.getBoolean("ignore_short_audio", false)
+        minimumAudioDurationSeconds = preferences.getInt("minimum_audio_duration_seconds", 30).coerceIn(1, 300)
         ignoreHiddenLibraryFolders = preferences.getBoolean("ignore_hidden_library_folders", true)
         ignoreShortAudio = preferences.getBoolean("ignore_short_audio", false)
         minimumAudioDurationSeconds = preferences.getInt("minimum_audio_duration_seconds", 30).coerceIn(1, 300)
