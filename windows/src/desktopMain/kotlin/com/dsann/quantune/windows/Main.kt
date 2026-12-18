@@ -1596,6 +1596,8 @@ private fun LibraryHomePage(player: DesktopPlayer) {
                     onClick = {
                         player.loadYouTubeMusicLibraryCollections(forceRefresh = true)
                         player.loadYouTubeMusicPlaylists()
+                        player.loadYouTubeMusicLikedSongs(forceRefresh = true)
+                        player.loadYouTubeMusicHistory(forceRefresh = true)
                     },
                     enabled = !player.isLoadingYouTubeLibraryCollections && !player.isLoadingYouTubePlaylists &&
                         !player.isLoadingYouTubeLikedTracks && !player.isLoadingYouTubeAccountHistory
@@ -1609,6 +1611,8 @@ private fun LibraryHomePage(player: DesktopPlayer) {
                         if (connected) {
                             player.loadYouTubeMusicLibraryCollections(forceRefresh = true)
                             player.loadYouTubeMusicPlaylists()
+                            player.loadYouTubeMusicLikedSongs(forceRefresh = true)
+                            player.loadYouTubeMusicHistory(forceRefresh = true)
                         }
                     }
                 }) { Text("Connect account") }
@@ -1635,7 +1639,12 @@ private fun LibraryHomePage(player: DesktopPlayer) {
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LibraryDestinationTile("Listening history", player.historyPaths.size.toString() + " recently played", "◷", Modifier.weight(1f)) {
+            LibraryDestinationTile(
+                "Listening history",
+                (player.youtubeAccountHistory.size + player.historyPaths.size).toString() + " recent tracks",
+                "◷",
+                Modifier.weight(1f)
+            ) {
                 player.page = DesktopPage.HISTORY
             }
             LibraryDestinationTile("Play queue", player.queue.size.toString() + " queued tracks", "≡", Modifier.weight(1f)) {
