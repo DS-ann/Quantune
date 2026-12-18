@@ -153,7 +153,13 @@ class DesktopPlayer {
     var positionMs by mutableLongStateOf(0L)
     var durationMs by mutableLongStateOf(0L)
     var volumeLevel by mutableStateOf(0.72f)
-    var isDark by mutableStateOf(preferences.getBoolean("darkTheme", true))
+    var isDark by mutableStateOf(
+        when (preferences.get("theme_mode", "system")) {
+            "light" -> false
+            "dark" -> true
+            else -> preferences.getBoolean("darkTheme", true)
+        }
+    )
     var keyboardShortcutsEnabled by mutableStateOf(preferences.getBoolean("keyboardShortcutsEnabled", true))
 
     // Android AppSettings-compatible appearance, player and navigation preferences.
@@ -234,13 +240,14 @@ class DesktopPlayer {
     var repeatOne by mutableStateOf(preferences.getBoolean("repeatOne", false))
     var shuffle by mutableStateOf(preferences.getBoolean("shuffle", false))
     var equalizerEnabled by mutableStateOf(preferences.getBoolean("equalizerEnabled", false))
-    var gaplessPlaybackEnabled by mutableStateOf(preferences.getBoolean("gaplessPlaybackEnabled", false))
+    var gaplessPlaybackEnabled by mutableStateOf(preferences.getBoolean("gaplessPlaybackEnabled", true))
     var crossfadeEnabled by mutableStateOf(preferences.getBoolean("crossfadeEnabled", false))
     var crossfadeDurationMs by mutableLongStateOf(
         preferences.getLong("crossfadeDurationMs", 4000L).coerceIn(1000L, 12000L)
     )
     var visualizerEnabled by mutableStateOf(preferences.getBoolean("visualizerEnabled", true))
     var visualizerStyle by mutableStateOf(preferences.get("visualizerStyle", "BARS"))
+    var visualizerColorStyle by mutableStateOf(preferences.get("player_visualizer_color_style", "Gradient (Horizontal)"))
     var visualizerBars by mutableStateOf(List(48) { 0f })
     val equalizerBands = mutableStateListOf<Float>().apply {
         repeat(DesktopEqualizer.BAND_FREQUENCIES_HZ.size) { index ->
@@ -2750,6 +2757,94 @@ class DesktopPlayer {
         }
     }
 
+    fun updateThemeMode(mode: String) {
+        themeMode = mode.lowercase(Locale.ROOT).takeIf { it in setOf("system", "light", "dark") } ?: "system"
+        isDark = when (themeMode) {
+            "dark" -> true
+            "light" -> false
+            else -> runCatching {
+                val color = javax.swing.UIManager.getColor("Panel.background")
+                color != null && (color.red * 0.299 + color.green * 0.587 + color.blue * 0.114) < 128
+            }.getOrDefault(isDark)
+        }
+        persistSettings()
+    }
+
+    fun refreshSettingsAfterRestore() {
+        themeMode = preferences.get("theme_mode", "system").takeIf { it in setOf("system", "light", "dark") } ?: "system"
+        isDark = when (themeMode) {
+            "dark" -> true
+            "light" -> false
+            else -> preferences.getBoolean("darkTheme", isDark)
+        }
+        appearancePreset = preferences.get("appearance_preset", "Violet")
+        customAccentColor = preferences.get("custom_accent_color", "#000000")
+        dynamicAlbumTheme = preferences.getBoolean("dynamic_album_theme", true)
+        amoledBlack = preferences.getBoolean("amoled_black", false)
+        genreGradientStyle = preferences.get("genre_card_gradient_style", "Sunset")
+        uiCornerStyle = preferences.get("ui_corner_style", "Soft")
+        playerArtworkShape = preferences.get("player_artwork_shape", "Cookie")
+        playerArtworkScale = preferences.getFloat("player_artwork_scale", 1f).coerceIn(0.65f, 1f)
+        playerBackgroundStyle = preferences.get("player_background_style", "Artwork")
+        nowPlayingCoverAnimation = preferences.get("now_playing_cover_animation", "Bars")
+        miniPlayerStyle = preferences.get("mini_player_style", "Pill")
+        miniPlayerControlShape = preferences.get("mini_player_control_shape", "Rounded")
+        miniPlayerControlIcons = preferences.get("mini_player_control_icons", "Classic")
+        miniPlayerProgressStyle = preferences.get("mini_player_progress", "Fill")
+        minimizerBackgroundStyle = preferences.get("minimizer_background_style", "Theme")
+        minimizerCompactArtworkSize = preferences.getInt("minimizer_compact_artwork_size", 38).coerceIn(20, 70).toFloat()
+        playerLayout = preferences.get("player_layout", "Standard")
+        playerButtonsPill = preferences.getBoolean("player_buttons_pill", true)
+        playerButtonStyle = preferences.get("player_button_style", "Pill")
+        playerButtons = preferences.get("player_buttons", "share,download,queue,plain_lyrics,video,repeat")
+            .split(',').map { it.trim().lowercase(Locale.ROOT) }.distinct()
+        sessionButtons = preferences.get("session_buttons", "like,repeat")
+            .split(',').map { it.trim().lowercase(Locale.ROOT) }.distinct().take(2)
+        playerTitleAlign = preferences.get("player_title_align", "Centered")
+        playerTitleSize = preferences.get("player_title_size", "Large")
+        playerTitleWeight = preferences.get("player_title_weight", "Light")
+        playerTitleScroll = preferences.getBoolean("player_title_scroll", true)
+        playerTimes = preferences.get("player_times", "Both")
+        scrubberStyle = preferences.get("scrubber_style", "Segmented Block")
+        scrubberColor = preferences.get("scrubber_color", "Cover")
+        scrubberThickness = preferences.getFloat("scrubber_thickness", 1.1481087f).coerceIn(0.5f, 2f)
+        scrubberThumbStyle = preferences.get("scrubber_thumb_style", "Ring")
+        lyricsTextSize = preferences.get("lyrics_text_size", "Medium")
+        lyricsCadenceEnabled = preferences.getBoolean("lyrics_cadence_enabled", false)
+        showSyncedLyricsInPlayer = preferences.getBoolean("show_synced_lyrics_in_player", true)
+        lyricsAlignment = preferences.get("lyrics_alignment", "Center")
+        lyricsFontFamily = preferences.get("lyrics_font_family", "Mono")
+        lyricsColorStyle = preferences.get("lyrics_color_style", "Dynamic (Gradient)")
+        uiDensity = preferences.get("ui_density", "Comfortable")
+        taperedSongDividers = preferences.getBoolean("tapered_song_dividers", true)
+        uiFontFamily = preferences.get("ui_font_family", "Serif")
+        uiFontScale = preferences.getFloat("ui_font_scale", 0.9547876f).coerceIn(0.85f, 1.30f)
+        uiFontWeight = preferences.get("ui_font_weight", "Lighter")
+        uiLetterSpacing = preferences.get("ui_letter_spacing", "Normal")
+        navLabelsMode = preferences.get("nav_label_mode", "Always")
+        navBarStyle = preferences.get("nav_bar_style", "Floating")
+        navBarSize = preferences.get("nav_bar_size", "Standard")
+        pageTransitionSpeed = preferences.getFloat("page_transition_speed", 1f).coerceIn(0.5f, 1.5f)
+        playerFrameRate = preferences.getInt("player_animation_frame_rate", 0)
+        autoplayEnabled = preferences.getBoolean("autoplay_enabled", true)
+        audioFocusEnabled = preferences.getBoolean("audio_focus", true)
+        audioQuality = preferences.get("audio_quality", "160 kbps")
+        downloadAudioFormat = preferences.get("download_audio_format", "m4a")
+        downloadBitrate = preferences.get("download_bitrate", "128 kbps")
+        includeListeningHistoryInBackup = preferences.getBoolean("backup_include_history", true)
+        library.clear()
+        library.addAll(readTrackPaths("library"))
+        queue.clear()
+        queue.addAll(readTrackPaths("queue").ifEmpty { library.toList() })
+        likedPaths.clear()
+        likedPaths.addAll(readPaths("liked"))
+        historyPaths.clear()
+        historyPaths.addAll(readPaths("history"))
+        playlists.clear()
+        restorePlaylists()
+        persistSettings()
+    }
+
     fun persistSettings() {
         preferences.putBoolean("darkTheme", isDark)
         preferences.putBoolean("keyboardShortcutsEnabled", keyboardShortcutsEnabled)
@@ -2815,6 +2910,7 @@ class DesktopPlayer {
         preferences.putLong("crossfadeDurationMs", crossfadeDurationMs.coerceIn(1000L, 12000L))
         preferences.putBoolean("visualizerEnabled", visualizerEnabled)
         preferences.put("visualizerStyle", visualizerStyle)
+        preferences.put("player_visualizer_color_style", visualizerColorStyle)
         equalizerBands.forEachIndexed { index, gain ->
             preferences.putFloat("equalizerBand.$index", gain.coerceIn(-12f, 12f))
         }
