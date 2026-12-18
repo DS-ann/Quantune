@@ -108,12 +108,18 @@ class WindowsPlatformIntegration(
             add("Previous track", player::previous)
             add("Next track", player::next)
             menu.addSeparator()
-            add("Like current track", () => player.currentTrack?.let(player::toggleLiked))
-            add("Not for me", () => player.currentTrack?.let(player::toggleDisliked))
-            add("Shuffle", () => player.performSessionButton("shuffle"))
-            add("Repeat one", () => player.performSessionButton("repeat"))
-            add("Back 10 seconds", () => player.performSessionButton("back10"))
-            add("Forward 30 seconds", () => player.performSessionButton("ahead30"))
+            add("Like current track") {
+                val track = player.currentTrack
+                if (track != null) player.toggleLiked(track)
+            }
+            add("Not for me") {
+                val track = player.currentTrack
+                if (track != null) player.toggleDisliked(track)
+            }
+            add("Shuffle") { player.performSessionButton("shuffle") }
+            add("Repeat one") { player.performSessionButton("repeat") }
+            add("Back 10 seconds") { player.performSessionButton("back10") }
+            add("Forward 30 seconds") { player.performSessionButton("ahead30") }
             menu.addSeparator()
             add("Floating mini-player") { player.showMiniPlayerWindow = !player.showMiniPlayerWindow }
             add("Floating lyrics") { player.showLyricsOverlay = !player.showLyricsOverlay }
