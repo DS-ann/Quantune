@@ -320,7 +320,9 @@ class DesktopPlayer {
     }
     var searchQuery by mutableStateOf("")
     var onlineSearchQuery by mutableStateOf("")
-    var onlineSearchCategory by mutableStateOf(preferences.get("onlineSearchCategory", "SONGS").takeIf { it in setOf("SONGS", "VIDEOS", "ALBUMS", "ARTISTS", "PLAYLISTS") } ?: "SONGS")
+    var onlineSearchCategory by mutableStateOf(preferences.get("onlineSearchCategory", "TOP").takeIf {
+        it in setOf("TOP", "SONGS", "VIDEOS", "ALBUMS", "ARTISTS", "FEATURED_PLAYLISTS", "PLAYLISTS", "PODCASTS", "EPISODES", "LIVE")
+    } ?: "TOP")
     var sleepTimerMode by mutableStateOf("OFF")
     var sleepTimerEndTime by mutableLongStateOf(0L)
     var onlineSearchStatus by mutableStateOf("Search YouTube Music to discover tracks.")
@@ -1113,16 +1115,23 @@ class DesktopPlayer {
 
         Thread({
             val result = runCatching {
-                if (category == "SONGS") {
-                    val innerTubeItems = innerTubeService.searchSongs(cleanQuery, 35)
-                    if (innerTubeItems.isNotEmpty()) {
-                        Triple(innerTubeItems, emptyList<DesktopOnlineSearchItem>(), "YouTube Music")
-                    } else {
-                        Triple(youtubeService.searchSongs(cleanQuery, 35), emptyList(), "NewPipe fallback")
+                when (category) {
+                    "SONGS" -> {
+                        val innerTubeItems = innerTubeService.searchSongs(cleanQuery, 35)
+                        if (innerTubeItems.isNotEmpty()) {
+                            Triple(innerTubeItems, emptyList<DesktopOnlineSearchItem>(), "YouTube Music")
+                        } else {
+                            Triple(youtubeService.searchSongs(cleanQuery, 35), emptyList(), "NewPipe fallback")
+                        }
                     }
-                } else {
-                    val browseItems = youtubeService.searchBrowseItems(cleanQuery, category, 35)
-                    Triple(browseItems.mapNotNull { it.track }, browseItems, "YouTube Music")
+                    "TOP" -> {
+                        val browseItems = youtubeService.searchTopBrowseItems(cleanQuery, 70)
+                        Triple(browseItems.mapNotNull { it.track }, browseItems, "YouTube Music · Top results")
+                    }
+                    else -> {
+                        val browseItems = youtubeService.searchBrowseItems(cleanQuery, category, 35)
+                        Triple(browseItems.mapNotNull { it.track }, browseItems, "YouTube Music")
+                    }
                 }
             }
             SwingUtilities.invokeLater {
