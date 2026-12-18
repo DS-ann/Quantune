@@ -3003,11 +3003,18 @@ class DesktopPlayer {
             return
         }
         if (isLoadingYouTubePlaylists) return
+        val requestedSessionVersion = DesktopAccountSession.sessionVersion
         isLoadingYouTubePlaylists = true
         Thread({
             val result = runCatching { youtubePlaylistService.listLibraryPlaylists() }
             SwingUtilities.invokeLater {
                 isLoadingYouTubePlaylists = false
+                if (!DesktopAccountSession.isConnected ||
+                    DesktopAccountSession.sessionVersion != requestedSessionVersion
+                ) {
+                    youtubePlaylistChoices.clear()
+                    return@invokeLater
+                }
                 result.onSuccess { remote ->
                     youtubePlaylistChoices.clear()
                     youtubePlaylistChoices.addAll(remote)
@@ -3028,6 +3035,19 @@ class DesktopPlayer {
     }
 
 
+    fun clearYouTubeMusicLibraryData() {
+        youtubePlaylistChoices.clear()
+        youtubeLibraryCollections.clear()
+        youtubeLikedTracks.clear()
+        youtubeLibraryCollectionsLoaded = false
+        youtubeLikedTracksLoaded = false
+        isLoadingYouTubePlaylists = false
+        isLoadingYouTubeLibraryCollections = false
+        isLoadingYouTubeLikedTracks = false
+        youtubeLibraryCollectionsStatus = "Connect YouTube Music to load saved albums, artists and podcasts."
+        youtubeLikedTracksStatus = "Connect YouTube Music to load your liked songs."
+    }
+
     fun loadYouTubeMusicLibraryCollections(forceRefresh: Boolean = false) {
         if (!DesktopAccountSession.isConnected) {
             youtubeLibraryCollections.clear()
@@ -3036,6 +3056,7 @@ class DesktopPlayer {
             return
         }
         if (isLoadingYouTubeLibraryCollections || (youtubeLibraryCollectionsLoaded && !forceRefresh)) return
+        val requestedSessionVersion = DesktopAccountSession.sessionVersion
         isLoadingYouTubeLibraryCollections = true
         youtubeLibraryCollectionsStatus = "Loading saved albums, artists and podcasts…"
         Thread({
@@ -3048,6 +3069,13 @@ class DesktopPlayer {
             }
             SwingUtilities.invokeLater {
                 isLoadingYouTubeLibraryCollections = false
+                if (!DesktopAccountSession.isConnected ||
+                    DesktopAccountSession.sessionVersion != requestedSessionVersion
+                ) {
+                    youtubeLibraryCollections.clear()
+                    youtubeLibraryCollectionsLoaded = false
+                    return@invokeLater
+                }
                 youtubeLibraryCollections.clear()
                 youtubeLibraryCollections.addAll(loaded.distinctBy { it.kind + ":" + it.browseId })
                 youtubeLibraryCollectionsLoaded = loaded.isNotEmpty() || failures.isEmpty()
@@ -3074,12 +3102,20 @@ class DesktopPlayer {
             return
         }
         if (isLoadingYouTubeLikedTracks || (youtubeLikedTracksLoaded && !forceRefresh)) return
+        val requestedSessionVersion = DesktopAccountSession.sessionVersion
         isLoadingYouTubeLikedTracks = true
         youtubeLikedTracksStatus = "Loading your YouTube Music liked songs…"
         Thread({
             val result = runCatching { youtubePlaylistService.listLikedSongs(1000) }
             SwingUtilities.invokeLater {
                 isLoadingYouTubeLikedTracks = false
+                if (!DesktopAccountSession.isConnected ||
+                    DesktopAccountSession.sessionVersion != requestedSessionVersion
+                ) {
+                    youtubeLikedTracks.clear()
+                    youtubeLikedTracksLoaded = false
+                    return@invokeLater
+                }
                 result.onSuccess { songs ->
                     youtubeLikedTracks.clear()
                     youtubeLikedTracks.addAll(songs.map { song ->
