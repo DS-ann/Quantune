@@ -256,6 +256,8 @@ class DesktopPlayer {
     var includeListeningHistoryInBackup by mutableStateOf(preferences.getBoolean("backup_include_history", true))
     var onlineAudioCacheEnabled by mutableStateOf(preferences.getBoolean("onlineAudioCacheEnabled", true))
     var onlineAudioCacheLimitGb by mutableIntStateOf(preferences.getInt("onlineAudioCacheLimitGb", 2).coerceIn(1, 10))
+    var dataSaverEnabled by mutableStateOf(preferences.getBoolean("dataSaver", false))
+    var pauseListeningHistory by mutableStateOf(preferences.getBoolean("pauseListeningHistory", false))
     var isBackupInProgress by mutableStateOf(false)
     var backupStatus by mutableStateOf("Export settings and library data to a portable Quantune backup.")
     var backupDirectory by mutableStateOf<File?>(null)
@@ -366,6 +368,7 @@ class DesktopPlayer {
     )
 
     init {
+        DesktopArtworkCache.setDataSaverEnabled(dataSaverEnabled)
         library.addAll(readTrackPaths("library"))
         val savedFolderCount = preferences.getInt("libraryFolder.count", 0).coerceIn(0, 100)
         libraryFolderPaths.addAll((0 until savedFolderCount).mapNotNull { index ->
@@ -548,6 +551,25 @@ class DesktopPlayer {
         persistTracks("downloads", downloadedTracks)
         persistLibraryFolderPaths()
         downloadStatusMessage = "Download folder changed to " + target.absolutePath
+    }
+
+    fun updateDataSaverEnabled(enabled: Boolean) {
+        dataSaverEnabled = enabled
+        preferences.putBoolean("dataSaver", enabled)
+        runCatching { preferences.flush() }
+        DesktopArtworkCache.setDataSaverEnabled(enabled)
+    }
+
+    fun updatePauseListeningHistory(enabled: Boolean) {
+        pauseListeningHistory = enabled
+        preferences.putBoolean("pauseListeningHistory", enabled)
+        runCatching { preferences.flush() }
+    }
+
+    fun streamingAudioQuality(): String {
+        if (!dataSaverEnabled) return audioQuality
+        val requested = audioQuality.substringBefore(' ').toIntOrNull()
+        return if (requested == null || requested > 128) "128 kbps" else audioQuality
     }
 
     fun updateOnlineAudioCacheEnabled(enabled: Boolean) {
@@ -1113,7 +1135,7 @@ class DesktopPlayer {
                     cacheDirectory = onlinePlaybackCacheDirectory(),
                     resolverPreference = playbackResolverPreference,
                     preferredResolver = lastSuccessfulPlaybackResolver,
-                    preferredAudioQuality = audioQuality,
+                    preferredAudioQuality = streamingAudioQuality(),
                     preferredAudioFormat = "m4a",
                     cacheLimitBytes = onlineAudioCacheLimitBytes(),
                     onResolverStatus = { message ->
@@ -3341,6 +3363,9 @@ class DesktopPlayer {
         includeListeningHistoryInBackup = preferences.getBoolean("backup_include_history", true)
         onlineAudioCacheEnabled = preferences.getBoolean("onlineAudioCacheEnabled", true)
         onlineAudioCacheLimitGb = preferences.getInt("onlineAudioCacheLimitGb", 2).coerceIn(1, 10)
+        dataSaverEnabled = preferences.getBoolean("dataSaver", false)
+        pauseListeningHistory = preferences.getBoolean("pauseListeningHistory", false)
+        DesktopArtworkCache.setDataSaverEnabled(dataSaverEnabled)
         audioStreamProxy?.updateCachePolicy(onlineAudioCacheEnabled, onlineAudioCacheLimitBytes())
         youtubeService.applyOnlineCacheLimit(onlineCacheDirectory, onlineAudioCacheLimitBytes())
         visualizerEnabled = preferences.getBoolean("visualizerEnabled", true)
@@ -3445,6 +3470,8 @@ class DesktopPlayer {
         preferences.putBoolean("backup_include_history", includeListeningHistoryInBackup)
         preferences.putBoolean("onlineAudioCacheEnabled", onlineAudioCacheEnabled)
         preferences.putInt("onlineAudioCacheLimitGb", onlineAudioCacheLimitGb.coerceIn(1, 10))
+        preferences.putBoolean("dataSaver", dataSaverEnabled)
+        preferences.putBoolean("pauseListeningHistory", pauseListeningHistory)
         preferences.putBoolean("repeatOne", repeatOne)
         preferences.putBoolean("shuffle", shuffle)
         preferences.putBoolean("equalizerEnabled", equalizerEnabled)
@@ -3681,6 +3708,7 @@ class DesktopPlayer {
     }
 
     private fun addToHistory(track: Track) {
+        if (pauseListeningHistory) return
         historyPaths.remove(track.identity)
         historyPaths.add(0, track.identity)
         while (historyPaths.size > 500) historyPaths.removeAt(historyPaths.lastIndex)

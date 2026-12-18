@@ -2438,6 +2438,19 @@ private fun SettingsPage(player: DesktopPlayer) {
                 }
             }
         }
+        SettingsGroupHeading("Data Saving")
+        SettingSwitchRow(
+            "Data Saver",
+            "Reduce audio streaming bitrate to at most 128 kbps and request smaller album artwork.",
+            player.dataSaverEnabled
+        ) { player.updateDataSaverEnabled(it) }
+        SettingsGroupHeading("Playlists & privacy")
+        SettingSwitchRow(
+            "Pause Listening History",
+            "Stop saving the songs you listen to for recommendations and recent history.",
+            player.pauseListeningHistory
+        ) { player.updatePauseListeningHistory(it) }
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
         SettingRow("Floating mini-player", "Keep a compact player window above other apps.") {
             Switch(checked = player.showMiniPlayerWindow, onCheckedChange = { player.showMiniPlayerWindow = it })
         }
@@ -3183,6 +3196,21 @@ private fun SettingsPage(player: DesktopPlayer) {
         )
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Local storage and cache", fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        SettingSwitchRow(
+            "Save online audio",
+            "Temporarily save complete online songs so they load faster on repeat playback.",
+            player.onlineAudioCacheEnabled
+        ) { player.updateOnlineAudioCacheEnabled(it) }
+        if (player.onlineAudioCacheEnabled) {
+            SettingChoiceRow(
+                "Online audio storage limit",
+                "When the cache is full, the oldest cached songs are removed first.",
+                player.onlineAudioCacheLimitGb.toString() + " GB",
+                (1..10).map { "$it GB" }
+            ) {
+                player.updateOnlineAudioCacheLimit(it.substringBefore(' ').toIntOrNull() ?: 2)
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {

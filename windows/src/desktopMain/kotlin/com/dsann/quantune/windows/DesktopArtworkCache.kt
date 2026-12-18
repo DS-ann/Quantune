@@ -32,6 +32,17 @@ object DesktopArtworkCache {
     private val lock = Any()
     private val memory = object : LinkedHashMap<String, ByteArray>(32, 0.75f, true) {}
     private var memoryBytes = 0
+    @Volatile private var dataSaverEnabled = false
+
+    fun setDataSaverEnabled(enabled: Boolean) {
+        dataSaverEnabled = enabled
+    }
+
+    private fun lowerResolutionUrl(url: String): String {
+        if (!dataSaverEnabled) return url
+        return Regex("w\\d+-h\\d+", RegexOption.IGNORE_CASE)
+            .replace(url, "w320-h320")
+    }
     private val inFlight = mutableMapOf<String, MutableList<(ByteArray?) -> Unit>>()
 
     fun readBytes(track: Track): ByteArray? {
@@ -56,6 +67,7 @@ object DesktopArtworkCache {
         } else null
         val bytes = embedded?.takeIf(::isValidImage)
             ?: track.thumbnailUrl?.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) }
+                ?.let(::lowerResolutionUrl)
                 ?.let(::downloadImage)
             ?: return null
 
@@ -198,7 +210,7 @@ object DesktopArtworkCache {
 
     private fun keyFor(track: Track): String {
         val signature = track.identity + "|" + track.file.lastModified() + "|" +
-            track.file.length() + "|" + track.thumbnailUrl.orEmpty()
+            track.file.length() + "|" + track.thumbnailUrl.orEmpty() + "|dataSaver=" + dataSaverEnabled
         return MessageDigest.getInstance("SHA-256")
             .digest(signature.toByteArray(Charsets.UTF_8))
             .take(16)
