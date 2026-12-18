@@ -137,6 +137,7 @@ class DesktopPlayer {
     val queue = mutableStateListOf<Track>()
     val lyrics = mutableStateListOf<LyricLine>()
     val likedPaths = mutableStateListOf<String>()
+    val dislikedPaths = mutableStateListOf<String>()
     val historyPaths = mutableStateListOf<String>()
     val playlists = mutableStateListOf<DesktopPlaylist>()
     val appearanceLooks = mutableStateListOf<DesktopAppearanceLook>()
@@ -346,6 +347,7 @@ class DesktopPlayer {
         queue.addAll(readTrackPaths("queue"))
         if (queue.isEmpty()) queue.addAll(library)
         likedPaths.addAll(readPaths("liked").filter { it.startsWith("youtube:") || File(it).isFile })
+        dislikedPaths.addAll(readPaths("disliked").filter { it.startsWith("youtube:") || File(it).isFile })
         historyPaths.addAll(readPaths("history").filter { it.startsWith("youtube:") || File(it).isFile })
         downloadedTracks.addAll(readTrackPaths("downloads"))
         restorePlaylists()
@@ -1331,6 +1333,7 @@ class DesktopPlayer {
     fun removeFromLibrary(track: Track) {
         library.removeAll { it.identity == track.identity }
         likedPaths.removeAll { it == track.identity }
+        dislikedPaths.removeAll { it == track.identity }
         queue.removeAll { it.identity == track.identity }
         playlists.indices.forEach { index ->
             val playlist = playlists[index]
@@ -2367,7 +2370,25 @@ class DesktopPlayer {
     fun isLiked(track: Track): Boolean = likedPaths.contains(track.identity)
 
     fun toggleLiked(track: Track) {
-        if (isLiked(track)) likedPaths.remove(track.identity) else likedPaths.add(track.identity)
+        if (isLiked(track)) {
+            likedPaths.remove(track.identity)
+        } else {
+            likedPaths.add(track.identity)
+            dislikedPaths.remove(track.identity)
+        }
+        persistPaths("liked", likedPaths)
+        persistPaths("disliked", dislikedPaths)
+    }
+
+    fun isDisliked(track: Track): Boolean = dislikedPaths.contains(track.identity)
+
+    fun toggleDisliked(track: Track) {
+        if (isDisliked(track)) dislikedPaths.remove(track.identity)
+        else {
+            dislikedPaths.add(track.identity)
+            likedPaths.remove(track.identity)
+        }
+        persistPaths("disliked", dislikedPaths)
         persistPaths("liked", likedPaths)
     }
 
@@ -3049,6 +3070,8 @@ class DesktopPlayer {
         queue.addAll(readTrackPaths("queue").ifEmpty { library.toList() })
         likedPaths.clear()
         likedPaths.addAll(readPaths("liked"))
+        dislikedPaths.clear()
+        dislikedPaths.addAll(readPaths("disliked"))
         historyPaths.clear()
         historyPaths.addAll(readPaths("history"))
         playlists.clear()
@@ -3447,6 +3470,7 @@ class DesktopPlayer {
         persistTracks("library", library)
         persistTracks("queue", queue)
         persistPaths("liked", likedPaths)
+        persistPaths("disliked", dislikedPaths)
         persistPaths("history", historyPaths)
         persistTracks("downloads", downloadedTracks)
         persistPlaylists()

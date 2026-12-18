@@ -4271,6 +4271,9 @@ private fun EmptyPanel(title: String, subtitle: String, action: String?, onActio
 
 @Composable
 private fun FullPlayerPage(player: DesktopPlayer) {
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
+    var customSleepTimerMinutes by remember { mutableIntStateOf(60) }
+
     val track = player.currentTrack
     val displayedLyrics = player.displayedLyrics
     val timeline = remember(track?.identity, displayedLyrics.size, player.showTranslatedLyrics) {
@@ -4385,19 +4388,158 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    if ("like" in player.playerButtons) {
-                        TextButton(onClick = { player.toggleLiked(track) }) {
-                            Text(if (player.isLiked(track)) "♥ Liked" else "♡ Like")
+                val playerActions = player.playerButtons
+                val sessionActions = player.sessionButtons
+                val actionsSurface = @Composable {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if ("like" in playerActions || "like" in sessionActions) {
+                            TextButton(onClick = { player.toggleLiked(track) }) {
+                                Text(if (player.isLiked(track)) "♥ Liked" else "♡ Like")
+                            }
                         }
+                        if ("dislike" in playerActions) {
+                            TextButton(onClick = { player.toggleDisliked(track) }) {
+                                Text(if (player.isDisliked(track)) "▾ Disliked" else "▿ Dislike")
+                            }
+                        }
+                        if ("plain_lyrics" in playerActions) {
+                            TextButton(onClick = { player.page = DesktopPage.LYRICS }) { Text("Lyrics") }
+                        }
+                        if ("queue" in playerActions) {
+                            TextButton(onClick = { player.page = DesktopPage.QUEUE }) { Text("Queue") }
+                        }
+                        if ("download" in playerActions) {
+                            TextButton(
+                                onClick = { player.downloadTrack(track) },
+                                enabled = !player.isDownloaded(track) && !player.isDownloading(track)
+                            ) {
+                                Text(
+                                    when {
+                                        player.isDownloaded(track) -> "Downloaded"
+                                        player.isDownloading(track) -> "Downloading"
+                                        else -> "Download"
+                                    }
+                                )
+                            }
+                        }
+                        if ("video" in playerActions) {
+                            TextButton(
+                                onClick = {
+                                    val videoUrl = track.sourceUrl
+                                        ?: track.remoteId?.let { "https://www.youtube.com/watch?v=" + it }
+                                    if (videoUrl != null) openExternalUrl(videoUrl)
+                                    else player.errorMessage = "This local track does not have an online video."
+                                },
+                                enabled = track.remoteId != null || track.sourceUrl != null
+                            ) { Text("Video") }
+                        }
+                        if ("share" in playerActions) {
+                            TextButton(onClick = {
+                                val shareValue = track.sourceUrl
+                                    ?: track.remoteId?.let { "https://music.youtube.com/watch?v=" + it }
+                                    ?: track.file.toURI().toString()
+                                runCatching {
+                                    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                                        java.awt.datatransfer.StringSelection(shareValue),
+                                        null
+                                    )
+                                }.onFailure {
+                                    player.errorMessage = "Could not copy the track link."
+                                }
+                            }) { Text("Share") }
+                        }
+                        if ("sleep" in playerActions) {
+                            TextButton(onClick = { showSleepTimerDialog = true }) { Text("Sleep timer") }
+                        }
+                        if ("listen_together" in playerActions) {
+                            TextButton(onClick = { player.page = DesktopPage.LISTEN_TOGETHER }) { Text("Listen Together") }
+                        }
+                        if ("visualizer" in playerActions) {
+                            TextButton(onClick = { player.updateVisualizerEnabled(!player.visualizerEnabled) }) {
+                                Text(if (player.visualizerEnabled) "Hide visualizer" else "Visualizer")
+                            }
+                        }
+                        if ("repeat" in playerActions || "repeat" in sessionActions) {
+                            TextButton(onClick = { player.repeatOne = !player.repeatOne; player.persistSettings() }) {
+                                Text(if (player.repeatOne) "Repeat one" else "Repeat")
+                            }
+                        }
+                        TextButton(onClick = { player.showLyricsOverlay = true }) { Text("Floating lyrics") }
                     }
-                    if ("plain_lyrics" in player.playerButtons) {
-                        TextButton(onClick = { player.page = DesktopPage.LYRICS }) { Text("Lyrics") }
+                }
+                if (player.playerButtonsPill) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                    ) {
+                        Box(Modifier.padding(horizontal = 5.dp, vertical = 1.dp)) { actionsSurface() }
                     }
-                    TextButton(onClick = { player.showLyricsOverlay = true }) { Text("Floating lyrics") }
-                    if ("queue" in player.playerButtons) {
-                        TextButton(onClick = { player.page = DesktopPage.QUEUE }) { Text("Queue") }
-                    }
+                } else {
+                    actionsSurface()
+                }
+                if (player.downloadStatusMessage.isNotBlank() && player.isDownloading(track)) {
+                    Text(
+                        player.downloadStatusMessage,
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f),
+                        maxLines = 1
+                    )
+                }
+                if (showSleepTimerDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showSleepTimerDialog = false },
+                        title = { Text("Sleep Timer") },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    when (player.sleepTimerMode) {
+                                        "END_OF_SONG" -> "Stop at the end of the current track."
+                                        "END_OF_QUEUE" -> "Stop when the queue finishes."
+                                        "CUSTOM" -> "A custom countdown is active."
+                                        else -> "Choose when playback should stop."
+                                    },
+                                    fontSize = 12.sp
+                                )
+                                Text("Custom timer · " + customSleepTimerMinutes + " minutes", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                                Slider(
+                                    value = customSleepTimerMinutes.toFloat(),
+                                    onValueChange = { customSleepTimerMinutes = it.toInt().coerceIn(1, 300) },
+                                    valueRange = 1f..300f,
+                                    steps = 58
+                                )
+                            }
+                        },
+                        confirmButton = {
+                            Column(horizontalAlignment = Alignment.End) {
+                                Button(onClick = {
+                                    player.startCustomSleepTimer(customSleepTimerMinutes)
+                                    showSleepTimerDialog = false
+                                }) { Text("Start countdown") }
+                                TextButton(onClick = {
+                                    player.setSleepTimerMode("END_OF_SONG")
+                                    showSleepTimerDialog = false
+                                }) { Text("Stop at end of current track") }
+                                TextButton(onClick = {
+                                    player.setSleepTimerMode("END_OF_QUEUE")
+                                    showSleepTimerDialog = false
+                                }) { Text("Stop at end of queue") }
+                            }
+                        },
+                        dismissButton = {
+                            Row {
+                                TextButton(onClick = {
+                                    player.setSleepTimerMode("OFF")
+                                    showSleepTimerDialog = false
+                                }) { Text("Cancel timer") }
+                                TextButton(onClick = { showSleepTimerDialog = false }) { Text("Close") }
+                            }
+                        }
+                    )
                 }
                 Spacer(Modifier.weight(0.1f))
             } else {
