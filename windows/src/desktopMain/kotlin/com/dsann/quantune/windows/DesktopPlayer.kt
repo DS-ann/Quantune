@@ -3040,7 +3040,7 @@ class DesktopPlayer {
             listOf("ALBUMS", "ARTISTS", "PODCASTS").forEach { category ->
                 runCatching { youtubePlaylistService.listLibraryCollections(category) }
                     .onSuccess { loaded.addAll(it) }
-                    .onFailure { failures.add("\${category}: " + (it.message ?: "request failed")) }
+                    .onFailure { failures.add("category: " + (it.message ?: "request failed")) }
             }
             SwingUtilities.invokeLater {
                 isLoadingYouTubeLibraryCollections = false
@@ -3049,9 +3049,9 @@ class DesktopPlayer {
                 youtubeLibraryCollectionsLoaded = loaded.isNotEmpty() || failures.isEmpty()
                 youtubeLibraryCollectionsStatus = when {
                     loaded.isNotEmpty() && failures.isEmpty() ->
-                        "Synced \${loaded.size} saved YouTube Music collections."
+                        "Synced loaded.size saved YouTube Music collections."
                     loaded.isNotEmpty() ->
-                        "Loaded \${loaded.size} saved items. Some categories could not be refreshed."
+                        "Loaded loaded.size saved items. Some categories could not be refreshed."
                     failures.isNotEmpty() ->
                         failures.first().take(220)
                     else ->
