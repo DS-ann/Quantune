@@ -3319,6 +3319,7 @@ private fun SettingSwitchRow(
 
 @Composable
 private fun AppearanceSettingsPage(player: DesktopPlayer) {
+    var newLookName by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(
             "Change how the player and app look. Choose layouts, button styles, colours and text settings.",
@@ -3326,7 +3327,54 @@ private fun AppearanceSettingsPage(player: DesktopPlayer) {
             lineHeight = 17.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
         )
-        SettingsGroupHeading("Your looks")
+        SettingsGroupHeading("Your looks", "Save a complete visual setup and switch between looks at any time.")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = newLookName,
+                onValueChange = { newLookName = it.take(40) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("Name this look") },
+                placeholder = { Text("e.g. Midnight violet") }
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = {
+                    if (player.saveAppearanceLook(newLookName)) newLookName = ""
+                },
+                enabled = newLookName.isNotBlank() && player.appearanceLooks.size < DesktopAppearanceLookStore.MAX_SAVED_LOOKS
+            ) { Text("Save") }
+        }
+        if (player.appearanceLooks.isEmpty()) {
+            Text(
+                "No saved looks yet. Choose your colours and player options, then save them here.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            )
+        } else {
+            player.appearanceLooks.forEach { look ->
+                Surface(
+                    shape = desktopRoundedShape(14.dp),
+                    color = MaterialTheme.colorScheme.surface
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(look.name, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(
+                                java.text.SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(java.util.Date(look.createdAt)),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f)
+                            )
+                        }
+                        TextButton(onClick = { player.applyAppearanceLook(look.id) }) { Text("Apply") }
+                        TextButton(onClick = { player.deleteAppearanceLook(look.id) }) { Text("Delete") }
+                    }
+                }
+            }
+        }
         SettingsGroupHeading("Theme", "The same palette and colour profile used throughout Quantune.")
         SettingChoiceRow(
             "Theme mode",
