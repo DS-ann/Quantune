@@ -2968,6 +2968,23 @@ private fun readStorageBreakdown(context: Context): StorageBreakdownSnapshot {
     )
 }
 
+/**
+ * Display storage in the same 1,024-based units used by the online-audio cache limit.
+ * Android's Formatter uses decimal GB, which made a cache occupying exactly 1 GiB
+ * appear as approximately 1.07 GB beside a 1 GB limit.
+ */
+private fun formatStorageBreakdownSize(bytes: Long): String {
+    if (bytes <= 0L) return "0 B"
+    val units = arrayOf("B", "KB", "MB", "GB", "TB", "PB", "EB")
+    var value = bytes.toDouble()
+    var unitIndex = 0
+    while (value >= 1024.0 && unitIndex < units.lastIndex) {
+        value /= 1024.0
+        unitIndex++
+    }
+    return "${DecimalFormat("#.##").format(value)} ${units[unitIndex]}"
+}
+
 @Composable
 private fun StorageBreakdownRow(label: String, bytes: Long, emphasized: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -2979,7 +2996,7 @@ private fun StorageBreakdownRow(label: String, bytes: Long, emphasized: Boolean 
             color = if (emphasized) DsmusicTheme.colorScheme.onSurface else DsmusicTheme.colorScheme.onSurfaceVariant
         )
         Text(
-            android.text.format.Formatter.formatFileSize(LocalContext.current, bytes.coerceAtLeast(0L)),
+            formatStorageBreakdownSize(bytes),
             style = if (emphasized) DsmusicTheme.typography.bodyMedium else DsmusicTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
             color = if (emphasized) DsmusicTheme.colorScheme.primary else DsmusicTheme.colorScheme.onSurface
