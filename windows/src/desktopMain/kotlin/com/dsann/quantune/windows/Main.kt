@@ -3681,7 +3681,8 @@ private fun SettingRow(title: String, description: String, control: @Composable 
 private fun TrackArtwork(
     track: Track?,
     size: Dp,
-    selected: Boolean = false
+    selected: Boolean = false,
+    shapeName: String = "Rounded"
 ) {
     // Keep the previous artwork visible while the next track is loaded. The shared
     // cache serves the already-prefetched thumbnail immediately and performs any new
@@ -3703,9 +3704,23 @@ private fun TrackArtwork(
         }
     }
 
+    val artworkShape = when (shapeName) {
+        "Square" -> RoundedCornerShape(2.dp)
+        "Circle", "Vinyl" -> androidx.compose.foundation.shape.CircleShape
+        "Squircle" -> RoundedCornerShape(size * 0.30f)
+        "Flower", "Cookie" -> RoundedCornerShape(size * 0.36f)
+        "Arch" -> RoundedCornerShape(
+            topStart = androidx.compose.foundation.shape.CornerSize(50),
+            topEnd = androidx.compose.foundation.shape.CornerSize(50),
+            bottomStart = androidx.compose.foundation.shape.CornerSize(9.dp),
+            bottomEnd = androidx.compose.foundation.shape.CornerSize(9.dp)
+        )
+        "Slanted" -> androidx.compose.foundation.shape.CutCornerShape(16.dp)
+        else -> RoundedCornerShape(11.dp)
+    }
     Surface(
-        shape = RoundedCornerShape(11.dp),
-        color = if (selected) Accent.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
+        shape = artworkShape,
+        color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
         modifier = Modifier.size(size)
     ) {
         Crossfade(
@@ -4054,35 +4069,98 @@ private fun FullPlayerPage(player: DesktopPlayer) {
             }
             Spacer(Modifier.weight(0.15f))
             if (track != null) {
-                TrackArtwork(track, 250.dp, true)
+                TrackArtwork(
+                    track,
+                    250.dp * player.playerArtworkScale,
+                    true,
+                    shapeName = when (player.playerLayout) {
+                        "Vinyl" -> "Circle"
+                        "Cassette" -> "Square"
+                        else -> player.playerArtworkShape
+                    }
+                )
                 Spacer(Modifier.height(14.dp))
-                Text(track.title, modifier = Modifier.fillMaxWidth(), fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                Text(track.artist, modifier = Modifier.fillMaxWidth(), fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f), maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                Text(
+                    track.title,
+                    modifier = Modifier.fillMaxWidth(),
+                    fontSize = when (player.playerTitleSize) {
+                        "Small" -> 18.sp
+                        "Large" -> 25.sp
+                        else -> 22.sp
+                    },
+                    fontWeight = when (player.playerTitleWeight) {
+                        "Light" -> FontWeight.Light
+                        "Regular" -> FontWeight.Normal
+                        else -> FontWeight.Bold
+                    },
+                    maxLines = 1,
+                    textAlign = if (player.playerTitleAlign == "Left") androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center
+                )
+                Text(
+                    track.artist,
+                    modifier = Modifier.fillMaxWidth(),
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f),
+                    maxLines = 1,
+                    textAlign = if (player.playerTitleAlign == "Left") androidx.compose.ui.text.style.TextAlign.Start else androidx.compose.ui.text.style.TextAlign.Center
+                )
                 Spacer(Modifier.height(10.dp))
                 if (player.visualizerEnabled) TrackVisualizer(player, 20.dp)
                 TrackSeekSlider(player, Modifier.fillMaxWidth().padding(horizontal = 18.dp).height(28.dp))
-                Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(formatTime(player.positionMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f))
-                    Spacer(Modifier.weight(1f))
-                    Text(formatTime(player.durationMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f))
+                if (player.playerTimes != "None") {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (player.playerTimes == "Both" || player.playerTimes == "Elapsed") {
+                            Text(formatTime(player.positionMs), fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f))
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (player.playerTimes == "Both" || player.playerTimes == "Time left") {
+                            val remaining = (player.durationMs - player.positionMs).coerceAtLeast(0L)
+                            Text(
+                                if (player.playerTimes == "Time left") "-" + formatTime(remaining) else formatTime(player.durationMs),
+                                fontSize = 10.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
+                            )
+                        }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { player.shuffle = !player.shuffle; player.persistSettings() }) {
-                        Text("⇄", fontSize = 22.sp, color = if (player.shuffle) Accent else MaterialTheme.colorScheme.onSurface)
+                    if ("shuffle" in player.playerButtons) {
+                        IconButton(onClick = { player.shuffle = !player.shuffle; player.persistSettings() }) {
+                            Text("⇄", fontSize = 22.sp, color = if (player.shuffle) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        }
                     }
                     IconButton(onClick = player::previous, enabled = player.queue.isNotEmpty()) { Text("|◀", fontSize = 24.sp) }
-                    FilledIconButton(onClick = player::togglePlayPause, modifier = Modifier.size(62.dp)) {
-                        Text(if (player.isPlaying) "Ⅱ" else "▶", fontSize = 25.sp)
-                    }
+                    FilledIconButton(
+                        onClick = player::togglePlayPause,
+                        modifier = Modifier.size(62.dp),
+                        shape = when (player.playerButtonStyle) {
+                            "Round" -> RoundedCornerShape(50)
+                            "Square" -> RoundedCornerShape(5.dp)
+                            "None" -> RoundedCornerShape(0.dp)
+                            else -> RoundedCornerShape(18.dp)
+                        }
+                    ) { Text(if (player.isPlaying) "Ⅱ" else "▶", fontSize = 25.sp) }
                     IconButton(onClick = player::next, enabled = player.queue.isNotEmpty()) { Text("▶|", fontSize = 24.sp) }
-                    IconButton(onClick = { player.repeatOne = !player.repeatOne; player.persistSettings() }) {
-                        Text("↻", fontSize = 22.sp, color = if (player.repeatOne) Accent else MaterialTheme.colorScheme.onSurface)
+                    if ("repeat" in player.playerButtons) {
+                        IconButton(onClick = { player.repeatOne = !player.repeatOne; player.persistSettings() }) {
+                            Text("↻", fontSize = 22.sp, color = if (player.repeatOne) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                        }
                     }
                 }
                 Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { player.toggleLiked(track) }) { Text(if (player.isLiked(track)) "♥ Liked" else "♡ Like") }
+                    if ("like" in player.playerButtons) {
+                        TextButton(onClick = { player.toggleLiked(track) }) {
+                            Text(if (player.isLiked(track)) "♥ Liked" else "♡ Like")
+                        }
+                    }
+                    if ("plain_lyrics" in player.playerButtons) {
+                        TextButton(onClick = { player.page = DesktopPage.LYRICS }) { Text("Lyrics") }
+                    }
                     TextButton(onClick = { player.showLyricsOverlay = true }) { Text("Floating lyrics") }
+                    if ("queue" in player.playerButtons) {
+                        TextButton(onClick = { player.page = DesktopPage.QUEUE }) { Text("Queue") }
+                    }
                 }
                 Spacer(Modifier.weight(0.1f))
             } else {
@@ -4097,8 +4175,9 @@ private fun FullPlayerPage(player: DesktopPlayer) {
         }
         Surface(
             modifier = Modifier.weight(1.08f).fillMaxHeight(),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface
+            shape = desktopRoundedShape(24.dp),
+            color = if (player.playerBackgroundStyle == "Theme") MaterialTheme.colorScheme.surface
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
         ) {
             Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 15.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -4147,11 +4226,42 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                                 ),
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp),
-                                fontSize = if (active) 22.sp else 16.sp,
+                                fontSize = if (active) {
+                                    when (player.lyricsTextSize) {
+                                        "Smaller" -> 18.sp
+                                        "Small" -> 20.sp
+                                        "Large" -> 25.sp
+                                        "Larger" -> 28.sp
+                                        else -> 22.sp
+                                    }
+                                } else {
+                                    when (player.lyricsTextSize) {
+                                        "Smaller" -> 13.sp
+                                        "Small" -> 14.sp
+                                        "Large" -> 18.sp
+                                        "Larger" -> 20.sp
+                                        else -> 16.sp
+                                    }
+                                },
                                 lineHeight = if (active) 30.sp else 23.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                                color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                                fontFamily = when (player.lyricsFontFamily) {
+                                    "Serif" -> FontFamily.Serif
+                                    "Mono" -> FontFamily.Monospace
+                                    "Sans" -> FontFamily.SansSerif
+                                    else -> FontFamily.Rounded
+                                },
+                                textAlign = when (player.lyricsAlignment) {
+                                    "Left" -> androidx.compose.ui.text.style.TextAlign.Start
+                                    "Original" -> androidx.compose.ui.text.style.TextAlign.Start
+                                    else -> androidx.compose.ui.text.style.TextAlign.Center
+                                },
+                                color = when {
+                                    player.lyricsColorStyle == "White" -> Color.White.copy(alpha = if (active) 1f else 0.48f)
+                                    player.lyricsColorStyle == "UI Matching" -> MaterialTheme.colorScheme.primary.copy(alpha = if (active) 1f else 0.42f)
+                                    active -> MaterialTheme.colorScheme.onSurface
+                                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                                }
                             )
                         }
                     }
