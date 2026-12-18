@@ -2738,11 +2738,11 @@ private fun SettingsPage(player: DesktopPlayer) {
                             sleepTimerDialogVisible = false
                         }) { Text("Start countdown") }
                         TextButton(onClick = {
-                            player.setSleepTimerMode("END_OF_SONG")
+                            player.updateSleepTimerMode("END_OF_SONG")
                             sleepTimerDialogVisible = false
                         }) { Text("Stop at end of current track") }
                         TextButton(onClick = {
-                            player.setSleepTimerMode("END_OF_QUEUE")
+                            player.updateSleepTimerMode("END_OF_QUEUE")
                             sleepTimerDialogVisible = false
                         }) { Text("Stop at end of queue") }
                     }
@@ -2750,7 +2750,7 @@ private fun SettingsPage(player: DesktopPlayer) {
                 dismissButton = {
                     Row {
                         TextButton(onClick = {
-                            player.setSleepTimerMode("OFF")
+                            player.updateSleepTimerMode("OFF")
                             sleepTimerDialogVisible = false
                         }) { Text("Cancel timer") }
                         TextButton(onClick = { sleepTimerDialogVisible = false }) { Text("Close") }
@@ -4521,11 +4521,11 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                                     showSleepTimerDialog = false
                                 }) { Text("Start countdown") }
                                 TextButton(onClick = {
-                                    player.setSleepTimerMode("END_OF_SONG")
+                                    player.updateSleepTimerMode("END_OF_SONG")
                                     showSleepTimerDialog = false
                                 }) { Text("Stop at end of current track") }
                                 TextButton(onClick = {
-                                    player.setSleepTimerMode("END_OF_QUEUE")
+                                    player.updateSleepTimerMode("END_OF_QUEUE")
                                     showSleepTimerDialog = false
                                 }) { Text("Stop at end of queue") }
                             }
@@ -4533,7 +4533,7 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                         dismissButton = {
                             Row {
                                 TextButton(onClick = {
-                                    player.setSleepTimerMode("OFF")
+                                    player.updateSleepTimerMode("OFF")
                                     showSleepTimerDialog = false
                                 }) { Text("Cancel timer") }
                                 TextButton(onClick = { showSleepTimerDialog = false }) { Text("Close") }

@@ -1453,7 +1453,7 @@ class DesktopPlayer {
         }
     }
 
-    fun setSleepTimerMode(mode: String) {
+    fun updateSleepTimerMode(mode: String) {
         val normalized = mode.uppercase(Locale.ROOT).takeIf {
             it in setOf("OFF", "END_OF_SONG", "END_OF_QUEUE", "CUSTOM")
         } ?: "OFF"
