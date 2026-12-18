@@ -2241,6 +2241,13 @@ private fun SettingsPage(player: DesktopPlayer) {
                 LibraryDestinationTile("Storage & migration", "Cache, Android import and saved data", "▣", Modifier.weight(1f)) { settingsDestination = "STORAGE" }
             }
             Spacer(Modifier.height(14.dp))
+            Text("BACKUP & SUPPORT", fontSize = 10.sp, letterSpacing = 1.4.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f), fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(9.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LibraryDestinationTile("Backup & Restore", "Export or recover settings and library data", "⇄", Modifier.weight(1f)) { settingsDestination = "BACKUP" }
+                LibraryDestinationTile("Feedback", "Report issues and request features", "↗", Modifier.weight(1f)) { settingsDestination = "FEEDBACK" }
+            }
+            Spacer(Modifier.height(14.dp))
             Text("LIBRARY & SUPPORT", fontSize = 10.sp, letterSpacing = 1.4.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f), fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(9.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -2266,6 +2273,8 @@ private fun SettingsPage(player: DesktopPlayer) {
                         "AUDIO" -> "Audio"
                         "CONTROLS" -> "Controls"
                         "STORAGE" -> "Storage & migration"
+                        "BACKUP" -> "Backup & Restore"
+                        "FEEDBACK" -> "Feedback & Bug Reports"
                         else -> "About Quantune"
                     },
                     fontSize = 18.sp,
@@ -2274,14 +2283,9 @@ private fun SettingsPage(player: DesktopPlayer) {
             }
             Spacer(Modifier.height(8.dp))
             when (settingsDestination) {
-                "APPEARANCE" -> {
-        Text("Appearance", fontSize = 19.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(10.dp))
-        SettingRow("Dark theme", "Use Quantune's dark desktop palette.") {
-            Switch(checked = player.isDark, onCheckedChange = { player.isDark = it; player.persistSettings() })
-        }
-        HorizontalDivider(Modifier.padding(vertical = 18.dp))
-                }
+                "APPEARANCE" -> { AppearanceSettingsPage(player) }
+                "BACKUP" -> { BackupRestoreSettingsPage(player) }
+                "FEEDBACK" -> { FeedbackSettingsPage() }
                 "ACCOUNT" -> {
         Text("Windows integration", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         SettingRow(
@@ -2518,6 +2522,63 @@ private fun SettingsPage(player: DesktopPlayer) {
                 )
             }
         }
+        Text("Playback behaviour", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+        SettingRow("Autoplay", "Continue with recommended music when the current queue ends.") {
+            Switch(checked = player.autoplayEnabled, onCheckedChange = { player.autoplayEnabled = it; player.persistSettings() })
+        }
+        SettingRow("Audio focus", "Pause or lower playback when another Windows app takes audio focus.") {
+            Switch(checked = player.audioFocusEnabled, onCheckedChange = { player.audioFocusEnabled = it; player.persistSettings() })
+        }
+        SettingChoiceRow("Playback quality", "Preferred bitrate when the stream resolver exposes multiple choices.", player.audioQuality,
+            listOf("Auto", "64 kbps", "96 kbps", "128 kbps", "160 kbps", "192 kbps", "256 kbps", "320 kbps")) {
+            player.audioQuality = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Download format", "Preferred audio format for offline downloads when available.", player.downloadAudioFormat,
+            listOf("m4a", "mp3", "opus", "flac")) {
+            player.downloadAudioFormat = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Download quality", "Preferred bitrate for offline audio when the source supports it.", player.downloadBitrate,
+            listOf("64 kbps", "96 kbps", "128 kbps", "160 kbps", "192 kbps", "256 kbps", "320 kbps")) {
+            player.downloadBitrate = it
+            player.persistSettings()
+        }
+        SettingChoiceRow(
+            "Animation smoothness",
+            "Choose how often the player visualizer and UI animation update.",
+            when (player.playerFrameRate) {
+                20 -> "Battery saver"
+                30 -> "Balanced"
+                40 -> "Smooth"
+                60 -> "Very smooth"
+                else -> "Device default"
+            },
+            listOf("Device default", "Battery saver", "Balanced", "Smooth", "Very smooth")
+        ) {
+            player.playerFrameRate = when (it) {
+                "Battery saver" -> 20
+                "Balanced" -> 30
+                "Smooth" -> 40
+                "Very smooth" -> 60
+                else -> 0
+            }
+            player.persistSettings()
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Page transition speed", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Control how quickly screens slide between destinations.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+            }
+            Text(String.format(Locale.US, "%.2f×", player.pageTransitionSpeed), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = player.pageTransitionSpeed,
+            onValueChange = { player.pageTransitionSpeed = it },
+            onValueChangeFinished = player::persistSettings,
+            valueRange = 0.5f..1.5f,
+            steps = 3
+        )
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
                 }
                 "LYRICS" -> {
