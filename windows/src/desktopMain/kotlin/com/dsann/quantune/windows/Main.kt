@@ -27,6 +27,11 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.awaitEachGesture
+import androidx.compose.ui.input.pointer.awaitFirstDown
+import androidx.compose.ui.input.pointer.awaitPointerEvent
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -52,6 +57,7 @@ import javax.imageio.ImageIO
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
@@ -71,6 +77,134 @@ private object DesktopBuildMetadata {
 }
 
 private val LocalDesktopContentGutter = compositionLocalOf { 28.dp }
+private val desktopGestureActionLabels = listOf(
+    "NEXT" to "Next song",
+    "PREVIOUS" to "Previous song",
+    "SEEK_BACK" to "Back 10 s",
+    "SEEK_AHEAD" to "Ahead 10 s",
+    "SEEK_SIDES" to "Seek by side",
+    "PLAY_PAUSE" to "Play / pause",
+    "LIKE" to "Like",
+    "QUEUE" to "Up next",
+    "LYRICS" to "Lyrics",
+    "VIDEO" to "Video",
+    "STOP" to "Close player",
+    "OPEN" to "Open the player",
+    "NONE" to "Nothing"
+)
+
+private fun desktopGestureLabel(action: String): String =
+    desktopGestureActionLabels.firstOrNull { it.first == action }?.second ?: "Nothing"
+
+private fun desktopGestureOptions(mini: Boolean = false, doubleTap: Boolean = false): List<String> =
+    desktopGestureActionLabels.filter { (id, _) ->
+        when (id) {
+            "SEEK_SIDES" -> doubleTap
+            "STOP", "OPEN" -> mini
+            "LYRICS", "VIDEO" -> !mini
+            else -> true
+        }
+    }.map { it.second }
+
+private fun desktopGestureId(label: String): String =
+    desktopGestureActionLabels.firstOrNull { it.second == label }?.first ?: "NONE"
+
+private fun Modifier.desktopCoverGestures(player: DesktopPlayer): Modifier = pointerInput(
+    player.currentTrack?.identity,
+    player.coverSwipeUpAction,
+    player.coverSwipeLeftAction,
+    player.coverSwipeRightAction,
+    player.coverDoubleTapLeftAction,
+    player.coverDoubleTapRightAction,
+    player.coverLongPressAction,
+    player.doubleTapSeekSeconds
+) {
+    var lastTapUpTime = 0L
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = true)
+        val startNanos = System.nanoTime()
+        var total = Offset.Zero
+        var moved = false
+        var longTriggered = false
+        var up: androidx.compose.ui.input.pointer.PointerInputChange? = null
+
+        while (up == null) {
+            val elapsedMs = ((System.nanoTime() - startNanos) / 1_000_000L).coerceAtLeast(0L)
+            val remainingMs = (viewConfiguration.longPressTimeoutMillis.toLong() - elapsedMs).coerceAtLeast(1L)
+            val event = if (!moved && !longTriggered) {
+                withTimeoutOrNull(remainingMs) { awaitPointerEvent() }
+            } else {
+                awaitPointerEvent()
+            }
+            if (event == null) {
+                if (!moved && !longTriggered) {
+                    longTriggered = true
+                    player.performConfiguredGesture(player.coverLongPressAction)
+                }
+                continue
+            }
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            total = change.position - down.position
+            if (total.getDistance() > viewConfiguration.touchSlop) {
+                moved = true
+                lastTapUpTime = 0L
+                change.consume()
+            }
+            if (!change.pressed) up = change
+        }
+
+        if (moved) {
+            when {
+                total.y < -viewConfiguration.touchSlop -> player.performConfiguredGesture(player.coverSwipeUpAction)
+                total.y > viewConfiguration.touchSlop -> player.closeFullPlayer()
+                total.x < -viewConfiguration.touchSlop -> player.performConfiguredGesture(player.coverSwipeLeftAction)
+                total.x > viewConfiguration.touchSlop -> player.performConfiguredGesture(player.coverSwipeRightAction)
+            }
+        } else if (!longTriggered && up != null) {
+            val secondTap = lastTapUpTime > 0L &&
+                (up!!.uptimeMillis - lastTapUpTime) <= viewConfiguration.doubleTapTimeoutMillis
+            if (secondTap) {
+                val leftSide = down.position.x < size.width / 2f
+                player.performConfiguredGesture(
+                    if (leftSide) player.coverDoubleTapLeftAction else player.coverDoubleTapRightAction,
+                    direction = if (leftSide) -1 else 1
+                )
+                lastTapUpTime = 0L
+            } else {
+                lastTapUpTime = up!!.uptimeMillis
+            }
+        } else {
+            lastTapUpTime = 0L
+        }
+    }
+}
+
+private fun Modifier.desktopMiniPlayerGestures(player: DesktopPlayer): Modifier = pointerInput(
+    player.miniSwipeLeftAction,
+    player.miniSwipeRightAction,
+    player.miniSwipeDownAction
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = true)
+        var total = Offset.Zero
+        var up: androidx.compose.ui.input.pointer.PointerInputChange? = null
+        while (up == null) {
+            val event = awaitPointerEvent()
+            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+            total = change.position - down.position
+            if (total.getDistance() > viewConfiguration.touchSlop) change.consume()
+            if (!change.pressed) up = change
+        }
+        if (total.getDistance() > viewConfiguration.touchSlop) {
+            when {
+                total.y > viewConfiguration.touchSlop -> player.performConfiguredGesture(player.miniSwipeDownAction)
+                total.x < -viewConfiguration.touchSlop -> player.performConfiguredGesture(player.miniSwipeLeftAction)
+                total.x > viewConfiguration.touchSlop -> player.performConfiguredGesture(player.miniSwipeRightAction)
+            }
+        }
+    }
+}
+
 private val LocalDesktopCornerStyle = compositionLocalOf { "Soft" }
 
 enum class DesktopPage(val title: String, val glyph: String) {
@@ -3095,6 +3229,74 @@ private fun SettingsPage(player: DesktopPlayer) {
                 "CONTROLS" -> {
                     Text("Keyboard shortcuts", fontSize = 19.sp, fontWeight = FontWeight.Bold)
                     SettingRow("Enable keyboard shortcuts", "Use keyboard controls while the full player is open.") {
+                        Switch(
+                            checked = player.keyboardShortcutsEnabled,
+                            onCheckedChange = { player.keyboardShortcutsEnabled = it; player.persistSettings() }
+                        )
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                    Text("Player cover", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Use mouse/touch swipes, double taps and long-press on the full-player artwork. Swipe down always closes the full player.",
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f)
+                    )
+                    SettingChoiceRow(
+                        "Swipe up", "Choose what an upward cover swipe does.",
+                        desktopGestureLabel(player.coverSwipeUpAction), desktopGestureOptions()
+                    ) { player.updateGesturePreference("cover_swipe_up", desktopGestureId(it)) }
+                    SettingChoiceRow(
+                        "Swipe left", "Choose what a left cover swipe does.",
+                        desktopGestureLabel(player.coverSwipeLeftAction), desktopGestureOptions()
+                    ) { player.updateGesturePreference("cover_swipe_left", desktopGestureId(it)) }
+                    SettingChoiceRow(
+                        "Swipe right", "Choose what a right cover swipe does.",
+                        desktopGestureLabel(player.coverSwipeRightAction), desktopGestureOptions()
+                    ) { player.updateGesturePreference("cover_swipe_right", desktopGestureId(it)) }
+                    SettingChoiceRow(
+                        "Double tap left", "Choose the action for the left half of the artwork.",
+                        desktopGestureLabel(player.coverDoubleTapLeftAction), desktopGestureOptions(doubleTap = true)
+                    ) { player.updateGesturePreference("cover_double_tap_left", desktopGestureId(it)) }
+                    SettingChoiceRow(
+                        "Double tap right", "Choose the action for the right half of the artwork.",
+                        desktopGestureLabel(player.coverDoubleTapRightAction), desktopGestureOptions(doubleTap = true)
+                    ) { player.updateGesturePreference("cover_double_tap_right", desktopGestureId(it)) }
+                    SettingChoiceRow(
+                        "Long press", "Choose the action for pressing and holding the artwork.",
+                        desktopGestureLabel(player.coverLongPressAction), desktopGestureOptions()
+                    ) { player.updateGesturePreference("cover_long_press", desktopGestureId(it)) }
+                    if (player.coverDoubleTapLeftAction == "SEEK_SIDES" || player.coverDoubleTapRightAction == "SEEK_SIDES") {
+                        SettingChoiceRow(
+                            "Double-tap seek",
+                            "Choose how far a left or right seek action moves playback.",
+                            player.doubleTapSeekSeconds.toString() + " s",
+                            listOf("3 s", "5 s", "10 s", "15 s")
+                        ) { player.updateDoubleTapSeekSeconds(it.substringBefore(' ').toIntOrNull() ?: 10) }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                    Text("Mini player", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Swipe across the mini player to change tracks or pull down to close it.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f))
+                    SettingChoiceRow(
+                        "Swipe left", "Choose the action for a left mini-player swipe.",
+                        desktopGestureLabel(player.miniSwipeLeftAction), desktopGestureOptions(mini = true)
+                    ) { player.updateGesturePreference("mini_swipe_left", desktopGestureId(it)) }
+                    SettingChoiceRow(
+                        "Swipe right", "Choose the action for a right mini-player swipe.",
+                        desktopGestureLabel(player.miniSwipeRightAction), desktopGestureOptions(mini = true)
+                    ) { player.updateGesturePreference("mini_swipe_right", desktopGestureId(it)) }
+                    SettingChoiceRow(
+                        "Pull down", "Choose what a downward mini-player swipe does.",
+                        desktopGestureLabel(player.miniSwipeDownAction), desktopGestureOptions(mini = true)
+                    ) { player.updateGesturePreference("mini_swipe_down", desktopGestureId(it)) }
+                    OutlinedButton(onClick = player::restoreDefaultGestures) { Text("Restore default actions") }
+                    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                    SettingRow("Space", "Play or pause the current track.") { Text("Space") }
+                    SettingRow("Left / Right", "Seek backward or forward by five seconds.") { Text("Left / Right") }
+                    SettingRow("Ctrl + Left / Right", "Play the previous or next track.") { Text("Ctrl + arrows") }
+                    SettingRow("Esc", "Close the full-screen player.") { Text("Esc") }
+                }
+                    SettingRow("Enable keyboard shortcuts", "Use keyboard controls while the full player is open.") {
                         Switch(checked = player.keyboardShortcutsEnabled, onCheckedChange = { player.keyboardShortcutsEnabled = it; player.persistSettings() })
                     }
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
@@ -4033,7 +4235,8 @@ private fun TrackArtwork(
     track: Track?,
     size: Dp,
     selected: Boolean = false,
-    shapeName: String = "Rounded"
+    shapeName: String = "Rounded",
+    gestureModifier: Modifier = Modifier
 ) {
     // Keep the previous artwork visible while the next track is loaded. The shared
     // cache serves the already-prefetched thumbnail immediately and performs any new
@@ -4072,7 +4275,7 @@ private fun TrackArtwork(
     Surface(
         shape = artworkShape,
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.size(size)
+        modifier = Modifier.size(size).then(gestureModifier)
     ) {
         Crossfade(
             targetState = artwork,
@@ -4431,7 +4634,8 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                         "Vinyl" -> "Circle"
                         "Cassette" -> "Square"
                         else -> player.playerArtworkShape
-                    }
+                    },
+                    gestureModifier = Modifier.desktopCoverGestures(player)
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
@@ -4785,7 +4989,7 @@ private fun MiniPlayer(player: DesktopPlayer, compact: Boolean) {
         else -> desktopRoundedShape(12.dp)
     }
     Surface(
-        modifier = Modifier.fillMaxWidth().height(miniHeight),
+        modifier = Modifier.fillMaxWidth().height(miniHeight).desktopMiniPlayerGestures(player),
         shape = miniShape,
         color = if (player.miniPlayerStyle == "Flat") MaterialTheme.colorScheme.background else MaterialTheme.colorScheme.surface,
         shadowElevation = if (player.miniPlayerStyle == "Flat") 0.dp else 10.dp
