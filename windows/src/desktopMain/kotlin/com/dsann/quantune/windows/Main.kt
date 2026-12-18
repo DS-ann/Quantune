@@ -831,6 +831,28 @@ private fun SearchPage(player: DesktopPlayer) {
                 enabled = !player.isOnlineSearching && player.onlineSearchQuery.isNotBlank()
             ) { Text(if (player.isOnlineSearching) "Searching…" else "Search") }
         }
+        Spacer(Modifier.height(11.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            listOf(
+                "SONGS" to "Songs",
+                "VIDEOS" to "Videos",
+                "ALBUMS" to "Albums",
+                "ARTISTS" to "Artists",
+                "PLAYLISTS" to "Playlists"
+            ).forEach { (category, label) ->
+                FilterChip(
+                    selected = player.onlineSearchCategory == category,
+                    onClick = {
+                        player.onlineSearchCategory = category
+                        if (player.onlineSearchQuery.isNotBlank()) player.searchOnlineSongs()
+                    },
+                    label = { Text(label) }
+                )
+            }
+        }
         if (player.isOnlineSearching) {
             Spacer(Modifier.height(9.dp))
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -885,13 +907,23 @@ private fun SearchPage(player: DesktopPlayer) {
         } else {
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Songs", modifier = Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    player.onlineSearchCategory.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() },
+                    modifier = Modifier.weight(1f),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
                 Text(player.onlineSearchStatus, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.56f))
             }
-            if (player.onlineResults.isEmpty() && !player.isOnlineSearching) {
+            val hasResults = if (player.onlineSearchCategory == "SONGS") {
+                player.onlineResults.isNotEmpty()
+            } else {
+                player.onlineBrowseResults.isNotEmpty()
+            }
+            if (!hasResults && !player.isOnlineSearching) {
                 Spacer(Modifier.height(14.dp))
                 EmptyPanel(
-                    title = if (player.onlineSearchStatus.contains("No music results", true)) "No results found" else "Search music",
+                    title = if (player.onlineSearchStatus.contains("No ", true)) "No results found" else "Search music",
                     subtitle = player.onlineSearchStatus,
                     action = "Search again",
                     onAction = { player.searchOnlineSongs() }
@@ -902,9 +934,62 @@ private fun SearchPage(player: DesktopPlayer) {
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
-                    items(player.onlineResults, key = { it.identity }) { track -> TrackRow(player, track) }
+                    if (player.onlineSearchCategory == "SONGS") {
+                        items(player.onlineResults, key = { it.identity }) { track ->
+                            TrackRow(player, track)
+                        }
+                    } else {
+                        items(player.onlineBrowseResults, key = { it.url }) { result ->
+                            DesktopOnlineSearchResultRow(player, result)
+                        }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DesktopOnlineSearchResultRow(player: DesktopPlayer, item: DesktopOnlineSearchItem) {
+    val glyph = when (item.kind) {
+        "ARTIST" -> "◉"
+        "ALBUM" -> "▣"
+        "PLAYLIST" -> "♫"
+        "VIDEO" -> "▶"
+        else -> "♪"
+    }
+    Surface(
+        onClick = { player.openOnlineBrowseResult(item) },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        shape = desktopRoundedShape(15.dp),
+        color = MaterialTheme.colorScheme.surface
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(horizontal = 13.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, desktopRoundedShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(glyph, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(item.title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                if (item.subtitle.isNotBlank()) {
+                    Text(
+                        item.subtitle,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f),
+                        maxLines = 2
+                    )
+                }
+            }
+            Text(item.kind, fontSize = 9.sp, letterSpacing = 0.8.sp, color = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(8.dp))
+            Text("›", fontSize = 20.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f))
         }
     }
 }
