@@ -134,6 +134,16 @@ class DesktopPlayer {
     private var activeOnlineRequestId = 0L
 
     val library = mutableStateListOf<Track>()
+    val libraryFolderPaths = mutableStateListOf<String>()
+    var ignoreHiddenLibraryFolders by mutableStateOf(preferences.getBoolean("ignore_hidden_library_folders", true))
+    var ignoreShortAudio by mutableStateOf(preferences.getBoolean("ignore_short_audio", false))
+    var minimumAudioDurationSeconds by mutableIntStateOf(preferences.getInt("minimum_audio_duration_seconds", 30).coerceIn(1, 300))
+    var isScanningLibraryFolders by mutableStateOf(false)
+    var libraryScanStatus by mutableStateOf("Add music folders to keep your local library organised.")
+    private val libraryFolderScanRunning = AtomicBoolean(false)
+    private val libraryFolderScanExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "Quantune Windows music folder scanner").apply { isDaemon = true }
+    }
     val queue = mutableStateListOf<Track>()
     val lyrics = mutableStateListOf<LyricLine>()
     val likedPaths = mutableStateListOf<String>()
@@ -344,6 +354,12 @@ class DesktopPlayer {
 
     init {
         library.addAll(readTrackPaths("library"))
+        val savedFolderCount = preferences.getInt("libraryFolder.count", 0).coerceIn(0, 100)
+        libraryFolderPaths.addAll((0 until savedFolderCount).mapNotNull { index ->
+            preferences.get("libraryFolder.$index", null)
+                ?.let { runCatching { File(it).canonicalPath }.getOrNull() }
+                ?.takeIf { File(it).isDirectory }
+        }.distinct())
         queue.addAll(readTrackPaths("queue"))
         if (queue.isEmpty()) queue.addAll(library)
         likedPaths.addAll(readPaths("liked").filter { it.startsWith("youtube:") || File(it).isFile })
@@ -363,6 +379,7 @@ class DesktopPlayer {
             refreshDynamicAlbumAccent(it)
         }
         refreshMetadataAsync(library + queue)
+        if (libraryFolderPaths.isNotEmpty()) rescanLibraryFolders()
         refreshExplore()
         if (pendingDownloadTracks.isNotEmpty()) {
             val restoredQueue = pendingDownloadTracks.toList().sortedBy(::pendingDownloadQueuedAt)
@@ -386,6 +403,125 @@ class DesktopPlayer {
                     .forEach(::downloadTrack)
             }
         }, 10L, 10L, TimeUnit.SECONDS)
+    }
+
+    private fun persistLibraryFolderPaths() {
+        val previousCount = preferences.getInt("libraryFolder.count", 0).coerceIn(0, 200)
+        repeat(previousCount) { index -> preferences.remove("libraryFolder.$index") }
+        preferences.putInt("libraryFolder.count", libraryFolderPaths.size.coerceAtMost(100))
+        libraryFolderPaths.take(100).forEachIndexed { index, path ->
+            preferences.put("libraryFolder.$index", path)
+        }
+        preferences.putBoolean("ignore_hidden_library_folders", ignoreHiddenLibraryFolders)
+        preferences.putBoolean("ignore_short_audio", ignoreShortAudio)
+        preferences.putInt("minimum_audio_duration_seconds", minimumAudioDurationSeconds.coerceIn(1, 300))
+        runCatching { preferences.flush() }
+    }
+
+    fun addLibraryFolder(folder: File) {
+        val normalized = runCatching { folder.canonicalFile }.getOrNull()
+        if (normalized == null || !normalized.isDirectory) {
+            errorMessage = "Choose an existing music folder."
+            return
+        }
+        val path = normalized.absolutePath
+        if (libraryFolderPaths.any { it.equals(path, ignoreCase = true) }) {
+            libraryScanStatus = "This folder is already in your music library."
+            return
+        }
+        if (libraryFolderPaths.size >= 100) {
+            errorMessage = "You can add up to 100 music folders."
+            return
+        }
+        libraryFolderPaths.add(path)
+        persistLibraryFolderPaths()
+        scanLibraryFolders(listOf(path))
+    }
+
+    fun removeLibraryFolder(path: String) {
+        if (libraryFolderPaths.removeAll { it.equals(path, ignoreCase = true) }) {
+            persistLibraryFolderPaths()
+            libraryScanStatus = "Folder source removed. Tracks already in your library are kept."
+        }
+    }
+
+    fun updateIgnoreHiddenLibraryFolders(enabled: Boolean) {
+        if (ignoreHiddenLibraryFolders == enabled) return
+        ignoreHiddenLibraryFolders = enabled
+        persistLibraryFolderPaths()
+        rescanLibraryFolders()
+    }
+
+    fun updateIgnoreShortAudio(enabled: Boolean) {
+        if (ignoreShortAudio == enabled) return
+        ignoreShortAudio = enabled
+        persistLibraryFolderPaths()
+        rescanLibraryFolders()
+    }
+
+    fun updateMinimumAudioDuration(seconds: Int) {
+        minimumAudioDurationSeconds = seconds.coerceIn(1, 300)
+        persistLibraryFolderPaths()
+        if (ignoreShortAudio) rescanLibraryFolders()
+    }
+
+    fun rescanLibraryFolders() {
+        scanLibraryFolders(libraryFolderPaths.toList())
+    }
+
+    private fun scanLibraryFolders(paths: List<String>) {
+        val folders = paths.map(::File).filter { it.isDirectory }.distinctBy { folder ->
+            runCatching { folder.canonicalPath.lowercase(Locale.ROOT) }
+                .getOrDefault(folder.absolutePath.lowercase(Locale.ROOT))
+        }
+        if (folders.isEmpty()) {
+            libraryScanStatus = "No available music folders to scan."
+            return
+        }
+        if (!libraryFolderScanRunning.compareAndSet(false, true)) {
+            libraryScanStatus = "A folder scan is already running."
+            return
+        }
+        isScanningLibraryFolders = true
+        libraryScanStatus = "Scanning " + folders.size + " music folder(s)…"
+        val skipHidden = ignoreHiddenLibraryFolders
+        val skipShort = ignoreShortAudio
+        val minimumDuration = minimumAudioDurationSeconds * 1000L
+        libraryFolderScanExecutor.execute {
+            val scans = folders.mapNotNull { folder ->
+                runCatching {
+                    DesktopLibraryFolderScanner.scan(
+                        folder = folder,
+                        ignoreHidden = skipHidden,
+                        ignoreShortAudio = skipShort,
+                        minimumDurationMs = minimumDuration,
+                        maxFiles = 5_000,
+                        maxVisited = 100_000
+                    )
+                }.getOrNull()
+            }
+            val files = scans.flatMap { it.files }
+                .distinctBy { file ->
+                    runCatching { file.canonicalPath.lowercase(Locale.ROOT) }
+                        .getOrDefault(file.absolutePath.lowercase(Locale.ROOT))
+                }
+                .take(20_000)
+            val visited = scans.sumOf { it.visitedCount }
+            val hiddenSkipped = scans.sumOf { it.skippedHiddenCount }
+            val shortSkipped = scans.sumOf { it.skippedShortAudioCount }
+            SwingUtilities.invokeLater {
+                libraryFolderScanRunning.set(false)
+                isScanningLibraryFolders = false
+                if (files.isNotEmpty()) addFiles(files)
+                libraryScanStatus = buildString {
+                    append("Scanned ").append(visited).append(" entries · ")
+                    append(files.size).append(" supported audio files found.")
+                    if (hiddenSkipped > 0) append(" Hidden skipped: ").append(hiddenSkipped).append(".")
+                    if (shortSkipped > 0) append(" Short audio skipped: ").append(shortSkipped).append(".")
+                    if (scans.size < folders.size) append(" Some folders could not be read.")
+                }
+            }
+        }
     }
 
     fun addFiles(files: List<File>) {
