@@ -752,11 +752,6 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
                     horizontalArrangement = if (compact) Arrangement.Center else Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        page.glyph,
-                        fontSize = 20.sp,
-                        color = if (selected) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
-                    )
                     if (compact) {
                         // Android landscape navigation rail: icon above its optional label.
                         Column(
@@ -779,14 +774,22 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
                                 )
                             }
                         }
-                    } else if (showLabel) {
-                        Spacer(Modifier.width(14.dp))
+                    } else {
                         Text(
-                            page.title,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface
+                            page.glyph,
+                            fontSize = 20.sp,
+                            color = if (selected) Accent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
                         )
+                        if (showLabel) {
+                            Spacer(Modifier.width(14.dp))
+                            Text(
+                                page.title,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
+                }
                 }
             }
         }
@@ -861,6 +864,32 @@ private fun ExplorePage(player: DesktopPlayer) {
         ExploreDetailPage(player)
         return
     }
+    val explorePreferences = remember {
+        java.util.prefs.Preferences.userNodeForPackage(DesktopPlayer::class.java).node("explore")
+    }
+    var showExploreCustomizer by remember { mutableStateOf(false) }
+    var showExploreMoodChips by remember { mutableStateOf(explorePreferences.getBoolean("showMoodChips", true)) }
+    var hiddenExploreSections by remember {
+        mutableStateOf(explorePreferences.get("hiddenSections", "").split('\u001F').filter { it.isNotBlank() }.toSet())
+    }
+    var exploreSectionOrder by remember {
+        mutableStateOf(explorePreferences.get("sectionOrder", "").split('\u001F').filter { it.isNotBlank() })
+    }
+    val availableExploreTitles = player.exploreSections.map { it.title }
+    LaunchedEffect(availableExploreTitles) {
+        if (availableExploreTitles.isNotEmpty()) {
+            val merged = exploreSectionOrder.filter { it in availableExploreTitles } +
+                availableExploreTitles.filterNot { it in exploreSectionOrder }
+            exploreSectionOrder = merged
+            explorePreferences.put("sectionOrder", merged.joinToString("\u001F"))
+        }
+    }
+    val visibleExploreSections = remember(player.exploreSections.toList(), exploreSectionOrder, hiddenExploreSections) {
+        val order = exploreSectionOrder.withIndex().associate { it.value to it.index }
+        player.exploreSections
+            .filterNot { it.title in hiddenExploreSections }
+            .sortedBy { order[it.title] ?: Int.MAX_VALUE }
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = LocalDesktopContentGutter.current, vertical = 16.dp)
@@ -875,6 +904,7 @@ private fun ExplorePage(player: DesktopPlayer) {
             TextButton(onClick = player::refreshExplore, enabled = !player.isExploreLoading) {
                 Text(if (player.isExploreLoading) "Refreshing…" else "Refresh")
             }
+            TextButton(onClick = { showExploreCustomizer = true }) { Text("Customize") }
         }
         Spacer(Modifier.height(15.dp))
         Surface(
@@ -898,7 +928,7 @@ private fun ExplorePage(player: DesktopPlayer) {
                 Text("→", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f))
             }
         }
-        if (player.exploreCategories.isNotEmpty()) {
+        if (showExploreMoodChips && player.exploreCategories.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
             Text("Moods and genres", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
@@ -933,7 +963,7 @@ private fun ExplorePage(player: DesktopPlayer) {
                 onAction = player::refreshExplore
             )
         }
-        player.exploreSections.forEach { section ->
+        visibleExploreSections.forEach { section ->
             Spacer(Modifier.height(22.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(section.title, modifier = Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -996,6 +1026,85 @@ private fun ExplorePage(player: DesktopPlayer) {
             }
         }
         Spacer(Modifier.height(26.dp))
+    }
+
+    if (showExploreCustomizer) {
+        AlertDialog(
+            onDismissRequest = { showExploreCustomizer = false },
+            title = { Text("Customize Explore") },
+            text = {
+                Column(
+                    Modifier.fillMaxWidth().heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Moods and genres", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            Text("Show the horizontal mood and genre shortcuts.", fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
+                        }
+                        TextButton(onClick = {
+                            showExploreMoodChips = !showExploreMoodChips
+                            explorePreferences.putBoolean("showMoodChips", showExploreMoodChips)
+                        }) { Text(if (showExploreMoodChips) "Shown" else "Hidden") }
+                    }
+                    Divider()
+                    Text("Home sections", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    availableExploreTitles.forEach { title ->
+                        val hidden = title in hiddenExploreSections
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(title, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                                Text(if (hidden) "Hidden from Explore" else "Visible on Explore",
+                                    fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.54f))
+                            }
+                            TextButton(onClick = {
+                                hiddenExploreSections = if (hidden) hiddenExploreSections - title else hiddenExploreSections + title
+                                explorePreferences.put("hiddenSections", hiddenExploreSections.joinToString("\u001F"))
+                            }) { Text(if (hidden) "Show" else "Hide") }
+                            val index = exploreSectionOrder.indexOf(title).coerceAtLeast(0)
+                            TextButton(
+                                enabled = index > 0,
+                                onClick = {
+                                    val next = exploreSectionOrder.toMutableList()
+                                    if (index > 0) {
+                                        val current = next[index]
+                                        next[index] = next[index - 1]
+                                        next[index - 1] = current
+                                        exploreSectionOrder = next
+                                        explorePreferences.put("sectionOrder", next.joinToString("\u001F"))
+                                    }
+                                }
+                            ) { Text("↑") }
+                            TextButton(
+                                enabled = index < exploreSectionOrder.lastIndex,
+                                onClick = {
+                                    val next = exploreSectionOrder.toMutableList()
+                                    if (index < next.lastIndex) {
+                                        val current = next[index]
+                                        next[index] = next[index + 1]
+                                        next[index + 1] = current
+                                        exploreSectionOrder = next
+                                        explorePreferences.put("sectionOrder", next.joinToString("\u001F"))
+                                    }
+                                }
+                            ) { Text("↓") }
+                        }
+                    }
+                    TextButton(onClick = {
+                        hiddenExploreSections = emptySet()
+                        exploreSectionOrder = availableExploreTitles
+                        showExploreMoodChips = true
+                        explorePreferences.put("hiddenSections", "")
+                        explorePreferences.put("sectionOrder", availableExploreTitles.joinToString("\u001F"))
+                        explorePreferences.putBoolean("showMoodChips", true)
+                    }) { Text("Reset Explore layout") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showExploreCustomizer = false }) { Text("Done") }
+            }
+        )
     }
 }
 
