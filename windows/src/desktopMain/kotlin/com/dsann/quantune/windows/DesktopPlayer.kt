@@ -229,8 +229,13 @@ class DesktopPlayer {
     var playerButtons by mutableStateOf(
         preferences.get("player_buttons", "share,download,queue,lyrics,plain_lyrics,video,repeat")
             .split(',').map { it.trim().lowercase(Locale.ROOT) }
-            .filter { it in setOf("plain_lyrics", "video", "queue", "share", "download", "like", "dislike", "sleep", "shuffle", "listen_together", "repeat", "visualizer") }
-            .distinct().ifEmpty { listOf("share", "download", "queue", "plain_lyrics", "video", "repeat") }
+            .filter { it in setOf("lyrics", "plain_lyrics", "video", "queue", "share", "download", "like", "dislike", "sleep", "shuffle", "listen_together", "repeat", "visualizer") }
+            .distinct()
+            .let { saved ->
+                val defaults = listOf("lyrics", "plain_lyrics", "video", "queue", "share", "download", "listen_together", "repeat", "visualizer")
+                val normalized = if ("visualizer" in saved) saved else saved.take(8) + "visualizer"
+                (normalized + defaults).distinct().take(9)
+            }
     )
     var sessionButtons by mutableStateOf(
         preferences.get("session_buttons", "like,repeat").split(',').map { it.trim().lowercase(Locale.ROOT) }
@@ -604,13 +609,14 @@ class DesktopPlayer {
 
     fun updatePlayerButtons(selected: List<String>) {
         val allowed = setOf(
-            "plain_lyrics", "video", "queue", "share", "download", "like",
+            "lyrics", "plain_lyrics", "video", "queue", "share", "download", "like",
             "dislike", "sleep", "shuffle", "listen_together", "repeat", "visualizer"
         )
-        val safe = selected.filter { it in allowed }.distinct().take(9).toMutableList()
+        val safe = selected.filter { it in allowed }.distinct().take(8).toMutableList()
         if ("visualizer" !in safe) safe.add("visualizer")
+        val defaults = listOf("lyrics", "plain_lyrics", "video", "queue", "share", "download", "listen_together", "repeat", "visualizer")
         while (safe.size < 3) {
-            val candidate = allowed.firstOrNull { it !in safe } ?: break
+            val candidate = defaults.firstOrNull { it !in safe } ?: break
             safe.add(candidate)
         }
         playerButtons = safe

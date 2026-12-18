@@ -69,6 +69,7 @@ private val desktopSessionButtonNames = linkedMapOf(
 )
 
 private val desktopPlayerButtonNames = linkedMapOf(
+    "lyrics" to "Floating lyrics",
     "plain_lyrics" to "Lyrics",
     "video" to "Video",
     "queue" to "Up next",
@@ -4806,9 +4807,9 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val actionsInDisplayOrder = (playerActions + sessionActions).distinct()
-                        actionsInDisplayOrder.forEach { action ->
+                        playerActions.forEach { action ->
                             when (action) {
+                                "lyrics" -> TextButton(onClick = { player.showLyricsOverlay = true }) { Text("Floating lyrics") }
                                 "like" -> TextButton(onClick = { player.toggleLiked(track) }) {
                                     Text(if (player.isLiked(track)) "♥ Liked" else "♡ Like")
                                 }
@@ -4821,8 +4822,6 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                                 "repeat" -> TextButton(onClick = { player.repeatOne = !player.repeatOne; player.persistSettings() }) {
                                     Text(if (player.repeatOne) "Repeat one" else "Repeat")
                                 }
-                                "back10" -> TextButton(onClick = { player.performSessionButton("back10") }) { Text("−10 s") }
-                                "ahead30" -> TextButton(onClick = { player.performSessionButton("ahead30") }) { Text("+30 s") }
                                 "plain_lyrics" -> TextButton(onClick = { player.page = DesktopPage.LYRICS }) { Text("Lyrics") }
                                 "queue" -> TextButton(onClick = { player.page = DesktopPage.QUEUE }) { Text("Queue") }
                                 "download" -> TextButton(onClick = { player.downloadTrack(track) }, enabled = !player.isDownloaded(track) && !player.isDownloading(track)) {
@@ -4847,69 +4846,6 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                                 }
                             }
                         }
-                        if ("plain_lyrics" in playerActions) {
-                            TextButton(onClick = { player.page = DesktopPage.LYRICS }) { Text("Lyrics") }
-                        }
-                        if ("queue" in playerActions) {
-                            TextButton(onClick = { player.page = DesktopPage.QUEUE }) { Text("Queue") }
-                        }
-                        if ("download" in playerActions) {
-                            TextButton(
-                                onClick = { player.downloadTrack(track) },
-                                enabled = !player.isDownloaded(track) && !player.isDownloading(track)
-                            ) {
-                                Text(
-                                    when {
-                                        player.isDownloaded(track) -> "Downloaded"
-                                        player.isDownloading(track) -> "Downloading"
-                                        else -> "Download"
-                                    }
-                                )
-                            }
-                        }
-                        if ("video" in playerActions) {
-                            TextButton(
-                                onClick = {
-                                    val videoUrl = track.sourceUrl
-                                        ?: track.remoteId?.let { "https://www.youtube.com/watch?v=" + it }
-                                    if (videoUrl != null) openExternalUrl(videoUrl)
-                                    else player.errorMessage = "This local track does not have an online video."
-                                },
-                                enabled = track.remoteId != null || track.sourceUrl != null
-                            ) { Text("Video") }
-                        }
-                        if ("share" in playerActions) {
-                            TextButton(onClick = {
-                                val shareValue = track.sourceUrl
-                                    ?: track.remoteId?.let { "https://music.youtube.com/watch?v=" + it }
-                                    ?: track.file.toURI().toString()
-                                runCatching {
-                                    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
-                                        java.awt.datatransfer.StringSelection(shareValue),
-                                        null
-                                    )
-                                }.onFailure {
-                                    player.errorMessage = "Could not copy the track link."
-                                }
-                            }) { Text("Share") }
-                        }
-                        if ("sleep" in playerActions) {
-                            TextButton(onClick = { showSleepTimerDialog = true }) { Text("Sleep timer") }
-                        }
-                        if ("listen_together" in playerActions) {
-                            TextButton(onClick = { player.page = DesktopPage.LISTEN_TOGETHER }) { Text("Listen Together") }
-                        }
-                        if ("visualizer" in playerActions) {
-                            TextButton(onClick = { player.updateVisualizerEnabled(!player.visualizerEnabled) }) {
-                                Text(if (player.visualizerEnabled) "Hide visualizer" else "Visualizer")
-                            }
-                        }
-                        if ("repeat" in playerActions || "repeat" in sessionActions) {
-                            TextButton(onClick = { player.repeatOne = !player.repeatOne; player.persistSettings() }) {
-                                Text(if (player.repeatOne) "Repeat one" else "Repeat")
-                            }
-                        }
-                        TextButton(onClick = { player.showLyricsOverlay = true }) { Text("Floating lyrics") }
                     }
                 }
                 if (player.playerButtonsPill) {
@@ -5125,11 +5061,24 @@ private fun MiniPlayer(player: DesktopPlayer, compact: Boolean) {
                 ),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TrackArtwork(
-                    player.currentTrack,
-                    if (compact) 42.dp else 54.dp,
-                    shapeName = player.playerArtworkShape
-                )
+                Box(Modifier.size(if (compact) 42.dp else 54.dp)) {
+                    TrackArtwork(
+                        player.currentTrack,
+                        if (compact) 42.dp else 54.dp,
+                        shapeName = player.playerArtworkShape
+                    )
+                    if (player.miniPlayerProgressStyle == "Matching cover" && player.durationMs > 0L) {
+                        Canvas(Modifier.fillMaxSize().padding(1.dp)) {
+                            drawArc(
+                                color = MaterialTheme.colorScheme.primary,
+                                startAngle = -90f,
+                                sweepAngle = 360f * (player.positionMs.toFloat() / player.durationMs.toFloat()).coerceIn(0f, 1f),
+                                useCenter = false,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                            )
+                        }
+                    }
+                }
                 Spacer(Modifier.width(if (compact) 8.dp else 12.dp))
                 Column(Modifier.width(if (compact) 118.dp else 190.dp)) {
                     Text(
@@ -5182,8 +5131,17 @@ private fun MiniPlayer(player: DesktopPlayer, compact: Boolean) {
                 Spacer(Modifier.width(if (compact) 8.dp else 18.dp))
                 Column(Modifier.weight(1f)) {
                     if (!compact) TrackVisualizer(player, 12.dp)
-                    if (player.miniPlayerProgressStyle != "None") {
-                        TrackSeekSlider(player, Modifier.fillMaxWidth().height(22.dp))
+                    when (player.miniPlayerProgressStyle) {
+                        "Line" -> TrackSeekSlider(player, Modifier.fillMaxWidth().height(22.dp))
+                        "Ring" -> if (player.durationMs > 0L) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                CircularProgressIndicator(
+                                    progress = { (player.positionMs.toFloat() / player.durationMs.toFloat()).coerceIn(0f, 1f) },
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            }
+                        }
                     }
                     if (player.playerTimes != "None") {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
