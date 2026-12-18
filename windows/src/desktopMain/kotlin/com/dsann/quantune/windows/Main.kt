@@ -1482,6 +1482,7 @@ private fun LibraryHomePage(player: DesktopPlayer) {
     LaunchedEffect(DesktopAccountSession.sessionVersion) {
         player.loadYouTubeMusicLibraryCollections()
         player.loadYouTubeMusicPlaylists()
+        player.loadYouTubeMusicLikedSongs()
     }
 
     val onlinePlaylists = player.youtubePlaylistChoices
@@ -1584,7 +1585,7 @@ private fun LibraryHomePage(player: DesktopPlayer) {
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
         )
         if (DesktopAccountSession.isConnected &&
-            (player.isLoadingYouTubeLibraryCollections || player.isLoadingYouTubePlaylists)
+            (player.isLoadingYouTubeLibraryCollections || player.isLoadingYouTubePlaylists || player.isLoadingYouTubeLikedTracks)
         ) {
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -1641,8 +1642,9 @@ private fun LibraryHomePage(player: DesktopPlayer) {
         }
 
         if (DesktopAccountSession.isConnected && onlinePlaylists.isEmpty() &&
-            onlineCollections.isEmpty() && !player.isLoadingYouTubeLibraryCollections &&
-            !player.isLoadingYouTubePlaylists
+            onlineCollections.isEmpty() && player.youtubeLikedTracks.isEmpty() &&
+            !player.isLoadingYouTubeLibraryCollections && !player.isLoadingYouTubePlaylists &&
+            !player.isLoadingYouTubeLikedTracks
         ) {
             Spacer(Modifier.height(15.dp))
             EmptyPanel(
@@ -1733,7 +1735,7 @@ private fun OnlineLikedSongsPage(player: DesktopPlayer) {
                 }
             )
             player.youtubeLikedTracks.isEmpty() && player.isLoadingYouTubeLikedTracks -> {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator()
                 }
             }
