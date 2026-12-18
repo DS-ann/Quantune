@@ -259,12 +259,14 @@ class DesktopYouTubeService {
     }
 
     fun resolveAudio(track: OnlineTrack): ResolvedOnlineAudio =
-        resolveAudio(track, "AUTO", null) { }
+        resolveAudio(track, "AUTO", null, "Auto", "m4a") { }
 
     fun resolveAudio(
         track: OnlineTrack,
         resolverPreference: String,
         preferredResolver: String? = null,
+        preferredAudioQuality: String = "Auto",
+        preferredAudioFormat: String = "m4a",
         onResolverStatus: (String) -> Unit
     ): ResolvedOnlineAudio {
         require(track.id.matches(Regex("[A-Za-z0-9_-]{11}"))) { "The online track identifier is invalid." }
@@ -276,7 +278,7 @@ class DesktopYouTubeService {
         for (route in resolverOrder(resolverPreference, preferredResolver)) {
             onResolverStatus("Trying " + resolverLabel(route) + "…")
             try {
-                val resolved = resolveWithRoute(track, route)
+                val resolved = resolveWithRoute(track, route, preferredAudioQuality, preferredAudioFormat)
                 lastResolvedResolvers[track.id] = route
                 onResolverStatus("Stream resolved with " + resolverLabel(route) + ".")
                 return resolved.copy(extractor = resolverLabel(route))
@@ -293,9 +295,14 @@ class DesktopYouTubeService {
         )
     }
 
-    private fun resolveWithRoute(track: OnlineTrack, route: String): ResolvedOnlineAudio =
+    private fun resolveWithRoute(
+        track: OnlineTrack,
+        route: String,
+        preferredAudioQuality: String = "Auto",
+        preferredAudioFormat: String = "m4a"
+    ): ResolvedOnlineAudio =
         when (route) {
-            "NEWPIPE" -> resolveNewPipeAudio(track)
+            "NEWPIPE" -> resolveNewPipeAudio(track, preferredFormat = preferredAudioFormat, preferredQuality = preferredAudioQuality)
             "INNERTUBE" -> innerTubePlaybackResolver.resolveInnerTube(track.id, track.durationMs)
             "VISIONOS" -> innerTubePlaybackResolver.resolveVisionOS(track.id, track.durationMs)
             "WEB_REMIX" -> innerTubePlaybackResolver.resolveWebRemix(track.id, track.durationMs)
@@ -316,7 +323,9 @@ class DesktopYouTubeService {
 
     private fun resolveNewPipeAudio(
         track: OnlineTrack,
-        requireM4a: Boolean = false
+        requireM4a: Boolean = false,
+        preferredFormat: String = "m4a",
+        preferredQuality: String = "Auto"
     ): ResolvedOnlineAudio {
         ensureInitialized()
         val info = StreamInfo.getInfo(ServiceList.YouTube, track.url)
@@ -348,15 +357,39 @@ class DesktopYouTubeService {
             stream.format?.mimeType.orEmpty().contains("audio/mpeg", ignoreCase = true) ||
                 stream.codec?.contains("mp3", ignoreCase = true) == true
         }
+        val flac = streams.filter { stream ->
+            stream.format?.mimeType.orEmpty().contains("audio/flac", ignoreCase = true) ||
+                stream.codec?.contains("flac", ignoreCase = true) == true
+        }
         val ogg = streams.filter { stream ->
             stream.format?.mimeType.orEmpty().contains("audio/ogg", ignoreCase = true) &&
-                stream.codec?.contains("vorbis", ignoreCase = true) == true
+                (stream.codec?.contains("vorbis", ignoreCase = true) == true ||
+                    stream.codec?.contains("opus", ignoreCase = true) == true)
         }
-        val candidates = if (requireM4a) m4a else m4a.ifEmpty { mp3 }.ifEmpty { ogg }
+        if (requireM4a && m4a.isEmpty()) {
+            throw IllegalStateException("NewPipe did not expose the compatible AAC/M4A fallback.")
+        }
+        val orderedCandidates = when (preferredFormat.lowercase(Locale.ROOT)) {
+            "mp3" -> listOf(mp3, m4a, ogg, flac)
+            "flac" -> listOf(flac, m4a, mp3, ogg)
+            "opus" -> listOf(ogg.filter { it.codec?.contains("opus", true) == true }, m4a, mp3, flac)
+            else -> listOf(m4a, mp3, ogg, flac)
+        }
+        val candidates = if (requireM4a) m4a else orderedCandidates.firstOrNull { it.isNotEmpty() }.orEmpty()
         if (candidates.isEmpty()) {
             throw IllegalStateException("NewPipe did not return a codec supported by the Windows decoder.")
         }
-        val selected = candidates.maxByOrNull { it.averageBitrate } ?: candidates.first()
+        val targetKbps = if (preferredQuality.equals("Auto", true)) null
+        else preferredQuality.substringBefore(' ').toIntOrNull()?.coerceIn(32, 512)
+        val selected = if (targetKbps == null) {
+            candidates.maxByOrNull { it.averageBitrate } ?: candidates.first()
+        } else {
+            candidates.filter { it.averageBitrate in 1..targetKbps }
+                .maxByOrNull { it.averageBitrate }
+                ?: candidates.filter { it.averageBitrate > 0 }
+                    .minByOrNull { it.averageBitrate }
+                ?: candidates.first()
+        }
         return selected.toResolved(track.durationMs)
     }
 
@@ -364,7 +397,7 @@ class DesktopYouTubeService {
         mime.contains("audio/mp4", true) || mime.contains("audio/aac", true) -> true
         mime.contains("audio/mpeg", true) -> true
         mime.contains("audio/flac", true) -> true
-        mime.contains("audio/ogg", true) -> codec.isNullOrBlank() || codec.contains("vorbis", true)
+        mime.contains("audio/ogg", true) -> codec.isNullOrBlank() || codec.contains("vorbis", true) || codec.contains("opus", true)
         else -> false
     }
 
@@ -376,7 +409,9 @@ class DesktopYouTubeService {
         onProgress: (downloadedBytes: Long, totalBytes: Long?) -> Unit = { _, _ -> },
         resolverPreference: String = "AUTO",
         onResolverStatus: (String) -> Unit = { },
-        preferredResolver: String? = null
+        preferredResolver: String? = null,
+        preferredAudioQuality: String = "Auto",
+        preferredAudioFormat: String = "m4a"
     ): File {
         ensureInitialized()
         val id = track.id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
@@ -407,7 +442,7 @@ class DesktopYouTubeService {
             if (shouldCancel()) throw CancellationException("Download cancelled.")
             onResolverStatus("Resolving with " + resolverLabel(route) + "…")
             try {
-                val resolved = resolveWithRoute(track, route)
+                val resolved = resolveWithRoute(track, route, preferredAudioQuality, preferredAudioFormat)
                 val downloaded = downloadResolvedAudio(
                     id = id,
                     resolved = resolved,
@@ -448,7 +483,8 @@ class DesktopYouTubeService {
                 resolved.mimeType.contains("audio/aac", ignoreCase = true) -> "m4a"
             resolved.mimeType.contains("audio/mpeg", ignoreCase = true) -> "mp3"
             resolved.mimeType.contains("audio/ogg", ignoreCase = true) &&
-                resolved.codec?.contains("vorbis", ignoreCase = true) != false -> "ogg"
+                (resolved.codec?.contains("vorbis", ignoreCase = true) != false ||
+                    resolved.codec?.contains("opus", ignoreCase = true) == true) -> "ogg"
             resolved.mimeType.contains("audio/flac", ignoreCase = true) -> "flac"
             else -> throw IllegalStateException(
                 "The Windows decoder does not support this stream codec: " +
