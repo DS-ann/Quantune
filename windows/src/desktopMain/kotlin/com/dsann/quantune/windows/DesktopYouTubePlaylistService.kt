@@ -151,7 +151,7 @@ internal class DesktopYouTubePlaylistService {
             "ALBUMS" -> "FEmusic_library_corpus_albums"
             "ARTISTS" -> "FEmusic_library_corpus_artists"
             "PODCASTS" -> "FEmusic_library_corpus_podcasts"
-            else -> throw IllegalArgumentException("Unsupported library collection: \${category}")
+            else -> throw IllegalArgumentException("Unsupported library collection: " + category)
         }
         val first = post("browse", JsonObject().apply {
             add("context", webRemixContext())
