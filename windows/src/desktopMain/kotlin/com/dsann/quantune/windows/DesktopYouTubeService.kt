@@ -8,7 +8,6 @@ import org.schabi.newpipe.extractor.downloader.Response
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.channel.ChannelInfoItem
 import org.schabi.newpipe.extractor.playlist.PlaylistInfoItem
-import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
 import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.StreamInfo
@@ -92,7 +91,7 @@ class DesktopYouTubeService {
         val service = ServiceList.YouTube
         val handler = service.searchQHFactory.fromQuery(
             cleanQuery,
-            listOf(YoutubeSearchQueryHandlerFactory.MUSIC_SONGS),
+            listOf("EgWKAQIIAWoMEA4QChADEAQQCRAF"),
             ""
         )
         val info = SearchInfo.getInfo(service, handler)
@@ -131,15 +130,16 @@ class DesktopYouTubeService {
         ensureInitialized()
         val normalizedCategory = category.uppercase(Locale.ROOT)
         val filter = when (normalizedCategory) {
-            "VIDEOS" -> YoutubeSearchQueryHandlerFactory.MUSIC_VIDEOS
-            "ALBUMS" -> YoutubeSearchQueryHandlerFactory.MUSIC_ALBUMS
-            "ARTISTS" -> YoutubeSearchQueryHandlerFactory.MUSIC_ARTISTS
+            "SONGS" -> "EgWKAQIIAWoMEA4QChADEAQQCRAF"
+            "VIDEOS" -> "EgWKAQIQAWoMEA4QChADEAQQCRAF"
+            "ALBUMS" -> "EgWKAQIYAWoMEA4QChADEAQQCRAF"
+            "ARTISTS" -> "EgWKAQIgAWoMEA4QChADEAQQCRAF"
             "FEATURED_PLAYLISTS" -> "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU="
             "PLAYLISTS" -> "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU="
             "PODCASTS" -> "EgWKAQJQAWoMEA4QChADEAQQCRAF"
             "EPISODES" -> "EgWKAQJIAWoMEA4QChADEAQQCRAF"
             "LIVE" -> "EgJAAQ=="
-            else -> YoutubeSearchQueryHandlerFactory.MUSIC_SONGS
+            else -> "EgWKAQIIAWoMEA4QChADEAQQCRAF"
         }
         val service = ServiceList.YouTube
         val handler = service.searchQHFactory.fromQuery(cleanQuery, listOf(filter), "")
