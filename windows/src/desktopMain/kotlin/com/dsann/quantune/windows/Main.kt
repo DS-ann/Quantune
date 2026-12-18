@@ -61,6 +61,83 @@ import kotlinx.coroutines.withTimeoutOrNull
 import javax.swing.JFileChooser
 import javax.swing.filechooser.FileNameExtensionFilter
 
+private val desktopSessionButtonNames = linkedMapOf(
+    "like" to "Like",
+    "shuffle" to "Shuffle",
+    "repeat" to "Repeat",
+    "dislike" to "Not for me",
+    "back10" to "Back 10 seconds",
+    "ahead30" to "Forward 30 seconds"
+)
+
+private val desktopPlayerButtonNames = linkedMapOf(
+    "plain_lyrics" to "Lyrics",
+    "video" to "Video",
+    "queue" to "Up next",
+    "share" to "Share",
+    "download" to "Download",
+    "like" to "Like",
+    "dislike" to "Not for me",
+    "sleep" to "Sleep timer",
+    "shuffle" to "Shuffle",
+    "listen_together" to "Listen Together",
+    "repeat" to "Repeat",
+    "visualizer" to "Visualizer"
+)
+
+@Composable
+private fun OrderedActionSettings(
+    title: String,
+    description: String,
+    selected: List<String>,
+    names: Map<String, String>,
+    minimum: Int,
+    maximum: Int,
+    fixed: Set<String> = emptySet(),
+    onSelectionChanged: (List<String>) -> Unit,
+    onMove: (Int, Int) -> Unit,
+    onRestoreDefaults: () -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+        Text(description, fontSize = 11.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+        Text("Selected · in display order", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+        selected.filter { it in names }.forEachIndexed { index, key ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = true,
+                    onCheckedChange = { enabled ->
+                        if (!enabled && key !in fixed && selected.size > minimum) onSelectionChanged(selected - key)
+                    },
+                    enabled = key !in fixed && selected.size > minimum
+                )
+                Text(names[key] ?: key, Modifier.weight(1f), fontSize = 12.sp)
+                TextButton(onClick = { onMove(index, index - 1) }, enabled = index > 0) { Text("↑") }
+                TextButton(onClick = { onMove(index, index + 1) }, enabled = index < selected.lastIndex) { Text("↓") }
+            }
+        }
+        val available = names.filterKeys { it !in selected }
+        if (available.isNotEmpty()) {
+            Text("Available actions", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            available.forEach { (key, label) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = false,
+                        enabled = selected.size < maximum,
+                        onCheckedChange = { enabled ->
+                            if (enabled && selected.size < maximum) onSelectionChanged(selected + key)
+                        }
+                    )
+                    Text(label, Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f))
+                }
+            }
+        }
+        Text(selected.size.toString() + "/" + maximum + " selected", fontSize = 10.sp, color = MaterialTheme.colorScheme.primary)
+        TextButton(onClick = onRestoreDefaults) { Text("Restore default order") }
+    }
+}
+
+
 private val Accent = Color(0xFFB69BFF)
 private val AccentDeep = Color(0xFF8D6AE6)
 
@@ -3290,6 +3367,33 @@ private fun SettingsPage(player: DesktopPlayer) {
                         desktopGestureLabel(player.miniSwipeDownAction), desktopGestureOptions(mini = true)
                     ) { player.updateGesturePreference("mini_swipe_down", desktopGestureId(it)) }
                     OutlinedButton(onClick = player::restoreDefaultGestures) { Text("Restore default actions") }
+                    HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                    OrderedActionSettings(
+                        title = "Notification actions",
+                        description = "Choose up to two actions for Windows media controls. Reorder them to change their display order.",
+                        selected = player.sessionButtons,
+                        names = desktopSessionButtonNames,
+                        minimum = 0,
+                        maximum = 2,
+                        onSelectionChanged = player::updateSessionButtons,
+                        onMove = player::moveSessionButton,
+                        onRestoreDefaults = { player.updateSessionButtons(listOf("like", "shuffle")) }
+                    )
+                    HorizontalDivider(Modifier.padding(vertical = 14.dp))
+                    OrderedActionSettings(
+                        title = "Full-player actions",
+                        description = "Choose 3–9 actions and arrange their order. Visualizer is always included.",
+                        selected = player.playerButtons,
+                        names = desktopPlayerButtonNames,
+                        minimum = 3,
+                        maximum = 9,
+                        fixed = setOf("visualizer"),
+                        onSelectionChanged = player::updatePlayerButtons,
+                        onMove = player::movePlayerButton,
+                        onRestoreDefaults = {
+                            player.updatePlayerButtons(listOf("plain_lyrics", "video", "queue", "share", "download", "listen_together", "repeat", "visualizer"))
+                        }
+                    )
                     HorizontalDivider(Modifier.padding(vertical = 12.dp))
                     SettingRow("Space", "Play or pause the current track.") { Text("Space") }
                     SettingRow("Left / Right", "Seek backward or forward by five seconds.") { Text("Left / Right") }
@@ -4714,14 +4818,45 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if ("like" in playerActions || "like" in sessionActions) {
-                            TextButton(onClick = { player.toggleLiked(track) }) {
-                                Text(if (player.isLiked(track)) "♥ Liked" else "♡ Like")
-                            }
-                        }
-                        if ("dislike" in playerActions) {
-                            TextButton(onClick = { player.toggleDisliked(track) }) {
-                                Text(if (player.isDisliked(track)) "▾ Disliked" else "▿ Dislike")
+                        val actionsInDisplayOrder = (playerActions + sessionActions).distinct()
+                        actionsInDisplayOrder.forEach { action ->
+                            when (action) {
+                                "like" -> TextButton(onClick = { player.toggleLiked(track) }) {
+                                    Text(if (player.isLiked(track)) "♥ Liked" else "♡ Like")
+                                }
+                                "dislike" -> TextButton(onClick = { player.toggleDisliked(track) }) {
+                                    Text(if (player.isDisliked(track)) "▾ Disliked" else "▿ Dislike")
+                                }
+                                "shuffle" -> TextButton(onClick = { player.shuffle = !player.shuffle; player.persistSettings() }) {
+                                    Text(if (player.shuffle) "Shuffle on" else "Shuffle")
+                                }
+                                "repeat" -> TextButton(onClick = { player.repeatOne = !player.repeatOne; player.persistSettings() }) {
+                                    Text(if (player.repeatOne) "Repeat one" else "Repeat")
+                                }
+                                "back10" -> TextButton(onClick = { player.performSessionButton("back10") }) { Text("−10 s") }
+                                "ahead30" -> TextButton(onClick = { player.performSessionButton("ahead30") }) { Text("+30 s") }
+                                "plain_lyrics" -> TextButton(onClick = { player.page = DesktopPage.LYRICS }) { Text("Lyrics") }
+                                "queue" -> TextButton(onClick = { player.page = DesktopPage.QUEUE }) { Text("Queue") }
+                                "download" -> TextButton(onClick = { player.downloadTrack(track) }, enabled = !player.isDownloaded(track) && !player.isDownloading(track)) {
+                                    Text(if (player.isDownloaded(track)) "Downloaded" else "Download")
+                                }
+                                "video" -> TextButton(onClick = {
+                                    val url = track.sourceUrl ?: track.remoteId?.let { "https://www.youtube.com/watch?v=" + it }
+                                    if (url != null) openExternalUrl(url) else player.errorMessage = "This track has no online video."
+                                }, enabled = track.remoteId != null || track.sourceUrl != null) { Text("Video") }
+                                "share" -> TextButton(onClick = {
+                                    val value = track.sourceUrl ?: track.remoteId?.let { "https://music.youtube.com/watch?v=" + it } ?: track.file.toURI().toString()
+                                    runCatching {
+                                        java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                                            java.awt.datatransfer.StringSelection(value), null
+                                        )
+                                    }.onFailure { player.errorMessage = it.message ?: "Could not copy the track link." }
+                                }) { Text("Share") }
+                                "sleep" -> TextButton(onClick = { showSleepTimerDialog = true }) { Text("Sleep timer") }
+                                "listen_together" -> TextButton(onClick = { player.page = DesktopPage.LISTEN_TOGETHER }) { Text("Listen Together") }
+                                "visualizer" -> TextButton(onClick = { player.updateVisualizerEnabled(!player.visualizerEnabled) }) {
+                                    Text(if (player.visualizerEnabled) "Hide visualizer" else "Visualizer")
+                                }
                             }
                         }
                         if ("plain_lyrics" in playerActions) {

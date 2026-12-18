@@ -586,6 +586,57 @@ class DesktopPlayer {
         return if (requested == null || requested > 128) "128 kbps" else audioQuality
     }
 
+    fun updateSessionButtons(selected: List<String>) {
+        val allowed = setOf("like", "shuffle", "repeat", "dislike", "back10", "ahead30")
+        val safe = selected.filter { it in allowed }.distinct().take(2)
+        sessionButtons = safe
+        preferences.put("session_buttons", safe.joinToString(","))
+        runCatching { preferences.flush() }
+    }
+
+    fun moveSessionButton(from: Int, to: Int) {
+        if (from !in sessionButtons.indices || to !in sessionButtons.indices) return
+        val next = sessionButtons.toMutableList()
+        val moving = next.removeAt(from)
+        next.add(to, moving)
+        updateSessionButtons(next)
+    }
+
+    fun updatePlayerButtons(selected: List<String>) {
+        val allowed = setOf(
+            "plain_lyrics", "video", "queue", "share", "download", "like",
+            "dislike", "sleep", "shuffle", "listen_together", "repeat", "visualizer"
+        )
+        val safe = selected.filter { it in allowed }.distinct().take(9).toMutableList()
+        if ("visualizer" !in safe) safe.add("visualizer")
+        while (safe.size < 3) {
+            val candidate = allowed.firstOrNull { it !in safe } ?: break
+            safe.add(candidate)
+        }
+        playerButtons = safe
+        preferences.put("player_buttons", safe.joinToString(","))
+        runCatching { preferences.flush() }
+    }
+
+    fun movePlayerButton(from: Int, to: Int) {
+        if (from !in playerButtons.indices || to !in playerButtons.indices) return
+        val next = playerButtons.toMutableList()
+        val moving = next.removeAt(from)
+        next.add(to, moving)
+        updatePlayerButtons(next)
+    }
+
+    fun performSessionButton(action: String) {
+        when (action) {
+            "like" -> currentTrack?.let(::toggleLiked)
+            "dislike" -> currentTrack?.let(::toggleDisliked)
+            "shuffle" -> { shuffle = !shuffle; persistSettings() }
+            "repeat" -> { repeatOne = !repeatOne; persistSettings() }
+            "back10" -> seek((positionMs - 10_000L).coerceAtLeast(0L))
+            "ahead30" -> seek((positionMs + 30_000L).coerceAtMost(durationMs))
+        }
+    }
+
     fun updateGesturePreference(key: String, action: String) {
         val allowedKeys = setOf(
             "cover_swipe_up", "cover_swipe_left", "cover_swipe_right",
