@@ -34,6 +34,15 @@ data class DesktopYouTubeLibraryCollection(
     val isCircle: Boolean = false
 )
 
+/** A YouTube Music song returned by the account's Liked Songs playlist. */
+data class DesktopYouTubeLibraryTrack(
+    val videoId: String,
+    val title: String,
+    val artist: String,
+    val durationMs: Long = 0L,
+    val thumbnailUrl: String? = null
+)
+
 internal class DesktopYouTubePlaylistService {
     companion object {
         private const val BASE_URL = "https://music.youtube.com/youtubei/v1"
@@ -235,6 +244,95 @@ internal class DesktopYouTubePlaylistService {
             "The YouTube Music library exceeded the safe pagination limit."
         }
         return output.values.toList()
+    }
+
+
+    /**
+     * Fetches the signed-in account's YouTube Music Liked Songs playlist.
+     * Playlist id LM is exposed by YouTube Music as browse id VLLM.
+     */
+    fun listLikedSongs(maxItems: Int = 500): List<DesktopYouTubeLibraryTrack> {
+        val first = post("browse", JsonObject().apply {
+            add("context", webRemixContext())
+            addProperty("browseId", "VLLM")
+        })
+        val output = LinkedHashMap<String, DesktopYouTubeLibraryTrack>()
+
+        fun collect(items: JsonArray?) {
+            items?.forEach { element ->
+                val root = element.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
+                val renderer = root.obj("musicResponsiveListItemRenderer") ?: return@forEach
+                val title = renderer.pathString("flexColumns.0.musicResponsiveListItemFlexColumnRenderer.text.runs.0.text")
+                    ?: return@forEach
+                val videoId = renderer.pathString("overlay.musicItemThumbnailOverlayRenderer.content.musicPlayButtonRenderer.playNavigationEndpoint.watchEndpoint.videoId")
+                    ?: renderer.pathString("navigationEndpoint.watchEndpoint.videoId")
+                    ?: renderer.pathString("flexColumns.0.musicResponsiveListItemFlexColumnRenderer.text.runs.0.navigationEndpoint.watchEndpoint.videoId")
+                    ?: return@forEach
+                if (!videoId.matches(Regex("[A-Za-z0-9_-]{11}"))) return@forEach
+                val artist = renderer.pathArray("flexColumns.1.musicResponsiveListItemFlexColumnRenderer.text.runs")
+                    ?.joinToString("") { run -> run.asJsonObjectOrNull()?.string("text").orEmpty() }
+                    ?.trim().orEmpty()
+                val duration = renderer.pathString("fixedColumns.0.musicResponsiveListItemFixedColumnRenderer.text.runs.0.text")
+                    .orEmpty()
+                val thumbnail = renderer.pathArray("thumbnail.musicThumbnailRenderer.thumbnail.thumbnails")
+                    ?.lastOrNull()?.asJsonObjectOrNull()?.string("url")
+                val durationMs = parseDurationMillis(duration)
+                output[videoId] = DesktopYouTubeLibraryTrack(
+                    videoId = videoId,
+                    title = title,
+                    artist = artist.ifBlank { "Unknown artist" },
+                    durationMs = durationMs,
+                    thumbnailUrl = thumbnail
+                )
+            }
+        }
+
+        collect(firstArray(
+            first,
+            "contents.twoColumnBrowseResultsRenderer.secondaryContents.sectionListRenderer.contents.0.musicPlaylistShelfRenderer.contents",
+            "contents.twoColumnBrowseResultsRenderer.secondaryContents.sectionListRenderer.contents.0.musicShelfRenderer.contents",
+            "contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.musicPlaylistShelfRenderer.contents",
+            "contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.musicShelfRenderer.contents",
+            "contents.sectionListRenderer.contents.0.musicPlaylistShelfRenderer.contents",
+            "contents.sectionListRenderer.contents.0.musicShelfRenderer.contents"
+        ))
+
+        var continuation =
+            first.pathString("contents.twoColumnBrowseResultsRenderer.secondaryContents.sectionListRenderer.contents.0.musicPlaylistShelfRenderer.continuations.0.nextContinuationData.continuation")
+                ?: first.pathString("contents.twoColumnBrowseResultsRenderer.secondaryContents.sectionListRenderer.contents.0.musicShelfRenderer.continuations.0.nextContinuationData.continuation")
+                ?: first.pathString("contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.musicPlaylistShelfRenderer.continuations.0.nextContinuationData.continuation")
+                ?: first.pathString("contents.singleColumnBrowseResultsRenderer.tabs.0.tabRenderer.content.sectionListRenderer.contents.0.musicShelfRenderer.continuations.0.nextContinuationData.continuation")
+        val seen = HashSet<String>()
+        var pages = 0
+        while (!continuation.isNullOrBlank() && pages < 25 && output.size < maxItems && seen.add(continuation)) {
+            pages++
+            val next = post("browse", JsonObject().apply {
+                add("context", webRemixContext())
+                addProperty("continuation", continuation)
+            })
+            collect(firstArray(
+                next,
+                "continuationContents.musicPlaylistShelfContinuation.contents",
+                "continuationContents.musicPlaylistShelfContinuation.items",
+                "continuationContents.musicShelfContinuation.contents"
+            ))
+            continuation =
+                next.pathString("continuationContents.musicPlaylistShelfContinuation.continuations.0.nextContinuationData.continuation")
+                    ?: next.pathString("continuationContents.musicShelfContinuation.continuations.0.nextContinuationData.continuation")
+        }
+        return output.values.take(maxItems.coerceIn(1, 2000)).toList()
+    }
+
+    private fun parseDurationMillis(value: String): Long {
+        val parts = value.trim().split(':')
+        val seconds = runCatching {
+            when (parts.size) {
+                2 -> parts[0].toLong() * 60L + parts[1].toLong()
+                3 -> parts[0].toLong() * 3600L + parts[1].toLong() * 60L + parts[2].toLong()
+                else -> 0L
+            }
+        }.getOrDefault(0L)
+        return seconds.coerceAtLeast(0L) * 1000L
     }
 
     private fun collectPlaylistItems(
