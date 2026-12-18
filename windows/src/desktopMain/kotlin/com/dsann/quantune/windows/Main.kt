@@ -976,15 +976,32 @@ private fun DesktopOnlineSearchResultRow(player: DesktopPlayer, item: DesktopOnl
         shape = desktopRoundedShape(15.dp),
         color = MaterialTheme.colorScheme.surface
     ) {
+        val artworkTrack = remember(item.url) { player.artworkTrackForSearchResult(item) }
+        var artwork by remember(item.url) { mutableStateOf<ImageBitmap?>(null) }
+        LaunchedEffect(item.url) {
+            artwork = withContext(Dispatchers.IO) {
+                DesktopArtworkCache.readBytes(artworkTrack)?.let { bytes ->
+                    runCatching { ImageIO.read(ByteArrayInputStream(bytes))?.toComposeImageBitmap() }.getOrNull()
+                }
+            }
+        }
         Row(
             Modifier.fillMaxWidth().heightIn(min = 66.dp).padding(horizontal = 13.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceVariant, desktopRoundedShape(12.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(glyph, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+            if (artwork != null) {
+                Image(
+                    bitmap = artwork!!,
+                    contentDescription = item.title + " artwork",
+                    modifier = Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, desktopRoundedShape(12.dp))
+                )
+            } else {
+                Box(
+                    Modifier.size(48.dp).background(MaterialTheme.colorScheme.surfaceVariant, desktopRoundedShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(glyph, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+                }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

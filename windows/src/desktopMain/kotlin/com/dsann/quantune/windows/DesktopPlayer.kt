@@ -802,6 +802,16 @@ class DesktopPlayer {
         }, "Quantune Windows online search").apply { isDaemon = true; start() }
     }
 
+    fun artworkTrackForSearchResult(item: DesktopOnlineSearchItem): Track {
+        val safeName = item.url.hashCode().toUInt().toString(16)
+        return Track(
+            file = File(onlineCacheDirectory, "search-artwork-" + safeName + ".pending"),
+            title = item.title,
+            artist = item.subtitle,
+            thumbnailUrl = item.thumbnailUrl
+        )
+    }
+
     fun openOnlineBrowseResult(item: DesktopOnlineSearchItem) {
         val track = item.track
         if (track != null) {
