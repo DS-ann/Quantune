@@ -3060,6 +3060,612 @@ private fun SettingsPage(player: DesktopPlayer) {
 
 }
 
+
+@Composable
+private fun SettingsGroupHeading(title: String, subtitle: String? = null) {
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 6.dp)) {
+        Text(
+            title.uppercase(Locale.ROOT),
+            fontSize = 10.sp,
+            letterSpacing = 1.35.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Spacer(Modifier.height(3.dp))
+            Text(
+                subtitle,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingChoiceRow(
+    title: String,
+    description: String,
+    selected: String,
+    options: List<String>,
+    onSelected: (String) -> Unit
+) {
+    var expanded by remember(title) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                description,
+                fontSize = 11.sp,
+                lineHeight = 15.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+            )
+        }
+        Box {
+            OutlinedButton(onClick = { expanded = true }, shape = desktopRoundedShape(13.dp)) {
+                Text(selected, maxLines = 1)
+                Spacer(Modifier.width(4.dp))
+                Text("⌄")
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option) },
+                        leadingIcon = {
+                            if (option == selected) Text("✓", color = MaterialTheme.colorScheme.primary)
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelected(option)
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingSwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    SettingRow(title, description) {
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun AppearanceSettingsPage(player: DesktopPlayer) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(
+            "Change how the player and app look. Choose layouts, button styles, colours and text settings.",
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+        )
+        SettingsGroupHeading("Your looks")
+        SettingsGroupHeading("Theme", "The same palette and colour profile used throughout Quantune.")
+        SettingChoiceRow(
+            "Theme mode",
+            "Follow Windows, or choose a fixed light or dark appearance.",
+            player.themeMode.replaceFirstChar { it.uppercase() },
+            listOf("System", "Light", "Dark")
+        ) { player.updateThemeMode(it.lowercase(Locale.ROOT)) }
+        SettingSwitchRow(
+            "Pure AMOLED black",
+            "Use black app surfaces in dark mode.",
+            player.amoledBlack
+        ) {
+            player.amoledBlack = it
+            player.persistSettings()
+        }
+        SettingSwitchRow(
+            "Dynamic album theme",
+            "Use album artwork colours for the player where artwork accents are available.",
+            player.dynamicAlbumTheme
+        ) {
+            player.dynamicAlbumTheme = it
+            player.persistSettings()
+        }
+
+        SettingsGroupHeading("Colour palette")
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            listOf(
+                "Ocean", "Violet", "Emerald", "Amber", "Rose", "Monochrome",
+                "Crimson", "Teal", "Cyan", "Indigo", "Lime", "Graphite"
+            ).forEach { preset ->
+                FilterChip(
+                    selected = player.appearancePreset == preset,
+                    onClick = {
+                        player.appearancePreset = preset
+                        player.persistSettings()
+                    },
+                    label = { Text(preset) }
+                )
+            }
+        }
+        SettingChoiceRow(
+            "Genre card gradient",
+            "Choose the gradient used for browse and mood cards.",
+            player.genreGradientStyle,
+            listOf("Theme", "Aurora", "Ocean", "Sunset", "Forest", "Berry")
+        ) {
+            player.genreGradientStyle = it
+            player.persistSettings()
+        }
+        var customHex by remember(player.customAccentColor) { mutableStateOf(player.customAccentColor) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = customHex,
+                onValueChange = { customHex = it.take(7) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("Custom accent · #RRGGBB") }
+            )
+            Spacer(Modifier.width(8.dp))
+            Button(
+                onClick = {
+                    val normalized = customHex.trim().uppercase(Locale.ROOT).let {
+                        if (it.startsWith("#")) it else "#" + it
+                    }
+                    if (normalized.matches(Regex("#[0-9A-F]{6}"))) {
+                        player.customAccentColor = normalized
+                        player.appearancePreset = "Custom"
+                        player.persistSettings()
+                    }
+                },
+                enabled = customHex.trim().removePrefix("#").matches(Regex("[0-9A-Fa-f]{6}"))
+            ) { Text("Apply") }
+        }
+
+        SettingsGroupHeading("Full screen player", "Landscape uses the same player controls with artwork and lyrics arranged side by side.")
+        SettingChoiceRow(
+            "Player layout",
+            "Choose the visual treatment for the album artwork.",
+            player.playerLayout,
+            listOf("Standard", "Vinyl", "Cassette")
+        ) {
+            player.playerLayout = it
+            player.persistSettings()
+        }
+        SettingChoiceRow(
+            "Player artwork shape",
+            "Choose the shape used for the main player artwork.",
+            player.playerArtworkShape,
+            listOf("Rounded", "Square", "Circle", "Squircle", "Flower", "Cookie", "Arch", "Slanted")
+        ) {
+            player.playerArtworkShape = it
+            player.persistSettings()
+        }
+        SettingChoiceRow(
+            "Player background",
+            "Use the artwork treatment or the app surface.",
+            player.playerBackgroundStyle,
+            listOf("Artwork", "Theme")
+        ) {
+            player.playerBackgroundStyle = it
+            player.persistSettings()
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Artwork size", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Scale the main album artwork without changing its aspect ratio.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+            }
+            Text((player.playerArtworkScale * 100f).toInt().toString() + "%", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = player.playerArtworkScale,
+            onValueChange = { player.playerArtworkScale = it },
+            onValueChangeFinished = player::persistSettings,
+            valueRange = 0.65f..1f
+        )
+        SettingChoiceRow(
+            "Playing animation",
+            "Choose the artwork animation shown while a track is playing.",
+            player.nowPlayingCoverAnimation,
+            listOf("None", "Bars", "Wave", "Pulse", "Vinyl")
+        ) {
+            player.nowPlayingCoverAnimation = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Title alignment", "Place the song title on the left or in the centre.", player.playerTitleAlign, listOf("Left", "Centered")) {
+            player.playerTitleAlign = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Title size", "Change the size of the song title.", player.playerTitleSize, listOf("Small", "Medium", "Large")) {
+            player.playerTitleSize = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Title weight", "Choose how thin or bold the song title looks.", player.playerTitleWeight, listOf("Light", "Regular", "Bold")) {
+            player.playerTitleWeight = it
+            player.persistSettings()
+        }
+        SettingSwitchRow("Scrolling titles", "Move long song titles instead of truncating them.", player.playerTitleScroll) {
+            player.playerTitleScroll = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Time labels", "Show elapsed time, time remaining, both or neither.", player.playerTimes, listOf("Both", "Elapsed", "Time left", "None")) {
+            player.playerTimes = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Progress style", "Choose a thin line, line, waveform or segmented blocks.", player.scrubberStyle, listOf("Hairline", "Line", "Waveform", "Segmented Block")) {
+            player.scrubberStyle = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Progress colour", "Use the app accent or white.", player.scrubberColor, listOf("Accent", "White", "Cover")) {
+            player.scrubberColor = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Progress marker", "Choose the progress marker.", player.scrubberThumbStyle, listOf("Dot", "Line", "Ring", "None")) {
+            player.scrubberThumbStyle = it
+            player.persistSettings()
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Progress thickness", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Adjust the visual weight of the progress indicator.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+            }
+            Text(String.format(Locale.US, "%.2f×", player.scrubberThickness), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = player.scrubberThickness,
+            onValueChange = { player.scrubberThickness = it },
+            onValueChangeFinished = player::persistSettings,
+            valueRange = 0.5f..2f
+        )
+        SettingChoiceRow("Button presentation", "Choose the shape behind player action buttons.", player.playerButtonStyle, listOf("Round", "Pill", "None", "Square")) {
+            player.playerButtonStyle = it
+            player.persistSettings()
+        }
+        SettingSwitchRow("Group player buttons", "Place player actions in one capsule group.", player.playerButtonsPill) {
+            player.playerButtonsPill = it
+            player.persistSettings()
+        }
+        Text("Player actions", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Text("Choose which actions appear in the player.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+        val actionOptions = listOf(
+            "plain_lyrics" to "Lyrics",
+            "video" to "Video",
+            "queue" to "Queue",
+            "share" to "Share",
+            "download" to "Download",
+            "like" to "Like",
+            "dislike" to "Dislike",
+            "sleep" to "Sleep",
+            "shuffle" to "Shuffle",
+            "listen_together" to "Listen Together",
+            "repeat" to "Repeat",
+            "visualizer" to "Visualizer"
+        )
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            actionOptions.forEach { (key, label) ->
+                FilterChip(
+                    selected = key in player.playerButtons,
+                    onClick = {
+                        player.playerButtons = if (key in player.playerButtons) player.playerButtons - key else player.playerButtons + key
+                        player.persistSettings()
+                    },
+                    label = { Text(label) }
+                )
+            }
+        }
+
+        SettingsGroupHeading("Mini player")
+        SettingChoiceRow("Mini player style", "Choose the bottom mini-player presentation.", player.miniPlayerStyle, listOf("Card", "Flat", "Compact", "Pill")) {
+            player.miniPlayerStyle = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Mini-player button shape", "Choose the background behind playback buttons.", player.miniPlayerControlShape, listOf("Circle", "Rounded", "Pill", "None")) {
+            player.miniPlayerControlShape = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Mini-player icon set", "Choose the previous, play/pause and next icon style.", player.miniPlayerControlIcons, listOf("Classic", "Chevron", "Seek")) {
+            player.miniPlayerControlIcons = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Mini-player progress", "Show progress as a ring, line, fill, matching artwork or none.", player.miniPlayerProgressStyle, listOf("Ring", "Line", "Fill", "Matching cover", "None")) {
+            player.miniPlayerProgressStyle = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Minimizer background", "Use the app theme or artwork-backed minimizer surface.", player.minimizerBackgroundStyle, listOf("Theme", "Artwork")) {
+            player.minimizerBackgroundStyle = it
+            player.persistSettings()
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Minimizer artwork size", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Set the artwork size in the compact floating player.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+            }
+            Text(player.minimizerCompactArtworkSize.toInt().toString() + " dp", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = player.minimizerCompactArtworkSize,
+            onValueChange = { player.minimizerCompactArtworkSize = it },
+            onValueChangeFinished = player::persistSettings,
+            valueRange = 20f..70f
+        )
+
+        SettingsGroupHeading("Lyrics")
+        SettingSwitchRow("Show synced lyrics in player", "Show the current lyric line in the compact player when synced lyrics are available.", player.showSyncedLyricsInPlayer) {
+            player.showSyncedLyricsInPlayer = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Lyrics text size", "Change the size of the lyrics in the full player.", player.lyricsTextSize, listOf("Smaller", "Small", "Medium", "Large", "Larger")) {
+            player.lyricsTextSize = it
+            player.persistSettings()
+        }
+        SettingSwitchRow("Animated cadence", "Emphasise the active sung line as karaoke highlighting advances.", player.lyricsCadenceEnabled) {
+            player.lyricsCadenceEnabled = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Lyrics colour", "Choose gradient, UI-matching or white lyrics.", player.lyricsColorStyle, listOf("Dynamic (Gradient)", "Home Studio Gradient", "Gradient", "UI Matching", "White")) {
+            player.lyricsColorStyle = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Lyrics alignment", "Choose original alignment, left or centre.", player.lyricsAlignment, listOf("Original", "Left", "Center")) {
+            player.lyricsAlignment = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Lyrics font", "Choose the lyric typeface.", player.lyricsFontFamily, listOf("Rounded", "Sans", "Serif", "Mono")) {
+            player.lyricsFontFamily = it
+            player.persistSettings()
+        }
+
+        SettingsGroupHeading("Text and layout")
+        SettingChoiceRow("Interface font", "Choose the typeface used throughout Quantune.", player.uiFontFamily, listOf("Cursive", "Roboto", "Sans", "Serif", "Monospace")) {
+            player.uiFontFamily = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Font weight", "Choose how thin or bold interface text appears.", player.uiFontWeight, listOf("Default", "Lighter", "Bolder")) {
+            player.uiFontWeight = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Letter spacing", "Change the spacing between interface characters.", player.uiLetterSpacing, listOf("Tight", "Normal", "Wide")) {
+            player.uiLetterSpacing = it
+            player.persistSettings()
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Global font size", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Live preview · AaBb 123", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+            }
+            Text((player.uiFontScale * 100f).toInt().toString() + "%", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = player.uiFontScale,
+            onValueChange = { player.uiFontScale = it },
+            onValueChangeFinished = player::persistSettings,
+            valueRange = 0.85f..1.30f
+        )
+        SettingChoiceRow("Interface corners", "Choose how rounded menus, cards and buttons appear.", player.uiCornerStyle, listOf("Tight", "Soft", "Round")) {
+            player.uiCornerStyle = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Screen spacing", "Compact shows more content; Large adds more room around controls.", player.uiDensity, listOf("Compact", "Comfortable", "Large")) {
+            player.uiDensity = it
+            player.persistSettings()
+        }
+        SettingSwitchRow("Thin song dividers", "Show a thin separator between track rows.", player.taperedSongDividers) {
+            player.taperedSongDividers = it
+            player.persistSettings()
+        }
+
+        SettingsGroupHeading("Navigation")
+        SettingChoiceRow("Navigation labels", "Always show labels, show only the selected label or hide them.", player.navLabelsMode, listOf("Always", "Selected", "Never")) {
+            player.navLabelsMode = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Dock style", "Choose the Windows navigation rail surface.", player.navBarStyle, listOf("Floating", "Docked", "Minimal")) {
+            player.navBarStyle = it
+            player.persistSettings()
+        }
+        SettingChoiceRow("Dock size", "Choose the height of navigation items.", player.navBarSize, listOf("Compact", "Standard", "Tall")) {
+            player.navBarSize = it
+            player.persistSettings()
+        }
+    }
+}
+
+@Composable
+private fun BackupRestoreSettingsPage(player: DesktopPlayer) {
+    var restoreCandidate by remember { mutableStateOf<File?>(null) }
+    var status by remember { mutableStateOf("Export your settings and library references. Audio files and playback cache are not included.") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Move your Quantune appearance, player settings, local library references, playlists and favourites between installations.",
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+        )
+        Surface(shape = desktopRoundedShape(18.dp), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                SettingSwitchRow(
+                    "Include listening history",
+                    "Export only the latest 200 listening entries.",
+                    player.includeListeningHistoryInBackup
+                ) {
+                    player.includeListeningHistoryInBackup = it
+                    player.persistSettings()
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = {
+                            val chooser = JFileChooser().apply {
+                                dialogTitle = "Export Quantune backup"
+                                dialogType = JFileChooser.SAVE_DIALOG
+                                fileFilter = FileNameExtensionFilter("Quantune backup (*.qbackup)", "qbackup")
+                                selectedFile = File(System.getProperty("user.home"), "Quantune-Backup.qbackup")
+                            }
+                            if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
+                                var target = chooser.selectedFile
+                                if (!target.name.endsWith(".qbackup", true)) {
+                                    target = File(target.parentFile, target.name + ".qbackup")
+                                }
+                                busy = true
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            DesktopBackupService.export(target, player.includeListeningHistoryInBackup)
+                                        }
+                                    }
+                                    busy = false
+                                    status = result.fold(
+                                        { "Backup exported to " + target.absolutePath },
+                                        { "Backup failed: " + (it.message ?: "Unknown error") }
+                                    )
+                                }
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (busy) "Working…" else "Export Settings & Library") }
+                    OutlinedButton(
+                        onClick = {
+                            val chooser = JFileChooser().apply {
+                                dialogTitle = "Import Quantune backup"
+                                fileFilter = FileNameExtensionFilter("Quantune backup (*.qbackup)", "qbackup")
+                            }
+                            if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+                                restoreCandidate = chooser.selectedFile
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Import Settings & Library") }
+                }
+            }
+        }
+        Text(status, fontSize = 11.sp, lineHeight = 16.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f))
+        Text(
+            "Backups do not contain downloaded audio, temporary stream cache files or YouTube sign-in credentials. Local tracks are restored as file references and must remain available at the same paths.",
+            fontSize = 10.sp,
+            lineHeight = 15.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f)
+        )
+    }
+
+    restoreCandidate?.let { backup ->
+        AlertDialog(
+            onDismissRequest = { restoreCandidate = null },
+            title = { Text("Restore Quantune backup?") },
+            text = {
+                Text("This replaces the current Windows preferences and library references with " + backup.name + ". Export the current installation first if you may need to return to it.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        restoreCandidate = null
+                        busy = true
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                runCatching { DesktopBackupService.restore(backup) }
+                            }
+                            result.onSuccess {
+                                player.refreshSettingsAfterRestore()
+                                status = "Restored " + it.preferenceCount + " settings and " + it.childNodeCount +
+                                    " nested data groups. Restart playback if a restored item does not immediately appear."
+                            }.onFailure {
+                                status = "Restore failed: " + (it.message ?: "Unknown error")
+                            }
+                            busy = false
+                        }
+                    }
+                ) { Text("Restore") }
+            },
+            dismissButton = {
+                TextButton(onClick = { restoreCandidate = null }) { Text("Cancel") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun FeedbackSettingsPage() {
+    val debugInfo = remember {
+        buildString {
+            appendLine("Device: Windows")
+            appendLine("OS: " + System.getProperty("os.name") + " " + System.getProperty("os.version"))
+            appendLine("Architecture: " + System.getProperty("os.arch"))
+            appendLine("Java runtime: " + System.getProperty("java.version"))
+            appendLine("Quantune version: " + DesktopBuildMetadata.version)
+        }.trim()
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Help improve Quantune by reporting a reproducible issue or suggesting a feature.",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+        )
+        LibraryDestinationTile(
+            "Report a bug",
+            "Open the Quantune issue form with Windows diagnostics.",
+            "!",
+            Modifier.fillMaxWidth()
+        ) {
+            val title = java.net.URLEncoder.encode("[Bug] ", "UTF-8")
+            val body = java.net.URLEncoder.encode(
+                "## Description\n\n\n## Windows information\n" + debugInfo + "\n\n## Steps to reproduce\n1.\n2.\n3.\n",
+                "UTF-8"
+            )
+            openExternalUrl("https://github.com/DS-ann/Quantune/issues/new?title=" + title + "&body=" + body)
+        }
+        LibraryDestinationTile(
+            "Request a feature",
+            "Suggest a change to Quantune.",
+            "+",
+            Modifier.fillMaxWidth()
+        ) {
+            val title = java.net.URLEncoder.encode("[Feature] ", "UTF-8")
+            val body = java.net.URLEncoder.encode("## Feature description\n\n\n## Why is this needed?\n\n", "UTF-8")
+            openExternalUrl("https://github.com/DS-ann/Quantune/issues/new?title=" + title + "&body=" + body)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = {
+                java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                    java.awt.datatransfer.StringSelection(debugInfo),
+                    null
+                )
+            }) { Text("Copy debug information") }
+            OutlinedButton(onClick = {
+                val chooser = JFileChooser().apply {
+                    dialogTitle = "Export Quantune diagnostics"
+                    dialogType = JFileChooser.SAVE_DIALOG
+                    fileFilter = FileNameExtensionFilter("Text file (*.txt)", "txt")
+                    selectedFile = File(System.getProperty("user.home"), "Quantune-Diagnostics.txt")
+                }
+                if (chooser.showSaveDialog(null) == JFileChooser.APPROVE_OPTION) {
+                    val target = chooser.selectedFile
+                    runCatching { target.writeText(debugInfo + System.lineSeparator()) }
+                        .onFailure { error -> java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                            java.awt.datatransfer.StringSelection(debugInfo), null
+                        ) }
+                }
+            }) { Text("Export diagnostics") }
+        }
+        Text(debugInfo, fontSize = 10.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+    }
+}
+
 @Composable
 private fun SettingRow(title: String, description: String, control: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
