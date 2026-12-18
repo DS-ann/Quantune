@@ -4781,7 +4781,10 @@ private fun FullPlayerPage(player: DesktopPlayer) {
     val timeline = remember(track?.identity, displayedLyrics.size, player.showTranslatedLyrics) {
         LineSyncedLyricTimeline.build(displayedLyrics)
     }
-    val activeIndex = LineSyncedLyricTimeline.activeLineIndexAtStart(timeline, player.positionMs, player.durationMs)
+    var showSyncControls by remember(track?.identity) { mutableStateOf(false) }
+    var lyricsSyncOffsetMs by remember(track?.identity) { mutableLongStateOf(0L) }
+    val lyricsPositionMs = (player.positionMs - lyricsSyncOffsetMs).coerceAtLeast(0L)
+    val activeIndex = LineSyncedLyricTimeline.activeLineIndexAtStart(timeline, lyricsPositionMs, player.durationMs)
     val lyricsListState = rememberLazyListState()
     LaunchedEffect(track?.identity, activeIndex, displayedLyrics.size) {
         if (activeIndex >= 0 && activeIndex < displayedLyrics.size) {
@@ -4909,6 +4912,65 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                     TrackVisualizer(player, 16.dp)
                 }
 
+                val playerActions = player.playerButtons
+                val actionsSurface: @Composable () -> Unit = {
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        playerActions.forEach { action ->
+                            when (action) {
+                                "lyrics" -> TextButton(onClick = { player.showLyricsOverlay = true }) { Text("Floating lyrics") }
+                                "like" -> TextButton(onClick = { player.toggleLiked(track) }) {
+                                    Text(if (player.isLiked(track)) "♥ Liked" else "♡ Like")
+                                }
+                                "dislike" -> TextButton(onClick = { player.toggleDisliked(track) }) {
+                                    Text(if (player.isDisliked(track)) "▾ Disliked" else "▿ Dislike")
+                                }
+                                "shuffle" -> TextButton(onClick = { player.shuffle = !player.shuffle; player.persistSettings() }) {
+                                    Text(if (player.shuffle) "Shuffle on" else "Shuffle")
+                                }
+                                "repeat" -> TextButton(onClick = { player.repeatOne = !player.repeatOne; player.persistSettings() }) {
+                                    Text(if (player.repeatOne) "Repeat one" else "Repeat")
+                                }
+                                "plain_lyrics" -> TextButton(onClick = { player.page = DesktopPage.LYRICS }) { Text("Lyrics") }
+                                "queue" -> TextButton(onClick = { player.page = DesktopPage.QUEUE }) { Text("Queue") }
+                                "download" -> TextButton(
+                                    onClick = { player.downloadTrack(track) },
+                                    enabled = !player.isDownloaded(track) && !player.isDownloading(track)
+                                ) { Text(if (player.isDownloaded(track)) "Downloaded" else "Download") }
+                                "video" -> TextButton(onClick = {
+                                    val url = track.sourceUrl ?: track.remoteId?.let { "https://www.youtube.com/watch?v=$it" }
+                                    if (url != null) openExternalUrl(url) else player.errorMessage = "This track has no online video."
+                                }, enabled = track.remoteId != null || track.sourceUrl != null) { Text("Video") }
+                                "share" -> TextButton(onClick = {
+                                    val value = track.sourceUrl ?: track.remoteId?.let { "https://music.youtube.com/watch?v=$it" } ?: track.file.toURI().toString()
+                                    runCatching {
+                                        java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
+                                            java.awt.datatransfer.StringSelection(value), null
+                                        )
+                                    }.onFailure { player.errorMessage = it.message ?: "Could not copy the track link." }
+                                }) { Text("Share") }
+                                "sleep" -> TextButton(onClick = { showSleepTimerDialog = true }) { Text("Sleep timer") }
+                                "listen_together" -> TextButton(onClick = { player.page = DesktopPage.LISTEN_TOGETHER }) { Text("Listen Together") }
+                                "visualizer" -> TextButton(onClick = { player.updateVisualizerEnabled(!player.visualizerEnabled) }) {
+                                    Text(if (player.visualizerEnabled) "Hide visualizer" else "Visualizer")
+                                }
+                            }
+                        }
+                    }
+                }
+                if (player.playerButtonsPill) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f)
+                    ) { Box(Modifier.padding(horizontal = 5.dp, vertical = 0.dp)) { actionsSurface() } }
+                } else {
+                    actionsSurface()
+                }
+
                 Spacer(Modifier.height(7.dp))
                 TrackSeekSlider(player, Modifier.fillMaxWidth().padding(horizontal = 12.dp).height(26.dp))
 
@@ -4977,64 +5039,7 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                     modifier = Modifier.height(28.dp)
                 ) { Text("⌄  Up next", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)) }
 
-                val playerActions = player.playerButtons
-                val actionsSurface: @Composable () -> Unit = {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        playerActions.forEach { action ->
-                            when (action) {
-                                "lyrics" -> TextButton(onClick = { player.showLyricsOverlay = true }) { Text("Floating lyrics") }
-                                "like" -> TextButton(onClick = { player.toggleLiked(track) }) {
-                                    Text(if (player.isLiked(track)) "♥ Liked" else "♡ Like")
-                                }
-                                "dislike" -> TextButton(onClick = { player.toggleDisliked(track) }) {
-                                    Text(if (player.isDisliked(track)) "▾ Disliked" else "▿ Dislike")
-                                }
-                                "shuffle" -> TextButton(onClick = { player.shuffle = !player.shuffle; player.persistSettings() }) {
-                                    Text(if (player.shuffle) "Shuffle on" else "Shuffle")
-                                }
-                                "repeat" -> TextButton(onClick = { player.repeatOne = !player.repeatOne; player.persistSettings() }) {
-                                    Text(if (player.repeatOne) "Repeat one" else "Repeat")
-                                }
-                                "plain_lyrics" -> TextButton(onClick = { player.page = DesktopPage.LYRICS }) { Text("Lyrics") }
-                                "queue" -> TextButton(onClick = { player.page = DesktopPage.QUEUE }) { Text("Queue") }
-                                "download" -> TextButton(
-                                    onClick = { player.downloadTrack(track) },
-                                    enabled = !player.isDownloaded(track) && !player.isDownloading(track)
-                                ) { Text(if (player.isDownloaded(track)) "Downloaded" else "Download") }
-                                "video" -> TextButton(onClick = {
-                                    val url = track.sourceUrl ?: track.remoteId?.let { "https://www.youtube.com/watch?v=$it" }
-                                    if (url != null) openExternalUrl(url) else player.errorMessage = "This track has no online video."
-                                }, enabled = track.remoteId != null || track.sourceUrl != null) { Text("Video") }
-                                "share" -> TextButton(onClick = {
-                                    val value = track.sourceUrl ?: track.remoteId?.let { "https://music.youtube.com/watch?v=$it" } ?: track.file.toURI().toString()
-                                    runCatching {
-                                        java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(
-                                            java.awt.datatransfer.StringSelection(value), null
-                                        )
-                                    }.onFailure { player.errorMessage = it.message ?: "Could not copy the track link." }
-                                }) { Text("Share") }
-                                "sleep" -> TextButton(onClick = { showSleepTimerDialog = true }) { Text("Sleep timer") }
-                                "listen_together" -> TextButton(onClick = { player.page = DesktopPage.LISTEN_TOGETHER }) { Text("Listen Together") }
-                                "visualizer" -> TextButton(onClick = { player.updateVisualizerEnabled(!player.visualizerEnabled) }) {
-                                    Text(if (player.visualizerEnabled) "Hide visualizer" else "Visualizer")
-                                }
-                            }
-                        }
-                    }
-                }
-                if (player.playerButtonsPill) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.055f)
-                    ) { Box(Modifier.padding(horizontal = 5.dp, vertical = 0.dp)) { actionsSurface() } }
-                } else {
-                    actionsSurface()
-                }
+
                 if (player.downloadStatusMessage.isNotBlank() && player.isDownloading(track)) {
                     Text(
                         player.downloadStatusMessage,
@@ -5062,6 +5067,9 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                             maxLines = 1
                         )
                     }
+                    TextButton(onClick = { showSyncControls = !showSyncControls }, enabled = player.lyricsAreSynced) {
+                        Text("Sync", fontSize = 11.sp, color = if (showSyncControls) Accent else MaterialTheme.colorScheme.onSurface)
+                    }
                     TextButton(
                         onClick = player::reloadLyrics,
                         enabled = track != null && !player.isLyricsLoading
@@ -5074,6 +5082,29 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                         TextButton(onClick = { player.showTranslatedLyrics = !player.showTranslatedLyrics }) {
                             Text(if (player.showTranslatedLyrics) "Original" else "Translation", fontSize = 11.sp)
                         }
+                    }
+                }
+
+                if (showSyncControls && player.lyricsAreSynced) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text("Lyrics sync", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(
+                            onClick = { lyricsSyncOffsetMs = (lyricsSyncOffsetMs - 250L).coerceIn(-10000L, 10000L) }
+                        ) { Text("−0.25s", fontSize = 10.sp) }
+                        Text(
+                            String.format(Locale.US, "%+.2fs", lyricsSyncOffsetMs / 1000f),
+                            fontSize = 10.sp,
+                            color = Accent
+                        )
+                        TextButton(
+                            onClick = { lyricsSyncOffsetMs = (lyricsSyncOffsetMs + 250L).coerceIn(-10000L, 10000L) }
+                        ) { Text("+0.25s", fontSize = 10.sp) }
+                        TextButton(onClick = { lyricsSyncOffsetMs = 0L }) { Text("Reset", fontSize = 10.sp) }
                     }
                 }
 
@@ -5137,7 +5168,7 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                                 buildTimedLyricText(
                                     line.content,
                                     line.words,
-                                    player.positionMs,
+                                    lyricsPositionMs,
                                     active,
                                     MaterialTheme.colorScheme.onSurface,
                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
@@ -5145,7 +5176,7 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(enabled = player.lyricsAreSynced) { player.seek(line.startTimeMs) }
+                                    .clickable(enabled = player.lyricsAreSynced) { player.seek((line.startTimeMs + lyricsSyncOffsetMs).coerceAtLeast(0L)) }
                                     .padding(horizontal = 8.dp, vertical = 5.dp),
                                 fontSize = if (active) {
                                     when (player.lyricsTextSize) {
