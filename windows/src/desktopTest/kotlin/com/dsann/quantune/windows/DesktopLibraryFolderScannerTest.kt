@@ -45,6 +45,30 @@ class DesktopLibraryFolderScannerTest {
     }
 
     @Test
+    fun excludesExplicitlyHiddenSubfolders() {
+        val root = Files.createTempDirectory("quantune-library-exclusions").toFile()
+        try {
+            val visible = File(root, "Album/visible.mp3").apply {
+                parentFile.mkdirs()
+                writeBytes(byteArrayOf(1, 2, 3))
+            }
+            val hiddenFolder = File(root, "Album/Private").apply { mkdirs() }
+            File(hiddenFolder, "hidden.mp3").writeBytes(byteArrayOf(1, 2, 3))
+
+            val result = DesktopLibraryFolderScanner.scan(
+                root,
+                ignoreHidden = false,
+                excludedFolders = listOf(hiddenFolder)
+            )
+
+            assertEquals(listOf(visible.canonicalFile), result.files)
+            assertEquals(1, result.skippedExcludedCount)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun limitsReturnedAudioAndRejectsMissingFolder() {
         val root = Files.createTempDirectory("quantune-library-limit").toFile()
         try {

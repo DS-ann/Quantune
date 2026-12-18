@@ -3132,6 +3132,34 @@ private fun SettingsPage(player: DesktopPlayer) {
             player.updateMinimumAudioDuration(it.substringBefore(' ').toIntOrNull() ?: 30)
         }
         HorizontalDivider(Modifier.padding(vertical = 18.dp))
+        SettingsGroupHeading("Hidden folders", "Exclude specific folders from every configured music source.")
+        if (player.hiddenLibraryFolderPaths.isEmpty()) {
+            Text("No excluded folders. All visible folders inside your music sources can be scanned.", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+        } else {
+            player.hiddenLibraryFolderPaths.forEach { hiddenPath ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(File(hiddenPath).name.ifBlank { hiddenPath }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(hiddenPath, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f), maxLines = 2)
+                    }
+                    TextButton(onClick = { player.removeHiddenLibraryFolder(hiddenPath) }) { Text("Unhide") }
+                }
+            }
+        }
+        OutlinedButton(onClick = { chooseMusicFolderPath(player::addHiddenLibraryFolder) }) {
+            Text("Add hidden folder")
+        }
+        SettingsGroupHeading("Downloads", "Choose where permanent offline audio downloads are stored.")
+        Text(
+            player.downloadFolderPath,
+            fontSize = 10.sp,
+            lineHeight = 14.sp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
+        )
+        OutlinedButton(onClick = { chooseMusicFolderPath(player::updateDownloadFolder) }) {
+            Text("Change download folder")
+        }
+        HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Android data migration", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(
             "Import playlist metadata, YouTube-backed playlist tracks and listening history from a copied Quantune Android Room database. Android-local media IDs cannot be mapped to files on this PC.",
