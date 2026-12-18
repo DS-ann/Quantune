@@ -940,6 +940,16 @@ private fun LibraryPage(player: DesktopPlayer) {
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f)
             )
+            OutlinedTextField(
+                value = player.searchQuery,
+                onValueChange = { player.searchQuery = it },
+                modifier = Modifier.width(210.dp).height(52.dp),
+                singleLine = true,
+                placeholder = { Text("Filter local music") },
+                leadingIcon = { Text("⌕", fontSize = 20.sp) },
+                shape = RoundedCornerShape(14.dp)
+            )
+            Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { chooseMusicFiles(player::addFiles) }) { Text("＋  Add files") }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { chooseMusicFolder(player::addFiles) }) { Text("Add folder") }
@@ -2882,7 +2892,7 @@ private fun SettingsPage(player: DesktopPlayer) {
                 "ABOUT" -> {
         Text("About", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(10.dp))
-        Text("Quantune for Windows · Preview 0.2.0", fontSize = 14.sp)
+        Text("Quantune for Windows · " + DesktopBuildMetadata.version, fontSize = 14.sp)
         Text(
             "Windows includes progressive streaming, signed-in and anonymous YouTube resolvers, offline downloads, lyrics, equalizer, gapless playback, crossfade, visualizers, local and online Listen Together rooms, and native Windows media controls. Account, network and device behaviour still requires real Windows testing.",
             modifier = Modifier.padding(top = 6.dp),
