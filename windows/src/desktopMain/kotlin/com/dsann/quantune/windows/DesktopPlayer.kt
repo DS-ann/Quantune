@@ -191,6 +191,16 @@ class DesktopPlayer {
         }
     )
     var keyboardShortcutsEnabled by mutableStateOf(preferences.getBoolean("keyboardShortcutsEnabled", true))
+    var coverSwipeUpAction by mutableStateOf(preferences.get("cover_swipe_up", "QUEUE"))
+    var coverSwipeLeftAction by mutableStateOf(preferences.get("cover_swipe_left", "NEXT"))
+    var coverSwipeRightAction by mutableStateOf(preferences.get("cover_swipe_right", "PREVIOUS"))
+    var coverDoubleTapLeftAction by mutableStateOf(preferences.get("cover_double_tap_left", "SEEK_SIDES"))
+    var coverDoubleTapRightAction by mutableStateOf(preferences.get("cover_double_tap_right", "SEEK_SIDES"))
+    var coverLongPressAction by mutableStateOf(preferences.get("cover_long_press", "NONE"))
+    var miniSwipeLeftAction by mutableStateOf(preferences.get("mini_swipe_left", "NEXT"))
+    var miniSwipeRightAction by mutableStateOf(preferences.get("mini_swipe_right", "PREVIOUS"))
+    var miniSwipeDownAction by mutableStateOf(preferences.get("mini_swipe_down", "STOP"))
+    var doubleTapSeekSeconds by mutableIntStateOf(preferences.getInt("double_tap_seek_seconds", 10).coerceIn(3, 30))
 
     // Android AppSettings-compatible appearance, player and navigation preferences.
     // These keys intentionally match the Android client so backups and settings exports
@@ -574,6 +584,94 @@ class DesktopPlayer {
         if (!dataSaverEnabled) return audioQuality
         val requested = audioQuality.substringBefore(' ').toIntOrNull()
         return if (requested == null || requested > 128) "128 kbps" else audioQuality
+    }
+
+    fun updateGesturePreference(key: String, action: String) {
+        val allowedKeys = setOf(
+            "cover_swipe_up", "cover_swipe_left", "cover_swipe_right",
+            "cover_double_tap_left", "cover_double_tap_right", "cover_long_press",
+            "mini_swipe_left", "mini_swipe_right", "mini_swipe_down"
+        )
+        val allowedActions = setOf(
+            "NEXT", "PREVIOUS", "SEEK_BACK", "SEEK_AHEAD", "SEEK_SIDES",
+            "PLAY_PAUSE", "LIKE", "QUEUE", "LYRICS", "VIDEO", "STOP", "OPEN", "NONE"
+        )
+        if (key !in allowedKeys || action !in allowedActions) return
+        when (key) {
+            "cover_swipe_up" -> coverSwipeUpAction = action
+            "cover_swipe_left" -> coverSwipeLeftAction = action
+            "cover_swipe_right" -> coverSwipeRightAction = action
+            "cover_double_tap_left" -> coverDoubleTapLeftAction = action
+            "cover_double_tap_right" -> coverDoubleTapRightAction = action
+            "cover_long_press" -> coverLongPressAction = action
+            "mini_swipe_left" -> miniSwipeLeftAction = action
+            "mini_swipe_right" -> miniSwipeRightAction = action
+            "mini_swipe_down" -> miniSwipeDownAction = action
+        }
+        preferences.put(key, action)
+        runCatching { preferences.flush() }
+    }
+
+    fun updateDoubleTapSeekSeconds(seconds: Int) {
+        doubleTapSeekSeconds = seconds.coerceIn(3, 30)
+        preferences.putInt("double_tap_seek_seconds", doubleTapSeekSeconds)
+        runCatching { preferences.flush() }
+    }
+
+    fun restoreDefaultGestures() {
+        coverSwipeUpAction = "QUEUE"
+        coverSwipeLeftAction = "NEXT"
+        coverSwipeRightAction = "PREVIOUS"
+        coverDoubleTapLeftAction = "SEEK_SIDES"
+        coverDoubleTapRightAction = "SEEK_SIDES"
+        coverLongPressAction = "NONE"
+        miniSwipeLeftAction = "NEXT"
+        miniSwipeRightAction = "PREVIOUS"
+        miniSwipeDownAction = "STOP"
+        doubleTapSeekSeconds = 10
+        listOf(
+            "cover_swipe_up" to coverSwipeUpAction,
+            "cover_swipe_left" to coverSwipeLeftAction,
+            "cover_swipe_right" to coverSwipeRightAction,
+            "cover_double_tap_left" to coverDoubleTapLeftAction,
+            "cover_double_tap_right" to coverDoubleTapRightAction,
+            "cover_long_press" to coverLongPressAction,
+            "mini_swipe_left" to miniSwipeLeftAction,
+            "mini_swipe_right" to miniSwipeRightAction,
+            "mini_swipe_down" to miniSwipeDownAction
+        ).forEach { (key, value) -> preferences.put(key, value) }
+        preferences.putInt("double_tap_seek_seconds", doubleTapSeekSeconds)
+        runCatching { preferences.flush() }
+    }
+
+    fun performConfiguredGesture(action: String, direction: Int = 0) {
+        when (action) {
+            "NEXT" -> next()
+            "PREVIOUS" -> previous()
+            "SEEK_BACK" -> seek((positionMs - 10_000L).coerceAtLeast(0L))
+            "SEEK_AHEAD" -> seek((positionMs + 10_000L).coerceAtMost(durationMs))
+            "SEEK_SIDES" -> if (direction != 0) {
+                seek((positionMs + direction * doubleTapSeekSeconds * 1000L).coerceIn(0L, durationMs))
+            }
+            "PLAY_PAUSE" -> togglePlayPause()
+            "LIKE" -> currentTrack?.let(::toggleLiked)
+            "QUEUE" -> page = DesktopPage.QUEUE
+            "LYRICS" -> page = DesktopPage.LYRICS
+            "VIDEO" -> {
+                val track = currentTrack
+                val url = track?.sourceUrl ?: track?.remoteId?.let { "https://www.youtube.com/watch?v=" + it }
+                if (url == null) errorMessage = "This track has no online video."
+                else runCatching {
+                    java.awt.Desktop.getDesktop().browse(java.net.URI(url))
+                }.onFailure { errorMessage = it.message ?: "Could not open the video." }
+            }
+            "STOP" -> {
+                showMiniPlayerWindow = false
+                closeFullPlayer()
+            }
+            "OPEN" -> openFullPlayer()
+            else -> Unit
+        }
     }
 
     fun updateOnlineAudioCacheEnabled(enabled: Boolean) {
@@ -3368,6 +3466,16 @@ class DesktopPlayer {
         includeListeningHistoryInBackup = preferences.getBoolean("backup_include_history", true)
         onlineAudioCacheEnabled = preferences.getBoolean("onlineAudioCacheEnabled", true)
         onlineAudioCacheLimitGb = preferences.getInt("onlineAudioCacheLimitGb", 2).coerceIn(1, 10)
+        coverSwipeUpAction = preferences.get("cover_swipe_up", "QUEUE")
+        coverSwipeLeftAction = preferences.get("cover_swipe_left", "NEXT")
+        coverSwipeRightAction = preferences.get("cover_swipe_right", "PREVIOUS")
+        coverDoubleTapLeftAction = preferences.get("cover_double_tap_left", "SEEK_SIDES")
+        coverDoubleTapRightAction = preferences.get("cover_double_tap_right", "SEEK_SIDES")
+        coverLongPressAction = preferences.get("cover_long_press", "NONE")
+        miniSwipeLeftAction = preferences.get("mini_swipe_left", "NEXT")
+        miniSwipeRightAction = preferences.get("mini_swipe_right", "PREVIOUS")
+        miniSwipeDownAction = preferences.get("mini_swipe_down", "STOP")
+        doubleTapSeekSeconds = preferences.getInt("double_tap_seek_seconds", 10).coerceIn(3, 30)
         dataSaverEnabled = preferences.getBoolean("dataSaver", false)
         pauseListeningHistory = preferences.getBoolean("pauseListeningHistory", false)
         DesktopArtworkCache.setDataSaverEnabled(dataSaverEnabled)
@@ -3419,6 +3527,16 @@ class DesktopPlayer {
     fun persistSettings() {
         preferences.putBoolean("darkTheme", isDark)
         preferences.putBoolean("keyboardShortcutsEnabled", keyboardShortcutsEnabled)
+        preferences.put("cover_swipe_up", coverSwipeUpAction)
+        preferences.put("cover_swipe_left", coverSwipeLeftAction)
+        preferences.put("cover_swipe_right", coverSwipeRightAction)
+        preferences.put("cover_double_tap_left", coverDoubleTapLeftAction)
+        preferences.put("cover_double_tap_right", coverDoubleTapRightAction)
+        preferences.put("cover_long_press", coverLongPressAction)
+        preferences.put("mini_swipe_left", miniSwipeLeftAction)
+        preferences.put("mini_swipe_right", miniSwipeRightAction)
+        preferences.put("mini_swipe_down", miniSwipeDownAction)
+        preferences.putInt("double_tap_seek_seconds", doubleTapSeekSeconds.coerceIn(3, 30))
         preferences.put("theme_mode", themeMode)
         preferences.put("appearance_preset", appearancePreset)
         preferences.put("custom_accent_color", customAccentColor)
