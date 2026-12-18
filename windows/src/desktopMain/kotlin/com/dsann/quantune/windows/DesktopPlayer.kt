@@ -361,6 +361,10 @@ class DesktopPlayer {
     var isLoadingYouTubePlaylists by mutableStateOf(false)
     val youtubePlaylistChoices = mutableStateListOf<DesktopYouTubePlaylistOption>()
     val youtubeLibraryCollections = mutableStateListOf<DesktopYouTubeLibraryCollection>()
+    val youtubeLikedTracks = mutableStateListOf<Track>()
+    var isLoadingYouTubeLikedTracks by mutableStateOf(false)
+    var youtubeLikedTracksStatus by mutableStateOf("Connect YouTube Music to load your liked songs.")
+    private var youtubeLikedTracksLoaded = false
     var isLoadingYouTubeLibraryCollections by mutableStateOf(false)
     var youtubeLibraryCollectionsStatus by mutableStateOf("Connect YouTube Music to load saved albums, artists and podcasts.")
     private var youtubeLibraryCollectionsLoaded = false
@@ -3059,6 +3063,47 @@ class DesktopPlayer {
                 }
             }
         }, "Quantune YouTube Music saved library").apply { isDaemon = true; start() }
+    }
+
+
+    fun loadYouTubeMusicLikedSongs(forceRefresh: Boolean = false) {
+        if (!DesktopAccountSession.isConnected) {
+            youtubeLikedTracks.clear()
+            youtubeLikedTracksLoaded = false
+            youtubeLikedTracksStatus = "Connect YouTube Music to load your liked songs."
+            return
+        }
+        if (isLoadingYouTubeLikedTracks || (youtubeLikedTracksLoaded && !forceRefresh)) return
+        isLoadingYouTubeLikedTracks = true
+        youtubeLikedTracksStatus = "Loading your YouTube Music liked songs…"
+        Thread({
+            val result = runCatching { youtubePlaylistService.listLikedSongs(1000) }
+            SwingUtilities.invokeLater {
+                isLoadingYouTubeLikedTracks = false
+                result.onSuccess { songs ->
+                    youtubeLikedTracks.clear()
+                    youtubeLikedTracks.addAll(songs.map { song ->
+                        Track(
+                            file = File(""),
+                            title = song.title,
+                            artist = song.artist,
+                            durationMs = song.durationMs,
+                            remoteId = song.videoId,
+                            sourceUrl = "https://www.youtube.com/watch?v=" + song.videoId,
+                            thumbnailUrl = song.thumbnailUrl
+                        )
+                    })
+                    youtubeLikedTracksLoaded = true
+                    youtubeLikedTracksStatus = if (songs.isEmpty()) {
+                        "No liked songs were returned by YouTube Music."
+                    } else {
+                        "Loaded " + songs.size + " liked songs from your account."
+                    }
+                }.onFailure { error ->
+                    youtubeLikedTracksStatus = error.message ?: "Could not load YouTube Music liked songs."
+                }
+            }
+        }, "Quantune YouTube Music liked songs").apply { isDaemon = true; start() }
     }
 
     fun addQueueToYouTubePlaylist(remotePlaylistId: String, remotePlaylistTitle: String) {
