@@ -400,6 +400,8 @@ fun main() = application {
     LaunchedEffect(DesktopAccountSession.sessionVersion) {
         if (!DesktopAccountSession.isConnected) {
             player.clearYouTubeMusicLibraryData()
+        } else {
+            player.loadYouTubeMusicHistory()
         }
     }
 
@@ -668,7 +670,12 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
                         DesktopPage.LIKED -> TrackCollectionPage(player, "Device favourites", player.tracksForPaths(player.likedPaths))
                         DesktopPage.ONLINE_LIKED -> OnlineLikedSongsPage(player)
                         DesktopPage.RECAP -> RecapPage(player)
-                        DesktopPage.HISTORY -> TrackCollectionPage(player, "Listening history", player.tracksForPaths(player.historyPaths))
+                        DesktopPage.HISTORY -> TrackCollectionPage(
+                            player,
+                            "Listening history",
+                            (player.youtubeAccountHistory.toList() + player.tracksForPaths(player.historyPaths))
+                                .distinctBy { it.identity }
+                        )
                         DesktopPage.DOWNLOADS -> DownloadsPage(player)
                         DesktopPage.PLAYLIST_DETAIL -> PlaylistDetailPage(player)
                         DesktopPage.RECOGNITION -> SongRecognitionPage(player)
@@ -852,7 +859,7 @@ private fun TopBar(player: DesktopPlayer, compact: Boolean) {
                     DesktopPage.LIKED -> "Your favourite local tracks"
                     DesktopPage.ONLINE_LIKED -> "Your YouTube Music liked songs"
                     DesktopPage.RECAP -> "Play starts and listening patterns recorded on this PC"
-                    DesktopPage.HISTORY -> "Recently played on this PC"
+                    DesktopPage.HISTORY -> "Recently played on this PC and your YouTube Music account"
                     DesktopPage.DOWNLOADS -> "Music saved for offline playback"
                     DesktopPage.PLAYLIST_DETAIL -> "A saved listening collection"
                     DesktopPage.RECOGNITION -> "Identify music playing around you"
@@ -945,6 +952,25 @@ private fun ExplorePage(player: DesktopPlayer) {
                 )
                 Text("→", fontSize = 18.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.52f))
             }
+        }
+        if (player.youtubeAccountHistory.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Recently played on YouTube Music", modifier = Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                TextButton(onClick = { player.page = DesktopPage.HISTORY }) { Text("See all") }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                player.youtubeAccountHistory.take(12).forEach { track ->
+                    ExploreTrackCard(player, track)
+                }
+            }
+        } else if (player.isLoadingYouTubeAccountHistory) {
+            Spacer(Modifier.height(18.dp))
+            ExplorePrecompositionSection("Recently played")
         }
         if (showExploreMoodChips && player.exploreCategories.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
@@ -1392,6 +1418,17 @@ private fun SearchPage(player: DesktopPlayer) {
                     }
                 }
             }
+            if (player.youtubeAccountHistory.isNotEmpty()) {
+                Spacer(Modifier.height(20.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Recently played", modifier = Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = { player.page = DesktopPage.HISTORY }) { Text("See all") }
+                }
+                player.youtubeAccountHistory.take(8).forEach { track -> TrackRow(player, track) }
+            } else if (player.isLoadingYouTubeAccountHistory) {
+                Spacer(Modifier.height(20.dp))
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
             if (player.exploreCategories.isNotEmpty()) {
                 Spacer(Modifier.height(20.dp))
                 Text("Browse moods and genres", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -1717,9 +1754,15 @@ private fun LibraryHomePage(player: DesktopPlayer) {
             Text("Recently played", modifier = Modifier.weight(1f), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             TextButton(onClick = { player.page = DesktopPage.HISTORY }) { Text("History") }
         }
-        val recentTracks = player.tracksForPaths(player.historyPaths).take(6)
+        val recentTracks = (
+            player.youtubeAccountHistory.toList() + player.tracksForPaths(player.historyPaths)
+        ).distinctBy { it.identity }.take(6)
         if (recentTracks.isEmpty()) {
-            EmptyPanel("Nothing played yet", "Tracks you play will appear in your listening history.", null) {}
+            EmptyPanel(
+                "Nothing played yet",
+                if (player.isLoadingYouTubeAccountHistory) "Loading your YouTube Music history…" else "Tracks you play will appear in your listening history.",
+                null
+            ) {}
         } else {
             recentTracks.forEach { TrackRow(player, it) }
         }
