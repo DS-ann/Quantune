@@ -738,7 +738,8 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
             val librarySubpages = setOf(
                 DesktopPage.LOCAL_MUSIC, DesktopPage.QUEUE, DesktopPage.LYRICS,
                 DesktopPage.PLAYLISTS, DesktopPage.LIKED, DesktopPage.ONLINE_LIKED,
-                DesktopPage.HISTORY, DesktopPage.DOWNLOADS, DesktopPage.PLAYLIST_DETAIL
+                DesktopPage.HISTORY, DesktopPage.DOWNLOADS, DesktopPage.PLAYLIST_DETAIL,
+                DesktopPage.RECOGNITION, DesktopPage.LISTEN_TOGETHER
             )
             val selected = player.page == page || (page == DesktopPage.LIBRARY && player.page in librarySubpages)
             val showLabel = player.navLabelsMode == "Always" || (player.navLabelsMode == "Selected" && selected)
@@ -1473,10 +1474,8 @@ private fun DesktopOnlineSearchResultRow(player: DesktopPlayer, item: DesktopOnl
 @Composable
 private fun LibraryHomePage(player: DesktopPlayer) {
     LaunchedEffect(DesktopAccountSession.sessionVersion) {
-        if (DesktopAccountSession.isConnected) {
-            player.loadYouTubeMusicLibraryCollections()
-            player.loadYouTubeMusicPlaylists()
-        }
+        player.loadYouTubeMusicLibraryCollections()
+        player.loadYouTubeMusicPlaylists()
     }
 
     val onlinePlaylists = player.youtubePlaylistChoices
@@ -1529,8 +1528,8 @@ private fun LibraryHomePage(player: DesktopPlayer) {
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LibraryDestinationTile("Liked songs", player.likedPaths.size.toString() + " favourites", "♥", Modifier.weight(1f)) {
-                player.page = DesktopPage.LIKED
+            LibraryDestinationTile("YouTube Music likes", player.youtubeLikedTracks.size.toString() + " account favourites", "♥", Modifier.weight(1f)) {
+                player.page = DesktopPage.ONLINE_LIKED
             }
             LibraryDestinationTile("Downloads", player.downloadedTracks.size.toString() + " offline tracks", "↓", Modifier.weight(1f)) {
                 player.page = DesktopPage.DOWNLOADS
@@ -1556,12 +1555,10 @@ private fun LibraryHomePage(player: DesktopPlayer) {
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            LibraryDestinationTile("YouTube Music likes", player.youtubeLikedTracks.size.toString() + " account favourites", "♥", Modifier.weight(1f)) {
-                player.page = DesktopPage.ONLINE_LIKED
-            }
             LibraryDestinationTile("Device favourites", player.likedPaths.size.toString() + " local favourites", "♡", Modifier.weight(1f)) {
                 player.page = DesktopPage.LIKED
             }
+            Spacer(Modifier.weight(1f))
         }
 
         Spacer(Modifier.height(22.dp))
