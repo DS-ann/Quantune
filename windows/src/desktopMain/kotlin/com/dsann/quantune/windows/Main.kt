@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -3223,8 +3230,23 @@ private fun FullPlayerPage(player: DesktopPlayer) {
         LineSyncedLyricTimeline.build(displayedLyrics)
     }
     val activeIndex = LineSyncedLyricTimeline.activeLineIndexAtStart(timeline, player.positionMs, player.durationMs)
+    val lyricsListState = rememberLazyListState()
+    LaunchedEffect(activeIndex, displayedLyrics.size) {
+        if (activeIndex >= 0 && activeIndex < displayedLyrics.size) lyricsListState.animateScrollToItem(activeIndex)
+    }
     Row(
-        Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 16.dp),
+        Modifier.fillMaxSize().onPreviewKeyEvent { event ->
+            if (!player.keyboardShortcutsEnabled || event.type != KeyEventType.KeyDown) false
+            else when {
+                event.key == Key.Escape -> { player.closeFullPlayer(); true }
+                event.isCtrlPressed && event.key == Key.DirectionLeft -> { player.previous(); true }
+                event.isCtrlPressed && event.key == Key.DirectionRight -> { player.next(); true }
+                event.key == Key.Spacebar -> { player.togglePlayPause(); true }
+                event.key == Key.DirectionLeft -> { player.seek((player.positionMs - 5000L).coerceAtLeast(0L)); true }
+                event.key == Key.DirectionRight -> { player.seek((player.positionMs + 5000L).coerceAtMost(player.durationMs)); true }
+                else -> false
+            }
+        }.padding(horizontal = 22.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Column(Modifier.weight(0.92f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -3316,6 +3338,7 @@ private fun FullPlayerPage(player: DesktopPlayer) {
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
+                        state = lyricsListState,
                         contentPadding = PaddingValues(vertical = 20.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
