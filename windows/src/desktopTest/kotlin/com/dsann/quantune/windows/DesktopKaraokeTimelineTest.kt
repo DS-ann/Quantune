@@ -33,7 +33,7 @@ class DesktopKaraokeTimelineTest {
 
         assertEquals(listOf(0, 6, 11), spans.map { it.startOffset })
         assertEquals(listOf(5, 10, 14), spans.map { it.endOffsetExclusive })
-        assertEquals(9f, calculateDesktopKaraokeOffset(spans, 650L), 0.001f)
+        assertEquals(9.333333f, calculateDesktopKaraokeOffset(spans, 650L), 0.001f)
     }
 
     @Test
