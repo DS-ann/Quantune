@@ -643,6 +643,18 @@ class DesktopPlayer {
         }
     }
 
+    fun updateShuffleFromMediaSession(enabled: Boolean) {
+        if (shuffle == enabled) return
+        shuffle = enabled
+        persistSettings()
+    }
+
+    fun updateRepeatFromMediaSession(enabled: Boolean) {
+        if (repeatOne == enabled) return
+        repeatOne = enabled
+        persistSettings()
+    }
+
     fun updateGesturePreference(key: String, action: String) {
         val allowedKeys = setOf(
             "cover_swipe_up", "cover_swipe_left", "cover_swipe_right",

@@ -31,6 +31,8 @@ internal static class Program
             controls.IsStopEnabled = true;
             controls.ButtonPressed += OnButtonPressed;
             controls.PlaybackPositionChangeRequested += OnPositionChangeRequested;
+            controls.ShuffleEnabledChangeRequested += OnShuffleEnabledChangeRequested;
+            controls.AutoRepeatModeChangeRequested += OnAutoRepeatModeChangeRequested;
             controls.PlaybackStatus = MediaPlaybackStatus.Stopped;
             WriteEvent("ready");
 
@@ -51,6 +53,15 @@ internal static class Program
                     var positionMs = ReadLong(root, "positionMs");
                     var isPlaying = root.TryGetProperty("isPlaying", out var playingElement) &&
                         playingElement.ValueKind == JsonValueKind.True;
+                    var shuffle = ReadBoolean(root, "shuffle");
+                    var repeatOne = ReadBoolean(root, "repeatOne");
+                    var sessionButtons = ReadStringSet(root, "sessionButtons");
+                    controls.IsRewindEnabled = sessionButtons.Contains("back10");
+                    controls.IsFastForwardEnabled = sessionButtons.Contains("ahead30");
+                    controls.ShuffleEnabled = sessionButtons.Contains("shuffle") && shuffle;
+                    controls.AutoRepeatMode = sessionButtons.Contains("repeat") && repeatOne
+                        ? MediaPlaybackAutoRepeatMode.Track
+                        : MediaPlaybackAutoRepeatMode.None;
 
                     var display = controls.DisplayUpdater;
                     display.ClearAll();
@@ -101,6 +112,8 @@ internal static class Program
             {
                 controls.ButtonPressed -= OnButtonPressed;
                 controls.PlaybackPositionChangeRequested -= OnPositionChangeRequested;
+                controls.ShuffleEnabledChangeRequested -= OnShuffleEnabledChangeRequested;
+                controls.AutoRepeatModeChangeRequested -= OnAutoRepeatModeChangeRequested;
                 controls.PlaybackStatus = MediaPlaybackStatus.Stopped;
                 controls.DisplayUpdater.ClearAll();
                 controls.DisplayUpdater.Update();
@@ -118,6 +131,8 @@ internal static class Program
             SystemMediaTransportControlsButton.Next => "next",
             SystemMediaTransportControlsButton.Previous => "previous",
             SystemMediaTransportControlsButton.Stop => "stop",
+            SystemMediaTransportControlsButton.Rewind => "back10",
+            SystemMediaTransportControlsButton.FastForward => "ahead30",
             _ => "unknown"
         };
         WriteEvent("button|" + name);
@@ -128,6 +143,38 @@ internal static class Program
         PlaybackPositionChangeRequestedEventArgs args)
     {
         WriteEvent("seek|" + args.RequestedPlaybackPosition.TotalMilliseconds.ToString("0", CultureInfo.InvariantCulture));
+    }
+
+    private static void OnShuffleEnabledChangeRequested(
+        SystemMediaTransportControls sender,
+        ShuffleEnabledChangeRequestedEventArgs args)
+    {
+        WriteEvent("shuffle|" + args.RequestedShuffleEnabled.ToString().ToLowerInvariant());
+    }
+
+    private static void OnAutoRepeatModeChangeRequested(
+        SystemMediaTransportControls sender,
+        AutoRepeatModeChangeRequestedEventArgs args)
+    {
+        WriteEvent("repeat|" + args.RequestedAutoRepeatMode.ToString());
+    }
+
+    private static bool ReadBoolean(JsonElement root, string key) =>
+        root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.True;
+
+    private static HashSet<string> ReadStringSet(JsonElement root, string key)
+    {
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!root.TryGetProperty(key, out var value) || value.ValueKind != JsonValueKind.Array) return result;
+        foreach (var item in value.EnumerateArray())
+        {
+            if (item.ValueKind == JsonValueKind.String)
+            {
+                var text = item.GetString();
+                if (!string.IsNullOrWhiteSpace(text)) result.Add(text);
+            }
+        }
+        return result;
     }
 
     private static string? ReadString(JsonElement root, string key) =>

@@ -170,6 +170,11 @@ internal class WindowsMediaSessionBridge(
             addProperty("durationMs", player.durationMs.coerceAtLeast(0L))
             addProperty("positionMs", player.positionMs.coerceAtLeast(0L))
             addProperty("isPlaying", player.isPlaying)
+            addProperty("shuffle", player.shuffle)
+            addProperty("repeatOne", player.repeatOne)
+            add("sessionButtons", com.google.gson.JsonArray().apply {
+                player.sessionButtons.forEach { add(it) }
+            })
             val artwork = track?.let(DesktopArtworkCache::cachedFile)
             if (artwork != null) addProperty("thumbnailPath", artwork.absolutePath)
         }
@@ -198,8 +203,14 @@ internal class WindowsMediaSessionBridge(
                     "toggle" -> player.togglePlayPause()
                     "next" -> onNext()
                     "previous" -> onPrevious()
+                    "back10" -> player.performSessionButton("back10")
+                    "ahead30" -> player.performSessionButton("ahead30")
                 }
                 "seek" -> parts.getOrNull(1)?.toLongOrNull()?.let(onSeek)
+                "shuffle" -> parts.getOrNull(1)?.toBooleanStrictOrNull()?.let(player::updateShuffleFromMediaSession)
+                "repeat" -> parts.getOrNull(1)?.let { mode ->
+                    player.updateRepeatFromMediaSession(mode.equals("Track", ignoreCase = true) || mode.equals("List", ignoreCase = true))
+                }
             }
         }
     }
