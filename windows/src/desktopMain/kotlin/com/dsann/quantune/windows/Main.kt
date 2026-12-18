@@ -225,7 +225,9 @@ private fun desktopHexColor(value: String, fallback: Color): Color = runCatching
     Color(0xFF000000L or cleaned.toLong(16))
 }.getOrDefault(fallback)
 
-private fun desktopAccent(player: DesktopPlayer): Color = when (player.appearancePreset) {
+private fun desktopAccent(player: DesktopPlayer): Color {
+    if (player.dynamicAlbumTheme && player.dynamicAlbumAccentArgb != 0) return Color(player.dynamicAlbumAccentArgb)
+    return when (player.appearancePreset) {
     "Ocean" -> Color(0xFF579BFF)
     "Violet" -> Color(0xFF9B83FF)
     "Emerald" -> Color(0xFF43B987)
@@ -240,6 +242,7 @@ private fun desktopAccent(player: DesktopPlayer): Color = when (player.appearanc
     "Graphite" -> Color(0xFF828A9B)
     "Custom" -> desktopHexColor(player.customAccentColor, AccentDeep)
     else -> AccentDeep
+    }
 }
 
 private fun desktopColorScheme(player: DesktopPlayer): ColorScheme {
@@ -3397,6 +3400,7 @@ private fun AppearanceSettingsPage(player: DesktopPlayer) {
         ) {
             player.dynamicAlbumTheme = it
             player.persistSettings()
+            player.refreshDynamicAlbumAccent()
         }
 
         SettingsGroupHeading("Colour palette")

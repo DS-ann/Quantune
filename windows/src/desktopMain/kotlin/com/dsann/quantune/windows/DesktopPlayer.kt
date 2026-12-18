@@ -26,6 +26,7 @@ import javax.sound.sampled.Clip
 import javax.sound.sampled.LineEvent
 import javax.sound.sampled.UnsupportedAudioFileException
 import javax.swing.SwingUtilities
+import javax.imageio.ImageIO
 import kotlin.math.log10
 
 data class Track(
@@ -172,6 +173,7 @@ class DesktopPlayer {
     var appearancePreset by mutableStateOf(preferences.get("appearance_preset", "Violet").takeIf { it in setOf("Ocean", "Violet", "Emerald", "Amber", "Rose", "Monochrome", "Crimson", "Teal", "Cyan", "Indigo", "Lime", "Graphite", "Custom") } ?: "Violet")
     var customAccentColor by mutableStateOf(preferences.get("custom_accent_color", "#000000").takeIf { it.matches(Regex("#[0-9A-Fa-f]{6}")) } ?: "#000000")
     var dynamicAlbumTheme by mutableStateOf(preferences.getBoolean("dynamic_album_theme", true))
+    var dynamicAlbumAccentArgb by mutableIntStateOf(0)
     var amoledBlack by mutableStateOf(preferences.getBoolean("amoled_black", false))
     var genreGradientStyle by mutableStateOf(preferences.get("genre_card_gradient_style", "Sunset").takeIf { it in setOf("Theme", "Aurora", "Ocean", "Sunset", "Forest", "Berry") } ?: "Sunset")
     var uiCornerStyle by mutableStateOf(preferences.get("ui_corner_style", "Soft").takeIf { it in setOf("Tight", "Soft", "Round") } ?: "Soft")
@@ -354,7 +356,10 @@ class DesktopPlayer {
         }.distinctBy { it.lowercase(Locale.ROOT) })
         restorePendingDownloads()
         currentTrack = preferences.get("lastTrack", null)?.let(::trackFromPath) ?: queue.firstOrNull()
-        currentTrack?.let { loadLyrics(it, fetchOnline = true) }
+        currentTrack?.let {
+            loadLyrics(it, fetchOnline = true)
+            refreshDynamicAlbumAccent(it)
+        }
         refreshMetadataAsync(library + queue)
         refreshExplore()
         if (pendingDownloadTracks.isNotEmpty()) {
@@ -1378,6 +1383,7 @@ class DesktopPlayer {
             addToHistory(track)
             onTrackChanged?.invoke(track)
             if (!applyingRoomPlayback) onRoomTrackChanged?.invoke(track)
+            refreshDynamicAlbumAccent(track)
             loadLyrics(track, fetchOnline = true)
             requestWaveform(track)
         }
@@ -2864,6 +2870,71 @@ class DesktopPlayer {
         }
     }
 
+    fun refreshDynamicAlbumAccent(track: Track? = currentTrack) {
+        val target = track
+        if (!dynamicAlbumTheme || target == null) {
+            dynamicAlbumAccentArgb = 0
+            return
+        }
+        DesktopArtworkCache.loadAsync(target) { bytes ->
+            if (bytes == null) {
+                SwingUtilities.invokeLater {
+                    if (currentTrack?.identity == target.identity) dynamicAlbumAccentArgb = 0
+                }
+                return@loadAsync
+            }
+            runCatching {
+                waveformExecutor.execute {
+                    val extracted = runCatching {
+                        val image = ImageIO.read(ByteArrayInputStream(bytes)) ?: return@runCatching 0
+                        val stepX = (image.width / 48).coerceAtLeast(1)
+                        val stepY = (image.height / 48).coerceAtLeast(1)
+                        var red = 0.0
+                        var green = 0.0
+                        var blue = 0.0
+                        var totalWeight = 0.0
+                        var count = 0
+                        var y = 0
+                        while (y < image.height) {
+                            var x = 0
+                            while (x < image.width) {
+                                val rgb = image.getRGB(x, y)
+                                val r = (rgb ushr 16) and 0xFF
+                                val g = (rgb ushr 8) and 0xFF
+                                val b = rgb and 0xFF
+                                val hsb = java.awt.Color.RGBtoHSB(r, g, b, null)
+                                val brightness = hsb[2]
+                                val saturation = hsb[1]
+                                if (brightness in 0.16f..0.94f && saturation > 0.17f) {
+                                    val weight = 0.25 + saturation.toDouble() * 1.5
+                                    red += r * weight
+                                    green += g * weight
+                                    blue += b * weight
+                                    totalWeight += weight
+                                    count++
+                                }
+                                x += stepX
+                            }
+                            y += stepY
+                        }
+                        if (count < 4 || totalWeight <= 0.0) 0
+                        else {
+                            val r = (red / totalWeight).toInt().coerceIn(0, 255)
+                            val g = (green / totalWeight).toInt().coerceIn(0, 255)
+                            val b = (blue / totalWeight).toInt().coerceIn(0, 255)
+                            (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+                        }
+                    }.getOrDefault(0)
+                    SwingUtilities.invokeLater {
+                        if (dynamicAlbumTheme && currentTrack?.identity == target.identity) {
+                            dynamicAlbumAccentArgb = extracted
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     fun saveAppearanceLook(name: String): Boolean {
         return runCatching {
             val look = appearanceLookStore.save(name)
@@ -2982,7 +3053,10 @@ class DesktopPlayer {
         historyPaths.addAll(readPaths("history"))
         playlists.clear()
         restorePlaylists()
+        appearanceLooks.clear()
+        appearanceLooks.addAll(appearanceLookStore.list())
         persistSettings()
+        refreshDynamicAlbumAccent(currentTrack)
     }
 
     fun persistSettings() {
