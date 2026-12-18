@@ -963,14 +963,18 @@ private fun ExplorePage(player: DesktopPlayer) {
             }
         }
         if (player.exploreSections.isEmpty() && player.isExploreLoading) {
-            Spacer(Modifier.height(44.dp))
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.height(12.dp))
-                    Text(player.exploreStatus, fontSize = 12.sp)
-                }
-            }
+            Spacer(Modifier.height(20.dp))
+            ExplorePrecompositionSection("Made for you")
+            Spacer(Modifier.height(23.dp))
+            ExplorePrecompositionSection("Discover something new")
+            Spacer(Modifier.height(17.dp))
+            Text(
+                player.exploreStatus.ifBlank { "Preparing your recommendations…" },
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.48f)
+            )
         } else if (player.exploreSections.isEmpty()) {
             Spacer(Modifier.height(22.dp))
             EmptyPanel(
@@ -1122,6 +1126,40 @@ private fun ExplorePage(player: DesktopPlayer) {
                 TextButton(onClick = { showExploreCustomizer = false }) { Text("Done") }
             }
         )
+    }
+}
+
+@Composable
+private fun ExplorePrecompositionSection(title: String) {
+    Column {
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            repeat(5) {
+                Column(Modifier.width(146.dp)) {
+                    Surface(
+                        modifier = Modifier.size(146.dp),
+                        shape = RoundedCornerShape(17.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.62f)
+                    ) {}
+                    Spacer(Modifier.height(9.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(0.82f).height(10.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f)
+                    ) {}
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(0.54f).height(8.dp),
+                        shape = RoundedCornerShape(8.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    ) {}
+                }
+            }
+        }
     }
 }
 
@@ -1289,7 +1327,7 @@ private fun SearchPage(player: DesktopPlayer) {
                 onValueChange = { player.onlineSearchQuery = it },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
-                placeholder = { Text("Songs, artists or albums") },
+                placeholder = { Text("Songs, videos, artists, albums, podcasts…") },
                 leadingIcon = { Text("⌕", fontSize = 23.sp) },
                 shape = RoundedCornerShape(16.dp)
             )
@@ -1305,11 +1343,16 @@ private fun SearchPage(player: DesktopPlayer) {
             horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             listOf(
+                "TOP" to "Top results",
                 "SONGS" to "Songs",
                 "VIDEOS" to "Videos",
                 "ALBUMS" to "Albums",
                 "ARTISTS" to "Artists",
-                "PLAYLISTS" to "Playlists"
+                "FEATURED_PLAYLISTS" to "Featured playlists",
+                "PLAYLISTS" to "Community playlists",
+                "PODCASTS" to "Podcasts",
+                "EPISODES" to "Episodes",
+                "LIVE" to "Live"
             ).forEach { (category, label) ->
                 FilterChip(
                     selected = player.onlineSearchCategory == category,
@@ -1376,7 +1419,12 @@ private fun SearchPage(player: DesktopPlayer) {
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    player.onlineSearchCategory.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() },
+                    when (player.onlineSearchCategory) {
+                        "TOP" -> "Top results"
+                        "FEATURED_PLAYLISTS" -> "Featured playlists"
+                        "PLAYLISTS" -> "Community playlists"
+                        else -> player.onlineSearchCategory.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() }
+                    },
                     modifier = Modifier.weight(1f),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.SemiBold
@@ -1422,8 +1470,9 @@ private fun DesktopOnlineSearchResultRow(player: DesktopPlayer, item: DesktopOnl
     val glyph = when (item.kind) {
         "ARTIST" -> "◉"
         "ALBUM" -> "▣"
-        "PLAYLIST" -> "♫"
-        "VIDEO" -> "▶"
+        "PLAYLIST", "PODCAST" -> "♫"
+        "VIDEO", "LIVE" -> "▶"
+        "EPISODE" -> "◷"
         else -> "♪"
     }
     Surface(
