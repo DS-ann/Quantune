@@ -806,7 +806,6 @@ private fun Sidebar(player: DesktopPlayer, compact: Boolean) {
                         }
                     }
                 }
-                }
             }
         }
         if (!compact) {
