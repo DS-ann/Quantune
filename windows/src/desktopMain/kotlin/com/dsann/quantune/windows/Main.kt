@@ -260,7 +260,7 @@ private fun QuantuneApp(player: DesktopPlayer, roomClient: DesktopListenTogether
         val compactNavigation = contentWindowWidth < 1120.dp
         val compactPlayer = contentWindowWidth < 980.dp
         Row(Modifier.fillMaxSize()) {
-        Sidebar(player, compactNavigation)
+        if (player.page != DesktopPage.PLAYER) Sidebar(player, compactNavigation)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             if (player.page != DesktopPage.PLAYER) TopBar(player, compactNavigation)
             Box(Modifier.weight(1f).fillMaxWidth()) {
