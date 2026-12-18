@@ -1621,7 +1621,7 @@ class DesktopPlayer {
             SwingUtilities.invokeLater {
                 if (sleepTimerMode == "CUSTOM" && sleepTimerEndTime == endAt) {
                     pauseForSleepTimer()
-                    setSleepTimerMode("OFF")
+                    updateSleepTimerMode("OFF")
                 }
             }
         }, boundedMinutes.toLong(), TimeUnit.MINUTES)
@@ -3699,14 +3699,14 @@ class DesktopPlayer {
         if (sleepTimerMode == "END_OF_SONG") {
             isPlaying = false
             if (isRemoteStreaming) remoteStreamPlayer.pause()
-            setSleepTimerMode("OFF")
+            updateSleepTimerMode("OFF")
             if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(false, positionMs)
             return
         }
         if (sleepTimerMode == "END_OF_QUEUE" && atQueueEnd) {
             isPlaying = false
             if (isRemoteStreaming) remoteStreamPlayer.pause()
-            setSleepTimerMode("OFF")
+            updateSleepTimerMode("OFF")
             if (!applyingRoomPlayback) onRoomPlaybackChanged?.invoke(false, positionMs)
             return
         }
