@@ -20,7 +20,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -1679,7 +1678,7 @@ private fun OnlineLikedSongsPage(player: DesktopPlayer) {
     LaunchedEffect(DesktopAccountSession.sessionVersion) {
         player.loadYouTubeMusicLikedSongs()
     }
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by remember { mutableStateOf("") }
     val visibleTracks = player.youtubeLikedTracks.filter { track ->
         query.isBlank() || track.title.contains(query, true) ||
             track.artist.contains(query, true) || track.album.orEmpty().contains(query, true)
