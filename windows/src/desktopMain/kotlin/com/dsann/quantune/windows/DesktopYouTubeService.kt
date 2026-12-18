@@ -129,11 +129,16 @@ class DesktopYouTubeService {
         val cleanQuery = query.trim()
         require(cleanQuery.isNotEmpty()) { "Enter a song, artist or album to search." }
         ensureInitialized()
-        val filter = when (category.uppercase(Locale.ROOT)) {
+        val normalizedCategory = category.uppercase(Locale.ROOT)
+        val filter = when (normalizedCategory) {
             "VIDEOS" -> YoutubeSearchQueryHandlerFactory.MUSIC_VIDEOS
             "ALBUMS" -> YoutubeSearchQueryHandlerFactory.MUSIC_ALBUMS
             "ARTISTS" -> YoutubeSearchQueryHandlerFactory.MUSIC_ARTISTS
-            "PLAYLISTS" -> YoutubeSearchQueryHandlerFactory.MUSIC_PLAYLISTS
+            "FEATURED_PLAYLISTS" -> "EgeKAQQoADgBagwQDhAKEAMQBBAJEAU="
+            "PLAYLISTS" -> "EgeKAQQoAEABagwQDhAKEAMQBBAJEAU="
+            "PODCASTS" -> "EgWKAQJQAWoMEA4QChADEAQQCRAF"
+            "EPISODES" -> "EgWKAQJIAWoMEA4QChADEAQQCRAF"
+            "LIVE" -> "EgJAAQ=="
             else -> YoutubeSearchQueryHandlerFactory.MUSIC_SONGS
         }
         val service = ServiceList.YouTube
@@ -157,7 +162,12 @@ class DesktopYouTubeService {
                         thumbnailUrl = thumbnail
                     )
                     DesktopOnlineSearchItem(
-                        kind = if (category.equals("VIDEOS", true)) "VIDEO" else "SONG",
+                        kind = when (normalizedCategory) {
+                            "VIDEOS" -> "VIDEO"
+                            "EPISODES" -> "EPISODE"
+                            "LIVE" -> "LIVE"
+                            else -> "SONG"
+                        },
                         title = title,
                         subtitle = online.artist,
                         thumbnailUrl = thumbnail,
@@ -184,7 +194,11 @@ class DesktopYouTubeService {
                     val owner = item.uploaderName?.trim().orEmpty()
                     val count = if (item.streamCount > 0L) item.streamCount.toString() + " tracks" else ""
                     DesktopOnlineSearchItem(
-                        kind = if (category.equals("ALBUMS", true)) "ALBUM" else "PLAYLIST",
+                        kind = when (normalizedCategory) {
+                            "ALBUMS" -> "ALBUM"
+                            "PODCASTS" -> "PODCAST"
+                            else -> "PLAYLIST"
+                        },
                         title = title,
                         subtitle = listOf(owner, count).filter { it.isNotBlank() }.joinToString(" · "),
                         thumbnailUrl = thumbnail,
@@ -197,6 +211,34 @@ class DesktopYouTubeService {
         }.distinctBy { it.track?.id ?: it.browseId ?: it.url }
             .take(limit.coerceIn(1, 100))
             .toList()
+    }
+
+    /**
+     * Android-style Top results: search each supported content type in parallel, then
+     * merge and de-duplicate browseable items. Each category keeps its own server filter.
+     */
+    fun searchTopBrowseItems(query: String, limit: Int = 70): List<DesktopOnlineSearchItem> {
+        val categories = listOf(
+            "SONGS", "VIDEOS", "ALBUMS", "ARTISTS",
+            "FEATURED_PLAYLISTS", "PLAYLISTS", "PODCASTS", "EPISODES", "LIVE"
+        )
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(5) { task ->
+            Thread(task, "Quantune top search").apply { isDaemon = true }
+        }
+        return try {
+            val futures = executor.invokeAll(categories.map { category ->
+                java.util.concurrent.Callable {
+                    runCatching { searchBrowseItems(query, category, 12) }
+                        .getOrDefault(emptyList())
+                }
+            })
+            futures.flatMap { future ->
+                runCatching { future.get() }.getOrDefault(emptyList())
+            }.distinctBy { it.track?.id ?: it.browseId ?: it.url }
+                .take(limit.coerceIn(1, 150))
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     private fun browseIdFromSearchUrl(rawUrl: String): String? = runCatching {
