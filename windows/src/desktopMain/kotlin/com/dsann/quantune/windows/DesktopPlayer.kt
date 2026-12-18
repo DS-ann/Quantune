@@ -378,6 +378,10 @@ class DesktopPlayer {
     val youtubePlaylistChoices = mutableStateListOf<DesktopYouTubePlaylistOption>()
     val youtubeLibraryCollections = mutableStateListOf<DesktopYouTubeLibraryCollection>()
     val youtubeLikedTracks = mutableStateListOf<Track>()
+    val youtubeAccountHistory = mutableStateListOf<Track>()
+    var isLoadingYouTubeAccountHistory by mutableStateOf(false)
+    var youtubeAccountHistoryStatus by mutableStateOf("Connect YouTube Music to load your account listening history.")
+    private var youtubeAccountHistoryLoaded = false
     var isLoadingYouTubeLikedTracks by mutableStateOf(false)
     var youtubeLikedTracksStatus by mutableStateOf("Connect YouTube Music to load your liked songs.")
     private var youtubeLikedTracksLoaded = false
@@ -3063,6 +3067,10 @@ class DesktopPlayer {
         youtubePlaylistChoices.clear()
         youtubeLibraryCollections.clear()
         youtubeLikedTracks.clear()
+        youtubeAccountHistory.clear()
+        youtubeAccountHistoryLoaded = false
+        isLoadingYouTubeAccountHistory = false
+        youtubeAccountHistoryStatus = "Connect YouTube Music to load your account listening history."
         youtubeLibraryCollectionsLoaded = false
         youtubeLikedTracksLoaded = false
         isLoadingYouTubePlaylists = false
@@ -3164,6 +3172,55 @@ class DesktopPlayer {
                 }
             }
         }, "Quantune YouTube Music liked songs").apply { isDaemon = true; start() }
+    }
+
+
+    fun loadYouTubeMusicHistory(forceRefresh: Boolean = false) {
+        if (!DesktopAccountSession.isConnected) {
+            youtubeAccountHistory.clear()
+            youtubeAccountHistoryLoaded = false
+            youtubeAccountHistoryStatus = "Connect YouTube Music to load your account listening history."
+            return
+        }
+        if (isLoadingYouTubeAccountHistory || (youtubeAccountHistoryLoaded && !forceRefresh)) return
+        val requestedSessionVersion = DesktopAccountSession.sessionVersion
+        isLoadingYouTubeAccountHistory = true
+        youtubeAccountHistoryStatus = "Loading your YouTube Music history…"
+        Thread({
+            val result = runCatching { youtubePlaylistService.listListeningHistory(200) }
+            SwingUtilities.invokeLater {
+                isLoadingYouTubeAccountHistory = false
+                if (!DesktopAccountSession.isConnected ||
+                    DesktopAccountSession.sessionVersion != requestedSessionVersion
+                ) {
+                    youtubeAccountHistory.clear()
+                    youtubeAccountHistoryLoaded = false
+                    return@invokeLater
+                }
+                result.onSuccess { items ->
+                    youtubeAccountHistory.clear()
+                    youtubeAccountHistory.addAll(items.map { item ->
+                        Track(
+                            file = File(""),
+                            title = item.title,
+                            artist = item.artist,
+                            durationMs = item.durationMs,
+                            remoteId = item.videoId,
+                            sourceUrl = "https://www.youtube.com/watch?v=" + item.videoId,
+                            thumbnailUrl = item.thumbnailUrl
+                        )
+                    })
+                    youtubeAccountHistoryLoaded = true
+                    youtubeAccountHistoryStatus = if (items.isEmpty()) {
+                        "YouTube Music did not return any account history."
+                    } else {
+                        "Loaded " + items.size + " recently played tracks from your account."
+                    }
+                }.onFailure { error ->
+                    youtubeAccountHistoryStatus = error.message ?: "Could not load YouTube Music history."
+                }
+            }
+        }, "Quantune YouTube Music account history").apply { isDaemon = true; start() }
     }
 
     fun addQueueToYouTubePlaylist(remotePlaylistId: String, remotePlaylistTitle: String) {
