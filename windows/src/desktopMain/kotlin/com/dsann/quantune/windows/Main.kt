@@ -1145,7 +1145,7 @@ private fun LibraryPage(player: DesktopPlayer) {
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = { chooseMusicFiles(player::addFiles) }) { Text("＋  Add files") }
             Spacer(Modifier.width(8.dp))
-            OutlinedButton(onClick = { chooseMusicFolder(player::addFiles) }) { Text("Add folder") }
+            OutlinedButton(onClick = { chooseMusicFolderPath(player::addLibraryFolder) }) { Text("Add folder") }
         }
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(top = 12.dp, bottom = 8.dp),
@@ -3074,6 +3074,47 @@ private fun SettingsPage(player: DesktopPlayer) {
                     SettingRow("Esc", "Close the full-screen player.") { Text("Esc") }
                 }
                 "STORAGE" -> {
+        SettingsGroupHeading("Music folders", "Keep local audio sources linked to your library. Quantune scans them in the background.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Button(onClick = { chooseMusicFolderPath(player::addLibraryFolder) }) { Text("Add music folder") }
+            OutlinedButton(
+                onClick = player::rescanLibraryFolders,
+                enabled = player.libraryFolderPaths.isNotEmpty() && !player.isScanningLibraryFolders
+            ) { Text(if (player.isScanningLibraryFolders) "Scanning…" else "Rescan") }
+        }
+        Text(player.libraryScanStatus, fontSize = 11.sp, lineHeight = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.58f))
+        if (player.libraryFolderPaths.isEmpty()) {
+            Text(
+                "No folder sources have been added. Add a folder to scan it automatically when Quantune opens.",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+            )
+        } else {
+            player.libraryFolderPaths.forEach { folderPath ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(File(folderPath).name.ifBlank { folderPath }, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(folderPath, fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f), maxLines = 2)
+                    }
+                    TextButton(onClick = { player.removeLibraryFolder(folderPath) }) { Text("Remove") }
+                }
+            }
+        }
+        SettingSwitchRow("Ignore hidden folders", "Skip hidden folders and hidden audio files while scanning.", player.ignoreHiddenLibraryFolders) {
+            player.updateIgnoreHiddenLibraryFolders(it)
+        }
+        SettingSwitchRow("Ignore short audio", "Skip tracks shorter than the configured minimum duration.", player.ignoreShortAudio) {
+            player.updateIgnoreShortAudio(it)
+        }
+        SettingChoiceRow(
+            "Minimum audio duration",
+            "Shorter audio files are skipped when Ignore short audio is enabled.",
+            player.minimumAudioDurationSeconds.toString() + " seconds",
+            listOf("10 seconds", "15 seconds", "30 seconds", "45 seconds", "60 seconds", "90 seconds", "120 seconds", "180 seconds", "300 seconds")
+        ) {
+            player.updateMinimumAudioDuration(it.substringBefore(' ').toIntOrNull() ?: 30)
+        }
+        HorizontalDivider(Modifier.padding(vertical = 18.dp))
         Text("Android data migration", fontSize = 19.sp, fontWeight = FontWeight.Bold)
         Text(
             "Import playlist metadata, YouTube-backed playlist tracks and listening history from a copied Quantune Android Room database. Android-local media IDs cannot be mapped to files on this PC.",
@@ -5191,6 +5232,17 @@ private fun chooseMusicFiles(onPicked: (List<File>) -> Unit) {
     if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
         val selected = chooser.selectedFiles?.toList().orEmpty().ifEmpty { listOfNotNull(chooser.selectedFile) }
         onPicked(selected)
+    }
+}
+
+private fun chooseMusicFolderPath(onPicked: (File) -> Unit) {
+    val chooser = JFileChooser().apply {
+        dialogTitle = "Add a Quantune music folder"
+        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+        isAcceptAllFileFilterUsed = false
+    }
+    if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) {
+        chooser.selectedFile?.let(onPicked)
     }
 }
 
