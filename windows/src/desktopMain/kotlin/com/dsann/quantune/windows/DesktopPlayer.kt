@@ -69,6 +69,7 @@ data class DesktopPlaylist(
  */
 class DesktopPlayer {
     private val preferences = Preferences.userRoot().node("com/dsann/quantune/windows")
+    private val appearanceLookStore = DesktopAppearanceLookStore(preferences)
     private val lyricsService = DesktopLyricsService()
     private val songRecognitionService = DesktopSongRecognitionService()
     private val lyricsRequested = ConcurrentHashMap.newKeySet<String>()
@@ -137,6 +138,7 @@ class DesktopPlayer {
     val likedPaths = mutableStateListOf<String>()
     val historyPaths = mutableStateListOf<String>()
     val playlists = mutableStateListOf<DesktopPlaylist>()
+    val appearanceLooks = mutableStateListOf<DesktopAppearanceLook>()
     val onlineResults = mutableStateListOf<Track>()
     val onlineBrowseResults = mutableStateListOf<DesktopOnlineSearchItem>()
     val recentOnlineSearches = mutableStateListOf<String>()
@@ -346,6 +348,7 @@ class DesktopPlayer {
         historyPaths.addAll(readPaths("history").filter { it.startsWith("youtube:") || File(it).isFile })
         downloadedTracks.addAll(readTrackPaths("downloads"))
         restorePlaylists()
+        appearanceLooks.addAll(appearanceLookStore.list())
         val searchHistoryCount = preferences.getInt("onlineSearchHistory.count", 0).coerceIn(0, 12)
         recentOnlineSearches.addAll((0 until searchHistoryCount).mapNotNull { index ->
             preferences.get("onlineSearchHistory." + index, null)?.trim()?.takeIf { it.isNotEmpty() }
@@ -2862,6 +2865,36 @@ class DesktopPlayer {
         }
     }
 
+    fun saveAppearanceLook(name: String): Boolean {
+        return runCatching {
+            val look = appearanceLookStore.save(name)
+            appearanceLooks.add(0, look)
+            true
+        }.getOrElse { error ->
+            errorMessage = error.message ?: "Could not save this appearance look."
+            false
+        }
+    }
+
+    fun applyAppearanceLook(id: String): Boolean {
+        return runCatching {
+            appearanceLookStore.apply(id)
+            appearanceLooks.clear()
+            appearanceLooks.addAll(appearanceLookStore.list())
+            refreshSettingsAfterRestore()
+            true
+        }.getOrElse { error ->
+            errorMessage = error.message ?: "Could not apply this appearance look."
+            false
+        }
+    }
+
+    fun deleteAppearanceLook(id: String): Boolean {
+        val deleted = runCatching { appearanceLookStore.delete(id) }.getOrDefault(false)
+        if (deleted) appearanceLooks.removeAll { it.id == id }
+        return deleted
+    }
+
     fun updateThemeMode(mode: String) {
         themeMode = mode.lowercase(Locale.ROOT).takeIf { it in setOf("system", "light", "dark") } ?: "system"
         isDark = when (themeMode) {
@@ -2937,6 +2970,9 @@ class DesktopPlayer {
         downloadAudioFormat = preferences.get("download_audio_format", "m4a")
         downloadBitrate = preferences.get("download_bitrate", "128 kbps")
         includeListeningHistoryInBackup = preferences.getBoolean("backup_include_history", true)
+        visualizerEnabled = preferences.getBoolean("visualizerEnabled", true)
+        visualizerStyle = preferences.get("visualizerStyle", "BARS")
+        visualizerColorStyle = preferences.get("player_visualizer_color_style", "Gradient (Horizontal)")
         library.clear()
         library.addAll(readTrackPaths("library"))
         queue.clear()
