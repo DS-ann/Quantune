@@ -358,9 +358,17 @@ object SongDownloader {
     }
 
     /** Resolve an app-published conversion/export by exact display name. */
-    fun findDownloadedExportUri(context: Context, filename: String): Uri? =
-        (findDsmusicMediaStoreUri(context, filename) ?: findLegacyDownloadedFile(filename))
-            ?.takeIf { isUriReadable(context, it) }
+    fun findDownloadedExportUri(
+        context: Context,
+        filename: String,
+        collectionFolderName: String? = null
+    ): Uri? {
+        val mediaStoreUri = findDsmusicMediaStoreUri(context, filename, collectionFolderName)
+        val legacyUri = if (collectionFolderName.isNullOrBlank()) {
+            findLegacyDownloadedFile(filename)
+        } else null
+        return (mediaStoreUri ?: legacyUri)?.takeIf { isUriReadable(context, it) }
+    }
 
     private fun uriExtension(context: Context, uri: Uri): String {
         if (uri.scheme == "file") {
@@ -387,10 +395,11 @@ object SongDownloader {
     /** Record the permanent MediaStore URI immediately after the file is published. */
     private fun rememberDownloadedSong(context: Context, videoId: String, outputFile: File, collectionFolderName: String? = null) {
         if (videoId.isBlank()) return
-        val uri = findDsmusicMediaStoreUri(context, outputFile.name, collectionFolderName)
-            ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && outputFile.isFile) {
-                Uri.fromFile(outputFile)
-            } else null
+        val uri = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && outputFile.isFile) {
+            Uri.fromFile(outputFile)
+        } else {
+            findDsmusicMediaStoreUri(context, outputFile.name, collectionFolderName)
+        }
         if (uri != null) {
             val editor = downloadUriPreferences(context)
                 .edit()
@@ -411,10 +420,11 @@ object SongDownloader {
         collectionFolderName: String? = null
     ) {
         val videoId = song.videoId?.takeIf { it.isNotBlank() } ?: return
-        val uri = findDsmusicMediaStoreUri(context, outputFile.name, collectionFolderName)
-            ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && outputFile.isFile) {
-                Uri.fromFile(outputFile)
-            } else null
+        val uri = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && outputFile.isFile) {
+            Uri.fromFile(outputFile)
+        } else {
+            findDsmusicMediaStoreUri(context, outputFile.name, collectionFolderName)
+        }
         if (uri == null) {
             Log.w(TAG, "Could not remember converted export ${outputFile.name} for $videoId")
             return
