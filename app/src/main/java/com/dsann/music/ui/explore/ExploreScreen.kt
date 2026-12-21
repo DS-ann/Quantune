@@ -982,10 +982,12 @@ fun ExploreScreen(
             // state then render in the results container instead of the keyboard page.
             isSearchActive = false
             if (trimmedQuery.isNotEmpty()) {
-                // Every new search starts at the top, not at the previous query's
-                // saved LazyColumn position.
-                searchListState.scrollToItem(0)
-                viewModel.search(trimmedQuery)
+                // Scroll reset is a suspend operation; complete it before replacing
+                // the result data with the new query.
+                scope.launch {
+                    searchListState.scrollToItem(0)
+                    viewModel.search(trimmedQuery)
+                }
             }
         }
     }
@@ -1349,6 +1351,8 @@ fun ExploreScreen(
                                             onHistoryItemClick = { historyItem ->
                                                 scope.launch {
                                                     isSearchActive = false
+                                                    searchListState.scrollToItem(0)
+                                                    searchListState.scrollToItem(0)
                                                     delay(50.milliseconds)
                                                     viewModel.search(historyItem)
                                                 }
@@ -1358,6 +1362,7 @@ fun ExploreScreen(
                                             onSuggestionClick = { suggestion ->
                                                 scope.launch {
                                                     isSearchActive = false
+                                                    searchListState.scrollToItem(0)
                                                     delay(50.milliseconds)
                                                     viewModel.search(suggestion)
                                                 }
@@ -1926,7 +1931,7 @@ fun ExploreScreen(
                                                     searchTopResult == null -> {
                                                     com.dsann.music.ui.theme.NoInternetState(
                                                         modifier = Modifier.fillMaxSize(),
-                                                        onRetry = { viewModel.search(searchQuery) }
+                                                        onRetry = { scope.launch { searchListState.scrollToItem(0); viewModel.search(searchQuery) } }
                                                     )
                                                 }
 
