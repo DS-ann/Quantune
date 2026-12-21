@@ -1076,7 +1076,7 @@ class DesktopPlayer {
                     }
                     val nextPage = innerTubeService.homeContinuation(continuation)
                     sections = mergeExploreSectionSnapshots(sections, nextPage.sections)
-                    continuation = nextPage.continuationToken?.takeIf { it != continuation }
+                    continuation = nextPage.continuationToken
                     pageCount++
                 }
                 check(continuation.isNullOrBlank()) {
