@@ -531,6 +531,19 @@ object SongDownloader {
     }
 
     private fun findDsmusicMediaStoreUri(context: Context, filename: String, collectionFolderName: String? = null): Uri? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && !collectionFolderName.isNullOrBlank()) {
+            val safeFolder = AudioFileManager.sanitizeFolderName(collectionFolderName) ?: return null
+            val musicFile = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC),
+                "Quantune/$safeFolder/$filename"
+            )
+            val downloadsFile = File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "Quantune/$safeFolder/$filename"
+            )
+            return (musicFile.takeIf { it.isFile } ?: downloadsFile.takeIf { it.isFile })
+                ?.let(Uri::fromFile)
+        }
         val audioUri = try {
             context.contentResolver.query(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
