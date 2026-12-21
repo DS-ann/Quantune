@@ -169,6 +169,18 @@ val LocalSharedTransitionScope = compositionLocalOf<SharedTransitionScope?> { nu
 @OptIn(ExperimentalSharedTransitionApi::class)
 val LocalAnimatedVisibilityScope = compositionLocalOf<AnimatedVisibilityScope?> { null }
 
+/**
+ * Stable semantic identity for a search result. A result's identity alone is not
+ * a unique LazyColumn key because the same track may legitimately appear in
+ * multiple search categories (for example Songs, Videos, and Episodes).
+ */
+private fun searchResultIdentity(item: SearchItem): String = when (item) {
+    is SearchItem.Song -> "song:${item.song.videoId}"
+    is SearchItem.Album -> "album:${item.album.browseId}"
+    is SearchItem.Artist -> "artist:${item.artist.browseId}"
+    is SearchItem.Playlist -> "playlist:${item.playlist.playlistId}"
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun ExploreTransitionHost(
@@ -1978,8 +1990,8 @@ fun ExploreScreen(
                                                                 }
                                                             }
 
-                                                            searchSections.forEach { section ->
-                                                                item(key = "search-section:${section.filter.name}") {
+                                                            searchSections.forEachIndexed { sectionIndex, section ->
+                                                                item(key = "search-section:$sectionIndex:${section.filter.name}") {
                                                                     Row(
                                                                         modifier = Modifier.fillMaxWidth()
                                                                             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 6.dp),
@@ -2003,17 +2015,12 @@ fun ExploreScreen(
                                                                     SearchFilter.EPISODES, SearchFilter.LIVE
                                                                 )
                                                                 if (useRows) {
-                                                                    items(
-                                                                        section.items,
-                                                                        key = { item ->
-                                                                            when (item) {
-                                                                                is SearchItem.Song -> "song:${item.song.videoId}"
-                                                                                is SearchItem.Album -> "album:${item.album.browseId}"
-                                                                                is SearchItem.Artist -> "artist:${item.artist.browseId}"
-                                                                                is SearchItem.Playlist -> "playlist:${item.playlist.playlistId}"
-                                                                            }
+                                                                    itemsIndexed(
+                                                                        items = section.items,
+                                                                        key = { itemIndex, item ->
+                                                                            "search-section-item:$sectionIndex:${section.filter.name}:$itemIndex:${searchResultIdentity(item)}"
                                                                         }
-                                                                    ) { item ->
+                                                                    ) { _, item ->
                                                                         SearchResultItem(
                                                                             item = item,
                                                                             isCurrentlyPlaying = item is SearchItem.Song &&
@@ -2043,22 +2050,17 @@ fun ExploreScreen(
                                                                         )
                                                                     }
                                                                 } else {
-                                                                    item(key = "search-shelf:${section.filter.name}") {
+                                                                    item(key = "search-shelf:$sectionIndex:${section.filter.name}") {
                                                                         LazyRow(
                                                                             contentPadding = PaddingValues(horizontal = 12.dp),
                                                                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                                                                         ) {
-                                                                            items(
-                                                                                section.items,
-                                                                                key = { item ->
-                                                                                    when (item) {
-                                                                                        is SearchItem.Song -> "song:${item.song.videoId}"
-                                                                                        is SearchItem.Album -> "album:${item.album.browseId}"
-                                                                                        is SearchItem.Artist -> "artist:${item.artist.browseId}"
-                                                                                        is SearchItem.Playlist -> "playlist:${item.playlist.playlistId}"
-                                                                                    }
+                                                                            itemsIndexed(
+                                                                                items = section.items,
+                                                                                key = { itemIndex, item ->
+                                                                                    "search-shelf-item:$sectionIndex:${section.filter.name}:$itemIndex:${searchResultIdentity(item)}"
                                                                                 }
-                                                                            ) { item ->
+                                                                            ) { _, item ->
                                                                                 SearchBrowseCard(
                                                                                     item = item,
                                                                                     onClick = { activateSearchItem(item) },
@@ -2088,14 +2090,12 @@ fun ExploreScreen(
                                                                         fontWeight = FontWeight.SemiBold
                                                                     )
                                                                 }
-                                                                items(searchResults, key = { item ->
-                                                                    when (item) {
-                                                                        is SearchItem.Song -> "song:${item.song.videoId}"
-                                                                        is SearchItem.Album -> "album:${item.album.browseId}"
-                                                                        is SearchItem.Artist -> "artist:${item.artist.browseId}"
-                                                                        is SearchItem.Playlist -> "playlist:${item.playlist.playlistId}"
+                                                                itemsIndexed(
+                                                                    items = searchResults,
+                                                                    key = { itemIndex, item ->
+                                                                        "search-fallback-item:$itemIndex:${searchResultIdentity(item)}"
                                                                     }
-                                                                }) { item ->
+                                                                ) { _, item ->
                                                                     SearchResultItem(
                                                                         item = item,
                                                                         isCurrentlyPlaying = item is SearchItem.Song && item.song.videoId == currentPlayingVideoId,
@@ -2112,14 +2112,12 @@ fun ExploreScreen(
                                                                 }
                                                             }
                                                         } else {
-                                                            items(searchResults, key = { item ->
-                                                                when (item) {
-                                                                    is SearchItem.Song -> "song:${item.song.videoId}"
-                                                                    is SearchItem.Album -> "album:${item.album.browseId}"
-                                                                    is SearchItem.Artist -> "artist:${item.artist.browseId}"
-                                                                    is SearchItem.Playlist -> "playlist:${item.playlist.playlistId}"
+                                                            itemsIndexed(
+                                                                items = searchResults,
+                                                                key = { itemIndex, item ->
+                                                                    "search-result-item:$itemIndex:${searchResultIdentity(item)}"
                                                                 }
-                                                            }) { item ->
+                                                            ) { _, item ->
                                                                 SearchResultItem(
                                                                     item = item,
                                                                     isCurrentlyPlaying = item is SearchItem.Song && item.song.videoId == currentPlayingVideoId,
