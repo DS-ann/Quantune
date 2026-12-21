@@ -1292,6 +1292,9 @@ class AudioPlaybackService : MediaSessionService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            // Cache-off may allow the resource already in playback to finish, never a later
+            // selection (including replaying that same video ID).
+            cacheEvictor?.onMediaItemTransition()
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                 cancelQueuePreload()
                 Log.d(TAG, "⚡ NATIVE GAPLESS TRANSITION COMPLETED! Resynchronizing UI.")
@@ -6039,6 +6042,16 @@ private class AdjustableCacheEvictor(
             refresh(cache)
         } else if (initialized) {
             evictIfNeeded(cache)
+        }
+    }
+
+    /** Expire the one-track grace period as soon as playback selects another item. */
+    fun onMediaItemTransition() {
+        synchronized(lock) {
+            if (!enabled && disabledAllowedKeys.isNotEmpty()) {
+                disabledAllowedKeys.clear()
+                spanRevision++
+            }
         }
     }
 
