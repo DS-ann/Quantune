@@ -794,7 +794,7 @@ class DesktopPlayer {
         preferences.putInt("onlineAudioCacheLimitGb", onlineAudioCacheLimitGb)
         runCatching { preferences.flush() }
         val limit = onlineAudioCacheLimitBytes()
-        audioStreamProxy?.updateCachePolicy(onlineAudioCacheEnabled, limit)
+        audioStreamProxy?.updateCachePolicy(onlineAudioCacheEnabled, limit, currentTrack?.remoteId)
         youtubeService.applyOnlineCacheLimit(onlineCacheDirectory, limit)
     }
 
