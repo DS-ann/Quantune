@@ -375,6 +375,46 @@ class PlayerSharedViewModel @Inject constructor(
             playlistId
         }
 
+    /** Create/update the visible local playlist entry for a downloaded online collection. */
+    suspend fun createDownloadedCollectionPlaylist(
+        title: String,
+        songs: List<SongItem>,
+        folderName: String,
+        thumbnailUrl: String? = null
+    ): Long = withContext(Dispatchers.IO) {
+        val safeTitle = title.trim().ifBlank { "Downloaded collection" }
+        val safeFolder = com.dsann.music.util.AudioFileManager.sanitizeFolderName(folderName)
+            ?: throw IllegalArgumentException("Invalid collection folder name")
+        val existing = playlistDao.getDownloadedCollectionByFolder(safeFolder)
+        val playlistId = if (existing != null) {
+            playlistDao.updatePlaylist(
+                existing.copy(
+                    title = safeTitle,
+                    thumbnailUrl = thumbnailUrl ?: existing.thumbnailUrl,
+                    isDownloadedCollection = true,
+                    downloadFolderName = safeFolder
+                )
+            )
+            playlistDao.deleteAllSongsInPlaylist(existing.id)
+            existing.id
+        } else {
+            playlistDao.insertPlaylist(
+                PlaylistEntity(
+                    title = safeTitle,
+                    thumbnailUrl = thumbnailUrl,
+                    isDownloadedCollection = true,
+                    downloadFolderName = safeFolder
+                )
+            )
+        }
+        if (songs.isNotEmpty()) {
+            playlistDao.insertPlaylistSongs(
+                songs.mapIndexed { index, song -> song.toPlaylistSongEntity(playlistId, index) }
+            )
+        }
+        playlistId
+    }
+
     suspend fun markLocalPlaylistUploaded(playlistId: Long, youtubePlaylistId: String) {
         withContext(Dispatchers.IO) {
             val playlist = playlistDao.getPlaylistById(playlistId)
