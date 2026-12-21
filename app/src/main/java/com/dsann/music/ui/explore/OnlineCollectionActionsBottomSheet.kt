@@ -131,7 +131,7 @@ fun OnlineCollectionActionsBottomSheet(
             val (nextSongs, nextContinuation) =
                 YouTubeMusic.playlistContinuation(continuation).getOrThrow()
             if (nextSongs.isNotEmpty()) songs.addAll(nextSongs)
-            continuation = nextContinuation?.takeIf { it != continuation }
+            continuation = nextContinuation
             pageCount++
         }
         check(continuation.isNullOrBlank()) {
