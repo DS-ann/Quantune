@@ -345,7 +345,7 @@ class AudioPlaybackService : MediaSessionService() {
             val limitBytes = prefs.getInt(KEY_MEDIA_CACHE_LIMIT_GB, DEFAULT_MEDIA_CACHE_LIMIT_GB)
                 .coerceIn(1, 10).toLong() * BYTES_PER_GB
             cache?.let { cacheEvictor?.configure(it, enabled, limitBytes) }
-            if (!enabled) activeService?.cancelCurrentTrackCache()
+
         }
 
         @Synchronized
@@ -5931,6 +5931,8 @@ private class AdjustableCacheEvictor(
         }
     })
     private val blockedKeys = HashSet<String>()
+    // When caching is disabled, only the track already playing may finish its current write.
+    private val disabledAllowedKeys = HashSet<String>()
     // Tracks cache callbacks so a disk snapshot can be installed without overwriting
     // concurrent span additions/removals from an active playback writer.
     private var spanRevision = 0L
@@ -5953,14 +5955,14 @@ private class AdjustableCacheEvictor(
 
     override fun onSpanAdded(cache: Cache, span: CacheSpan) {
         activeCache = cache
-        val blocked = synchronized(lock) {
+        val discardSpan = synchronized(lock) {
             spanRevision++
-            if (span.key in blockedKeys) true else {
+            if (span.key in blockedKeys || (!enabled && span.key !in disabledAllowedKeys)) true else {
                 spans.add(span)
                 false
             }
         }
-        if (blocked) {
+        if (discardSpan) {
             // A still-open player data source may finish a write after a user removes a
             // cached song. Drop that span immediately instead of resurrecting the entry.
             try {
@@ -6024,7 +6026,12 @@ private class AdjustableCacheEvictor(
         maxBytes: Long,
         rebuildIndex: Boolean = false
     ) {
-        this.enabled = enabled
+        val activeKey = if (enabled) null else activeCacheKeyProvider()
+        synchronized(lock) {
+            disabledAllowedKeys.clear()
+            if (!enabled) activeKey?.takeIf { it.isNotBlank() }?.let(disabledAllowedKeys::add)
+            this.enabled = enabled
+        }
         this.maxBytes = maxBytes.coerceAtLeast(1L)
         activeCache = cache
         if (rebuildIndex) {
@@ -6134,6 +6141,9 @@ private class AdjustableCacheEvictor(
     }
 
     private fun evictIfNeeded(cache: Cache, incomingBytes: Long = 0L) {
+        // Turning off caching must preserve current cache files; it only stops writes for
+        // tracks started after the setting changes.
+        if (!enabled) return
         while (true) {
             // Read SimpleCache state before taking the evictor lock. Cache callbacks can
             // arrive while SimpleCache holds its own lock; reversing that lock order can
@@ -6142,7 +6152,7 @@ private class AdjustableCacheEvictor(
             val limitBytes = maxBytes
             val remainingCapacity = (limitBytes - currentBytes).coerceAtLeast(0L)
             val incomingExceedsCapacity = incomingBytes.coerceAtLeast(0L) > remainingCapacity
-            val shouldEvict = !enabled || currentBytes > limitBytes || incomingExceedsCapacity
+            val shouldEvict = currentBytes > limitBytes || incomingExceedsCapacity
             if (!shouldEvict) return
 
             val oldestTrack = try {
