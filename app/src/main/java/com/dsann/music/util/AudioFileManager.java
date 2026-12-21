@@ -57,7 +57,20 @@ public class AudioFileManager {
         }
     }
 
+    public static String sanitizeFolderName(String folderName) {
+        if (folderName == null || folderName.trim().isEmpty()) return null;
+        String clean = folderName.trim().replaceAll("[^a-zA-Z0-9._\\s()\\[\\]-]", "_");
+        clean = clean.replaceAll("[. ]+$", "").trim();
+        if (clean.isEmpty() || clean.equals(".") || clean.equals("..")) return null;
+        return clean.length() > 80 ? clean.substring(0, 80).trim() : clean;
+    }
+
     public static File createOutputFile(Context context, String fileName) {
+        return createOutputFile(context, fileName, null);
+    }
+
+    public static File createOutputFile(Context context, String fileName, String collectionFolderName) {
+        String safeFolderName = sanitizeFolderName(collectionFolderName);
         String lowerName = fileName.toLowerCase(java.util.Locale.ROOT);
         if (!(lowerName.endsWith(".m4a") || lowerName.endsWith(".mp3") ||
                 lowerName.endsWith(".webm") || lowerName.endsWith(".mka") || lowerName.endsWith(".ogg") ||
@@ -70,17 +83,23 @@ public class AudioFileManager {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // Android 10+ - Create temp file in cache for FFmpeg processing
-            File tempDir = new File(context.getCacheDir(), "Quantune_output");
-            if (!tempDir.exists()) tempDir.mkdirs();
+            File outputRoot = new File(context.getCacheDir(), "Quantune_output");
+            File tempDir = safeFolderName == null ? outputRoot : new File(outputRoot, safeFolderName);
+            if (!tempDir.exists() && !tempDir.mkdirs()) {
+                throw new IllegalStateException("Could not create the downloaded collection staging folder");
+            }
 
             File tempFile = new File(tempDir, cleanName);
             Log.d(TAG, "Temp output file for processing: " + tempFile.getAbsolutePath());
             return tempFile;
         } else {
             // Android 9 and below - Direct file access to Downloads/Quantune
-            File downloadsDir = new File(Environment.getExternalStoragePublicDirectory(
+            File downloadsRoot = new File(Environment.getExternalStoragePublicDirectory(
                     Environment.DIRECTORY_DOWNLOADS), "Quantune");
-            if (!downloadsDir.exists()) downloadsDir.mkdirs();
+            File downloadsDir = safeFolderName == null ? downloadsRoot : new File(downloadsRoot, safeFolderName);
+            if (!downloadsDir.exists() && !downloadsDir.mkdirs()) {
+                throw new IllegalStateException("Could not create the downloaded collection folder");
+            }
 
             File outputFile = new File(downloadsDir, cleanName);
             Log.d(TAG, "Output file (legacy): " + outputFile.getAbsolutePath());
@@ -169,6 +188,14 @@ public class AudioFileManager {
     }
 
 
+    private static String collectionFolderFromStagingFile(Context context, File sourceFile) {
+        File parent = sourceFile.getParentFile();
+        File outputRoot = new File(context.getCacheDir(), "Quantune_output");
+        if (parent == null || parent.getParentFile() == null ||
+                !parent.getParentFile().equals(outputRoot)) return null;
+        return sanitizeFolderName(parent.getName());
+    }
+
     private static String mimeTypeForFile(String fileName) {
         String lowerFileName = fileName.toLowerCase(java.util.Locale.ROOT);
         if (lowerFileName.endsWith(".mp3")) return "audio/mpeg";
@@ -211,6 +238,7 @@ public class AudioFileManager {
         // New Opus downloads are real Ogg Opus files and belong in the audio library.
         // Only older, unconverted WebM files need the generic Downloads collection.
         boolean isGenericContainerAudio = isWebmAudio;
+        String collectionFolderName = collectionFolderFromStagingFile(context, sourceFile);
 
         ContentValues values = new ContentValues();
         values.put(MediaStore.Audio.Media.DISPLAY_NAME, sourceFile.getName());
@@ -249,6 +277,7 @@ public class AudioFileManager {
             collectionUri = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI;
             relativePath = Environment.DIRECTORY_MUSIC + "/Quantune/";
         }
+        if (collectionFolderName != null) relativePath += collectionFolderName + "/";
         values.put(MediaStore.Audio.Media.RELATIVE_PATH, relativePath);
         values.put(MediaStore.Audio.Media.IS_PENDING, 1);
 
