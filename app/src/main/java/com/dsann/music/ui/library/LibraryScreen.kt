@@ -85,6 +85,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Album
@@ -2952,7 +2953,7 @@ private fun PlaylistsTabContent(
                         }
                         ) {
                             Icon(
-                                if (playlist.isDownloadedCollection) Icons.Rounded.Download else Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                if (playlist.isDownloadedCollection) Icons.Filled.Download else Icons.AutoMirrored.Rounded.PlaylistPlay,
                                 null,
                                 tint = DsmusicTheme.colorScheme.onPrimaryContainer
                             )
@@ -2970,7 +2971,7 @@ private fun PlaylistsTabContent(
                             }
                         ) {
                             Icon(
-                                if (playlist.isDownloadedCollection) Icons.Rounded.Download else Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                if (playlist.isDownloadedCollection) Icons.Filled.Download else Icons.AutoMirrored.Rounded.PlaylistPlay,
                                 null,
                                 modifier = Modifier.size(42.dp),
                                 tint = DsmusicTheme.colorScheme.onPrimaryContainer
@@ -5977,7 +5978,7 @@ private fun StreamCacheTabContent(
                     )
                     DropdownMenuItem(
                         text = { Text("Download full cache as playlist") },
-                        leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                        leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
                         enabled = cacheQueue.isNotEmpty(),
                         onClick = {
                             cacheOptionsExpanded = false
