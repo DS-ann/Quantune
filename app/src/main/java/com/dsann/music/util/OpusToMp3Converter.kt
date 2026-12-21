@@ -43,20 +43,28 @@ internal object OpusToMp3Converter {
         song.videoId?.takeIf { it.isNotBlank() }?.let { add("video:$it") }
     }
 
-    suspend fun convert(context: Context, song: SongItem): Mp3ConversionResult {
+    suspend fun convert(
+        context: Context,
+        song: SongItem,
+        collectionFolderName: String? = null
+    ): Mp3ConversionResult {
         val keys = conversionKeys(song)
         if (keys.any { it in _convertingKeys.value }) {
             return Mp3ConversionResult(false, "MP3 conversion is already running")
         }
         _convertingKeys.update { it + keys }
         return try {
-            convertInternal(context, song)
+            convertInternal(context, song, collectionFolderName)
         } finally {
             _convertingKeys.update { it - keys }
         }
     }
 
-    private suspend fun convertInternal(context: Context, song: SongItem): Mp3ConversionResult {
+    private suspend fun convertInternal(
+        context: Context,
+        song: SongItem,
+        collectionFolderName: String?
+    ): Mp3ConversionResult {
         val appContext = context.applicationContext
         // Use the exact download-quality preference that selected the source Opus stream.
         NewPipeStreamExtractor.init(appContext)
@@ -96,7 +104,7 @@ internal object OpusToMp3Converter {
                 }
             }
 
-            outputFile = AudioFileManager.createOutputFile(appContext, outputName)
+            outputFile = AudioFileManager.createOutputFile(appContext, outputName, collectionFolderName)
             if (outputFile.exists() && !outputFile.delete()) {
                 throw IllegalStateException("Could not replace the unfinished MP3 output")
             }
@@ -119,7 +127,7 @@ internal object OpusToMp3Converter {
             if (SongDownloader.findDownloadedExportUri(appContext, outputName) == null) {
                 throw IllegalStateException("MP3 was encoded but the music library could not verify it")
             }
-            SongDownloader.rememberDownloadedExport(appContext, song, outputFile)
+            SongDownloader.rememberDownloadedExport(appContext, song, outputFile, collectionFolderName)
             // The MP3 is now fully written, tagged, published and verified. Only at this
             // point is it safe to remove the original Opus download.
             published = true
