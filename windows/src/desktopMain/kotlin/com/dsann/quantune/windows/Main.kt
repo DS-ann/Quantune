@@ -1489,11 +1489,17 @@ private fun SearchPage(player: DesktopPlayer) {
                     contentPadding = PaddingValues(bottom = 16.dp)
                 ) {
                     if (player.onlineSearchCategory == "SONGS") {
-                        items(player.onlineResults, key = { it.identity }) { track ->
+                        itemsIndexed(
+                            items = player.onlineResults,
+                            key = { index, track -> "online-search-song:$index:${track.identity}" }
+                        ) { _, track ->
                             TrackRow(player, track)
                         }
                     } else {
-                        items(player.onlineBrowseResults, key = { it.url }) { result ->
+                        itemsIndexed(
+                            items = player.onlineBrowseResults,
+                            key = { index, result -> "online-search-browse:$index:${result.url}" }
+                        ) { _, result ->
                             DesktopOnlineSearchResultRow(player, result)
                         }
                     }
