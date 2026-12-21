@@ -40,9 +40,24 @@ internal class DesktopAudioStreamProxy(
     @Volatile private var cacheLimitBytes =
         cacheLimitBytes.coerceIn(1L * 1024L * 1024L, 10L * 1024L * 1024L * 1024L)
 
-    fun updateCachePolicy(enabled: Boolean, limitBytes: Long) {
+    fun updateCachePolicy(
+        enabled: Boolean,
+        limitBytes: Long,
+        activeTrackId: String? = null
+    ) {
         cacheEnabled = enabled
-        cacheLimitBytes = limitBytes.coerceIn(1L * 1024L * 1024L, 10L * 1024L * 1024L * 1024L)
+        val safeLimit = limitBytes.coerceIn(1L * 1024L * 1024L, 10L * 1024L * 1024L * 1024L)
+        cacheLimitBytes = safeLimit
+        // Only the session for the currently playing track may finish. Existing
+        // preloaded/upcoming sessions are switched off immediately.
+        sessions.values.forEach { session ->
+            session.updateCachePolicy(
+                enabled = enabled,
+                limitBytes = safeLimit,
+                allowCurrentTrackToFinish = !enabled && !activeTrackId.isNullOrBlank() &&
+                    session.trackId == activeTrackId
+            )
+        }
     }
     private val sessions = ConcurrentHashMap<String, CacheSession>()
     private val executor = Executors.newCachedThreadPool { runnable ->
@@ -240,12 +255,23 @@ internal class DesktopAudioStreamProxy(
         val mimeType: String,
         val temporary: File,
         val target: File,
-        private val cacheEnabled: Boolean,
-        private val cacheLimitBytes: Long,
+        cacheEnabled: Boolean,
+        cacheLimitBytes: Long,
         private val onCacheCompleted: (String, File) -> Unit
     ) {
+        @Volatile private var cacheEnabled = cacheEnabled
+        @Volatile private var cacheLimitBytes = cacheLimitBytes
         private val lock = Any()
         private val intervals = mutableListOf<LongRange>()
+
+        fun updateCachePolicy(
+            enabled: Boolean,
+            limitBytes: Long,
+            allowCurrentTrackToFinish: Boolean
+        ) {
+            cacheEnabled = enabled || allowCurrentTrackToFinish
+            cacheLimitBytes = limitBytes
+        }
         private var expectedTotal: Long? = null
         private val promoted = AtomicBoolean(false)
 
@@ -266,7 +292,9 @@ internal class DesktopAudioStreamProxy(
             private var nextOffset = start
 
             fun write(bytes: ByteArray, offset: Int, length: Int) {
+                if (!cacheEnabled) return
                 synchronized(lock) {
+                    if (!cacheEnabled) return
                     file.seek(nextOffset)
                     file.write(bytes, offset, length)
                     nextOffset += length
