@@ -2942,16 +2942,20 @@ private fun PlaylistsTabContent(
                     if (showAsList) {
                         DsmusicLibraryListTile(
                             title = playlist.title,
-                            subtitle = if (!playlist.youtubePlaylistId.isNullOrBlank()) {
-                                "Uploaded to YouTube Music"
-                            } else {
-                                "On this device"
+                            subtitle = when {
+                                playlist.isDownloadedCollection -> "Downloaded · " + (playlist.downloadFolderName ?: playlist.title)
+                                !playlist.youtubePlaylistId.isNullOrBlank() -> "Uploaded to YouTube Music"
+                                else -> "On this device"
                             },
                             onClick = {
                             onOpenLocalPlaylist(playlist)
                         }
                         ) {
-                            Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = DsmusicTheme.colorScheme.onPrimaryContainer)
+                            Icon(
+                                if (playlist.isDownloadedCollection) Icons.Rounded.Download else Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                null,
+                                tint = DsmusicTheme.colorScheme.onPrimaryContainer
+                            )
                         }
                     } else {
                         DsmusicLibraryGridTile(
@@ -2959,10 +2963,14 @@ private fun PlaylistsTabContent(
                             backgroundColor = DsmusicTheme.colorScheme.surfaceContainerHigh,
                             iconColor = DsmusicTheme.colorScheme.onPrimaryContainer,
                             onClick = { onOpenLocalPlaylist(playlist) },
-                            statusLabel = if (!playlist.youtubePlaylistId.isNullOrBlank()) "UPLOADED" else null
+                            statusLabel = when {
+                                playlist.isDownloadedCollection -> "DOWNLOADED"
+                                !playlist.youtubePlaylistId.isNullOrBlank() -> "UPLOADED"
+                                else -> null
+                            }
                         ) {
                             Icon(
-                                Icons.AutoMirrored.Rounded.PlaylistPlay,
+                                if (playlist.isDownloadedCollection) Icons.Rounded.Download else Icons.AutoMirrored.Rounded.PlaylistPlay,
                                 null,
                                 modifier = Modifier.size(42.dp),
                                 tint = DsmusicTheme.colorScheme.onPrimaryContainer
@@ -5965,6 +5973,37 @@ private fun StreamCacheTabContent(
                         onClick = {
                             isSelectingCache = true
                             cacheOptionsExpanded = false
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Download full cache as playlist") },
+                        leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
+                        enabled = cacheQueue.isNotEmpty(),
+                        onClick = {
+                            cacheOptionsExpanded = false
+                            val folderName = "Cache"
+                            scope.launch {
+                                try {
+                                    viewModel.createDownloadedCollectionPlaylist(
+                                        title = "Downloaded cache",
+                                        songs = cacheQueue,
+                                        folderName = folderName,
+                                        thumbnailUrl = cacheQueue.firstOrNull()?.thumbnailUrl
+                                    )
+                                    SongDownloader.downloadSongsToCollection(
+                                        context = context,
+                                        songs = cacheQueue,
+                                        collectionFolderName = folderName
+                                    )
+                                    com.dsann.music.ui.SnackbarController.showMessage(
+                                        "Saving ${cacheQueue.size} cached tracks to Downloads/Cache"
+                                    )
+                                } catch (error: Exception) {
+                                    com.dsann.music.ui.SnackbarController.showMessage(
+                                        error.message ?: "Could not create the downloaded cache playlist"
+                                    )
+                                }
+                            }
                         }
                     )
                 }
