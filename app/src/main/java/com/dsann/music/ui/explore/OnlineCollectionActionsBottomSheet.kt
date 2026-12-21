@@ -122,22 +122,27 @@ fun OnlineCollectionActionsBottomSheet(
         var continuation = firstContinuation
         var pageCount = 0
 
-        // Avoid unbounded requests if a continuation token is repeated or a huge playlist
-        // has an unusually long tail. Normal playlists complete well before this limit.
-        while (!continuation.isNullOrBlank() && pageCount < 40 && seenContinuations.add(continuation)) {
+        // Fetch the complete collection before creating its offline playlist entry.
+        // Repeated tokens or the safety cap fail clearly rather than saving a partial playlist.
+        while (!continuation.isNullOrBlank() && pageCount < 250) {
+            check(seenContinuations.add(continuation)) {
+                "YouTube Music repeated a playlist continuation. The download was stopped to avoid an incomplete collection."
+            }
             val (nextSongs, nextContinuation) =
                 YouTubeMusic.playlistContinuation(continuation).getOrThrow()
-            if (nextSongs.isEmpty()) break
-            songs.addAll(nextSongs)
-            continuation = nextContinuation
+            if (nextSongs.isNotEmpty()) songs.addAll(nextSongs)
+            continuation = nextContinuation?.takeIf { it != continuation }
             pageCount++
+        }
+        check(continuation.isNullOrBlank()) {
+            "This playlist is larger than the automatic 250-page download limit. Please use a smaller collection."
         }
         return songs.distinctBy { it.videoId }
     }
 
     suspend fun resolveSongs(): List<OnlineSong> {
         cachedSongs?.let { songs ->
-            val completeSongs = if (collection is SearchItem.Playlist) {
+            val completeSongs = if (collection is SearchItem.Playlist && !hasCompleteTrackList) {
                 loadAllPlaylistTracks(songs, initialContinuation).also {
                     hasCompleteTrackList = true
                 }
