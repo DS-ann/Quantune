@@ -12,6 +12,9 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists WHERE id = :id LIMIT 1")
     suspend fun getPlaylistById(id: Long): PlaylistEntity?
 
+    @Query("SELECT * FROM playlists WHERE isDownloadedCollection = 1 AND downloadFolderName = :folderName LIMIT 1")
+    suspend fun getDownloadedCollectionByFolder(folderName: String): PlaylistEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlaylist(playlist: PlaylistEntity): Long
 
