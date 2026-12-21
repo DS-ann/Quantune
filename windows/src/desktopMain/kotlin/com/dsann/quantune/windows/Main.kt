@@ -1362,6 +1362,10 @@ private fun ExploreDetailPage(player: DesktopPlayer) {
 
 @Composable
 private fun SearchPage(player: DesktopPlayer) {
+    val searchResultsListState = rememberLazyListState()
+    LaunchedEffect(player.onlineSearchQuery, player.onlineSearchCategory) {
+        searchResultsListState.scrollToItem(0)
+    }
     Column(
         Modifier.fillMaxSize().padding(horizontal = LocalDesktopContentGutter.current, vertical = 17.dp)
     ) {
@@ -1506,6 +1510,7 @@ private fun SearchPage(player: DesktopPlayer) {
                 )
             } else {
                 LazyColumn(
+                    state = searchResultsListState,
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     contentPadding = PaddingValues(bottom = 16.dp)
