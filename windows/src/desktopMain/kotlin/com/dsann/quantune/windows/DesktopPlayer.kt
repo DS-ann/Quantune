@@ -1049,6 +1049,69 @@ class DesktopPlayer {
         }, "Quantune Windows browse detail").apply { isDaemon = true; start() }
     }
 
+
+    /**
+     * Load every continuation page before saving a playlist/album. The button must not
+     * create a partial offline collection just because the first browse page is visible.
+     */
+    fun downloadCurrentExploreCollection() {
+        if (isExploreDetailLoading || isExploreDetailLoadingMore) return
+        val initialPage = exploreDetailPage
+        if (initialPage.sections.isEmpty()) {
+            errorMessage = "There are no tracks to download from this collection."
+            return
+        }
+        val generation = exploreDetailRequestGeneration
+        isExploreDetailLoadingMore = true
+        exploreDetailStatus = "Loading the complete collection…"
+        Thread({
+            val result = runCatching {
+                var sections = initialPage.sections
+                var continuation = initialPage.continuationToken
+                val seenTokens = HashSet<String>()
+                var pageCount = 0
+                while (!continuation.isNullOrBlank() && pageCount < 250) {
+                    check(seenTokens.add(continuation)) {
+                        "YouTube Music repeated a collection continuation. The download was stopped to avoid creating an incomplete playlist."
+                    }
+                    val nextPage = innerTubeService.homeContinuation(continuation)
+                    sections = mergeExploreSectionSnapshots(sections, nextPage.sections)
+                    continuation = nextPage.continuationToken?.takeIf { it != continuation }
+                    pageCount++
+                }
+                check(continuation.isNullOrBlank()) {
+                    "This collection is larger than the automatic 250-page download limit. Load more results and retry."
+                }
+                val tracks = sections.flatMap { it.tracks }.distinctBy { it.id }
+                check(tracks.isNotEmpty()) { "No downloadable tracks were returned for this collection." }
+                sections to tracks
+            }
+            SwingUtilities.invokeLater {
+                if (generation != exploreDetailRequestGeneration) return@invokeLater
+                isExploreDetailLoadingMore = false
+                result.onSuccess { (sections, onlineTracks) ->
+                    exploreDetailPage = exploreDetailPage.copy(
+                        sections = sections,
+                        continuationToken = null
+                    )
+                    val offlineTracks = onlineTracks.map(::trackForExplore)
+                    downloadCollection(
+                        title = exploreDetailPage.title
+                            ?: selectedExploreTitleFallback.ifBlank { "Downloaded collection" },
+                        tracks = offlineTracks,
+                        thumbnailUrl = offlineTracks.firstOrNull()?.thumbnailUrl
+                    )
+                }.onFailure { error ->
+                    exploreDetailStatus = error.message ?: "Could not load the complete collection."
+                    errorMessage = exploreDetailStatus
+                }
+            }
+        }, "Quantune Windows complete collection download").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
     fun closeExploreDestination() {
         exploreDetailRequestGeneration++
         selectedExploreBrowseId = null
