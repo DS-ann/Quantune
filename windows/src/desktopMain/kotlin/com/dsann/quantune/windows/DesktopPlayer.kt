@@ -781,7 +781,7 @@ class DesktopPlayer {
         onlineAudioCacheEnabled = enabled
         preferences.putBoolean("onlineAudioCacheEnabled", enabled)
         runCatching { preferences.flush() }
-        audioStreamProxy?.updateCachePolicy(enabled, onlineAudioCacheLimitBytes())
+        audioStreamProxy?.updateCachePolicy(enabled, onlineAudioCacheLimitBytes(), currentTrack?.remoteId)
         onlineSearchStatus = if (enabled) {
             "Online audio caching is enabled. Cached tracks are reused for faster playback."
         } else {
