@@ -140,7 +140,7 @@ class DesktopPlayer {
     private val downloadScheduleExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
         Thread(runnable, "Quantune scheduled download coordinator").apply { isDaemon = true }
     }
-    private val onlineSearchGeneration = AtomicBoolean(false)
+    @Volatile private var onlineSearchGeneration = 0L
     private val playbackPreparationExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "Quantune playback preloader").apply { isDaemon = true }
     }
@@ -1179,8 +1179,9 @@ class DesktopPlayer {
         }
         preferences.put("onlineSearchCategory", onlineSearchCategory)
         runCatching { preferences.flush() }
-        if (!onlineSearchGeneration.compareAndSet(false, true)) return
-
+        // Each submitted query supersedes older in-flight searches. Never silently
+        // discard a history click or a new query just because an earlier request is busy.
+        val requestGeneration = ++onlineSearchGeneration
         onlineSearchRequestVersion++
         val category = onlineSearchCategory
         isOnlineSearching = true
@@ -1210,8 +1211,9 @@ class DesktopPlayer {
                 }
             }
             SwingUtilities.invokeLater {
+                // An older network response must not overwrite results for a newer query.
+                if (requestGeneration != onlineSearchGeneration) return@invokeLater
                 isOnlineSearching = false
-                onlineSearchGeneration.set(false)
                 result.onSuccess { (tracks, browseItems, source) ->
                     onlineResults.clear()
                     onlineResults.addAll(tracks.map(::toDesktopTrack))
