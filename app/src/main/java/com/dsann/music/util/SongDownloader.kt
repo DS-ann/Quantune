@@ -385,9 +385,9 @@ object SongDownloader {
     }
 
     /** Record the permanent MediaStore URI immediately after the file is published. */
-    private fun rememberDownloadedSong(context: Context, videoId: String, outputFile: File) {
+    private fun rememberDownloadedSong(context: Context, videoId: String, outputFile: File, collectionFolderName: String? = null) {
         if (videoId.isBlank()) return
-        val uri = findDsmusicMediaStoreUri(context, outputFile.name)
+        val uri = findDsmusicMediaStoreUri(context, outputFile.name, collectionFolderName)
             ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && outputFile.isFile) {
                 Uri.fromFile(outputFile)
             } else null
@@ -404,9 +404,14 @@ object SongDownloader {
     }
 
     /** Remember a converted/exported format without replacing the generic playback URI. */
-    fun rememberDownloadedExport(context: Context, song: SongItem, outputFile: File) {
+    fun rememberDownloadedExport(
+        context: Context,
+        song: SongItem,
+        outputFile: File,
+        collectionFolderName: String? = null
+    ) {
         val videoId = song.videoId?.takeIf { it.isNotBlank() } ?: return
-        val uri = findDsmusicMediaStoreUri(context, outputFile.name)
+        val uri = findDsmusicMediaStoreUri(context, outputFile.name, collectionFolderName)
             ?: if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && outputFile.isFile) {
                 Uri.fromFile(outputFile)
             } else null
@@ -515,13 +520,17 @@ object SongDownloader {
         return true
     }
 
-    private fun findDsmusicMediaStoreUri(context: Context, filename: String): Uri? {
+    private fun findDsmusicMediaStoreUri(context: Context, filename: String, collectionFolderName: String? = null): Uri? {
         val audioUri = try {
             context.contentResolver.query(
                 MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                 arrayOf(MediaStore.Audio.Media._ID),
-                "${MediaStore.Audio.Media.DISPLAY_NAME} = ?",
-                arrayOf(filename),
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !collectionFolderName.isNullOrBlank()) {
+                    "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} = ?"
+                } else "${MediaStore.Audio.Media.DISPLAY_NAME} = ?",
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !collectionFolderName.isNullOrBlank()) {
+                    arrayOf(filename, Environment.DIRECTORY_MUSIC + "/Quantune/" + AudioFileManager.sanitizeFolderName(collectionFolderName) + "/")
+                } else arrayOf(filename),
                 "${MediaStore.Audio.Media.DATE_ADDED} DESC"
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
@@ -537,7 +546,7 @@ object SongDownloader {
             null
         }
 
-        return audioUri ?: findDsmusicDownloadsUri(context, filename)
+        return audioUri ?: findDsmusicDownloadsUri(context, filename, collectionFolderName)
     }
 
     /**
@@ -546,7 +555,7 @@ object SongDownloader {
      * The generic Downloads collection accepts the real container MIME without relabeling
      * the WebM bytes as Ogg/MP3 or losing the file when Audio.Media rejects the insert.
      */
-    private fun findDsmusicDownloadsUri(context: Context, filename: String): Uri? {
+    private fun findDsmusicDownloadsUri(context: Context, filename: String, collectionFolderName: String? = null): Uri? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
 
         return try {
@@ -554,8 +563,12 @@ object SongDownloader {
             context.contentResolver.query(
                 collection,
                 arrayOf(MediaStore.Downloads._ID),
-                "${MediaStore.Downloads.DISPLAY_NAME} = ?",
-                arrayOf(filename),
+                if (!collectionFolderName.isNullOrBlank()) {
+                    "${MediaStore.Downloads.DISPLAY_NAME} = ? AND ${MediaStore.Downloads.RELATIVE_PATH} = ?"
+                } else "${MediaStore.Downloads.DISPLAY_NAME} = ?",
+                if (!collectionFolderName.isNullOrBlank()) {
+                    arrayOf(filename, Environment.DIRECTORY_DOWNLOADS + "/Quantune/" + AudioFileManager.sanitizeFolderName(collectionFolderName) + "/")
+                } else arrayOf(filename),
                 "${MediaStore.Downloads.DATE_ADDED} DESC"
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(MediaStore.Downloads._ID)
@@ -600,7 +613,7 @@ object SongDownloader {
      * Tapping Download twice for the same track toggles it off. We keep the
      * connection handle so cancellation also interrupts a blocked HTTP read.
      */
-    fun downloadSong(context: Context, song: SongItem) {
+    fun downloadSong(context: Context, song: SongItem, collectionFolderName: String? = null) {
         val videoId = song.videoId
         if (videoId.isNullOrBlank()) {
             com.dsann.music.ui.SnackbarController.showMessage("Local songs are already offline")
@@ -614,7 +627,7 @@ object SongDownloader {
 
         val task = DownloadTask()
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            performDownload(context.applicationContext, song, videoId, task)
+            performDownload(context.applicationContext, song, videoId, task, collectionFolderName)
         }
         task.job = job
 
@@ -641,11 +654,15 @@ object SongDownloader {
      * Starts a queue/batch download only when this video is not already active.
      * Unlike downloadSong(), this never interprets an active task as a cancel request.
      */
-    fun startDownloadIfNotActive(context: Context, song: SongItem): Boolean {
+    fun startDownloadIfNotActive(
+        context: Context,
+        song: SongItem,
+        collectionFolderName: String? = null
+    ): Boolean {
         val videoId = song.videoId?.takeIf { it.isNotBlank() } ?: return false
         val task = DownloadTask()
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            performDownload(context.applicationContext, song, videoId, task)
+            performDownload(context.applicationContext, song, videoId, task, collectionFolderName)
         }
         task.job = job
 
@@ -663,6 +680,92 @@ object SongDownloader {
             _downloadProgress.value -= videoId
         }
         job.start()
+        return true
+    }
+
+
+    /**
+     * Download a complete album/playlist snapshot into one normal Downloads/Quantune subfolder.
+     * Tracks that were downloaded earlier are copied into the collection folder rather than
+     * silently omitted from the playlist's on-disk folder.
+     */
+    fun downloadSongsToCollection(
+        context: Context,
+        songs: List<SongItem>,
+        collectionFolderName: String
+    ) {
+        val safeFolder = AudioFileManager.sanitizeFolderName(collectionFolderName)
+            ?: run {
+                com.dsann.music.ui.SnackbarController.showMessage("Invalid collection folder name")
+                return
+            }
+        scope.launch(Dispatchers.IO) {
+            songs.filter { !it.videoId.isNullOrBlank() }
+                .distinctBy { it.videoId }
+                .forEach { song ->
+                    val videoId = song.videoId ?: return@forEach
+                    if (isDownloading(videoId)) return@forEach
+                    val existing = findDownloadedUri(context, videoId, song.title, song.artist)
+                    if (existing != null && isUriReadable(context, existing)) {
+                        val copied = runCatching {
+                            copyDownloadedSongIntoCollection(context, song, existing, safeFolder)
+                        }.onFailure { error ->
+                            Log.w(TAG, "Could not copy an existing download into $safeFolder", error)
+                        }.getOrDefault(false)
+                        if (copied) {
+                            _downloadedVideoIds.update { it + videoId }
+                        }
+                    } else {
+                        startDownloadIfNotActive(context, song, safeFolder)
+                    }
+                }
+        }
+    }
+
+    private fun copyDownloadedSongIntoCollection(
+        context: Context,
+        song: SongItem,
+        sourceUri: Uri,
+        collectionFolderName: String
+    ): Boolean {
+        val videoId = song.videoId?.takeIf { it.isNotBlank() } ?: return false
+        val extension = uriExtension(context, sourceUri).ifBlank { "m4a" }
+        val baseName = "${cleanTitle(song.title)} - ${cleanArtist(song.artist)}"
+            .replace(Regex("[^a-zA-Z0-9._\\s()\\[\\]-]"), "_")
+        var outputName = "${baseName}.${extension}"
+        val existingUri = findDsmusicMediaStoreUri(context, outputName, collectionFolderName)
+        if (existingUri != null && isUriReadable(context, existingUri)) return true
+
+        var outputFile = AudioFileManager.createOutputFile(context, outputName, collectionFolderName)
+        if (outputFile.exists()) {
+            outputName = "${baseName} [${videoId.take(4)}].${extension}"
+            outputFile = AudioFileManager.createOutputFile(context, outputName, collectionFolderName)
+        }
+        if (outputFile.exists() && !outputFile.delete()) {
+            throw IOException("Could not replace an incomplete collection copy")
+        }
+
+        val input = if (sourceUri.scheme == "file") {
+            sourceUri.path?.let(::File)?.let(::FileInputStream)
+        } else {
+            context.contentResolver.openInputStream(sourceUri)
+        } ?: throw IOException("The existing downloaded audio could not be opened")
+        input.use { stream ->
+            FileOutputStream(outputFile).use { output ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = stream.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                }
+                output.fd.sync()
+            }
+        }
+        if (!AudioFileManager.scanFile(context, outputFile, song.title, song.artist, song.albumName)) {
+            outputFile.delete()
+            throw IOException("Could not publish the collection copy to the music library")
+        }
+        rememberDownloadedSong(context, videoId, outputFile, collectionFolderName)
         return true
     }
 
@@ -719,7 +822,8 @@ object SongDownloader {
         context: Context,
         song: SongItem,
         videoId: String,
-        task: DownloadTask
+        task: DownloadTask,
+        collectionFolderName: String? = null
     ) {
         val notificationId = notificationIdFor(videoId)
         val cleanTitleStr = cleanTitle(song.title)
@@ -758,7 +862,7 @@ object SongDownloader {
             // Reuse an existing Opus source when MP3 is selected later; do not download it again.
             if (convertToMp3AfterDownload && findDownloadedOpusUri(context, song) != null) {
                 updateNotification(context, cleanTitleStr, 75, notificationId, videoId)
-                val conversion = OpusToMp3Converter.convert(context, song)
+                val conversion = OpusToMp3Converter.convert(context, song, collectionFolderName)
                 automaticMp3Conversion = conversion
                 if (!conversion.success) {
                     _downloadedVideoIds.update { it - videoId }
@@ -822,7 +926,8 @@ object SongDownloader {
                 val extension = extensionForMimeType(cachedStream.mimeType)
                 outputFile = AudioFileManager.createOutputFile(
                     context,
-                    "$cleanTitleStr - $cleanArtistStr.$extension"
+                    "$cleanTitleStr - $cleanArtistStr.$extension",
+                    collectionFolderName
                 )
                 task.outputFile = outputFile
                 copyCachedStream(cachedStream, outputFile, coroutineContext)
@@ -1033,7 +1138,7 @@ object SongDownloader {
             if (!AudioFileManager.scanFile(context, outputFile, metadataTitle, metadataArtist, metadataAlbum)) {
                 throw IOException("Could not publish the downloaded audio to the music library")
             }
-            rememberDownloadedSong(context, videoId, outputFile)
+            rememberDownloadedSong(context, videoId, outputFile, collectionFolderName)
             // The source is now a completed, published download. Cancellation during the
             // optional MP3 conversion must not delete this valid Opus original.
             task.outputFile = null
