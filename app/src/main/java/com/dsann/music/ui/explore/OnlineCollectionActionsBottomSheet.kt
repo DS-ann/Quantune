@@ -344,7 +344,7 @@ fun OnlineCollectionActionsBottomSheet(
                         else -> Icon(Icons.Default.Download, null)
                     }
                 },
-                enabled = !isWorking && !noInternetError && !allCollectionSongsDownloaded
+                enabled = !isWorking && !noInternetError
             ) {
                 if (activeCollectionSongs.isNotEmpty()) {
                     activeCollectionSongs.forEach {
@@ -370,14 +370,27 @@ fun OnlineCollectionActionsBottomSheet(
                                         !SongDownloader.isSongDownloaded(context, toSongItem(song))
                                 }
                             }
-                            if (pendingSongs.isEmpty()) {
-                                com.dsann.music.ui.SnackbarController.showMessage("All tracks are already downloaded")
-                            } else {
-                                pendingSongs.forEach { SongDownloader.downloadSong(context, toSongItem(it)) }
-                                com.dsann.music.ui.SnackbarController.showMessage(
-                                    "Started downloads for ${pendingSongs.size} tracks"
-                                )
-                            }
+                            val folderName = com.dsann.music.util.AudioFileManager.sanitizeFolderName(title)
+                                ?: "Downloaded collection"
+                            val songItems = songs.map(::toSongItem)
+                            playerSharedViewModel.createDownloadedCollectionPlaylist(
+                                title = title,
+                                songs = songItems,
+                                folderName = folderName,
+                                thumbnailUrl = thumbnail
+                            )
+                            SongDownloader.downloadSongsToCollection(
+                                context = context,
+                                songs = songItems,
+                                collectionFolderName = folderName
+                            )
+                            com.dsann.music.ui.SnackbarController.showMessage(
+                                if (pendingSongs.isEmpty()) {
+                                    "Saving ${songs.size} tracks into Downloads/${folderName}"
+                                } else {
+                                    "Started downloads for ${pendingSongs.size} tracks in Downloads/${folderName}"
+                                }
+                            )
                         }
                     }
                 }
