@@ -71,7 +71,11 @@ data class DesktopPlaylist(
     val thumbnailUrl: String? = null,
     val youtubePlaylistId: String? = null,
     /** Permanent local history; remains true even after the linked online copy is deleted. */
-    val hasBeenUploadedToYouTube: Boolean = false
+    val hasBeenUploadedToYouTube: Boolean = false,
+    /** True when this is a locally downloaded album, playlist, or cache snapshot. */
+    val isDownloadedCollection: Boolean = false,
+    /** Absolute folder containing this collection's offline audio files. */
+    val downloadFolderPath: String? = null
 )
 
 /**
@@ -128,6 +132,7 @@ class DesktopPlayer {
     @Volatile private var remotePreloadGeneration = 0L
     private var remoteCrossfadeTimer: Timer? = null
     private val downloadCancelFlags = ConcurrentHashMap<String, AtomicBoolean>()
+    private val pendingDownloadDirectories = ConcurrentHashMap<String, File>()
     private val userCancelledDownloads = ConcurrentHashMap.newKeySet<String>()
     private val downloadExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "Quantune Windows download queue").apply { isDaemon = true }
@@ -2611,14 +2616,15 @@ class DesktopPlayer {
     private fun findDownloadedFile(id: String): File? {
         val safeId = id.filter { it.isLetterOrDigit() || it == '_' || it == '-' }
         if (safeId.length != 11) return null
-        return downloadsDirectory.listFiles()
-            ?.firstOrNull { file ->
+        return downloadsDirectory.walkTopDown()
+            .filter { file ->
                 file.isFile &&
                     file.name.startsWith(safeId + ".") &&
                     !file.name.endsWith(".part", ignoreCase = true) &&
                     file.length() > 16_384L &&
                     file.extension.lowercase(Locale.ROOT) in supportedExtensions
             }
+            .maxByOrNull { it.lastModified() }
     }
 
     fun isDownloaded(track: Track): Boolean =
@@ -2698,18 +2704,25 @@ class DesktopPlayer {
                     if (downloadedTracks.none { it.remoteId == id }) downloadedTracks.add(track)
                     if (library.none { it.identity == track.identity }) library.add(track)
                     runCatching { node.removeNode() }
-                } else if (pendingDownloadTracks.none { it.remoteId == id }) {
-                    pendingDownloadTracks.add(track)
+                } else {
+                    val destination = node.get("destinationDirectory", "").takeIf { it.isNotBlank() }?.let(::File)
+                    if (destination != null && runCatching {
+                            destination.canonicalPath.startsWith(downloadsDirectory.canonicalPath + File.separator) ||
+                                destination.canonicalFile == downloadsDirectory.canonicalFile
+                        }.getOrDefault(false)
+                    ) pendingDownloadDirectories[id] = destination
+                    if (pendingDownloadTracks.none { it.remoteId == id }) pendingDownloadTracks.add(track)
                 }
             }
             root.flush()
         }
     }
 
-    private fun persistPendingDownload(track: Track) {
+    private fun persistPendingDownload(track: Track, destinationDirectory: File = downloadsDirectory) {
         val id = track.remoteId?.takeIf { it.matches(Regex("[A-Za-z0-9_-]{11}")) } ?: return
         runCatching {
             val node = preferences.node("pendingDownloads").node(id)
+            node.put("destinationDirectory", destinationDirectory.absolutePath.take(7000))
             node.put("title", track.title.take(500))
             node.put("artist", track.artist.take(500))
             node.put("album", track.album.orEmpty().take(500))
@@ -2724,6 +2737,7 @@ class DesktopPlayer {
     }
 
     private fun clearPendingDownload(id: String) {
+        pendingDownloadDirectories.remove(id)
         runCatching {
             val root = preferences.node("pendingDownloads")
             if (root.nodeExists(id)) root.node(id).removeNode()
@@ -2733,13 +2747,140 @@ class DesktopPlayer {
         pendingDownloadTracks.removeAll { it.remoteId == id }
     }
 
-    fun downloadTrack(track: Track) {
+    private fun createDownloadCollectionFolder(name: String): File? {
+        if (!downloadsDirectory.exists() && !downloadsDirectory.mkdirs()) return null
+        val safeName = name.trim()
+            .replace(Regex("[^a-zA-Z0-9._ \\(\\)\\[\\]-]"), "_")
+            .trim()
+            .trimEnd('.', ' ')
+            .take(80)
+            .ifBlank { "Downloaded collection" }
+        var candidate = File(downloadsDirectory, safeName)
+        var suffix = 2
+        while (candidate.exists()) {
+            candidate = File(downloadsDirectory, "$safeName ($suffix)")
+            suffix++
+        }
+        return candidate.takeIf { it.mkdirs() }
+    }
+
+    /**
+     * Saves an entire online album/playlist into one folder under the normal Downloads folder
+     * and creates a persistent Library playlist entry with a downloaded marker.
+     */
+    fun downloadCollection(title: String, tracks: List<Track>, thumbnailUrl: String? = null): Boolean {
+        val collectionTracks = tracks
+            .filter { !it.remoteId.isNullOrBlank() }
+            .distinctBy { it.remoteId }
+        if (collectionTracks.isEmpty()) {
+            errorMessage = "This collection has no downloadable online tracks."
+            return false
+        }
+        val folder = createDownloadCollectionFolder(title) ?: run {
+            errorMessage = "Quantune could not create the collection folder in Downloads."
+            return false
+        }
+        val playlist = DesktopPlaylist(
+            id = java.util.UUID.randomUUID().toString(),
+            name = title.trim().take(64).ifBlank { "Downloaded collection" },
+            trackPaths = collectionTracks.map { it.identity },
+            thumbnailUrl = thumbnailUrl ?: collectionTracks.firstOrNull()?.thumbnailUrl,
+            isDownloadedCollection = true,
+            downloadFolderPath = folder.absolutePath
+        )
+        playlists.add(playlist)
+        persistPlaylists()
+
+        collectionTracks.forEach { track ->
+            val id = track.remoteId ?: return@forEach
+            val existing = findDownloadedFile(id)
+            if (existing != null) {
+                val destination = File(folder, existing.name)
+                val copyResult = runCatching {
+                    if (existing.canonicalFile != destination.canonicalFile && !destination.exists()) {
+                        java.nio.file.Files.copy(existing.toPath(), destination.toPath())
+                    }
+                }
+                if (copyResult.isSuccess && destination.isFile) {
+                    val saved = track.copy(file = destination)
+                    downloadedTracks.removeAll { it.remoteId == id }
+                    downloadedTracks.add(saved)
+                    replaceTrackReferences(track.identity, saved)
+                    if (library.none { it.identity == saved.identity }) library.add(saved)
+                } else if (copyResult.isFailure) {
+                    downloadStatusMessage = "Could not add an existing download to " + folder.name + "."
+                }
+            } else {
+                downloadTrack(track, folder)
+            }
+        }
+        persistTracks("downloads", downloadedTracks)
+        persistTracks("library", library)
+        downloadStatusMessage = "Downloading " + collectionTracks.size + " tracks to Downloads/" + folder.name
+        return true
+    }
+
+    /**
+     * Converts the persistent stream cache into a normal offline collection folder and
+     * a downloaded playlist in the Windows Library. The source cache is left untouched.
+     */
+    fun downloadOnlineCacheAsPlaylist(): Boolean {
+        val cacheTracks = onlineCachedTracks()
+        if (cacheTracks.isEmpty()) {
+            downloadStatusMessage = "There are no complete cached tracks to download."
+            return false
+        }
+        val folder = createDownloadCollectionFolder("Downloaded cache") ?: run {
+            errorMessage = "Quantune could not create the cache download folder."
+            return false
+        }
+        val savedTracks = mutableListOf<Track>()
+        cacheTracks.forEach { cached ->
+            val source = cached.file
+            if (!source.isFile || source.length() <= 16_384L) return@forEach
+            val target = File(folder, source.name)
+            runCatching { java.nio.file.Files.copy(source.toPath(), target.toPath()) }
+                .onSuccess { savedTracks.add(cached.copy(file = target)) }
+        }
+        if (savedTracks.isEmpty()) {
+            folder.deleteRecursively()
+            downloadStatusMessage = "No cached tracks could be copied into Downloads."
+            return false
+        }
+        val playlist = DesktopPlaylist(
+            id = java.util.UUID.randomUUID().toString(),
+            name = "Downloaded cache",
+            trackPaths = savedTracks.map { it.identity },
+            thumbnailUrl = savedTracks.firstOrNull()?.thumbnailUrl,
+            isDownloadedCollection = true,
+            downloadFolderPath = folder.absolutePath
+        )
+        playlists.add(playlist)
+        savedTracks.forEach { saved ->
+            downloadedTracks.removeAll { it.remoteId == saved.remoteId }
+            downloadedTracks.add(saved)
+            if (library.none { it.identity == saved.identity }) library.add(saved)
+            saved.remoteId?.let { id -> clearPendingDownload(id) }
+        }
+        persistPlaylists()
+        persistTracks("downloads", downloadedTracks)
+        persistTracks("library", library)
+        downloadStatusMessage = "Saved " + savedTracks.size + " cached tracks to Downloads/" + folder.name
+        return true
+    }
+
+    fun downloadTrack(track: Track, destinationDirectory: File? = null) {
         val id = track.remoteId ?: run {
             errorMessage = "Only online tracks can be downloaded from YouTube Music."
             return
         }
         if (isDownloaded(track) || isDownloading(track)) return
-        persistPendingDownload(track)
+        val targetDirectory = destinationDirectory ?: pendingDownloadDirectories.remove(id) ?: downloadsDirectory
+        if (!targetDirectory.exists() && !targetDirectory.mkdirs()) {
+            errorMessage = "Quantune could not create the download destination."
+            return
+        }
+        persistPendingDownload(track, targetDirectory)
         runCatching {
             val node = pendingDownloadNode(id)
             node.putLong("scheduledAt", 0L)
@@ -2764,7 +2905,7 @@ class DesktopPlayer {
                 if (cancelFlag.get()) throw java.util.concurrent.CancellationException("Download cancelled.")
                 youtubeService.downloadAudio(
                     track = online,
-                    cacheDirectory = downloadsDirectory,
+                    cacheDirectory = targetDirectory,
                     persistent = true,
                     shouldCancel = { cancelFlag.get() },
                     resolverPreference = playbackResolverPreference,
@@ -2850,10 +2991,9 @@ class DesktopPlayer {
     }
 
     fun downloadsSizeBytes(): Long =
-        downloadsDirectory.listFiles()
-            ?.asSequence()
-            ?.filter { it.isFile && !it.name.endsWith(".part", ignoreCase = true) }
-            ?.sumOf { it.length() } ?: 0L
+        downloadsDirectory.walkTopDown()
+            .filter { it.isFile && !it.name.endsWith(".part", ignoreCase = true) }
+            .sumOf { it.length() }
 
     fun clearOnlineCache() {
         activeOnlineRequestId++
@@ -4210,7 +4350,9 @@ class DesktopPlayer {
                             hasBeenUploadedToYouTube = node.getBoolean(
                                 "hasBeenUploadedToYouTube",
                                 node.get("youtubePlaylistId", "").isNotBlank()
-                            )
+                            ),
+                            isDownloadedCollection = node.getBoolean("isDownloadedCollection", false),
+                            downloadFolderPath = node.get("downloadFolderPath", "").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -4235,6 +4377,9 @@ class DesktopPlayer {
                     "hasBeenUploadedToYouTube",
                     playlist.hasBeenUploadedToYouTube
                 )
+                node.putBoolean("isDownloadedCollection", playlist.isDownloadedCollection)
+                if (playlist.downloadFolderPath.isNullOrBlank()) node.remove("downloadFolderPath")
+                else node.put("downloadFolderPath", playlist.downloadFolderPath.take(7000))
                 // A queue-created playlist preserves repeated entries and their order.
                 val paths = playlist.trackPaths.take(20_000)
                 val oldCount = node.getInt("count", 0).coerceIn(0, 20_000)
