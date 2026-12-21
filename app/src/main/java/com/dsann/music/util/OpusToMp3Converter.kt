@@ -93,7 +93,7 @@ internal object OpusToMp3Converter {
                 .trim()
                 .ifBlank { "Quantune export" }
             val outputName = "$baseName.mp3"
-            if (SongDownloader.findDownloadedExportUri(appContext, outputName) != null) {
+            if (SongDownloader.findDownloadedExportUri(appContext, outputName, collectionFolderName) != null) {
                 return if (SongDownloader.deleteDownloadedOpusSource(appContext, song, sourceUri)) {
                     Mp3ConversionResult(true, "MP3 already exists; removed the redundant Opus original: $outputName")
                 } else {
