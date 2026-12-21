@@ -982,6 +982,9 @@ fun ExploreScreen(
             // state then render in the results container instead of the keyboard page.
             isSearchActive = false
             if (trimmedQuery.isNotEmpty()) {
+                // Every new search starts at the top, not at the previous query's
+                // saved LazyColumn position.
+                searchListState.scrollToItem(0)
                 viewModel.search(trimmedQuery)
             }
         }
