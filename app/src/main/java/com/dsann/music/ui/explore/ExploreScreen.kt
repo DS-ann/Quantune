@@ -982,11 +982,12 @@ fun ExploreScreen(
             // state then render in the results container instead of the keyboard page.
             isSearchActive = false
             if (trimmedQuery.isNotEmpty()) {
-                // Scroll reset is a suspend operation; complete it before replacing
-                // the result data with the new query.
+                // Start the request immediately. Scrolling is a UI follow-up and
+                // must never be able to prevent the actual search from running.
+                viewModel.search(trimmedQuery)
                 scope.launch {
+                    delay(50.milliseconds)
                     searchListState.scrollToItem(0)
-                    viewModel.search(trimmedQuery)
                 }
             }
         }
@@ -1349,21 +1350,21 @@ fun ExploreScreen(
                                             onClearSearchHistory = onSearchHeaderClearHistory,
                                             onRemoveFromSearchHistory = onSearchHeaderRemoveHistoryItem,
                                             onHistoryItemClick = { historyItem ->
+                                                isSearchActive = false
+                                                viewModel.search(historyItem)
                                                 scope.launch {
-                                                    isSearchActive = false
-                                                    searchListState.scrollToItem(0)
                                                     delay(50.milliseconds)
-                                                    viewModel.search(historyItem)
+                                                    searchListState.scrollToItem(0)
                                                 }
                                             },
                                             suggestions = suggestions,
                                             suggestionItems = suggestionItems,
                                             onSuggestionClick = { suggestion ->
+                                                isSearchActive = false
+                                                viewModel.search(suggestion)
                                                 scope.launch {
-                                                    isSearchActive = false
-                                                    searchListState.scrollToItem(0)
                                                     delay(50.milliseconds)
-                                                    viewModel.search(suggestion)
+                                                    searchListState.scrollToItem(0)
                                                 }
                                             },
                                             onSuggestionItemClick = { item ->
@@ -1752,11 +1753,11 @@ fun ExploreScreen(
                                                                             .fillMaxWidth()
                                                                             .clip(RoundedCornerShape(12.dp))
                                                                             .clickable {
+                                                                                isSearchActive = false
+                                                                                viewModel.search(historyItem)
                                                                                 scope.launch {
-                                                                                    isSearchActive = false
-                                                                                    searchListState.scrollToItem(0)
                                                                                     delay(50.milliseconds)
-                                                                                    viewModel.search(historyItem)
+                                                                                    searchListState.scrollToItem(0)
                                                                                 }
                                                                             }
                                                                             .padding(horizontal = 4.dp, vertical = 8.dp),
