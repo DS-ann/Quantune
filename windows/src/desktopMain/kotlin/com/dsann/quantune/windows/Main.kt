@@ -3402,6 +3402,7 @@ private fun SettingsPage(player: DesktopPlayer) {
     var cacheSortOrder by remember { mutableStateOf(cachePreferences.get("onlineCacheSortOrder", "DATE_ADDED")) }
     var cacheAscending by remember { mutableStateOf(cachePreferences.getBoolean("onlineCacheSortAscending", false)) }
     var cacheSortMenuOpen by remember { mutableStateOf(false) }
+    var cacheActionsMenuOpen by remember { mutableStateOf(false) }
     var cachedTracks by remember { mutableStateOf(player.onlineCachedTracks()) }
     LaunchedEffect(cacheSortOrder, cacheAscending) {
         cachePreferences.put("onlineCacheSortOrder", cacheSortOrder)
@@ -4432,14 +4433,24 @@ private fun SettingsPage(player: DesktopPlayer) {
                 },
                 enabled = player.onlineCacheSizeBytes() > 0L
             ) { Text("Clear online cache") }
-            TextButton(
-                onClick = {
-                    if (player.downloadOnlineCacheAsPlaylist()) {
-                        cachedTracks = player.onlineCachedTracks()
-                    }
-                },
-                enabled = player.onlineCacheSizeBytes() > 0L
-            ) { Text("Download full cache as playlist") }
+            Box {
+                TextButton(onClick = { cacheActionsMenuOpen = true }) { Text("More  ⋮") }
+                DropdownMenu(
+                    expanded = cacheActionsMenuOpen,
+                    onDismissRequest = { cacheActionsMenuOpen = false }
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Download full cache as playlist") },
+                        leadingIcon = { Text("⇩") },
+                        enabled = player.onlineCacheSizeBytes() > 0L,
+                        onClick = {
+                            cacheActionsMenuOpen = false
+                            player.downloadOnlineCacheAsPlaylist()
+                            cachedTracks = player.onlineCachedTracks()
+                        }
+                    )
+                }
+            }
             if (showCachedTracks) {
                 TextButton(onClick = { cachedTracks = player.onlineCachedTracks() }) {
                     Text("Refresh list")
