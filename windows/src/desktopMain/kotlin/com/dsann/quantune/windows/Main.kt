@@ -1227,6 +1227,9 @@ private fun ExploreTrackCard(player: DesktopPlayer, track: Track) {
 @Composable
 private fun ExploreDetailPage(player: DesktopPlayer) {
     val page = player.exploreDetailPage
+    val collectionTracks = page.sections
+        .flatMap { section -> section.tracks.map(player::trackForExplore) }
+        .distinctBy { it.remoteId ?: it.identity }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = LocalDesktopContentGutter.current, vertical = 12.dp)
@@ -1253,6 +1256,27 @@ private fun ExploreDetailPage(player: DesktopPlayer) {
                 lineHeight = 17.sp,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.62f)
             )
+        }
+        if (collectionTracks.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = {
+                        player.downloadCollection(
+                            title = page.title ?: player.selectedExploreTitleFallback.ifBlank { "Downloaded collection" },
+                            tracks = collectionTracks,
+                            thumbnailUrl = collectionTracks.firstOrNull()?.thumbnailUrl
+                        )
+                    },
+                    enabled = !player.isExploreDetailLoading
+                ) { Text("Download collection") }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    collectionTracks.size.toString() + " tracks · saved in a folder under Downloads",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+                )
+            }
         }
         if (page.categories.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))
@@ -2633,11 +2657,23 @@ private fun PlaylistsPage(player: DesktopPlayer) {
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("▦", fontSize = 24.sp, color = Accent)
+                            Text(
+                                if (playlist.isDownloadedCollection) "⇩" else "▦",
+                                fontSize = 24.sp,
+                                color = if (playlist.isDownloadedCollection) MaterialTheme.colorScheme.primary else Accent
+                            )
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(playlist.name, fontWeight = FontWeight.SemiBold)
                                 Text(playlist.trackPaths.size.toString() + " tracks", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                                if (playlist.isDownloadedCollection) {
+                                    Text(
+                                        "DOWNLOADED · " + (playlist.downloadFolderPath?.let(::File)?.name ?: "Downloads"),
+                                        fontSize = 9.sp,
+                                        letterSpacing = 0.7.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                                 if (!playlist.youtubePlaylistId.isNullOrBlank() && playlist.hasBeenUploadedToYouTube) {
                                     Text("UPLOADED TO YOUTUBE MUSIC", fontSize = 9.sp, letterSpacing = 0.7.sp, color = MaterialTheme.colorScheme.primary)
                                 }
@@ -2736,6 +2772,14 @@ private fun PlaylistDetailPage(player: DesktopPlayer) {
             Column(Modifier.weight(1f)) {
                 Text(playlist.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 2)
                 Text(tracks.size.toString() + " tracks", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+                if (playlist.isDownloadedCollection) {
+                    Text(
+                        "DOWNLOADED · " + (playlist.downloadFolderPath?.let(::File)?.name ?: "Downloads"),
+                        fontSize = 9.sp,
+                        letterSpacing = 0.7.sp,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 if (!playlist.youtubePlaylistId.isNullOrBlank() && playlist.hasBeenUploadedToYouTube) {
                     Text("UPLOADED TO YOUTUBE MUSIC", fontSize = 9.sp, letterSpacing = 0.7.sp, color = MaterialTheme.colorScheme.primary)
                 } else if (playlist.hasBeenUploadedToYouTube) {
@@ -4390,6 +4434,14 @@ private fun SettingsPage(player: DesktopPlayer) {
                 },
                 enabled = player.onlineCacheSizeBytes() > 0L
             ) { Text("Clear online cache") }
+            TextButton(
+                onClick = {
+                    if (player.downloadOnlineCacheAsPlaylist()) {
+                        cachedTracks = player.onlineCachedTracks()
+                    }
+                },
+                enabled = player.onlineCacheSizeBytes() > 0L
+            ) { Text("Download full cache as playlist") }
             if (showCachedTracks) {
                 TextButton(onClick = { cachedTracks = player.onlineCachedTracks() }) {
                     Text("Refresh list")
