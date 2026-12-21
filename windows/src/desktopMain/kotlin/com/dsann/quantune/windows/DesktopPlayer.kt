@@ -325,6 +325,8 @@ class DesktopPlayer {
     }
     var searchQuery by mutableStateOf("")
     var onlineSearchQuery by mutableStateOf("")
+    /** Incremented only when a search is submitted, not while the user edits the query. */
+    var onlineSearchRequestVersion by mutableStateOf(0)
     var onlineSearchCategory by mutableStateOf(preferences.get("onlineSearchCategory", "TOP").takeIf {
         it in setOf("TOP", "SONGS", "VIDEOS", "ALBUMS", "ARTISTS", "FEATURED_PLAYLISTS", "PLAYLISTS", "PODCASTS", "EPISODES", "LIVE")
     } ?: "TOP")
@@ -1179,6 +1181,7 @@ class DesktopPlayer {
         runCatching { preferences.flush() }
         if (!onlineSearchGeneration.compareAndSet(false, true)) return
 
+        onlineSearchRequestVersion++
         val category = onlineSearchCategory
         isOnlineSearching = true
         onlineSearchStatus = "Searching YouTube Music " + category.lowercase(Locale.ROOT) + "…"
