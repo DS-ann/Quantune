@@ -1352,7 +1352,6 @@ fun ExploreScreen(
                                                 scope.launch {
                                                     isSearchActive = false
                                                     searchListState.scrollToItem(0)
-                                                    searchListState.scrollToItem(0)
                                                     delay(50.milliseconds)
                                                     viewModel.search(historyItem)
                                                 }
@@ -1755,6 +1754,7 @@ fun ExploreScreen(
                                                                             .clickable {
                                                                                 scope.launch {
                                                                                     isSearchActive = false
+                                                                                    searchListState.scrollToItem(0)
                                                                                     delay(50.milliseconds)
                                                                                     viewModel.search(historyItem)
                                                                                 }
