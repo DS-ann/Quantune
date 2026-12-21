@@ -1363,7 +1363,7 @@ private fun ExploreDetailPage(player: DesktopPlayer) {
 @Composable
 private fun SearchPage(player: DesktopPlayer) {
     val searchResultsListState = rememberLazyListState()
-    LaunchedEffect(player.onlineSearchQuery, player.onlineSearchCategory) {
+    LaunchedEffect(player.onlineSearchRequestVersion) {
         searchResultsListState.scrollToItem(0)
     }
     Column(
