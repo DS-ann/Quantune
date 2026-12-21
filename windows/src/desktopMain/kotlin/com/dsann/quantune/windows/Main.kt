@@ -1261,18 +1261,16 @@ private fun ExploreDetailPage(player: DesktopPlayer) {
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
-                    onClick = {
-                        player.downloadCollection(
-                            title = page.title ?: player.selectedExploreTitleFallback.ifBlank { "Downloaded collection" },
-                            tracks = collectionTracks,
-                            thumbnailUrl = collectionTracks.firstOrNull()?.thumbnailUrl
-                        )
-                    },
-                    enabled = !player.isExploreDetailLoading
-                ) { Text("Download collection") }
+                    onClick = player::downloadCurrentExploreCollection,
+                    enabled = !player.isExploreDetailLoading && !player.isExploreDetailLoadingMore
+                ) { Text("Download complete collection") }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    collectionTracks.size.toString() + " tracks · saved in a folder under Downloads",
+                    if (!page.continuationToken.isNullOrBlank()) {
+                        "Includes all remaining pages · saved in Downloads"
+                    } else {
+                        collectionTracks.size.toString() + " tracks · saved in Downloads"
+                    },
                     fontSize = 11.sp,
                     color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
                 )
