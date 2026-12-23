@@ -81,8 +81,8 @@ internal fun Modifier.liquidGlassTreatment(
         } else null
         val edgeWidth = 0.85f.dp.toPx()
         val edgeAlpha = if (animated) 0.23f else 0.19f
-        onDrawWithContent {
-            drawContent()
+        onDrawBehind {
+            // Keep every highlight behind child text and controls for normal contrast.
             drawOutline(outline, brush = gloss, alpha = 0.72f)
             if (sweepBrush != null) {
                 drawOutline(outline, brush = sweepBrush, alpha = 0.48f * sweepProgress)
