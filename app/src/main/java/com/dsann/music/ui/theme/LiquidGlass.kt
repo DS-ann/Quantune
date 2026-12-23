@@ -1,10 +1,11 @@
 package com.dsann.music.ui.theme
 
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -40,15 +41,18 @@ internal fun Modifier.liquidGlassTreatment(
 ): Modifier {
     if (!enabled) return this
 
-    // The optional sweep is finite and only reacts to the setting being enabled.
-    // With animations off, the static tint and edge remain but there is no animator.
-    val sweepProgress by animateFloatAsState(
-        targetValue = if (animated) 1f else 0f,
-        animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing),
-        label = "liquid-glass-sweep"
-    )
+    // Only animated surfaces create a coroutine. Each surface performs one
+    // short sweep on entry, then becomes completely static.
+    val sweep = remember { Animatable(0f) }
+    LaunchedEffect(sweep) {
+        sweep.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing)
+        )
+    }
 
     return this.drawWithCache {
+        val sweepProgress = sweep.value
         val outline = shape.createOutline(size, layoutDirection, this)
         val gloss = Brush.verticalGradient(
             colors = listOf(
@@ -59,7 +63,7 @@ internal fun Modifier.liquidGlassTreatment(
             startY = 0f,
             endY = (size.height * 0.56f).coerceAtLeast(1f)
         )
-        val sweep = if (animated && sweepProgress > 0.001f) {
+        val sweepBrush = if (sweepProgress < 1f && sweepProgress > 0.001f) {
             Brush.linearGradient(
                 colors = listOf(
                     Color.Transparent,
@@ -76,8 +80,8 @@ internal fun Modifier.liquidGlassTreatment(
         onDrawWithContent {
             drawContent()
             drawOutline(outline, brush = gloss, alpha = 0.72f)
-            if (sweep != null) {
-                drawOutline(outline, brush = sweep, alpha = 0.48f * sweepProgress)
+            if (sweepBrush != null) {
+                drawOutline(outline, brush = sweepBrush, alpha = 0.48f * sweepProgress)
             }
             drawOutline(
                 outline,
