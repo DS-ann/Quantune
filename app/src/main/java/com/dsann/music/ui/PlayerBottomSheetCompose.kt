@@ -493,7 +493,7 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                     ),
                     miniPlayerShape
                 )
-                .liquidGlassTreatment(miniPlayerShape)
+                .liquidGlassTreatment(miniPlayerShape, baseColor = miniPlayerBackgroundColor, accentColor = baseAccentColor)
                 .border(1.dp, miniPlayerOutlineColor, miniPlayerShape)
         ) {
             MiniPlayerContentInternal(
