@@ -57,7 +57,7 @@ fun DsmusicCard(
         modifier = modifier
             .clip(shape)
             .background(liquidGlassTint(containerColor, liquidGlassEnabled))
-            .liquidGlassTreatment(shape, liquidGlassEnabled, liquidGlassAnimations)
+            .liquidGlassTreatment(shape, liquidGlassEnabled, animated = false, baseColor = containerColor)
             .border(resolvedBorder, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
@@ -89,7 +89,7 @@ fun DsmusicSurface(
     Box(
         modifier = modifier.clip(shape)
             .background(liquidGlassTint(color, liquidGlassEnabled))
-            .liquidGlassTreatment(shape, liquidGlassEnabled, liquidGlassAnimations)
+            .liquidGlassTreatment(shape, liquidGlassEnabled, liquidGlassAnimations, baseColor = color)
             .then(if (showBorder) Modifier.border(resolvedBorder, shape) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
@@ -133,7 +133,7 @@ fun DsmusicListItem(
     Row(
         modifier = modifier.fillMaxWidth().clip(itemShape)
             .background(liquidGlassTint(itemBackground, liquidGlassEnabled))
-            .liquidGlassTreatment(itemShape, liquidGlassEnabled, animated = false)
+            .liquidGlassTreatment(itemShape, liquidGlassEnabled, animated = false, baseColor = itemBackground)
             .border(1.dp, itemBorder, itemShape)
             .then(
                 when {
@@ -225,7 +225,8 @@ fun DsmusicButton(
         else colors?.disabledContentColor ?: scheme.onSurfaceVariant
     Row(
         modifier = modifier.defaultMinSize(minHeight = 40.dp).clip(shape)
-            .background(backgroundColor)
+            .background(liquidGlassTint(backgroundColor, LocalLiquidGlassEnabled.current))
+            .liquidGlassTreatment(shape, animated = false, baseColor = backgroundColor)
             .then(
                 if (border != null) Modifier.border(border, shape)
                 else Modifier.border(
@@ -263,7 +264,8 @@ fun DsmusicOutlinedButton(
         else colors?.disabledContentColor ?: scheme.onSurfaceVariant
     Row(
         modifier = modifier.defaultMinSize(minHeight = 40.dp).clip(shape)
-            .background(backgroundColor)
+            .background(liquidGlassTint(backgroundColor, LocalLiquidGlassEnabled.current))
+            .liquidGlassTreatment(shape, animated = false, baseColor = backgroundColor)
             .then(
                 if (border != null) Modifier.border(border, shape)
                 else Modifier.border(
@@ -348,7 +350,8 @@ fun DsmusicFilterChip(
     }
     Row(
         modifier = modifier.clip(shape)
-            .background(background)
+            .background(liquidGlassTint(background, LocalLiquidGlassEnabled.current))
+            .liquidGlassTreatment(shape, animated = false, baseColor = background)
             .border(
                 1.dp,
                 if (selected && enabled) scheme.primary else scheme.outlineVariant.copy(alpha = 0.82f),
@@ -387,7 +390,8 @@ fun DsmusicSwitchControl(
     }
     Box(
         modifier = modifier.size(width = 44.dp, height = 26.dp).clip(CircleShape)
-            .background(trackColor)
+            .background(liquidGlassTint(trackColor, LocalLiquidGlassEnabled.current))
+            .liquidGlassTreatment(CircleShape, animated = false, baseColor = trackColor)
             .border(1.dp, if (checked && enabled) scheme.primary else scheme.outlineVariant, CircleShape)
             .clickable(enabled = enabled && onCheckedChange != null) { onCheckedChange?.invoke(!checked) }
             .padding(horizontal = 3.dp),
@@ -447,6 +451,7 @@ fun DsmusicPageHeading(
         modifier = modifier
             .clip(headingShape)
             .background(headingGradient, headingShape)
+            .liquidGlassTreatment(headingShape, animated = false, baseColor = colorScheme.surfaceContainer)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
