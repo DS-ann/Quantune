@@ -1,5 +1,9 @@
 package com.dsann.music.ui
 
+import com.dsann.music.ui.theme.LocalLiquidGlassEnabled
+import com.dsann.music.ui.theme.liquidGlassTint
+import com.dsann.music.ui.theme.liquidGlassTreatment
+
 import com.dsann.music.data.collaboration.DsmusicListenTogetherSession
 import com.dsann.music.ui.explore.SongArtistWithViews
 import com.dsann.music.ui.theme.DsmusicIconButton
@@ -483,9 +487,13 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                 .shadow(miniPlayerElevation, miniPlayerShape)
                 .clip(miniPlayerShape)
                 .background(
-                    miniPlayerBackgroundColor.copy(alpha = miniPlayerSurfaceAlpha.coerceIn(0f, 1f)),
+                    liquidGlassTint(
+                        miniPlayerBackgroundColor.copy(alpha = miniPlayerSurfaceAlpha.coerceIn(0f, 1f)),
+                        LocalLiquidGlassEnabled.current
+                    ),
                     miniPlayerShape
                 )
+                .liquidGlassTreatment(miniPlayerShape)
                 .border(1.dp, miniPlayerOutlineColor, miniPlayerShape)
         ) {
             MiniPlayerContentInternal(
