@@ -927,8 +927,21 @@ fun TopAppBar(
     scrollBehavior: DsmusicTopAppBarScrollBehavior? = null,
     expandedHeight: Dp = 64.dp
 ) {
+    val appBarShape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp)
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    val glassAnimations = LocalLiquidGlassAnimations.current
     Row(
-        modifier = modifier.fillMaxWidth().heightIn(min = expandedHeight).background(colors.containerColor).padding(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier.fillMaxWidth().heightIn(min = expandedHeight)
+            .clip(appBarShape)
+            .background(liquidGlassTint(colors.containerColor, glassEnabled))
+            .liquidGlassTreatment(
+                appBarShape,
+                enabled = glassEnabled,
+                animated = glassAnimations,
+                baseColor = colors.containerColor
+            )
+            .border(0.85.dp, DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.52f), appBarShape)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -983,7 +996,22 @@ fun NavigationBar(
     windowInsets: WindowInsets = WindowInsets(0, 0, 0, 0),
     content: @Composable RowScope.() -> Unit
 ) {
-    Row(modifier.fillMaxWidth().background(containerColor).padding(horizontal = 8.dp, vertical = 5.dp), horizontalArrangement = Arrangement.spacedBy(4.dp), content = content)
+    val barShape = RoundedCornerShape(20.dp)
+    val glassEnabled = LocalLiquidGlassEnabled.current
+    Row(
+        modifier.fillMaxWidth().clip(barShape)
+            .background(liquidGlassTint(containerColor, glassEnabled))
+            .liquidGlassTreatment(
+                barShape,
+                enabled = glassEnabled,
+                animated = LocalLiquidGlassAnimations.current,
+                baseColor = containerColor
+            )
+            .border(0.85.dp, DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.54f), barShape)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        content = content
+    )
 }
 
 @Composable
@@ -1000,7 +1028,11 @@ fun RowScope.NavigationBarItem(
     val iconColor = if (selected) colors.selectedIconColor else colors.unselectedIconColor
     Column(
         modifier = modifier.weight(1f).clip(RoundedCornerShape(12.dp))
-            .background(if (selected) colors.indicatorColor.copy(alpha = 0.32f) else Color.Transparent)
+            .background(
+                if (selected) liquidGlassTint(colors.indicatorColor, LocalLiquidGlassEnabled.current)
+                else Color.Transparent
+            )
+            .liquidGlassTreatment(RoundedCornerShape(12.dp), animated = false, baseColor = colors.indicatorColor)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1032,7 +1064,16 @@ fun AlertDialog(
 ) {
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
         Column(
-            modifier = modifier.fillMaxWidth().clip(shape).background(containerColor).border(1.dp, DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.86f), shape).padding(22.dp),
+            modifier = modifier.fillMaxWidth().clip(shape)
+                .background(liquidGlassTint(containerColor, LocalLiquidGlassEnabled.current))
+                .liquidGlassTreatment(
+                    shape,
+                    enabled = LocalLiquidGlassEnabled.current,
+                    animated = LocalLiquidGlassAnimations.current,
+                    baseColor = containerColor
+                )
+                .border(1.dp, DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.86f), shape)
+                .padding(22.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             if (icon != null) CompositionLocalProvider(LocalDsmusicContentColor provides iconContentColor) { Box(Modifier.align(Alignment.CenterHorizontally)) { icon() } }
