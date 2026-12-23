@@ -149,6 +149,8 @@ fun DsmusicAppTheme(
     val uiFontScale by prefs.observeKey("ui_font_scale", 1f)
     val uiFontWeight by prefs.observeKey("ui_font_weight", "Default")
     val uiLetterSpacing by prefs.observeKey("ui_letter_spacing", "Normal")
+    val liquidGlassEnabled by prefs.observeKey("liquid_glass_enabled", true)
+    val liquidGlassAnimations by prefs.observeKey("liquid_glass_animations", false)
 
     val accent = remember(appearancePreset, albumArtThemeEnabled, dynamicAlbumColor, customAccentHex) {
         if (albumArtThemeEnabled && dynamicAlbumColor != null) {
@@ -331,7 +333,11 @@ fun DsmusicAppTheme(
         }
     }
 
-    CompositionLocalProvider(LocalDensity provides adjustedDensity) {
+    CompositionLocalProvider(
+        LocalDensity provides adjustedDensity,
+        LocalLiquidGlassEnabled provides liquidGlassEnabled,
+        LocalLiquidGlassAnimations provides liquidGlassAnimations
+    ) {
         DsmusicThemeProvider(
             colorScheme = colorScheme,
             typography = customizedTypography(uiFontFamily, uiFontScale, uiFontWeight, uiLetterSpacing),

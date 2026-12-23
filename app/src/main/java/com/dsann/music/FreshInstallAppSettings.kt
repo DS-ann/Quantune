@@ -19,6 +19,8 @@ internal object FreshInstallAppSettings {
         "gapless_playback_enabled" to true,
         "crossfade_enabled" to false,
         "ui_density" to "Comfortable",
+        "liquid_glass_enabled" to true,
+        "liquid_glass_animations" to false,
         "player_times" to "Both",
         "show_synced_lyrics_in_player" to true,
         "amoled_black" to false,

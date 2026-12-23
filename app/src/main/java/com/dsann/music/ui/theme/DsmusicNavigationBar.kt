@@ -53,6 +53,8 @@ fun DsmusicNavigationBar(
     modifier: Modifier = Modifier,
     onNavigate: (String) -> Unit
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current && barStyle != "Minimal"
+    val liquidGlassAnimations = LocalLiquidGlassAnimations.current
     val surface = DsmusicTheme.colorScheme.surfaceContainer
     val selectedColor = DsmusicTheme.colorScheme.primary
     val selectedContainer = DsmusicTheme.colorScheme.primaryContainer
@@ -92,9 +94,10 @@ fun DsmusicNavigationBar(
                     else Modifier
                 )
                 .background(
-                    color = if (barStyle == "Minimal") Color.Transparent else surface,
+                    color = if (barStyle == "Minimal") Color.Transparent else liquidGlassTint(surface, liquidGlassEnabled),
                     shape = dockShape
                 )
+                .liquidGlassTreatment(dockShape, liquidGlassEnabled, liquidGlassAnimations)
                 .border(
                     width = if (isFloating) 0.9.dp else 0.75.dp,
                     color = borderColor,

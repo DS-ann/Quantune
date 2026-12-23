@@ -891,6 +891,24 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         prefs.edit { putString("ui_density", safe) }
     }
 
+    private val _liquidGlassEnabled = MutableStateFlow(
+        prefs.getBoolean("liquid_glass_enabled", true)
+    )
+    val liquidGlassEnabled: StateFlow<Boolean> = _liquidGlassEnabled.asStateFlow()
+    fun setLiquidGlassEnabled(enabled: Boolean) {
+        _liquidGlassEnabled.value = enabled
+        prefs.edit { putBoolean("liquid_glass_enabled", enabled) }
+    }
+
+    private val _liquidGlassAnimations = MutableStateFlow(
+        prefs.getBoolean("liquid_glass_animations", false)
+    )
+    val liquidGlassAnimations: StateFlow<Boolean> = _liquidGlassAnimations.asStateFlow()
+    fun setLiquidGlassAnimations(enabled: Boolean) {
+        _liquidGlassAnimations.value = enabled
+        prefs.edit { putBoolean("liquid_glass_animations", enabled) }
+    }
+
     private val _taperedSongDividers = MutableStateFlow(
         prefs.getBoolean(KEY_TAPERED_SONG_DIVIDERS, false)
     )
@@ -944,7 +962,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     // A Look stores only presentation preferences. Playback, downloads, cache,
     // account and library settings are deliberately excluded.
     private val appearanceLookKeys = listOf(
-        "theme_mode", KEY_AMOLED_BLACK, KEY_DYNAMIC_ALBUM_THEME, KEY_APPEARANCE_PRESET,
+        "theme_mode", KEY_AMOLED_BLACK, KEY_DYNAMIC_ALBUM_THEME,
+        "liquid_glass_enabled", "liquid_glass_animations", KEY_APPEARANCE_PRESET,
         "custom_accent_color", "genre_card_gradient_style", "ui_corner_style", KEY_PLAYER_ARTWORK_SHAPE, "player_background_style",
         NowPlayingCoverAnimationPreference.KEY, "mini_player_style",
         "mini_player_control_shape", "mini_player_control_icons", "mini_player_progress",
@@ -993,6 +1012,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         setThemeMode(look.optString("theme_mode", _themeMode.value))
         setAmoledBlack(look.optBoolean(KEY_AMOLED_BLACK, _amoledBlack.value))
         setDynamicAlbumTheme(look.optBoolean(KEY_DYNAMIC_ALBUM_THEME, _dynamicAlbumTheme.value))
+        setLiquidGlassEnabled(look.optBoolean("liquid_glass_enabled", _liquidGlassEnabled.value))
+        setLiquidGlassAnimations(look.optBoolean("liquid_glass_animations", _liquidGlassAnimations.value))
         setAppearancePreset(look.optString(KEY_APPEARANCE_PRESET, _appearancePreset.value))
         setGenreGradientStyle(look.optString("genre_card_gradient_style", _genreGradientStyle.value))
         val savedCustomAccent = look.optString("custom_accent_color", _customAccentColor.value)
@@ -1409,6 +1430,8 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         _navBarSize.value = prefs.getString("nav_bar_size", "Standard")
             ?.takeIf { it in listOf("Compact", "Standard", "Tall") } ?: "Standard"
         _dynamicAlbumTheme.value = prefs.getBoolean(KEY_DYNAMIC_ALBUM_THEME, false)
+        _liquidGlassEnabled.value = prefs.getBoolean("liquid_glass_enabled", true)
+        _liquidGlassAnimations.value = prefs.getBoolean("liquid_glass_animations", false)
         _appearancePreset.value = prefs.getString(KEY_APPEARANCE_PRESET, "Ocean") ?: "Ocean"
         _customAccentColor.value = prefs.getString("custom_accent_color", "#7C9CFF") ?: "#7C9CFF"
         _genreGradientStyle.value = prefs.getString("genre_card_gradient_style", "Theme")
@@ -1874,6 +1897,8 @@ fun SettingsScreenContent(
     val isPlayerBackActive = isPlayerExpanded || playerExpansionFraction > 0.01f
     val amoledBlack by viewModel.amoledBlack.collectAsStateWithLifecycle()
     val dynamicAlbumTheme by viewModel.dynamicAlbumTheme.collectAsStateWithLifecycle()
+    val liquidGlassEnabled by viewModel.liquidGlassEnabled.collectAsStateWithLifecycle()
+    val liquidGlassAnimations by viewModel.liquidGlassAnimations.collectAsStateWithLifecycle()
     val savedAppearanceLooks by viewModel.savedAppearanceLooks.collectAsStateWithLifecycle()
     val appearancePreset by viewModel.appearancePreset.collectAsStateWithLifecycle()
     val customAccentColor by viewModel.customAccentColor.collectAsStateWithLifecycle()
@@ -2207,6 +2232,10 @@ fun SettingsScreenContent(
                 onAmoledBlackChange = { viewModel.setAmoledBlack(it) },
                 dynamicAlbumTheme = dynamicAlbumTheme,
                 onDynamicAlbumThemeChange = { viewModel.setDynamicAlbumTheme(it) },
+                liquidGlassEnabled = liquidGlassEnabled,
+                onLiquidGlassEnabledChange = { viewModel.setLiquidGlassEnabled(it) },
+                liquidGlassAnimations = liquidGlassAnimations,
+                onLiquidGlassAnimationsChange = { viewModel.setLiquidGlassAnimations(it) },
                 savedLooks = savedAppearanceLooks,
                 onSaveLook = { viewModel.saveAppearanceLook(it) },
                 onApplyLook = {
@@ -3586,6 +3615,10 @@ private fun AppearanceScreen(
     onAmoledBlackChange: (Boolean) -> Unit,
     dynamicAlbumTheme: Boolean,
     onDynamicAlbumThemeChange: (Boolean) -> Unit,
+    liquidGlassEnabled: Boolean,
+    onLiquidGlassEnabledChange: (Boolean) -> Unit,
+    liquidGlassAnimations: Boolean,
+    onLiquidGlassAnimationsChange: (Boolean) -> Unit,
     savedLooks: List<String>,
     onSaveLook: (String) -> Unit,
     onApplyLook: (String) -> Unit,
@@ -3753,6 +3786,27 @@ private fun AppearanceScreen(
                     onSelected = onGenreGradientStyleChange
                 )
             })
+            }
+
+            SettingsAccordionSection("Liquid glass") {
+                SettingsGroupCard(listOf(
+                    {
+                        ToggleSettingRow(
+                            title = "Liquid glass surfaces",
+                            description = "Add translucent tinted layers, soft reflections and fine glass edges to cards, panels, list surfaces and navigation. Uses no live blur and works on Android 6.",
+                            checked = liquidGlassEnabled,
+                            onCheckedChange = onLiquidGlassEnabledChange
+                        )
+                    },
+                    {
+                        ToggleSettingRow(
+                            title = "Glass animations",
+                            description = "Play a short, one-pass light sweep when glass surfaces appear or this setting is enabled. No continuous animation.",
+                            checked = liquidGlassAnimations,
+                            onCheckedChange = onLiquidGlassAnimationsChange
+                        )
+                    }
+                ))
             }
 
             SettingsAccordionSection("Minimizer") {

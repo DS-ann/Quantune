@@ -46,6 +46,8 @@ fun DsmusicCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scheme = DsmusicTheme.colorScheme
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val liquidGlassAnimations = LocalLiquidGlassAnimations.current
     val containerColor = colors?.containerColor ?: scheme.surfaceContainerLow
     val contentColor = colors?.contentColor ?: scheme.onSurface
     // A restrained shared treatment keeps card families consistent without expensive visual effects.
@@ -54,7 +56,8 @@ fun DsmusicCard(
     Column(
         modifier = modifier
             .clip(shape)
-            .background(containerColor)
+            .background(liquidGlassTint(containerColor, liquidGlassEnabled))
+            .liquidGlassTreatment(shape, liquidGlassEnabled, liquidGlassAnimations)
             .border(resolvedBorder, shape)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
@@ -77,12 +80,16 @@ fun DsmusicSurface(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val liquidGlassAnimations = LocalLiquidGlassAnimations.current
     val resolvedBorder = border as? BorderStroke ?: BorderStroke(
         1.dp,
         DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.9f)
     )
     Box(
-        modifier = modifier.clip(shape).background(color)
+        modifier = modifier.clip(shape)
+            .background(liquidGlassTint(color, liquidGlassEnabled))
+            .liquidGlassTreatment(shape, liquidGlassEnabled, liquidGlassAnimations)
             .then(if (showBorder) Modifier.border(resolvedBorder, shape) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
@@ -113,6 +120,8 @@ fun DsmusicListItem(
     val paddingValues = contentPadding ?: PaddingValues(horizontal = 13.dp, vertical = 10.dp)
     val itemShape = shapes ?: DsmusicTheme.shapes.medium
     val scheme = DsmusicTheme.colorScheme
+    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
+    val liquidGlassAnimations = LocalLiquidGlassAnimations.current
     val itemBackground = when {
         colors == null && selected -> scheme.primaryContainer
         colors == null -> scheme.surfaceContainerLow
@@ -123,7 +132,8 @@ fun DsmusicListItem(
         else scheme.outlineVariant.copy(alpha = 0.9f)
     Row(
         modifier = modifier.fillMaxWidth().clip(itemShape)
-            .background(itemBackground)
+            .background(liquidGlassTint(itemBackground, liquidGlassEnabled))
+            .liquidGlassTreatment(itemShape, liquidGlassEnabled, liquidGlassAnimations)
             .border(1.dp, itemBorder, itemShape)
             .then(
                 when {
