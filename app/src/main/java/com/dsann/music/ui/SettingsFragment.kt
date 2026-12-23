@@ -3789,6 +3789,48 @@ private fun AppearanceScreen(
             }
 
             SettingsAccordionSection("Liquid glass") {
+                DsmusicSurface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                    shape = RoundedCornerShape(26.dp),
+                    color = DsmusicTheme.colorScheme.surfaceContainerHigh,
+                    showBorder = true
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            "Liquid Glass preview",
+                            style = DsmusicTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Frosted tint · specular reflection · glass edge",
+                            style = DsmusicTheme.typography.bodySmall,
+                            color = DsmusicTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            DsmusicSurface(
+                                modifier = Modifier.weight(1f).height(54.dp),
+                                shape = RoundedCornerShape(17.dp),
+                                color = DsmusicTheme.colorScheme.surfaceContainerHighest
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("Frost")
+                                }
+                            }
+                            DsmusicSurface(
+                                modifier = Modifier.weight(1f).height(54.dp),
+                                shape = RoundedCornerShape(17.dp),
+                                color = DsmusicTheme.colorScheme.primaryContainer
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Text("Tint")
+                                }
+                            }
+                        }
+                    }
+                }
                 SettingsGroupCard(listOf(
                     {
                         ToggleSettingRow(
