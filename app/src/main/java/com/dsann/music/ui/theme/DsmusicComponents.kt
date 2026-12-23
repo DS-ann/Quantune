@@ -34,7 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-/** Flat D.S Launcher-inspired surfaces: no tonal elevation or liquid-glass layers. */
+/** Shared app surfaces with optional low-cost Liquid Glass treatment. */
 @Composable
 fun DsmusicCard(
     modifier: Modifier = Modifier,
@@ -47,7 +47,6 @@ fun DsmusicCard(
 ) {
     val scheme = DsmusicTheme.colorScheme
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val liquidGlassAnimations = LocalLiquidGlassAnimations.current
     val containerColor = colors?.containerColor ?: scheme.surfaceContainerLow
     val contentColor = colors?.contentColor ?: scheme.onSurface
     // A restrained shared treatment keeps card families consistent without expensive visual effects.
@@ -121,7 +120,6 @@ fun DsmusicListItem(
     val itemShape = shapes ?: DsmusicTheme.shapes.medium
     val scheme = DsmusicTheme.colorScheme
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val liquidGlassAnimations = LocalLiquidGlassAnimations.current
     val itemBackground = when {
         colors == null && selected -> scheme.primaryContainer
         colors == null -> scheme.surfaceContainerLow
