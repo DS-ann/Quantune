@@ -43,20 +43,20 @@ internal fun Modifier.liquidGlassTreatment(
 
     // Static surfaces do not create an animator or coroutine at all.
     // Larger surfaces get one short sweep on entry, then become completely static.
-    val sweepProgress = if (animated) {
-        val sweep = remember { Animatable(0f) }
+    val sweep = if (animated) remember { Animatable(0f) } else null
+    if (sweep != null) {
         LaunchedEffect(sweep) {
             sweep.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = 680, easing = FastOutSlowInEasing)
             )
         }
-        sweep.value
-    } else {
-        1f
     }
 
     return this.drawWithCache {
+        // Read animation state inside the draw cache so frames invalidate drawing,
+        // not the full composable hierarchy.
+        val sweepProgress = sweep?.value ?: 1f
         val outline = shape.createOutline(size, layoutDirection, this)
         val gloss = Brush.verticalGradient(
             colors = listOf(
