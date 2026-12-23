@@ -1358,7 +1358,13 @@ fun DropdownMenu(
                         .widthIn(min = 184.dp, max = 296.dp)
                         .shadow(16.dp, shape, clip = false)
                         .clip(shape)
-                        .background(containerColor)
+                        .background(liquidGlassTint(containerColor, LocalLiquidGlassEnabled.current))
+                        .liquidGlassTreatment(
+                            shape,
+                            enabled = LocalLiquidGlassEnabled.current,
+                            animated = LocalLiquidGlassAnimations.current,
+                            baseColor = containerColor
+                        )
                         .border(
                             border ?: androidx.compose.foundation.BorderStroke(
                                 1.dp,
@@ -1405,7 +1411,8 @@ fun DropdownMenuItem(
             .fillMaxWidth()
             .padding(horizontal = 6.dp, vertical = 2.dp)
             .clip(itemShape)
-            .background(itemBackground)
+            .background(liquidGlassTint(itemBackground, LocalLiquidGlassEnabled.current))
+            .liquidGlassTreatment(itemShape, animated = false, baseColor = itemBackground)
             .border(1.dp, itemBorder, itemShape)
             .clickable(
                 interactionSource = interactionSource,
@@ -1534,7 +1541,9 @@ private fun DsmusicInputField(
     Column(modifier) {
         if (label != null) Box(Modifier.padding(bottom = 4.dp)) { CompositionLocalProvider(LocalDsmusicContentColor provides if (isError) DsmusicTheme.colorScheme.error else DsmusicTheme.colorScheme.onSurfaceVariant) { label() } }
         Row(
-            modifier = Modifier.fillMaxWidth().clip(shape).background(colors.containerColor)
+            modifier = Modifier.fillMaxWidth().clip(shape)
+                .background(liquidGlassTint(colors.containerColor, LocalLiquidGlassEnabled.current))
+                .liquidGlassTreatment(shape, animated = false, baseColor = colors.containerColor)
                 .border(1.dp, if (isError) colors.errorIndicatorColor else colors.unfocusedIndicatorColor, shape)
                 .padding(horizontal = 13.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
