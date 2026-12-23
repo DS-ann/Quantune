@@ -55,6 +55,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.dsann.music.ui.theme.DsmusicTheme
+import com.dsann.music.ui.theme.LocalLiquidGlassEnabled
+import com.dsann.music.ui.theme.LocalLiquidGlassAnimations
+import com.dsann.music.ui.theme.liquidGlassTint
+import com.dsann.music.ui.theme.liquidGlassTreatment
 import com.dsann.music.ui.theme.Icon
 import com.dsann.music.ui.theme.Text
 import com.dsann.music.ui.theme.LocalPageTransitionDurationMillis
@@ -980,6 +984,8 @@ onNavigateToLibrary = {
                                 else -> RoundedCornerShape(26.dp)
                             }
                             val railSurface = DsmusicTheme.colorScheme.surfaceContainer
+                            val railGlassEnabled = LocalLiquidGlassEnabled.current && !isMinimalRail
+                            val railGlassAnimations = LocalLiquidGlassAnimations.current
                             val railBorderBase = if (railSurface.luminance() > 0.5f) {
                                 androidx.compose.ui.graphics.Color.Black
                             } else {
@@ -1003,7 +1009,16 @@ onNavigateToLibrary = {
                                     .clip(railShape)
                                     .background(
                                         if (isMinimalRail) androidx.compose.ui.graphics.Color.Transparent
-                                        else railSurface
+                                        else liquidGlassTint(railSurface, railGlassEnabled)
+                                    )
+                                    .then(
+                                        if (isMinimalRail) Modifier
+                                        else Modifier.liquidGlassTreatment(
+                                            railShape,
+                                            enabled = railGlassEnabled,
+                                            animated = railGlassAnimations,
+                                            baseColor = railSurface
+                                        )
                                     )
                                     .then(
                                         if (isMinimalRail) Modifier
