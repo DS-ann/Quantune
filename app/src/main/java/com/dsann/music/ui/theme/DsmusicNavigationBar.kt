@@ -97,7 +97,12 @@ fun DsmusicNavigationBar(
                     color = if (barStyle == "Minimal") Color.Transparent else liquidGlassTint(surface, liquidGlassEnabled),
                     shape = dockShape
                 )
-                .liquidGlassTreatment(dockShape, liquidGlassEnabled, liquidGlassAnimations)
+                .liquidGlassTreatment(
+                    dockShape,
+                    enabled = liquidGlassEnabled,
+                    animated = liquidGlassAnimations,
+                    baseColor = surface
+                )
                 .border(
                     width = if (isFloating) 0.9.dp else 0.75.dp,
                     color = borderColor,
