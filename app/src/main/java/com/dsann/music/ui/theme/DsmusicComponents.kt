@@ -133,7 +133,7 @@ fun DsmusicListItem(
     Row(
         modifier = modifier.fillMaxWidth().clip(itemShape)
             .background(liquidGlassTint(itemBackground, liquidGlassEnabled))
-            .liquidGlassTreatment(itemShape, liquidGlassEnabled, liquidGlassAnimations)
+            .liquidGlassTreatment(itemShape, liquidGlassEnabled, animated = false)
             .border(1.dp, itemBorder, itemShape)
             .then(
                 when {
