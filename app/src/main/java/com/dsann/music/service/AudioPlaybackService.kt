@@ -5950,6 +5950,7 @@ private class AdjustableCacheEvictor(
     @Volatile private var initialized = false
     @Volatile private var activeCache: Cache? = null
     private val maintenanceScheduled = AtomicBoolean(false)
+    private val maintenanceRequested = AtomicBoolean(false)
     private val rebuildIndexPending = AtomicBoolean(false)
     private val maintenanceExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "Quantune-Cache-Maintenance").apply {
@@ -5961,26 +5962,33 @@ private class AdjustableCacheEvictor(
     /**
      * Coalesce repeated slider updates and run all index/eviction disk work away from
      * the UI and playback threads. The executor is serial so overlapping evictions
-     * cannot race one another.
+     * cannot race one another. A failed deletion waits for the next cache event or
+     * setting change instead of spinning in an automatic retry loop.
      */
     private fun scheduleMaintenance(cache: Cache, rebuildIndex: Boolean = false) {
         if (rebuildIndex) rebuildIndexPending.set(true)
-        if (!maintenanceScheduled.compareAndSet(false, true)) return
+        if (!maintenanceScheduled.compareAndSet(false, true)) {
+            maintenanceRequested.set(true)
+            return
+        }
 
         maintenanceExecutor.execute {
             try {
-                if (rebuildIndexPending.getAndSet(false)) {
-                    refresh(cache)
-                } else if (initialized) {
-                    evictIfNeeded(cache)
-                }
+                do {
+                    maintenanceRequested.set(false)
+                    if (rebuildIndexPending.getAndSet(false)) {
+                        refresh(cache)
+                    } else if (initialized) {
+                        evictIfNeeded(cache)
+                    }
+                } while (maintenanceRequested.getAndSet(false) || rebuildIndexPending.get())
             } catch (error: Exception) {
                 android.util.Log.w("DsmusicCache", "Background cache maintenance failed", error)
             } finally {
                 maintenanceScheduled.set(false)
-                val stillNeedsWork = rebuildIndexPending.get() ||
-                    (enabled && runCatching { cache.cacheSpace > maxBytes }.getOrDefault(false))
-                if (stillNeedsWork) scheduleMaintenance(cache)
+                if (maintenanceRequested.get() || rebuildIndexPending.get()) {
+                    scheduleMaintenance(cache)
+                }
             }
         }
     }
