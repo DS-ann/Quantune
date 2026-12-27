@@ -2,7 +2,6 @@ package com.dsann.music
 
 import android.app.Application
 import android.content.ComponentCallbacks2
-import android.os.Build
 import android.util.Log
 import androidx.appcompat.app.AppCompatDelegate
 import coil.ImageLoader
@@ -61,7 +60,12 @@ class DsmusicApplication : Application(), ImageLoaderFactory {
                     .maxSizeBytes(96L * 1024L * 1024L)
                     .build()
             }
-            .allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+            // Liquid Glass (BlurView) captures the Activity root into a software Canvas.
+            // Hardware-backed Coil bitmaps cannot be drawn into that snapshot and crash
+            // the main thread when Explore artwork is visible. Software bitmaps still
+            // render normally in the hardware-accelerated UI; keep the shared loader safe
+            // for every screen that can sit behind a Liquid Glass surface.
+            .allowHardware(false)
             .allowRgb565(true)
             .diskCachePolicy(CachePolicy.ENABLED)
             .memoryCachePolicy(CachePolicy.ENABLED)
