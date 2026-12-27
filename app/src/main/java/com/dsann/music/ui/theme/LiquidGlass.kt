@@ -157,18 +157,17 @@ internal fun LiquidGlassBackdrop(
             AndroidView(
                 modifier = Modifier.matchParentSize(),
                 factory = { androidContext ->
-                    BlurView(androidContext).apply {
+                    ComposeSafeBlurView(androidContext).apply {
                         setBackgroundColor(android.graphics.Color.TRANSPARENT)
                         rootView?.let { root ->
-                            setupWith(root)
-                                .setBlurRadius(blurRadius)
-                                .setOverlayColor(overlayColor)
+                            configureBackdrop(root, blurRadius, overlayColor)
                         }
                     }
                 },
                 update = { blurView ->
-                    blurView.setBlurRadius(blurRadius)
-                    blurView.setOverlayColor(overlayColor)
+                    rootView?.let { root ->
+                        blurView.configureBackdrop(root, blurRadius, overlayColor)
+                    }
                 }
             )
             // Keep the reflective rim and soft specular highlight above the blurred pixels.
