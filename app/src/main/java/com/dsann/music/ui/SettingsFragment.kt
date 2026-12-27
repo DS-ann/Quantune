@@ -3318,19 +3318,29 @@ private fun CachedSongsManagementSection() {
                         val target = selected
                         pendingRemoval = null
                         scope.launch {
-                            val removed = withContext(Dispatchers.IO) {
-                                com.dsann.music.service.AudioPlaybackService.removeMediaCacheForSong(
-                                    context = context,
-                                    songId = target.songId,
-                                    videoId = target.videoId,
-                                    cacheUri = target.cacheUri
-                                )
+                            val result = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    com.dsann.music.service.AudioPlaybackService.removeMediaCacheForSong(
+                                        context = context,
+                                        songId = target.songId,
+                                        videoId = target.videoId,
+                                        cacheUri = target.cacheUri
+                                    )
+                                }
                             }
                             operationInProgress = false
                             refreshToken++
                             com.dsann.music.ui.SnackbarController.showMessage(
-                                if (removed > 0) "Removed ${target.title} from cache"
-                                else "Cached audio was already removed"
+                                result.fold(
+                                    onSuccess = { removed ->
+                                        if (removed > 0) "Removed ${target.title} from cache"
+                                        else "Cached audio was already removed"
+                                    },
+                                    onFailure = {
+                                        android.util.Log.w("QuantuneCacheSettings", "Could not remove cached song", it)
+                                        "Could not remove ${target.title} from cache"
+                                    }
+                                )
                             )
                         }
                     },
@@ -3362,13 +3372,24 @@ private fun CachedSongsManagementSection() {
                         operationInProgress = true
                         confirmClearAll = false
                         scope.launch {
-                            withContext(Dispatchers.IO) {
-                                com.dsann.music.service.AudioPlaybackService.clearMediaCache(context)
+                            val result = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    com.dsann.music.service.AudioPlaybackService.clearMediaCache(context)
+                                }
                             }
-                            entries = emptyList()
                             operationInProgress = false
                             refreshToken++
-                            com.dsann.music.ui.SnackbarController.showMessage("Cached audio cleared")
+                            if (result.isSuccess) {
+                                entries = emptyList()
+                                com.dsann.music.ui.SnackbarController.showMessage("Cached audio cleared")
+                            } else {
+                                android.util.Log.w(
+                                    "QuantuneCacheSettings",
+                                    "Could not clear cached audio",
+                                    result.exceptionOrNull()
+                                )
+                                com.dsann.music.ui.SnackbarController.showMessage("Could not clear cached audio")
+                            }
                         }
                     },
                     enabled = !operationInProgress
