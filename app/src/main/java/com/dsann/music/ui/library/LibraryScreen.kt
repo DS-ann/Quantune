@@ -1916,28 +1916,34 @@ itemsIndexed(
                     },
                     onRemoveFromCache = selectedCachedSongForMenu?.let { cachedItem ->
                         {
-                            val removedResources = AudioPlaybackService.removeMediaCacheForSong(
-                                context = context.applicationContext,
-                                songId = cachedItem.songId,
-                                videoId = cachedItem.videoId,
-                                cacheUri = cachedItem.cachedUri
-                            )
-                            val track = MetadataRepair().repair(
-                                cachedItem.title,
-                                cachedItem.artist,
-                                null,
-                                cachedItem.durationMs,
-                                null,
-                                null
-                            )
-                            lyricsCache.evict(track)
-                            com.dsann.music.ui.SnackbarController.showMessage(
-                                if (removedResources > 0) {
-                                    "Removed from cache: ${cachedItem.title}"
-                                } else {
-                                    "Cache entry not found: ${cachedItem.title}"
+                            // Resource removal, metadata cleanup and cache index refresh all
+                            // touch disk. Keep them away from the Compose input/main thread.
+                            scope.launch {
+                                val removedResources = withContext(Dispatchers.IO) {
+                                    AudioPlaybackService.removeMediaCacheForSong(
+                                        context = context.applicationContext,
+                                        songId = cachedItem.songId,
+                                        videoId = cachedItem.videoId,
+                                        cacheUri = cachedItem.cachedUri
+                                    )
                                 }
-                            )
+                                val track = MetadataRepair().repair(
+                                    cachedItem.title,
+                                    cachedItem.artist,
+                                    null,
+                                    cachedItem.durationMs,
+                                    null,
+                                    null
+                                )
+                                lyricsCache.evict(track)
+                                com.dsann.music.ui.SnackbarController.showMessage(
+                                    if (removedResources > 0) {
+                                        "Removed from cache: ${cachedItem.title}"
+                                    } else {
+                                        "Cache entry not found: ${cachedItem.title}"
+                                    }
+                                )
+                            }
                         }
                     },
                     onNavigateToExplore = { onNavigateToExplore() }
