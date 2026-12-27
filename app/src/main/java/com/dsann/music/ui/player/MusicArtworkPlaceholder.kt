@@ -45,7 +45,7 @@ internal fun MusicArtworkPlaceholder(
             listOf(Color(0xFF3D3342), Color(0xFF776B81), Color(0xFFD0B8C8))
         )
         val seed = 31 * song.id.hashCode() + song.title.hashCode() * 7 + song.artist.hashCode()
-        palettes[Math.floorMod(seed, palettes.size)]
+        palettes[(seed and Int.MAX_VALUE) % palettes.size]
     }
 
     Box(
