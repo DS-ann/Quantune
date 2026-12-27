@@ -82,6 +82,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.util.TreeSet
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
@@ -193,8 +195,9 @@ class AudioPlaybackService : MediaSessionService() {
         private const val PREF_MEDIA_CACHE_METADATA = "media_cache_song_metadata"
         private const val CACHE_METADATA_ENTRY_PREFIX = "entry_"
 
-        private var cache: SimpleCache? = null
-        private var cacheEvictor: AdjustableCacheEvictor? = null
+        @Volatile private var cache: SimpleCache? = null
+        @Volatile private var cacheEvictor: AdjustableCacheEvictor? = null
+        @Volatile private var activeMediaCacheKey: String? = null
         private val _mediaCacheRevision = MutableStateFlow(0L)
         @JvmStatic val mediaCacheRevision: StateFlow<Long> = _mediaCacheRevision.asStateFlow()
         @Volatile private var activeService: AudioPlaybackService? = null
@@ -300,12 +303,9 @@ class AudioPlaybackService : MediaSessionService() {
                 initialEnabled = enabled,
                 initialMaxBytes = limitBytes,
                 metadataLookup = { key -> getCachedMediaMetadata(appContext, key) },
-                activeCacheKeyProvider = {
-                    runCatching {
-                        activeService?.takeIf { it.isPlayerInitialized }
-                            ?.player?.currentMediaItem?.localConfiguration?.uri?.toString()
-                    }.getOrNull()
-                },
+                // Player state is captured by the app-looper listener and published as a
+                // volatile snapshot. Cache maintenance must never query ExoPlayer from IO.
+                activeCacheKeyProvider = { activeMediaCacheKey },
                 onResourcesEvicted = { evictedCache, removedKeys, trackMetadata ->
                     notifyMediaCacheChanged()
                     cleanupAutomaticallyEvictedCacheEntries(
@@ -338,14 +338,19 @@ class AudioPlaybackService : MediaSessionService() {
             }
         }
 
-        @Synchronized
+        /**
+         * Applies the cache policy without taking the companion-object monitor. Cache
+         * eviction is scheduled by AdjustableCacheEvictor on its own serial IO worker;
+         * this method is safe to call from Settings without waiting for filesystem work.
+         */
+        @JvmStatic
         fun updateMediaCacheSettings(context: Context) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val enabled = prefs.getBoolean(KEY_MEDIA_CACHE_ENABLED, true)
             val limitBytes = prefs.getInt(KEY_MEDIA_CACHE_LIMIT_GB, DEFAULT_MEDIA_CACHE_LIMIT_GB)
                 .coerceIn(1, 10).toLong() * BYTES_PER_GB
-            cache?.let { cacheEvictor?.configure(it, enabled, limitBytes) }
-
+            val currentCache = cache ?: return
+            cacheEvictor?.configure(currentCache, enabled, limitBytes)
         }
 
         @Synchronized
@@ -1292,6 +1297,7 @@ class AudioPlaybackService : MediaSessionService() {
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            activeMediaCacheKey = mediaItem?.localConfiguration?.uri?.toString()
             // Cache-off may allow the resource already in playback to finish, never a later
             // selection (including replaying that same video ID).
             cacheEvictor?.onMediaItemTransition()
@@ -5943,12 +5949,47 @@ private class AdjustableCacheEvictor(
     @Volatile private var maxBytes = initialMaxBytes
     @Volatile private var initialized = false
     @Volatile private var activeCache: Cache? = null
+    private val maintenanceScheduled = AtomicBoolean(false)
+    private val rebuildIndexPending = AtomicBoolean(false)
+    private val maintenanceExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "Quantune-Cache-Maintenance").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }
+    }
+
+    /**
+     * Coalesce repeated slider updates and run all index/eviction disk work away from
+     * the UI and playback threads. The executor is serial so overlapping evictions
+     * cannot race one another.
+     */
+    private fun scheduleMaintenance(cache: Cache, rebuildIndex: Boolean = false) {
+        if (rebuildIndex) rebuildIndexPending.set(true)
+        if (!maintenanceScheduled.compareAndSet(false, true)) return
+
+        maintenanceExecutor.execute {
+            try {
+                if (rebuildIndexPending.getAndSet(false)) {
+                    refresh(cache)
+                } else if (initialized) {
+                    evictIfNeeded(cache)
+                }
+            } catch (error: Exception) {
+                android.util.Log.w("DsmusicCache", "Background cache maintenance failed", error)
+            } finally {
+                maintenanceScheduled.set(false)
+                val stillNeedsWork = rebuildIndexPending.get() ||
+                    (enabled && runCatching { cache.cacheSpace > maxBytes }.getOrDefault(false))
+                if (stillNeedsWork) scheduleMaintenance(cache)
+            }
+        }
+    }
 
     override fun requiresCacheSpanTouches(): Boolean = true
 
     override fun onCacheInitialized() {
         initialized = true
-        activeCache?.let { evictIfNeeded(it) }
+        activeCache?.let { scheduleMaintenance(it) }
     }
 
     override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
@@ -6039,9 +6080,10 @@ private class AdjustableCacheEvictor(
         activeCache = cache
         if (rebuildIndex) {
             // SimpleCache does not guarantee onSpanAdded callbacks for spans restored from disk.
-            refresh(cache)
+            // Scan the index on the maintenance worker, never on the caller/UI thread.
+            scheduleMaintenance(cache, rebuildIndex = true)
         } else if (initialized) {
-            evictIfNeeded(cache)
+            scheduleMaintenance(cache)
         }
     }
 
