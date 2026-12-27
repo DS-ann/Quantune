@@ -98,10 +98,17 @@ internal class ComposeSafeBlurView(context: Context) : BlurView(context) {
             // and every pre-configuration size change retry this after traversal.
             if (!isAttachedToWindow || width <= 0 || height <= 0) return@post
 
-            setupWith(root)
-                .setBlurRadius(requestedBlurRadius)
-                .setOverlayColor(requestedOverlayColor)
+            // Mark the view as deferred before setupWith(): its initial root
+            // snapshot can itself trigger Compose work and a size callback.
             configured = true
+            try {
+                setupWith(root)
+                    .setBlurRadius(requestedBlurRadius)
+                    .setOverlayColor(requestedOverlayColor)
+            } catch (error: Throwable) {
+                configured = false
+                throw error
+            }
         }
     }
 
