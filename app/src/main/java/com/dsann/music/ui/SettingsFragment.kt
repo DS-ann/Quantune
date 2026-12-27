@@ -342,12 +342,12 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     // ── Stream Audio Cache ───────────────────────────────────────────────────
     private var mediaCacheSettingsUpdateJob: Job? = null
 
-    private fun scheduleMediaCacheSettingsUpdate() {
+    private fun scheduleMediaCacheSettingsUpdate(debounceMs: Long = 180L) {
         // Slider drag events can arrive rapidly. Persist the selected value immediately,
         // but coalesce maintenance requests and dispatch them to IO.
         mediaCacheSettingsUpdateJob?.cancel()
         mediaCacheSettingsUpdateJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(180L)
+            if (debounceMs > 0L) delay(debounceMs)
             com.dsann.music.service.AudioPlaybackService.updateMediaCacheSettings(context)
         }
     }
@@ -361,7 +361,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         if (_mediaCacheEnabled.value == enabled) return
         _mediaCacheEnabled.value = enabled
         prefs.edit { putBoolean(KEY_MEDIA_CACHE_ENABLED, enabled) }
-        scheduleMediaCacheSettingsUpdate()
+        scheduleMediaCacheSettingsUpdate(debounceMs = 0L)
     }
     fun setMediaCacheLimitGb(limitGb: Int) {
         val safeLimit = limitGb.coerceIn(1, 10)
