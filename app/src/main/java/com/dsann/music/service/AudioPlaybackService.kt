@@ -84,6 +84,7 @@ import java.io.File
 import java.util.TreeSet
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
@@ -5952,6 +5953,7 @@ private class AdjustableCacheEvictor(
     private val maintenanceScheduled = AtomicBoolean(false)
     private val maintenanceRequested = AtomicBoolean(false)
     private val rebuildIndexPending = AtomicBoolean(false)
+    private val pendingIncomingBytes = AtomicLong(0L)
     private val maintenanceExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "Quantune-Cache-Maintenance").apply {
             isDaemon = true
@@ -5965,8 +5967,17 @@ private class AdjustableCacheEvictor(
      * cannot race one another. A failed deletion waits for the next cache event or
      * setting change instead of spinning in an automatic retry loop.
      */
-    private fun scheduleMaintenance(cache: Cache, rebuildIndex: Boolean = false) {
+    private fun scheduleMaintenance(
+        cache: Cache,
+        rebuildIndex: Boolean = false,
+        incomingBytes: Long = 0L
+    ) {
         if (rebuildIndex) rebuildIndexPending.set(true)
+        if (incomingBytes > 0L) {
+            pendingIncomingBytes.accumulateAndGet(incomingBytes) { current, next ->
+                maxOf(current, next)
+            }
+        }
         if (!maintenanceScheduled.compareAndSet(false, true)) {
             maintenanceRequested.set(true)
             return
@@ -5977,16 +5988,26 @@ private class AdjustableCacheEvictor(
                 do {
                     maintenanceRequested.set(false)
                     if (rebuildIndexPending.getAndSet(false)) {
-                        refresh(cache)
-                    } else if (initialized) {
-                        evictIfNeeded(cache)
+                        refreshIndexNow(cache)
                     }
-                } while (maintenanceRequested.getAndSet(false) || rebuildIndexPending.get())
+                    val incoming = pendingIncomingBytes.getAndSet(0L)
+                    if (initialized) {
+                        evictIfNeeded(cache, incoming)
+                    }
+                } while (
+                    maintenanceRequested.getAndSet(false) ||
+                    rebuildIndexPending.get() ||
+                    pendingIncomingBytes.get() > 0L
+                )
             } catch (error: Exception) {
                 android.util.Log.w("DsmusicCache", "Background cache maintenance failed", error)
             } finally {
                 maintenanceScheduled.set(false)
-                if (maintenanceRequested.get() || rebuildIndexPending.get()) {
+                if (
+                    maintenanceRequested.get() ||
+                    rebuildIndexPending.get() ||
+                    pendingIncomingBytes.get() > 0L
+                ) {
                     scheduleMaintenance(cache)
                 }
             }
@@ -6002,7 +6023,9 @@ private class AdjustableCacheEvictor(
 
     override fun onStartFile(cache: Cache, key: String, position: Long, length: Long) {
         activeCache = cache
-        if (initialized) evictIfNeeded(cache, length.coerceAtLeast(0L))
+        if (initialized) {
+            scheduleMaintenance(cache, incomingBytes = length.coerceAtLeast(0L))
+        }
     }
 
     override fun onSpanAdded(cache: Cache, span: CacheSpan) {
@@ -6024,7 +6047,7 @@ private class AdjustableCacheEvictor(
             }
             return
         }
-        if (initialized) evictIfNeeded(cache)
+        if (initialized) scheduleMaintenance(cache)
     }
 
     fun blockKeys(cache: Cache, keys: Set<String>) {
@@ -6069,7 +6092,7 @@ private class AdjustableCacheEvictor(
             }
             return
         }
-        if (initialized) evictIfNeeded(cache)
+        if (initialized) scheduleMaintenance(cache)
     }
 
     fun configure(
@@ -6105,7 +6128,15 @@ private class AdjustableCacheEvictor(
         }
     }
 
+    /**
+     * Public refresh requests are asynchronous. SimpleCache key/span enumeration and
+     * metadata index reconciliation can take seconds on slower internal storage.
+     */
     fun refresh(cache: Cache) {
+        scheduleMaintenance(cache, rebuildIndex = true)
+    }
+
+    private fun refreshIndexNow(cache: Cache) {
         activeCache = cache
         repeat(4) {
             val (revision, blockedSnapshot) = synchronized(lock) {
@@ -6127,7 +6158,6 @@ private class AdjustableCacheEvictor(
                 }
             }
             if (installed) {
-                if (initialized) evictIfNeeded(cache)
                 return
             }
         }
@@ -6142,7 +6172,6 @@ private class AdjustableCacheEvictor(
         synchronized(lock) {
             cachedSpans.filterNot { it.key in blockedKeys }.forEach { spans.add(it) }
         }
-        if (initialized) evictIfNeeded(cache)
     }
 
     /**
