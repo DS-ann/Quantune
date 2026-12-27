@@ -1372,7 +1372,40 @@ class PlayerSharedViewModel @Inject constructor(
                         } else {
                             null
                         }
-                        savedCacheArtwork ?: song.getEmbeddedPicture(appContext)
+                        val downloadedMetadataArtwork = if (song.isDownloadedOffline) {
+                            runCatching {
+                                // Parse the downloaded file's own tags first. This covers M4A/MP4
+                                // atoms and Ogg OpusTags as well as platform-readable formats on
+                                // every supported Android release, including Android 6.
+                                val activeUri = song.contentUri
+                                val activeFilePath = activeUri
+                                    .takeIf { it.scheme.equals("file", ignoreCase = true) }
+                                    ?.path
+                                    ?: sequenceOf(song.path, song.data)
+                                        .filterNotNull()
+                                        .firstOrNull { path ->
+                                            path.isNotBlank() &&
+                                                !path.startsWith("http://", ignoreCase = true) &&
+                                                !path.startsWith("https://", ignoreCase = true) &&
+                                                !path.contains("://")
+                                        }
+                                val metadata = com.dsann.music.util.DownloadedAudioMetadataReader.read(
+                                    context = appContext,
+                                    filePath = activeFilePath,
+                                    mediaUri = activeUri,
+                                    cacheKey = "player-${song.id}"
+                                )
+                                val artworkPath = metadata?.artworkUri
+                                    ?.let { Uri.parse(it).path }
+                                    ?.takeIf { it.isNotBlank() }
+                                artworkPath?.let { path ->
+                                    java.io.File(path).takeIf { it.isFile && it.length() > 0L }?.readBytes()
+                                }
+                            }.getOrNull()
+                        } else {
+                            null
+                        }
+                        savedCacheArtwork ?: downloadedMetadataArtwork ?: song.getEmbeddedPicture(appContext)
                     }
                     _currentSongArtwork.value = embedded
                     

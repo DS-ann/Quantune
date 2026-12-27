@@ -35,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -203,10 +202,6 @@ fun ArtworkPager(
         lastHandledResumeRevision = resumeRevision
     }
 
-    // Retain the last successfully decoded cover while the next track's image
-    // request is loading. This prevents a one-frame placeholder flash during skips.
-    var lastReadyArtworkPainter by remember { mutableStateOf<Painter?>(null) }
-
     // A page may change the playing song only after a real drag interaction settles.
     // Programmatic pager synchronization (including track changes while backgrounded) can
     // therefore never be mistaken for a user swipe and fed back into the ViewModel.
@@ -282,10 +277,7 @@ fun ArtworkPager(
             // cannot reliably decode embedded artwork from the active file URI.
             val savedArtworkForPage = if (
                 song.id == currentSong.id &&
-                (song.isCachedTrack || (
-                    android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.M &&
-                    song.isDownloadedOffline
-                ))
+                (song.isCachedTrack || song.isDownloadedOffline)
             ) {
                 embeddedCurrentArtwork?.takeIf { it.isNotEmpty() }
             } else {
@@ -308,25 +300,9 @@ fun ArtworkPager(
 
             val imagePainter = rememberAsyncImagePainter(model = imageRequest)
             val loadedPainter = (imagePainter.state as? AsyncImagePainter.State.Success)?.painter
-            val imageFailed = imagePainter.state is AsyncImagePainter.State.Error
-
-            // Only the selected song may replace the shared fallback painter. An
-            // outgoing page completing late must never overwrite the incoming cover.
-            LaunchedEffect(song.id, loadedPainter, currentSong.id, selectionIsConsistent) {
-                if (
-                    loadedPainter != null &&
-                    song.id == currentSong.id &&
-                    selectionIsConsistent
-                ) {
-                    lastReadyArtworkPainter = loadedPainter
-                }
-            }
-
-            val visiblePainter = when {
-                loadedPainter != null -> loadedPainter
-                imageRequest != null && !imageFailed -> lastReadyArtworkPainter
-                else -> null
-            }
+            // The previous track is never reused as a loading state: each queue item
+            // has its own deterministic artwork placeholder until its image is decoded.
+            val visiblePainter = loadedPainter
 
             Box(
                 modifier = Modifier
@@ -430,11 +406,10 @@ fun ArtworkPager(
                         contentScale = ContentScale.Crop
                     )
                 } else {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_music_note),
-                        contentDescription = null,
-                        tint = DsmusicTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                        modifier = Modifier.size(96.dp)
+                    MusicArtworkPlaceholder(
+                        song = song,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = artworkShape
                     )
                 }
             }

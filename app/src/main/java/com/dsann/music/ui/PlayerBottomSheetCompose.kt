@@ -130,6 +130,7 @@ import com.dsann.music.R
 import com.dsann.music.model.PlayerGestureAction
 import com.dsann.music.model.SongItem
 import com.dsann.music.ui.player.ArtworkPager
+import com.dsann.music.ui.player.MusicArtworkPlaceholder
 import com.dsann.music.ui.player.bestProgressContrastColor
 import com.dsann.music.ui.player.deriveArtworkSurfaceColor
 import com.dsann.music.ui.player.DsmCoverShapes
@@ -2521,9 +2522,7 @@ private fun MiniPlayerContentInternal(
         DsmCoverShapes.forPlayerLayout(artworkLayout, artworkShapeName)
     }
     val savedCurrentArtwork = if (
-        currentSong.isCachedTrack ||
-        (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.M &&
-            currentSong.isDownloadedOffline)
+        currentSong.isCachedTrack || currentSong.isDownloadedOffline
     ) {
         embeddedCurrentArtwork?.takeIf { it.isNotEmpty() }
     } else {
@@ -2629,11 +2628,10 @@ private fun MiniPlayerContentInternal(
                         .clip(miniArtworkShape)
                         .background(DsmusicTheme.colorScheme.surfaceVariant)
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_music_note),
-                        contentDescription = null,
-                        tint = DsmusicTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        modifier = Modifier.align(Alignment.Center).size(26.dp)
+                    MusicArtworkPlaceholder(
+                        song = currentSong,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = miniArtworkShape
                     )
                     miniArtworkRequest?.let { request ->
                         AsyncImage(

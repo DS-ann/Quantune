@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -46,22 +47,26 @@ fun DsmusicCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scheme = DsmusicTheme.colorScheme
-    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
     val containerColor = colors?.containerColor ?: scheme.surfaceContainerLow
     val contentColor = colors?.contentColor ?: scheme.onSurface
-    // A restrained shared treatment keeps card families consistent without expensive visual effects.
-    val defaultBorder = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.92f))
-    val resolvedBorder = border as? BorderStroke ?: defaultBorder
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(liquidGlassTint(containerColor, liquidGlassEnabled))
-            .liquidGlassTreatment(shape, liquidGlassEnabled, animated = false, baseColor = containerColor)
-            .border(resolvedBorder, shape)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-    ) {
-        CompositionLocalProvider(LocalDsmusicContentColor provides contentColor) {
-            content()
+    val resolvedBorder = border as? BorderStroke
+        ?: BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.92f))
+
+    Box(modifier = modifier.clip(shape)) {
+        LiquidGlassBackdrop(
+            modifier = Modifier.matchParentSize(),
+            shape = shape,
+            color = containerColor
+        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(resolvedBorder, shape)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        ) {
+            CompositionLocalProvider(LocalDsmusicContentColor provides contentColor) {
+                content()
+            }
         }
     }
 }
@@ -79,21 +84,25 @@ fun DsmusicSurface(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val liquidGlassEnabled = LocalLiquidGlassEnabled.current
-    val liquidGlassAnimations = LocalLiquidGlassAnimations.current
     val resolvedBorder = border as? BorderStroke ?: BorderStroke(
         1.dp,
         DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.9f)
     )
-    Box(
-        modifier = modifier.clip(shape)
-            .background(liquidGlassTint(color, liquidGlassEnabled))
-            .liquidGlassTreatment(shape, liquidGlassEnabled, liquidGlassAnimations, baseColor = color)
-            .then(if (showBorder) Modifier.border(resolvedBorder, shape) else Modifier)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-    ) {
-        CompositionLocalProvider(LocalDsmusicContentColor provides contentColor) {
-            content()
+    Box(modifier = modifier.clip(shape)) {
+        LiquidGlassBackdrop(
+            modifier = Modifier.matchParentSize(),
+            shape = shape,
+            color = color
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (showBorder) Modifier.border(resolvedBorder, shape) else Modifier)
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+        ) {
+            CompositionLocalProvider(LocalDsmusicContentColor provides contentColor) {
+                content()
+            }
         }
     }
 }

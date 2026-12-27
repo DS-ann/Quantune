@@ -1,5 +1,7 @@
 package com.dsann.music.ui.theme
 
+import android.os.Build
+import android.view.ViewGroup
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -7,6 +9,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -17,10 +22,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.viewinterop.AndroidView
+import eightbitlab.com.blurview.BlurView
 
 /**
- * Android 6+ Liquid Glass. This uses layered frost, specular light and an
- * accent edge; it intentionally avoids RenderEffect and live backdrop blur.
+ * Liquid Glass is a real backdrop blur on Android 12+ (RenderEffect via BlurView).
+ * Android 6–11 use the same translucent tint, multi-stop frost and specular edges
+ * drawn in Compose, so old devices get a compatible faux-glass surface.
  */
 internal val LocalLiquidGlassEnabled = staticCompositionLocalOf { false }
 internal val LocalLiquidGlassAnimations = staticCompositionLocalOf { false }
@@ -114,5 +125,81 @@ internal fun Modifier.liquidGlassTreatment(
                 )
             }
         }
+    }
+}
+
+/**
+ * Backdrop layer for large, meaningful surfaces. The live blur is deliberately
+ * limited to cards, sheets and docks; repeated song rows retain the lightweight
+ * Compose treatment to avoid creating a native blur view for every list item.
+ */
+@Composable
+internal fun LiquidGlassBackdrop(
+    modifier: Modifier = Modifier,
+    shape: Shape,
+    color: Color = DsmusicTheme.colorScheme.surfaceContainer,
+    accentColor: Color = DsmusicTheme.colorScheme.primary,
+    blurRadius: Float = 24f
+) {
+    val enabled = LocalLiquidGlassEnabled.current
+    val hostView = LocalView.current
+    val rootView = remember(hostView) {
+        val decorRoot = hostView.rootView as? ViewGroup
+        (decorRoot?.findViewById(android.R.id.content) as? ViewGroup) ?: decorRoot
+    }
+    val useNativeBlur = enabled &&
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        rootView != null
+
+    if (useNativeBlur) {
+        val darkSurface = color.luminance() < 0.34f
+        val overlayColor = color.copy(alpha = if (darkSurface) 0.46f else 0.58f).toArgb()
+        Box(modifier = modifier.clip(shape)) {
+            AndroidView(
+                modifier = Modifier.matchParentSize(),
+                factory = { androidContext ->
+                    BlurView(androidContext).apply {
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        rootView?.let { root ->
+                            setupWith(root)
+                                .setBlurRadius(blurRadius)
+                                .setOverlayColor(overlayColor)
+                        }
+                    }
+                },
+                update = { blurView ->
+                    blurView.setBlurRadius(blurRadius)
+                    blurView.setOverlayColor(overlayColor)
+                }
+            )
+            // Keep the reflective rim and soft specular highlight above the blurred pixels.
+            Box(
+                modifier = Modifier.matchParentSize().liquidGlassTreatment(
+                    shape = shape,
+                    enabled = true,
+                    animated = false,
+                    baseColor = color,
+                    accentColor = accentColor
+                )
+            )
+        }
+    } else {
+        // Android 6–11: no live backdrop capture. Use a layered frost, glow and edge treatment.
+        Box(
+            modifier = modifier
+                .clip(shape)
+                .background(if (enabled) liquidGlassTint(color, true) else color)
+                .then(
+                    if (enabled) {
+                        Modifier.liquidGlassTreatment(
+                            shape = shape,
+                            enabled = true,
+                            animated = false,
+                            baseColor = color,
+                            accentColor = accentColor
+                        )
+                    } else Modifier
+                )
+        )
     }
 }

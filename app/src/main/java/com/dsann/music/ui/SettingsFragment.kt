@@ -54,6 +54,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -2186,6 +2187,7 @@ fun SettingsScreenContent(
                         (context as? MainActivity)?.showSnackbar("Temporary image files cleared", 0)
                     }
                 },
+                onRefreshCache = { viewModel.calculateCacheSize() },
                 songCacheMaxSize = songCacheMaxSize,
                 onSongCacheMaxSizeChange = { viewModel.setSongCacheMaxSize(it) },
                 imageCacheMaxSize = imageCacheMaxSize,
@@ -3102,77 +3104,51 @@ private fun StorageBreakdownCard() {
     })
 }
 
-private data class CachedSongManagementEntry(
-    val identity: String,
-    val songId: String,
-    val videoId: String,
-    val cacheUri: String,
-    val title: String,
-    val artist: String,
-    val cachedBytes: Long,
-    val streamVariants: Int
-)
-
-private fun buildCachedSongManagementEntries(
-    entries: List<com.dsann.music.service.CompleteCachedMediaEntry>
-): List<CachedSongManagementEntry> {
-    return entries.groupBy { cached ->
-        val metadata = cached.metadata
-        when {
-            metadata.songId.isNotBlank() -> "song:${metadata.songId}"
-            metadata.videoId.isNotBlank() -> "video:${metadata.videoId}"
-            else -> "cache:${cached.cacheKey}"
-        }
-    }.map { (identity, variants) ->
-        val preferred = variants.maxByOrNull { it.cacheFileModifiedAtMs } ?: variants.first()
-        val metadata = preferred.metadata
-        CachedSongManagementEntry(
-            identity = identity,
-            songId = metadata.songId,
-            videoId = metadata.videoId,
-            cacheUri = preferred.cacheKey,
-            title = metadata.title.ifBlank { "Unknown title" },
-            artist = metadata.artist.ifBlank { "Unknown artist" },
-            cachedBytes = variants.sumOf { it.cachedBytes },
-            streamVariants = variants.size
-        )
-    }.sortedBy { it.title.lowercase() }
-}
-
 @Composable
-private fun CachedSongsManagementSection() {
+private fun CacheManagementSection(
+    mediaCacheEnabled: Boolean,
+    onMediaCacheToggle: (Boolean) -> Unit,
+    mediaCacheLimitGb: Int,
+    onMediaCacheLimitChange: (Int) -> Unit,
+    songCacheSize: String,
+    imageCacheSize: String,
+    onRefreshCache: () -> Unit,
+    onClearSongCache: () -> Unit,
+    onClearImageCache: () -> Unit
+) {
     val context = LocalContext.current.applicationContext
     val cacheRevision by com.dsann.music.service.AudioPlaybackService.mediaCacheRevision
         .collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var refreshToken by remember { mutableStateOf(0) }
-    var entries by remember { mutableStateOf<List<CachedSongManagementEntry>>(emptyList()) }
-    var loading by remember { mutableStateOf(false) }
-    var operationInProgress by remember { mutableStateOf(false) }
-    var pendingRemoval by remember { mutableStateOf<CachedSongManagementEntry?>(null) }
-    var confirmClearAll by remember { mutableStateOf(false) }
+    var refreshToken by remember { mutableIntStateOf(0) }
+    var onlineAudioCacheBytes by remember { mutableStateOf(0L) }
+    var loading by remember { mutableStateOf(true) }
+    var cacheReadFailed by remember { mutableStateOf(false) }
 
     LaunchedEffect(context, cacheRevision, refreshToken) {
         loading = true
-        val loaded = runCatching {
+        val result = runCatching {
             withContext(Dispatchers.IO) {
-                buildCachedSongManagementEntries(
-                    com.dsann.music.service.AudioPlaybackService.getCompleteCachedMediaEntries(context)
-                )
+                com.dsann.music.service.AudioPlaybackService.getMediaCacheSnapshot(context).first
             }
         }
-        entries = loaded.getOrElse { error ->
-            android.util.Log.w("QuantuneCacheSettings", "Could not load cached songs", error)
-            emptyList()
-        }
+        cacheReadFailed = result.isFailure
+        onlineAudioCacheBytes = result.getOrDefault(0L).coerceAtLeast(0L)
         loading = false
     }
 
-    val totalCachedBytes = entries.sumOf { it.cachedBytes }
+    val limitBytes = mediaCacheLimitGb.coerceIn(1, 10).toLong() * 1024L * 1024L * 1024L
+    val usageFraction = (onlineAudioCacheBytes.toDouble() / limitBytes.toDouble())
+        .toFloat().coerceIn(0f, 1f)
+    val usageColor = if (usageFraction >= 0.90f) {
+        DsmusicTheme.colorScheme.error
+    } else {
+        DsmusicTheme.colorScheme.primary
+    }
+
     SettingsGroupCard(listOf {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -3180,20 +3156,19 @@ private fun CachedSongsManagementSection() {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Text("Online audio cache", style = DsmusicTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Text(
-                        "${entries.size} cached songs",
-                        style = DsmusicTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "${formatStorageBreakdownSize(totalCachedBytes)} · fully cached audio",
+                        "Storage used by songs saved for faster repeat playback.",
                         style = DsmusicTheme.typography.bodySmall,
                         color = DsmusicTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 DsmusicTextButton(
-                    onClick = { refreshToken++ },
-                    enabled = !loading && !operationInProgress
+                    onClick = {
+                        refreshToken++
+                        onRefreshCache()
+                    },
+                    enabled = !loading
                 ) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
                     Spacer(Modifier.width(4.dp))
@@ -3201,202 +3176,137 @@ private fun CachedSongsManagementSection() {
                 }
             }
 
-            Text(
-                "Manage songs saved for faster repeat playback. Turning off Save online audio does not delete these songs.",
-                style = DsmusicTheme.typography.bodySmall,
-                color = DsmusicTheme.colorScheme.onSurfaceVariant
+            DsmusicListItem(
+                modifier = Modifier,
+                onClick = { onMediaCacheToggle(!mediaCacheEnabled) },
+                headlineContent = {
+                    Text("Save online audio", fontWeight = FontWeight.SemiBold)
+                },
+                supportingContent = {
+                    Text(
+                        if (mediaCacheEnabled) {
+                            "Keep online songs temporarily so they open faster next time."
+                        } else {
+                            "Disabled. Existing cached audio remains until you clear it."
+                        },
+                        color = DsmusicTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                trailingContent = {
+                    DsmusicSwitch(
+                        checked = mediaCacheEnabled,
+                        onCheckedChange = onMediaCacheToggle
+                    )
+                },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
             )
 
-            when {
-                loading && entries.isEmpty() -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Reading cached songs…", style = DsmusicTheme.typography.bodySmall)
-                    }
-                }
-                entries.isEmpty() -> {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Currently used", style = DsmusicTheme.typography.bodySmall, color = DsmusicTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        "No fully cached songs yet.",
-                        style = DsmusicTheme.typography.bodyMedium,
-                        color = DsmusicTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp)
+                        if (loading) "Calculating…" else if (cacheReadFailed) "Unavailable" else formatStorageBreakdownSize(onlineAudioCacheBytes),
+                        style = DsmusicTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = DsmusicTheme.colorScheme.onSurface
                     )
                 }
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        items(entries, key = { it.identity }) { entry ->
-                            DsmusicListItem(
-                                headlineContent = {
-                                    Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                },
-                                supportingContent = {
-                                    Text(
-                                        buildString {
-                                            append(entry.artist)
-                                            append(" · ")
-                                            append(formatStorageBreakdownSize(entry.cachedBytes))
-                                            if (entry.streamVariants > 1) {
-                                                append(" · ")
-                                                append(entry.streamVariants)
-                                                append(" streams")
-                                            }
-                                        },
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = DsmusicTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                trailingContent = {
-                                    DsmusicIconButton(
-                                        onClick = { pendingRemoval = entry },
-                                        enabled = !operationInProgress
-                                    ) {
-                                        Icon(
-                                            Icons.Rounded.Delete,
-                                            contentDescription = "Remove ${entry.title} from cache",
-                                            tint = DsmusicTheme.colorScheme.error
-                                        )
-                                    }
-                                },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                            )
-                        }
-                    }
-                    DsmusicTextButton(
-                        onClick = { confirmClearAll = true },
-                        enabled = !operationInProgress,
-                        modifier = Modifier.align(Alignment.End)
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Clear all cached audio")
-                    }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("Storage limit", style = DsmusicTheme.typography.bodySmall, color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        "${mediaCacheLimitGb.coerceIn(1, 10)} GB",
+                        style = DsmusicTheme.typography.titleMedium,
+                        color = DsmusicTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
-            if (operationInProgress) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(DsmusicTheme.colorScheme.surfaceVariant)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(usageFraction)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(50))
+                        .background(usageColor)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    if (mediaCacheEnabled) {
+                        "The oldest cached audio is removed automatically when the limit is reached."
+                    } else {
+                        "Caching is paused. You can still play or clear the audio already saved."
+                    },
+                    style = DsmusicTheme.typography.bodySmall,
+                    color = DsmusicTheme.colorScheme.onSurfaceVariant
+                )
+                Slider(
+                    value = mediaCacheLimitGb.coerceIn(1, 10).toFloat(),
+                    onValueChange = { onMediaCacheLimitChange(it.toInt().coerceIn(1, 10)) },
+                    valueRange = 1f..10f,
+                    steps = 8,
+                    enabled = mediaCacheEnabled
+                )
+            }
+
+            Box(
+                modifier = Modifier.fillMaxWidth().height(1.dp)
+                    .background(DsmusicTheme.colorScheme.outlineVariant.copy(alpha = 0.38f))
+            )
+
+            Text("Other cache storage", style = DsmusicTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Audio and temporary files", style = DsmusicTheme.typography.bodyMedium, color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                Text(songCacheSize, style = DsmusicTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("Temporary image cache", style = DsmusicTheme.typography.bodyMedium, color = DsmusicTheme.colorScheme.onSurfaceVariant)
+                Text(imageCacheSize, style = DsmusicTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DsmusicTextButton(
+                    onClick = onClearSongCache,
+                    modifier = Modifier.weight(1f)
                 ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.dp
-                    )
+                    Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Clear audio")
+                }
+                DsmusicTextButton(
+                    onClick = onClearImageCache,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Clear images")
                 }
             }
         }
     })
-
-    pendingRemoval?.let { selected ->
-        AlertDialog(
-            onDismissRequest = { if (!operationInProgress) pendingRemoval = null },
-            title = { Text("Remove cached song?") },
-            text = {
-                Text(
-                    "${selected.title} will be removed from Quantune's stream cache. Downloaded music files and playlists will not be affected."
-                )
-            },
-            dismissButton = {
-                DsmusicTextButton(
-                    onClick = { pendingRemoval = null },
-                    enabled = !operationInProgress
-                ) { Text("Cancel") }
-            },
-            confirmButton = {
-                DsmusicTextButton(
-                    onClick = {
-                        if (operationInProgress) return@DsmusicTextButton
-                        operationInProgress = true
-                        val target = selected
-                        pendingRemoval = null
-                        scope.launch {
-                            val result = runCatching {
-                                withContext(Dispatchers.IO) {
-                                    com.dsann.music.service.AudioPlaybackService.removeMediaCacheForSong(
-                                        context = context,
-                                        songId = target.songId,
-                                        videoId = target.videoId,
-                                        cacheUri = target.cacheUri
-                                    )
-                                }
-                            }
-                            operationInProgress = false
-                            refreshToken++
-                            com.dsann.music.ui.SnackbarController.showMessage(
-                                result.fold(
-                                    onSuccess = { removed ->
-                                        if (removed > 0) "Removed ${target.title} from cache"
-                                        else "Cached audio was already removed"
-                                    },
-                                    onFailure = {
-                                        android.util.Log.w("QuantuneCacheSettings", "Could not remove cached song", it)
-                                        "Could not remove ${target.title} from cache"
-                                    }
-                                )
-                            )
-                        }
-                    },
-                    enabled = !operationInProgress
-                ) { Text("Remove") }
-            }
-        )
-    }
-
-    if (confirmClearAll) {
-        AlertDialog(
-            onDismissRequest = { if (!operationInProgress) confirmClearAll = false },
-            title = { Text("Clear all cached audio?") },
-            text = {
-                Text(
-                    "This removes all saved stream-cache audio and its cached artwork. Downloaded files, playlists and the separate image cache are kept."
-                )
-            },
-            dismissButton = {
-                DsmusicTextButton(
-                    onClick = { confirmClearAll = false },
-                    enabled = !operationInProgress
-                ) { Text("Cancel") }
-            },
-            confirmButton = {
-                DsmusicTextButton(
-                    onClick = {
-                        if (operationInProgress) return@DsmusicTextButton
-                        operationInProgress = true
-                        confirmClearAll = false
-                        scope.launch {
-                            val result = runCatching {
-                                withContext(Dispatchers.IO) {
-                                    com.dsann.music.service.AudioPlaybackService.clearMediaCache(context)
-                                }
-                            }
-                            operationInProgress = false
-                            refreshToken++
-                            if (result.isSuccess) {
-                                entries = emptyList()
-                                com.dsann.music.ui.SnackbarController.showMessage("Cached audio cleared")
-                            } else {
-                                android.util.Log.w(
-                                    "QuantuneCacheSettings",
-                                    "Could not clear cached audio",
-                                    result.exceptionOrNull()
-                                )
-                                com.dsann.music.ui.SnackbarController.showMessage("Could not clear cached audio")
-                            }
-                        }
-                    },
-                    enabled = !operationInProgress
-                ) { Text("Clear all") }
-            }
-        )
-    }
 }
 
 @Composable
@@ -3409,6 +3319,7 @@ private fun MusicManagementScreen(
     imageCacheSize: String,
     onClearSongCache: () -> Unit,
     onClearImageCache: () -> Unit,
+    onRefreshCache: () -> Unit,
     ignoreShortAudio: Boolean,
     onIgnoreShortAudioChange: (Boolean) -> Unit,
     ignoreShortAudioDuration: Float,
@@ -3483,37 +3394,20 @@ private fun MusicManagementScreen(
             }
             SettingsAccordionSection(stringResource(R.string.settings_header_storage)) {
                 StorageBreakdownCard()
-                SettingsGroupCard(listOf {
-                    DsmusicListItem(
-                        modifier = Modifier.clickable { onMediaCacheToggle(!mediaCacheEnabled) },
-                        headlineContent = { Text("Save online audio", fontWeight = FontWeight.SemiBold) },
-                        supportingContent = {
-                            Text(
-                                if (mediaCacheEnabled) "Temporarily save online songs so they load faster next time."
-                                else "Online songs will not be saved for faster repeat playback.",
-                                color = DsmusicTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        trailingContent = { DsmusicSwitch(checked = mediaCacheEnabled, onCheckedChange = onMediaCacheToggle) },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                    )
-                })
-                if (mediaCacheEnabled) {
-                    SettingsGroupCard(listOf {
-                        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("Online audio storage limit", style = DsmusicTheme.typography.bodyLarge)
-                                Text("$mediaCacheLimitGb GB", style = DsmusicTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = DsmusicTheme.colorScheme.primary)
-                            }
-                            Slider(value = mediaCacheLimitGb.toFloat(), onValueChange = { onMediaCacheLimitChange(it.toInt().coerceIn(1, 10)) }, valueRange = 1f..10f, steps = 8)
-                            Text("This limit takes effect right away. When storage is full, the oldest saved songs are removed first.", style = DsmusicTheme.typography.bodySmall, color = DsmusicTheme.colorScheme.onSurfaceVariant)
-                        }
-                    })
-                }
             }
 
-            SettingsAccordionSection("Cached songs") {
-                CachedSongsManagementSection()
+            SettingsAccordionSection("Cache") {
+                CacheManagementSection(
+                    mediaCacheEnabled = mediaCacheEnabled,
+                    onMediaCacheToggle = onMediaCacheToggle,
+                    mediaCacheLimitGb = mediaCacheLimitGb,
+                    onMediaCacheLimitChange = onMediaCacheLimitChange,
+                    songCacheSize = songCacheSize,
+                    imageCacheSize = imageCacheSize,
+                    onRefreshCache = onRefreshCache,
+                    onClearSongCache = onClearSongCache,
+                    onClearImageCache = onClearImageCache
+                )
             }
 
         }

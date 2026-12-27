@@ -108,6 +108,8 @@ dependencies {
 
     implementation fileTree(dir: 'libs', include: ['*.aar', '*.jar'])
     implementation libs.androidx.compose.foundation
+    // Real-time backdrop blur (RenderEffect on Android 12+); older devices use Quantune's Compose glass fallback.
+    implementation 'com.github.Dimezis:BlurView:version-2.0.5'
 
     implementation libs.kotlin.stdlib
     implementation libs.glide
