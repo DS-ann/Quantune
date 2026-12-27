@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -55,7 +54,6 @@ fun DsmusicNavigationBar(
     modifier: Modifier = Modifier,
     onNavigate: (String) -> Unit
 ) {
-    val liquidGlassEnabled = LocalLiquidGlassEnabled.current && barStyle != "Minimal"
     val surface = DsmusicTheme.colorScheme.surfaceContainer
     val selectedColor = DsmusicTheme.colorScheme.primary
     val selectedContainer = DsmusicTheme.colorScheme.primaryContainer
