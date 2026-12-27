@@ -163,6 +163,7 @@ import com.dsann.music.data.innertube.AccountManager
 import com.dsann.music.viewmodel.AccountViewModel
 import com.dsann.music.viewmodel.PlayerSharedViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -336,21 +337,35 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     }
 
     // ── Stream Audio Cache ───────────────────────────────────────────────────
+    private var mediaCacheSettingsUpdateJob: Job? = null
+
+    private fun scheduleMediaCacheSettingsUpdate() {
+        // Slider drag events can arrive rapidly. Persist the selected value immediately,
+        // but coalesce maintenance requests and dispatch them to IO.
+        mediaCacheSettingsUpdateJob?.cancel()
+        mediaCacheSettingsUpdateJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(180L)
+            com.dsann.music.service.AudioPlaybackService.updateMediaCacheSettings(context)
+        }
+    }
+
     private val _mediaCacheEnabled = MutableStateFlow(prefs.getBoolean(KEY_MEDIA_CACHE_ENABLED, true))
     val mediaCacheEnabled: StateFlow<Boolean> = _mediaCacheEnabled.asStateFlow()
     private val _mediaCacheLimitGb = MutableStateFlow(prefs.getInt(KEY_MEDIA_CACHE_LIMIT_GB, 1).coerceIn(1, 10))
     val mediaCacheLimitGb: StateFlow<Int> = _mediaCacheLimitGb.asStateFlow()
 
     fun setMediaCacheEnabled(enabled: Boolean) {
+        if (_mediaCacheEnabled.value == enabled) return
         _mediaCacheEnabled.value = enabled
         prefs.edit { putBoolean(KEY_MEDIA_CACHE_ENABLED, enabled) }
-        com.dsann.music.service.AudioPlaybackService.updateMediaCacheSettings(context)
+        scheduleMediaCacheSettingsUpdate()
     }
     fun setMediaCacheLimitGb(limitGb: Int) {
         val safeLimit = limitGb.coerceIn(1, 10)
+        if (_mediaCacheLimitGb.value == safeLimit) return
         _mediaCacheLimitGb.value = safeLimit
         prefs.edit { putInt(KEY_MEDIA_CACHE_LIMIT_GB, safeLimit) }
-        com.dsann.music.service.AudioPlaybackService.updateMediaCacheSettings(context)
+        scheduleMediaCacheSettingsUpdate()
     }
 
     // ── Audio Focus ──────────────────────────────────────────────────────────
