@@ -3119,7 +3119,7 @@ private fun CacheManagementSection(
     val context = LocalContext.current.applicationContext
     val cacheRevision by com.dsann.music.service.AudioPlaybackService.mediaCacheRevision
         .collectAsStateWithLifecycle()
-    var refreshToken by remember { mutableIntStateOf(0) }
+    var refreshToken by remember { mutableStateOf(0) }
     var onlineAudioCacheBytes by remember { mutableStateOf(0L) }
     var loading by remember { mutableStateOf(true) }
     var cacheReadFailed by remember { mutableStateOf(false) }

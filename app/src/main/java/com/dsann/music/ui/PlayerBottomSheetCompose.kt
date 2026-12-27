@@ -2,6 +2,7 @@ package com.dsann.music.ui
 
 import com.dsann.music.ui.theme.LocalLiquidGlassEnabled
 import com.dsann.music.ui.theme.liquidGlassTint
+import com.dsann.music.ui.theme.LiquidGlassBackdrop
 import com.dsann.music.ui.theme.liquidGlassTreatment
 
 import com.dsann.music.data.collaboration.DsmusicListenTogetherSession
@@ -39,6 +40,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -487,16 +489,14 @@ fun BoxScope.UnifiedPlayerMiniAndFullLayers(
                 .padding(horizontal = 24.dp)
                 .shadow(miniPlayerElevation, miniPlayerShape)
                 .clip(miniPlayerShape)
-                .background(
-                    liquidGlassTint(
-                        miniPlayerBackgroundColor.copy(alpha = miniPlayerSurfaceAlpha.coerceIn(0f, 1f)),
-                        LocalLiquidGlassEnabled.current
-                    ),
-                    miniPlayerShape
-                )
-                .liquidGlassTreatment(miniPlayerShape, baseColor = miniPlayerBackgroundColor, accentColor = baseAccentColor)
                 .border(1.dp, miniPlayerOutlineColor, miniPlayerShape)
         ) {
+            LiquidGlassBackdrop(
+                modifier = Modifier.matchParentSize(),
+                shape = miniPlayerShape,
+                color = miniPlayerBackgroundColor.copy(alpha = miniPlayerSurfaceAlpha.coerceIn(0f, 1f)),
+                accentColor = baseAccentColor
+            )
             MiniPlayerContentInternal(
                 viewModel = viewModel,
                 currentSong = currentSong,

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -54,7 +56,6 @@ fun DsmusicNavigationBar(
     onNavigate: (String) -> Unit
 ) {
     val liquidGlassEnabled = LocalLiquidGlassEnabled.current && barStyle != "Minimal"
-    val liquidGlassAnimations = LocalLiquidGlassAnimations.current
     val surface = DsmusicTheme.colorScheme.surfaceContainer
     val selectedColor = DsmusicTheme.colorScheme.primary
     val selectedContainer = DsmusicTheme.colorScheme.primaryContainer
@@ -79,7 +80,7 @@ fun DsmusicNavigationBar(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -93,28 +94,30 @@ fun DsmusicNavigationBar(
                     if (isFloating) Modifier.shadow(12.dp, dockShape, clip = false)
                     else Modifier
                 )
-                .background(
-                    color = if (barStyle == "Minimal") Color.Transparent else liquidGlassTint(surface, liquidGlassEnabled),
-                    shape = dockShape
-                )
-                .liquidGlassTreatment(
-                    dockShape,
-                    enabled = liquidGlassEnabled,
-                    animated = liquidGlassAnimations,
-                    baseColor = surface
-                )
-                .border(
-                    width = if (isFloating) 0.9.dp else 0.75.dp,
-                    color = borderColor,
-                    shape = dockShape
-                )
-                // Keep the icon/label content inside the exact same rounded boundary
-                // used to draw the dock surface and outline.
                 .clip(dockShape)
-                .padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
         ) {
+            if (barStyle != "Minimal") {
+                LiquidGlassBackdrop(
+                    modifier = Modifier.matchParentSize(),
+                    shape = dockShape,
+                    color = surface,
+                    accentColor = selectedColor
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .border(
+                        width = if (isFloating) 0.9.dp else 0.75.dp,
+                        color = borderColor,
+                        shape = dockShape
+                    )
+                    // Keep the icon/label content inside the dock's rounded boundary.
+                    .clip(dockShape)
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
             destinations.forEach { destination ->
                 val selected = currentRoute == destination.route
                 val tint = if (selected) selectedColor else inactiveColor
@@ -159,6 +162,7 @@ fun DsmusicNavigationBar(
                         )
                     }
                 }
+            }
             }
         }
         // Reserve the full-width system inset below the outlined dock without painting a second surface.
