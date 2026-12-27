@@ -5974,8 +5974,11 @@ private class AdjustableCacheEvictor(
     ) {
         if (rebuildIndex) rebuildIndexPending.set(true)
         if (incomingBytes > 0L) {
-            pendingIncomingBytes.accumulateAndGet(incomingBytes) { current, next ->
-                maxOf(current, next)
+            // Use compareAndSet rather than Java 8's accumulateAndGet so this path
+            // stays compatible with Android 6 / API 23.
+            var previous = pendingIncomingBytes.get()
+            while (incomingBytes > previous && !pendingIncomingBytes.compareAndSet(previous, incomingBytes)) {
+                previous = pendingIncomingBytes.get()
             }
         }
         if (!maintenanceScheduled.compareAndSet(false, true)) {
